@@ -17,14 +17,38 @@ export function unavailable(reason) {
   );
 }
 
+// The release says whether it still waits for this handler. Once it has
+// stopped, it has run the turn without the reference.
+function awaited(invocation) {
+  try {
+    invocation?.assertActive();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // `render(timeoutMs)` resolves to the renderer's output, and rejects once it
 // fails or runs past `timeoutMs`, setting `killed` in the latter case as
-// `execFile` does.
-export async function referenceContext(render, logger) {
+// `execFile` does. `record` is given each build's outcome and how long it took,
+// and `invocation` is the release's handle on this run of the handler.
+export async function referenceContext(render, logger, record, invocation) {
+  const limit = REFERENCE_BUDGET_MS - NOTICE_MARGIN_MS;
+  const started = performance.now();
+  const built = (outcome) =>
+    record({
+      at: Date.now() / 1000,
+      seconds: Math.round(performance.now() - started) / 1000,
+      limit: limit / 1000,
+      outcome,
+    });
   try {
-    return (await render(REFERENCE_BUDGET_MS - NOTICE_MARGIN_MS)).stdout;
+    const { stdout } = await render(limit);
+    built(awaited(invocation) ? "built" : "timed out");
+    return stdout;
   } catch (error) {
     const reason = error.killed ? "timed out" : "failed";
+    built(reason);
     logger.warn(`agm-context: no current fantasy reference this turn, ${reason}: ${error.message}`);
     return unavailable(reason);
   }

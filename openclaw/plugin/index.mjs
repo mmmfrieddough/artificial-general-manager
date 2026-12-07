@@ -8,6 +8,7 @@ import { approvalsContext } from "./approvals.mjs";
 import { cookieNote, installFromMessage, installPair, maskMessage } from "./cookies.mjs";
 import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
+import { recordedHooks } from "./outcomes.mjs";
 import { REFERENCE_BUDGET_MS, referenceContext } from "./reference.mjs";
 
 const SCHEDULER = Symbol.for("agm-context.scheduler");
@@ -35,15 +36,16 @@ export default {
     // repository is found from `api.rootDir`, the directory the plugin was
     // configured from, rather than from this module's own location.
     const repository = join(api.rootDir, "..", "..");
+    const hooks = recordedHooks(api);
     // Assembled per turn rather than once: it takes under a millisecond against
     // a 15,000 ms budget, and reading from disk each time means a corrected
     // module reaches the next turn rather than the next restart.
-    api.on("before_prompt_build", () => ({
+    hooks.on("before_prompt_build", "strategy and mechanics", () => ({
       prependSystemContext: systemContext(repository),
     }));
     // Read every turn so an entry leaves the prompt the moment it expires,
     // whatever the agent remembers to tidy.
-    api.on("before_prompt_build", (_event, ctx) => ({
+    hooks.on("before_prompt_build", "approvals", (_event, ctx) => ({
       appendSystemContext: approvalsContext(ctx.workspaceDir),
     }));
     // A handler of its own, because the release times each one out separately
@@ -55,12 +57,15 @@ export default {
     // Last in the system context: the provider reads its cache back only to the
     // end of an earlier request the new one begins with whole, so a reference
     // unchanged from the last turn keeps the whole conversation cached.
-    api.on(
+    hooks.on(
       "before_prompt_build",
-      async () => ({
+      "reference",
+      async (_event, ctx) => ({
         appendSystemContext: await referenceContext(
           (timeout) => run("fantasy-reference", { timeout }),
           api.logger,
+          (build) => hooks.build({ ...build, run: ctx.runId }),
+          ctx.hookInvocation,
         ),
       }),
       { timeoutMs: REFERENCE_BUDGET_MS },
@@ -80,7 +85,7 @@ export default {
       },
     });
     const scheduler = () => globalThis[SCHEDULER]?.();
-    api.on("cron_reconciled", async (event) => {
+    hooks.on("cron_reconciled", "wake", async (event) => {
       if (!event.enabled) return;
       const cron = scheduler();
       if (!cron) {
@@ -91,13 +96,13 @@ export default {
     });
     api.registerTool(jobsTool(scheduler), { name: TOOL });
 
-    api.on("before_dispatch", installFromMessage(installPair, api.logger));
-    api.on("before_prompt_build", (event) => {
+    hooks.on("before_dispatch", "cookie install", installFromMessage(installPair, api.logger));
+    hooks.on("before_prompt_build", "cookie note", (event) => {
       const note = cookieNote(event.prompt ?? "");
       return note && { prependContext: note };
     });
     // Synchronous, as the release requires of this hook.
-    api.on("before_message_write", (event) => {
+    hooks.on("before_message_write", "cookie masking", (event) => {
       const message = maskMessage(event.message);
       return message && { message };
     });

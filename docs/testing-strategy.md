@@ -141,8 +141,9 @@ otherwise pass unnoticed:
   while leaving the file on disk intact, so the artifact and its source look
   identical and the agent quietly loses memory, policy, or mechanics;
 - **the context plugin added to the system prompt at all.** Which of its
-  blocks arrived is not asserted from the recorded length; a turn that lost one
-  is alarmed on from the gateway's log instead;
+  blocks arrived is not asserted from the recorded length; the plugin records
+  a turn that lost one, and the health collector alarms when that keeps
+  happening;
 - **the measured total sits within the route's effective budget**, recorded
   against the estimate it replaces;
 - **no credential value or fragment appears anywhere in the assembled text.**
