@@ -4,8 +4,8 @@ plays out: the players, each team's lineup, each team's score, and the games.
 An override replaces one stage's values and leaves the rest of that stage as
 worked out, and every later stage is worked out from what it was given. Each
 team starts its highest-projected lineup in every week still to come. A matchup
-counts once ESPN settles it, and until then is played out from pregame
-projections, whatever has been scored in it so far.
+counts once ESPN settles it or its period has passed, and until then is played
+out from pregame projections, whatever has been scored in it so far.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -64,9 +64,8 @@ def unsupported(league: League) -> str | None:
 
 
 def season_weeks(schedule: LeagueSchedule, *, current_week: int) -> tuple[int, ...]:
-    """The weeks still to be played whose projections are read: every week of
-    the current matchup period and the ones after it, except the current week,
-    whose projections come with the rosters."""
+    """The weeks whose projections are read: all of `played_out_weeks` except
+    the current week, whose projections come with the rosters."""
     return tuple(week for week in played_out_weeks(schedule) if week != current_week)
 
 
@@ -122,13 +121,15 @@ class PlayerWeek:
 
     slot: int
     game: PlayerGame | None
-    """His club's game that week, which a lock is read from; nothing on a bye."""
+    """His club's game that week, which a lock is read from; nothing on a bye
+    or with no club."""
 
     facing: int | None
     """The club his game that week is against, and nothing without one."""
 
     projection: float
-    """Points if he plays: ESPN's figure, a missing one counting as zero."""
+    """Points if he plays: ESPN's figure unless one was set, a missing one
+    counting as zero."""
 
     projection_set: bool
     sits: Sits | None
@@ -194,8 +195,7 @@ def _result(matchup: Matchup, away: MatchupSide) -> Result:
 
 
 def _week_projections(read: PlayerRead, *, season: int) -> dict[int, float]:
-    """Each player's projection for the week the read was asked for. A player
-    missing here, or carrying no figure, scores nothing."""
+    """Each player's projection for the week the read was asked for."""
     projections: dict[int, float] = {}
     for player in read.players:
         line = player.pregame_projection(

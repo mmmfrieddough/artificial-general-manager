@@ -211,6 +211,15 @@ def test_one_seed_and_run_count_give_the_same_answer() -> None:
             {"matchups": [{"team_id": 99, "matchup_period": FINAL, "win_chance": 1}]},
             "team 99 is not in this league",
         ),
+        (
+            {
+                "matchups": [
+                    {"team_id": TEAM_ID, "matchup_period": FINAL, "win_chance": 1}
+                ],
+                "through": "games",
+            },
+            "matchup period 15 is in the playoffs",
+        ),
     ],
 )
 def test_a_question_the_model_cannot_answer_is_refused_saying_why(
@@ -229,8 +238,7 @@ def test_a_result_past_what_one_call_returns_is_refused(
 
 
 def test_a_chance_short_of_certain_is_never_shown_as_certain() -> None:
-    """1,999 runs of 2,000 rounds to 1.0 at three places, which reads as
-    settled."""
+    """1,999 runs of 2,000 rounds to 1.0 at three places."""
     assert fantasy_tools_mcp._chance(1_999 / 2_000, 2_000) == fantasy_tools_mcp.Chance(
         chance=0.999, error=0.001
     )

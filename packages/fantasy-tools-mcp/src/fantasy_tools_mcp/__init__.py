@@ -1941,8 +1941,7 @@ LEFT_OUT = (
     "No injury beyond what ESPN's projections already carry.",
     "Each team's score is independent of every other team's.",
 )
-"""What the season model does not simulate. Its odds are surer than the season
-they stand for wherever one of these would move them."""
+"""What the season model does not simulate."""
 
 MAX_RESULT_CHARACTERS = 60_000
 """The longest season model result one call returns, as indented JSON, which is
@@ -3762,6 +3761,17 @@ def build_server(
         known = {team.team_id for team in teams}
         if unknown := sorted(selected - known):
             raise ValueError(f"team {unknown[0]} is not in this league")
+        if through == "games" and (
+            playoff := [
+                one.matchup_period
+                for one in matchups or ()
+                if one.matchup_period > schedule.regular_season_matchup_periods
+            ]
+        ):
+            raise ValueError(
+                f"matchup period {playoff[0]} is in the playoffs, which are played"
+                " only when `through` is `season`"
+            )
         every_week = played_out_weeks(schedule)
         if outside := [week for week in weeks or () if week not in every_week]:
             raise ValueError(f"week {outside[0]} is not one the model plays out")

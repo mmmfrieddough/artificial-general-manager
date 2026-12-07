@@ -59,8 +59,9 @@ def _combined_spread(one: TeamScore, other: TeamScore) -> float:
 
 
 def matchup_chance(one: TeamScore, other: TeamScore) -> float:
-    """The chance `one` finishes ahead of `other` over a matchup period, as the
-    season is played out. A level score with no spread on either side is even."""
+    """The chance `one` finishes ahead of `other` over a matchup period, as
+    `season_odds` plays it out. A level score with no spread on either side is
+    even."""
     spread = _combined_spread(one, other)
     margin = one.mean - other.mean
     if spread == 0.0:
@@ -383,6 +384,8 @@ def _margin_luck(
 
 
 def _wins(chance: float, margin_luck: float) -> bool:
+    """A chance of 1 always wins and 0 never does, even where `margin_luck` is
+    exactly 0 or 1."""
     return chance > 0.0 and margin_luck >= 1.0 - chance
 
 
