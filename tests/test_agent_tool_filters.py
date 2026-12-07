@@ -55,3 +55,17 @@ def test_every_tool_answers_in_a_shape_rather_than_in_prose() -> None:
     for name, build in SERVERS.items():
         for tool in tools(build):
             assert tool.output_schema is not None, f"{name}: {tool.name}"
+
+
+DESCRIPTION_LIMIT = 1200
+"""Characters of a tool's description the pinned OpenClaw release passes to the
+model. It cuts the rest and appends "...", and nothing reports the cut."""
+
+
+def test_every_tool_description_reaches_the_model_whole() -> None:
+    """Parameter descriptions travel whole in the input schema and are not
+    counted here, so guidance about one argument fits there."""
+    for name, build in SERVERS.items():
+        for tool in tools(build):
+            length = len(tool.description or "")
+            assert length <= DESCRIPTION_LIMIT, f"{name}: {tool.name} is {length}"

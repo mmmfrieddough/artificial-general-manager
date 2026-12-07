@@ -1,4 +1,4 @@
-# ADR 0116: The recorder reads ESPN's season simulation, and the agent may read what it kept
+# ADR 0117: The recorder reads ESPN's season simulation, and the agent may read what it kept
 
 **Status:** Accepted; amends ADR 0114  
 **Date:** December 6, 2026

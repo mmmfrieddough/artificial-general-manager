@@ -165,7 +165,7 @@
       "thinkingDefault": "medium",
       "skills": ["audit_lineup", "draft_prep", "draft_recap", "owner_setup", "scheduled_jobs", "weekly_roster", "week_targets", "bench_review", "acquisition", "waiver_results"],
       "skipBootstrap": true,
-      "bootstrapMaxChars": 20000,
+      "bootstrapMaxChars": 24000,
       "bootstrapTotalMaxChars": 60000,
       "startupContext": {
         "enabled": false
