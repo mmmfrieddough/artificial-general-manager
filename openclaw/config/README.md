@@ -268,12 +268,13 @@ which sits beneath the cache and resolves the same way.
 
 ## Pinned rather than chosen
 
-`bootstrapMaxChars` and `bootstrapTotalMaxChars` repeat the release's own
-defaults on purpose. They are live despite `skipBootstrap: true`, which drops
-the release's starter files rather than injection itself. A workspace file over
-either limit is injected truncated while the file on disk stays whole, so the
-numbers are held still rather than allowed to move under the workspace with a
-release upgrade.
+`bootstrapMaxChars` and `bootstrapTotalMaxChars` are set on purpose. They are
+live despite `skipBootstrap: true`, which drops the release's starter files
+rather than injection itself. A workspace file over either limit is injected
+truncated while the file on disk stays whole, so the numbers are held still
+rather than allowed to move under the workspace with a release upgrade. The
+total repeats the release's default; the per-file cap is raised above its
+20,000 so the operating contract arrives whole.
 
 ## Compaction runs after the reply
 

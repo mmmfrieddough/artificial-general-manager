@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -139,6 +139,7 @@ from fantasy_state import (
 )
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
+from pydantic import Field
 
 SERVICE = "fantasy-tools-mcp"
 
@@ -1113,6 +1114,14 @@ there, and a designation ESPN does not publish settles nothing either way."""
 
 DEFAULT_HORIZON_WEEKS = 4
 MAX_HORIZON_WEEKS = 8
+HORIZON = f"How many weeks to look ahead, from 1 to {MAX_HORIZON_WEEKS}."
+
+TeamId = Annotated[
+    int | None,
+    Field(
+        description="The team, by the `team_id` on its standings row; yours where omitted."
+    ),
+]
 DEFAULT_RANKING_LIMIT = 5
 """Players per position rather than in total: the answer covers every position
 so that narrowing it is the caller's choice rather than a cut's side effect."""
@@ -2582,8 +2591,6 @@ def build_server(
         the bench is worth. Each week is solved on its own, so a starter's bye
         or a week ESPN expects him to miss is filled by whoever would start in
         his place. Replacement level cancels between whole teams and stays out.
-        The league's own starting slots are read here, so the bench and injured
-        reserve are already out of them.
 
         The weeks run from the one the league is on to its final scoring
         period. `starters` is everyone who starts at least one of them, with
@@ -2665,29 +2672,32 @@ def build_server(
 
     @server.tool()
     async def fantasy_validate_lineup_change(
-        placements: Sequence[SlotPlacement],
+        placements: Annotated[
+            Sequence[SlotPlacement],
+            Field(
+                description=(
+                    "The whole proposed lineup: every started player with the"
+                    " `slot` he is to start in, named as"
+                    " `espn_get_league_settings` and `espn_get_roster` name it."
+                    " A rostered player left out is benched, so a lineup passed"
+                    " in part benches everyone it omits. A seat with a null"
+                    " `player_id` is one nobody starts, as `espn_set_lineup`"
+                    " spells it, so the same lineup checks here and writes there"
+                    " unchanged."
+                ),
+            ),
+        ],
     ) -> LineupCheck:
         """Whether your roster can be set to `placements` from where it stands.
-
-        `placements` is the whole proposed lineup, every started player with
-        the slot he is to start in, named as `espn_get_league_settings` and
-        `espn_get_roster` name it. A rostered player it leaves out is benched,
-        so a lineup passed in part benches everyone it omits. A seat named
-        with a null `player_id` is one nobody starts, which is how
-        `espn_set_lineup` spells an empty seat, so the same lineup checks here
-        and writes there without being rewritten.
 
         Your roster, this league's starting slots, each player's eligibility,
         and the kickoff his lock is read from are all read here, against the
         scoring period in progress. A player on injured reserve is activated by
         a roster move rather than placed by a lineup change and is left out.
 
-        `legal` is false where any problem is named: a player not on the
-        roster, one placed twice, a slot that seats nobody, more players in a
-        slot than it seats, a player moved into a slot ESPN does not list him
-        for, or a locked player moved. A player kept in the starting slot he
-        holds is not moved, so neither his eligibility for it nor his lock is
-        checked.
+        `legal` is false where any problem is named. A player kept in the
+        starting slot he holds is not moved, so neither his eligibility for it
+        nor his lock is checked.
 
         `moves` is what the proposal changes, and `deadline` is when those
         moves have to be made by: the earliest lock still ahead among the
@@ -2747,66 +2757,27 @@ def build_server(
     async def fantasy_optimize_current_lineup() -> CurrentLineup:
         """The highest-projected legal lineup your roster can still be set to.
 
-        Your roster, this league's starting slots, each player's eligibility,
-        the kickoff his lock is read from, and ESPN's league-applied projection
-        for him are all read here, against the scoring period in progress. That
-        projection is the only thing a lineup is scored on and there is no
-        substitute for it. A player ESPN publishes no projection for scores
-        zero, and so does one whose club has no game this period or whom ESPN
-        has ruled out, whatever ESPN published for him; a player scoring zero
-        is benched. A player on injured reserve is activated by a roster move
-        rather than placed by a lineup change and is left out.
+        Scored on ESPN's projection alone, for the period in progress. A
+        player scores zero and is benched where ESPN publishes no
+        projection, his club has no game, or ESPN designates him out, on
+        injured reserve, or suspended, as `ruled_out` names; questionable and
+        doubtful rule nobody out.
 
-        A player whose game has started is left exactly where he is, in his
-        slot or on the bench. Only the seats nobody holds that way are
-        searched. So `recommended_points` and `current_points` cover those
-        seats alone and `recommended_gain` is what the changes are worth, while
-        `locked_points` is what the locked seats are projected for, which no
-        decision now reaches, and `total_points` is the whole lineup, every
-        seat included.
+        A player whose game has started stays where he is, so
+        `recommended_points`, `current_points` and `recommended_gain` cover
+        the open seats and `total_points` every seat. `changes` is what to do,
+        empty where nothing is; a change worth no points can still keep a seat
+        swappable for longer.
 
-        `changes` is what to do and is empty where the lineup already is the
-        answer. A change worth nothing in points is still recommended where it
-        keeps a seat swappable for longer: a seat stops being changeable when
-        whoever holds it kicks off, so the players who lock earliest take the
-        slots fewest of this roster can fill and the flex is left to whoever
-        can still be moved. `deadline` is when the changes have to be made by,
-        read over the players they move.
-
-        `vacant` names each seat the answer leaves empty, which happens where
-        nobody left is projected above zero and where nobody eligible is left
-        at all. The platform accepts an empty seat.
-
-        `ruled_out` names every player ESPN designates out, on injured reserve,
-        or suspended. One whose game has started where he sits stays there, still
-        scored zero. Questionable and doubtful rule nobody out, and a club's
-        game-day inactive list is not read here at all.
-
-        `win_chance` is this week's matchup, calculated from how far results
-        usually land from ESPN's projections as `fantasy_calculate_win_chance`
-        describes, against three lineups the opponent might field. `as set` is
-        its lineup exactly as it stands. `obvious fixes` is that lineup with
-        every seat put right that is empty or holds a player ruled out, without
-        a game, or projected at zero, ESPN publishing no projection included:
-        each is filled by the best player who can take it, or left empty where
-        nobody who can is projected above zero, everybody else started stays
-        started, and a seat whose holder has kicked off is left alone.
-        `best by points` is
-        the highest-projected lineup its roster can still be set to.
-        `opponent_changes` is what each does to the lineup as set.
-
-        For each, `points_lineup_chance` is the chance of the lineup above, and
-        `lineup` is the one with the best chance against it, out of the lineups
-        within two substitutions of the one above, with that chance as
-        `win_chance`. Where the two differ, `lineup` gives up projected points
-        for a narrower spread or a wider one, so it is the better lineup for
-        this week's matchup and the worse one for anything counting points.
-        Each chance is centred on the lineups' points so far plus their
-        projections for what is left of their games, and is null where a
-        starter's figures or how far his game has gone cannot be read.
-        `win_chance` itself is null where the team has no opponent this week,
-        the matchup period covers more than one week, or the league's schedule
-        or the opponent's roster cannot be read.
+        `win_chance` is this week's matchup against three lineups the opponent
+        might field: `as set`, `obvious fixes` with every empty or
+        zero-scoring seat filled, and `best by points`, each with the
+        `opponent_changes` it makes. For each, `points_lineup_chance` is your
+        highest-projected lineup's chance, and `lineup` the one within
+        two substitutions of it with the best `win_chance`. A chance is null
+        where a starter's figures cannot be read, and `win_chance` itself
+        where there is no single-week opponent or its roster or the schedule
+        cannot be read.
         """
         installation = read_installation()
         league, roster, nfl = await roster_reads(installation)
@@ -2825,7 +2796,20 @@ def build_server(
 
     @server.tool()
     async def fantasy_compare_lineup_scenarios(
-        scenarios: Sequence[LineupScenario],
+        scenarios: Annotated[
+            Sequence[LineupScenario],
+            Field(
+                description=(
+                    "At least one, each with a `name` and ESPN player ids from"
+                    " your roster. `without` holds players out, which prices a"
+                    " starter who may not play and finds his fallback. `require`"
+                    " must start them, which prices the owner's own choice and is"
+                    " how a player scoring zero, one ESPN publishes no projection"
+                    " for or has ruled out, is started at all; he is placed"
+                    " wherever he fits best rather than in a named slot."
+                ),
+            ),
+        ],
     ) -> ScenarioReport:
         """What each constraint on your lineup costs against the best one.
 
@@ -2833,13 +2817,6 @@ def build_server(
         same reads. Every scenario is that same optimization run again under a
         constraint, so each carries the best legal lineup meeting it and the
         `cost` of meeting it in projected points.
-
-        A scenario names the players it holds `without`, which is how a starter
-        who may not play is priced and the fallback to fall back to is found,
-        and the players it must `require`, which is how the owner's own choice
-        is priced and how a player scoring zero, one ESPN publishes no
-        projection for or has ruled out, is started at all. A required player
-        is placed wherever he fits best rather than in a named slot.
 
         Inside a scenario, `current_points` and `recommended_gain` count the
         seat of a player it holds `without` as already empty, so the gain is
@@ -2852,8 +2829,7 @@ def build_server(
         A scenario no legal lineup can meet carries no lineup and no cost. That
         is an answer rather than a failure, and it means a player held out or
         required has already kicked off where he sits, or the required players
-        cannot all be seated at once. A scenario naming somebody who is not on
-        the roster is refused, and so is a call carrying no scenarios.
+        cannot all be seated at once.
         """
         reads = await lineup_of(read_installation())
         compared = compare_lineup_scenarios(
@@ -2978,42 +2954,25 @@ def build_server(
         """Who your team needs rostered for its best lineup this week, and who
         to fall back on for each player it cannot get.
 
-        Your roster, this league's starting slots, each player's eligibility,
-        the kickoff his lock is read from, and ESPN's league-applied projection
-        are all read here, against the scoring period in progress, and so is
-        everyone nobody holds who has a projection this week, is not ruled out,
-        and has a game still to kick off. These figures answer this week alone.
+        Read on ESPN's league-applied projection for the period in progress,
+        over your roster and everyone nobody holds who is projected, not ruled
+        out, and yet to kick off. These figures answer this week alone.
 
-        `lineup` is the best lineup from your roster and the players nobody
-        holds together, its seats still open: a seat whose game has started is
-        settled and left out, though `total_points` counts it.
-        `roster_only_points` is the best your roster reaches alone, so what the
-        wire adds is the difference. Each seat names the league's own `slot`,
-        the `projection` it was scored on, and `held_by` as `yours`, `free
-        agent` or `waivers`.
+        `lineup` is the best lineup from your roster and those players
+        together, its seats still open: a seat whose game has started is left
+        out, though `total_points` counts it. `roster_only_points` is the best
+        your roster reaches alone.
 
         `targets` are the lineup's players you do not hold, most valuable
         first. `adds` is the best total less the best total without him.
-        `fallbacks` are who takes his seat if he cannot be had, each in turn
-        where the ones before cannot be had either, with the best total then,
-        ending at a player of yours, after four, or where the seat would go
-        empty: his claim chain's order. They assume every other target is had.
-        `clears_at` is when a player on waivers clears, and null for anyone
-        else.
+        `fallbacks` are his claim chain, each with the best total then; they
+        assume every other target is had.
 
-        A player ESPN still projects who carries a designation, or none
-        although his club played its last game without him, may sit. His
-        chance comes from that designation, whether he missed that game, a
-        quarterback's higher rate, and whether the final report for this
-        week's game is out (the day before a Thursday game, two days before any
-        other); before ESPN's Tuesday afternoon pass, an Out carried over from
-        a missed game counts as questionable. A player whose chance is 0.5 or
-        more is held out, whatever ESPN tags him, and one under it counts as
-        playing. Putting a player back can only seat him and bump one other,
-        so holding him out never hides a player the week would need. `doubts`
-        lists the players in doubt who matter here, each with his `chance`, the
-        `basis` it was worked from, and `in_lineup`: whether he counts in the
-        lineup, or is held out although he would start if he played.
+        `doubts` lists the players who may sit and matter here, each with his
+        `chance` of sitting, worked from his designation, a missed last game, a
+        quarterback's higher rate, and whether the week's final report is out,
+        as `basis` says. One at 0.5 or more is held out whatever ESPN tags him,
+        and `in_lineup` is false for one held out who would start if he played.
         """
         installation = read_installation()
         solve = await week_solve(installation)
@@ -3076,14 +3035,27 @@ def build_server(
 
     @server.tool()
     async def fantasy_validate_transaction(
-        add: Sequence[int] = (), drop: Sequence[int] = ()
+        add: Annotated[
+            Sequence[int],
+            Field(
+                description=(
+                    "ESPN player ids to add, as `espn_find_players` carries them."
+                    " May be empty for a drop alone; an add alone is legal only"
+                    " while the roster has a place free."
+                ),
+            ),
+        ] = (),
+        drop: Annotated[
+            Sequence[int],
+            Field(
+                description=(
+                    "ESPN player ids to drop, as `espn_get_roster` carries them."
+                    " May be empty for an add alone."
+                ),
+            ),
+        ] = (),
     ) -> TransactionCheckRow:
         """Whether this add/drop pair can be made from where your roster stands.
-
-        `add` and `drop` are ESPN player ids, as `espn_find_players` and
-        `espn_get_roster` carry them. Either may be empty: a drop alone and
-        an add alone are both transactions this answers about, and the second
-        is legal only while the roster has a place free.
 
         Your roster, the places it carries, where each named player is now, and
         the kickoff his roster lock is read from are all read here, against the
@@ -3091,17 +3063,12 @@ def build_server(
         lineup change, so a player this reports as movable may still be locked
         out of your lineup.
 
-        `legal` is false where any problem is named: a drop of somebody this
-        roster does not hold, an add of somebody it already holds, an add of
-        somebody another team holds, a player both added and dropped, a player
-        whose roster move has already locked, or more players added than the
-        roster has places for.
-
-        `open_spots` is the places holding nobody now and `open_spots_after`
-        the same count once this lands. A negative one is what
-        `over_roster_limit` names, and its size is the drops the pair is still
-        missing. Injured reserve is out of both: a player there is held without
-        occupying a place, so dropping him opens none.
+        `legal` is false where any problem is named. `open_spots` is the places
+        holding nobody now and `open_spots_after` the same count once this
+        lands. A negative one is what `over_roster_limit` names, and its size
+        is the drops the pair is still missing. Injured reserve is out of both:
+        a player there is held without occupying a place, so dropping him opens
+        none.
 
         `deadline` is when this has to be filed by, read over the players it
         adds and drops. A player already locked is named under `locked` rather
@@ -3110,8 +3077,7 @@ def build_server(
         This is legality alone and says nothing about whether the pair is worth
         making; `fantasy_simulate_roster_change` prices it. A transaction
         naming a player ESPN does not know is refused, and so is one that adds
-        and drops nobody: taking no action is what every transaction is priced
-        against rather than a transaction of its own.
+        and drops nobody.
         """
         installation = read_installation()
         reads = await transaction_of(installation, [*add, *drop])
@@ -3128,44 +3094,40 @@ def build_server(
 
     @server.tool()
     async def fantasy_simulate_roster_change(
-        changes: Sequence[ProposedChange],
+        changes: Annotated[
+            Sequence[ProposedChange],
+            Field(
+                description=(
+                    "At least one, each a `name` with the ESPN player ids it"
+                    " would `add` and `drop`, adding or dropping somebody. An add"
+                    " with no drop is answered the same way, and comes back"
+                    " illegal wherever the roster has no place free."
+                ),
+            ),
+        ],
     ) -> RosterChangeReport:
         """What each complete add/drop pair would leave your roster holding.
 
-        Every change is answered on the roster it produces rather than on the
-        player it takes on: a roster carries a fixed number of places, so an
-        add spends one and what the pair is worth is the lineup it leaves
-        against the lineup you have now. Naming an add with no drop beside it
-        is answered the same way, and comes back illegal wherever the roster
-        has no place free.
+        A roster carries a fixed number of places, so what a pair is worth is
+        the lineup it leaves against the lineup you have now.
 
         `current` is `fantasy_optimize_current_lineup`'s answer, which is
-        taking no action, and its `total_points` what that whole lineup is
-        projected for. Each change carries `check`, exactly what
+        taking no action. Each change carries `check`, exactly what
         `fantasy_validate_transaction` answers for it, and where that is legal
-        the best lineup the resulting roster could be set to, its own
-        `total_points`, and the `gain` against acting not at all.
+        the best lineup the resulting roster could be set to and the `gain`
+        against acting not at all. The two lineups are compared on
+        `total_points` rather than on the `recommended_points` inside them,
+        which covers only the seats a decision can still reach and so different
+        seats on each roster.
 
-        The two lineups are compared on `total_points` rather than on the
-        `recommended_points` inside them, which covers the seats a decision can
-        still reach and so covers different seats on each roster.
+        A change's own `current_points` and `recommended_gain` are about
+        setting its lineup once the transaction lands, with what you added on
+        the bench, never about what the pair is worth, and can carry the
+        opposite sign to `gain`.
 
-        A change's own lineup is the one left to set once the transaction
-        lands, since the platform benches what you added and empties the seat
-        you dropped from. Its `current_points` and `recommended_gain` are about
-        setting that lineup afterwards, never about what the pair is worth, and
-        can carry the opposite sign to the `gain` beside it.
-
-        A change that is not legal carries its problems and no lineup, there
-        being no roster to answer about. Nothing here is ranked: a purpose
-        under the roster policy decides between two pairs as much as the points
-        do, so they come back in the order they were asked.
-
-        This prices the lineup effect alone. What a pair does to bye and
-        absence coverage is a separate question that it does not answer.
-
-        A change naming a player ESPN does not know is refused, and so is a
-        call carrying no changes and a change that adds and drops nobody.
+        A change that is not legal carries its problems and no lineup. Nothing
+        here is ranked. This prices the lineup effect alone, not what a pair
+        does to bye and absence coverage.
         """
         installation = read_installation()
         named = [
@@ -3209,7 +3171,7 @@ def build_server(
 
     @server.tool()
     async def fantasy_calculate_roster_surplus(
-        team_id: int | None = None,
+        team_id: TeamId = None,
     ) -> RosterSurplusReport:
         """What each player on a roster is worth to the lineup holding him.
 
@@ -3226,12 +3188,8 @@ def build_server(
         him.
 
         `lineup` is `fantasy_optimize_current_lineup`'s answer for this roster,
-        which every cost is measured against. Nothing here is ranked: what a
-        roster should give up is a judgement about purpose as much as about
-        points.
-
-        Your own team unless another is named. Injured reserve is out, a player
-        there filling no seat and holding no place.
+        which every cost is measured against. Nothing here is ranked. Injured
+        reserve is out, a player there filling no seat.
 
         This prices what parting with each player costs the lineup this period.
         What his depth is worth against a bye or an absence is a separate
@@ -3255,102 +3213,44 @@ def build_server(
         )
 
     @server.tool()
-    async def fantasy_evaluate_trade(sides: Sequence[ProposedSide]) -> TradeReport:
+    async def fantasy_evaluate_trade(
+        sides: Annotated[
+            Sequence[ProposedSide],
+            Field(
+                description=(
+                    "Exactly two, each naming a `team_id`, ESPN's own, and what"
+                    " it gives up: `sends` to the other side, `drops` to make"
+                    " room, and `adds` taken from outside the trade to fill a"
+                    " place the exchange leaves open, all by ESPN player id."
+                    " Either side may be yours, and neither has to be. A player a"
+                    " side holds on injured reserve is refused."
+                ),
+            ),
+        ],
+    ) -> TradeReport:
         """What one trade would leave both rosters holding.
 
-        `sides` is exactly two, each naming a team and what it gives up:
-        `sends` to the other side, `drops` to make room, and `adds` taken on
-        from outside the trade to fill a place the exchange leaves open. Player
-        ids are as `espn_get_roster` and `espn_find_players` carry them and
-        team ids are ESPN's own, so either side may be yours, neither
-        has to be, and the answer has the same shape for both.
+        `current` is the best lineup a side can set now, `lineup` the best the
+        resulting roster could be set to this period, and `gain` the second
+        against the first on `total_points`. The `current_points` and
+        `recommended_gain` inside `lineup` are about setting it once the trade
+        lands, never what the trade is worth.
 
-        Each side is answered on the roster it would be left holding.
-        `current` is the best lineup it can set now, `lineup` the best lineup
-        the resulting roster could be set to this period, and `gain` the second
-        against the first. The two are compared on `total_points` rather than on
-        the `recommended_points` inside them, which covers the seats a decision can
-        still reach and so covers different seats on each roster. Inside
-        `lineup`, each
-        player the trade brings sits where ESPN puts him: in a starting slot
-        the roster has open that he can fill, whether the trade emptied it or
-        it was already empty, and on the bench where none is, as is anyone
-        added beside the trade. So its `current_points` and
-        `recommended_gain` are about setting that lineup once the trade lands,
-        never about what the trade is worth.
+        A `not_held`, `not_available` or `named_twice` problem leaves no
+        `lineup`, `gain`, `season` or `coverage`; under any other, every figure
+        is answered, so a package can be weighed before its drop is chosen.
+        `deadline` is the last moment an acceptance lands this period.
 
-        A package read off the projections it moves is priced by nobody's
-        lineup: the player arriving takes a seat somebody already held, and the
-        player leaving may have filled none. Both sides gaining from one
-        exchange is ordinary rather than a sign of an error.
+        `held_by_kickoff` names exchanged players whose game starts before the
+        review of a trade accepted now would end. Such a trade lands after this
+        period's games, so its `lineup` is `current` and its `gain` zero.
 
-        `check` covers the whole trade, a trade being one transaction. `legal`
-        is false where any problem is named: a player sent or dropped by a side
-        that does not hold him, an addition somebody holds, a player in two of
-        one side's moves at once, a player whose trade ESPN has locked, more
-        arriving on one side than it has places for, or a league that has
-        stopped accepting trades. The first three leave no roster to answer
-        about, so they leave both sides without `lineup`, `gain`, `season` and
-        `coverage`. Under the rest every figure is still answered, so a package
-        can be weighed before the drop that would make room for it is chosen.
+        `win_chance` is this week's matchup `before` and `after`, against the
+        opponent's set lineup with its obvious faults fixed.
 
-        `open_spots` is the places a side holds nobody in now and
-        `open_spots_after` the same count once the trade lands. A negative one
-        is what `over_roster_limit` names, and its size is the drops that side
-        is still missing. Injured reserve is out of both. `deadline` is the last
-        moment an acceptance lands the exchange this period, read over the
-        players it moves on both sides, since one side's lock ends the whole
-        thing: a player the sides exchange counts at his kickoff less the
-        league's review window, and one dropped or added at his kickoff. A trade
-        locks on ESPN's own trade flag, separately from a roster move and from a
-        lineup change, so a player this reports as movable may still be locked
-        out of a lineup.
-
-        A kickoff does not lock a trade. `held_by_kickoff` names the players
-        the sides exchange whose game this period has started or finished, or
-        starts before the league's review of a trade accepted now would end.
-        ESPN takes an offer carrying any of them and holds it until the
-        period's games are over, so the other manager can accept knowing how
-        those games went. Such a trade changes nothing this period: its
-        `lineup` is `current`, its `gain` zero, and its `coverage` starts the
-        week after.
-
-        `win_chance` is what the trade does to the chance of winning this
-        week's matchup, calculated from how far results usually land from
-        ESPN's projections: `before` with the best lineup the side can set now,
-        `after` with the best lineup on the roster the trade leaves it. The
-        opponent fields the lineup it has set with its obvious faults put
-        right, as `fantasy_optimize_current_lineup` describes them, or its own
-        best lineup where it is the other side of this trade. A trade costing
-        points this week costs little when `before` is already near 0 or 1 and
-        a lot when it is near even. Each figure is centred on the lineup's points so far plus
-        its projection for what is left of its games, and is null where a
-        starter's figures or how far his game has gone cannot be read, or a
-        fault leaves no roster to price. `win_chance` itself is null where the
-        side has no opponent this period, the period covers more than one week,
-        or the league's schedule cannot be read.
-
-        `season` carries the points into every week after this one to the
-        league's last: each week's best lineup on the roster the trade leaves
-        against the one the side has, the bench behind it counted at the share
-        of a season a starting slot spends empty. Each week is solved on its
-        own, so a bye, a week ESPN expects a player to miss, or a player back
-        from injured reserve is met by whoever would start then. `weeks` has
-        each one, and `raw` and `adjusted` their sums on ESPN's projections as
-        published and discounted by each position's measured rate of games
-        missed. It is null in the league's last week.
-
-        `coverage` counts players rather than points: for each side, the
-        positions and weeks, this one and every one after it, where the trade
-        changes how many players it could legally start, and nothing for the
-        weeks it leaves alone. An `after` below `required` is a lineup that
-        side cannot fill at that position that week. A player at a position the
-        league fields no start at is counted nowhere here.
-
-        A trade naming a player ESPN does not know is refused, and so is one
-        naming a player a side holds outside the roster it fields, injured
-        reserve being the ordinary reason: what a reserve place becomes on the
-        other roster is not read here.
+        `season` sums every later week, `adjusted` discounting for games
+        missed. `coverage` lists the weeks and positions where the trade
+        changes how many players a side could legally start.
         """
         installation = read_installation()
         reads = await trade_of(installation, sides)
@@ -3416,46 +3316,47 @@ def build_server(
 
     @server.tool()
     async def fantasy_calculate_win_chance(
-        team_id: int | None = None,
-        starters: Sequence[int] | None = None,
-        opponent_starters: Sequence[int] | None = None,
+        team_id: TeamId = None,
+        starters: Annotated[
+            Sequence[int] | None,
+            Field(
+                description=(
+                    "Player ids from that team's roster to start in place of the"
+                    " lineup it has set. Taken as given: whether the league would"
+                    " let that lineup be set is not checked."
+                ),
+            ),
+        ] = None,
+        opponent_starters: Annotated[
+            Sequence[int] | None,
+            Field(
+                description="The same for its opponent, from the opponent's roster.",
+            ),
+        ] = None,
     ) -> WinChanceReport:
         """The chance a team wins the matchup it is playing this week,
         calculated from how far results usually land from ESPN's projections.
 
-        `team_id` is yours unless named, by the `team_id` on its standings row.
-        Each side plays the lineup it has set, unless `starters` or
-        `opponent_starters` names the players it starts instead, by player id,
-        from that side's roster. Who is named is taken as given: whether the
-        league would let that lineup be set is not checked here.
-
-        `win_chance` is this calculation, from 0 to 1. The margin is centred on
-        each side's projected points, `projected_points` and
+        The margin is centred on `projected_points` and
         `opponent_projected_points`: points so far plus the pregame projection
-        for what is left to play. That is ESPN's live projection for each side
-        where neither lineup is named, and the same sum over each side's
-        starters where one is. Its `spread`, one standard deviation of the
+        for what is left to play. Its `spread`, one standard deviation of the
         final margin, adds up how far each starter's result usually lands from
         his projection over what is left of his game, with the pull between
-        players in the same NFL game, such as a quarterback and his own
-        receiver. A starter ruled out during his game adds nothing more.
+        players in the same NFL game.
 
-        `espn_win_probability` is ESPN's own figure for the same side, always
-        for the lineups as they are set. ESPN builds it as though every starter
-        has his best week at once, so it sits too close to even. They are different figures: say which one is meant.
+        `espn_win_probability` is ESPN's own figure, always for the lineups as
+        they are set. ESPN builds it as though every starter has his best week
+        at once, so it sits too close to even. They are different figures: say
+        which one is meant.
 
         The calculation runs two or three points too confident for a heavy
         favourite, and late in a week, with only the opponent still to play, it
         underrates a narrow leader.
 
         `win_chance` and `spread` are null where a starter's figures cannot be
-        read: one whose game ESPN's games feed does not place or cannot be
-        reached for, or where ESPN serves no live projection for a side.
-        `unresolved` names those starters by player id. A starter ESPN
-        publishes no projection for counts as zero.
-
-        A team with no opponent this week is refused, and so is a matchup
-        period covering more than one week, which this does not calculate.
+        read, and `unresolved` names those starters by player id. A team with
+        no opponent this week is refused, and so is a matchup period covering
+        more than one week.
         """
         installation = read_installation()
         team = installation.team_id if team_id is None else team_id
@@ -3539,65 +3440,45 @@ def build_server(
 
     @server.tool()
     async def fantasy_enumerate_trade_packages(
-        counterparty_team_ids: Sequence[int] | None = None,
-        weeks: int = DEFAULT_HORIZON_WEEKS,
+        counterparty_team_ids: Annotated[
+            Sequence[int] | None,
+            Field(
+                description=(
+                    "The teams to search, by `team_id`; every team but yours"
+                    " where omitted."
+                ),
+            ),
+        ] = None,
+        weeks: Annotated[
+            int,
+            Field(
+                description=f"{HORIZON} Thinness and `exposure` are read over it.",
+            ),
+        ] = DEFAULT_HORIZON_WEEKS,
     ) -> PackageSearchReport:
         """Which trades are worth pricing exactly, out of every one the league
         allows.
 
-        Two rosters offer more exchanges than anything can evaluate, so this
-        builds the 1-for-1, 2-for-1, 1-for-2 and 2-for-2 packages a bounded
-        shortlist supports and returns the few worth taking further. Every team
-        but yours unless `counterparty_team_ids` names some. A package is two
-        halves, yours as `owner` and theirs as `counterparty`, and each names
-        what that side `sends`: one side's sends are what the other receives.
-        `counterparties` is one row per team searched, not a list of trades. An
-        empty `packages` is an ordinary answer rather than a failure: a league
-        where nobody is short of anything you can spare holds no trade, and
-        reporting one would be inventing it.
+        It returns the 1-for-1 to 2-for-2 packages that both sides gain from in
+        points or in `exposure` falling, each half naming what that side
+        `sends`. A side is offered only players at a position the other is thin
+        at, as `owner_thin` and each counterparty's `thin` show. `exposure` is
+        how far a roster sits from having somebody spare at every such
+        position, added over the horizon. `counterparties` is one row per team
+        searched, not a list of trades. An empty `packages` is an ordinary
+        answer.
 
-        Each side is offered only players at a position the other is thin at,
-        which `fantasy_survey_positional_market` computes and `owner_thin` and
-        each counterparty's `thin` repeat here: where a roster is one deep or
-        short in some week ahead at a position the lineup demands a dedicated
-        start at. What comes back is packages both sides gain from, in points or
-        in `exposure` falling. `exposure` is how far a roster sits from having
-        somebody spare at every one of those positions, added over the weeks the
-        horizon covers, and it is where a surplus one team cannot start becomes
-        worth something to a team that cannot field one at all. A package the
-        counterparty gains nothing either way from is dropped rather than
-        offered.
+        `gain` is `fantasy_evaluate_trade`'s own figure for this period alone.
+        A negative `gain` beside a falling `exposure` is a trade-off nothing
+        here weighs. `drops_required` is priced nowhere here: name the drops to
+        that tool.
 
-        `gain` is the best lineup the resulting roster could be set to against
-        the best one that side can set now, on this period's projections alone,
-        which is what `fantasy_evaluate_trade` answers with. It is that tool's
-        figure for the same package rather than an estimate of it, so what this
-        adds is the whole resulting roster: the seats, the moves to reach them,
-        the legality of the exchange, the points over the rest of the season,
-        and the coverage week by week rather than one number for it. A side
-        with a negative `gain` is one the package leaves worse off this week
-        and deeper across the weeks ahead, and
-        nothing here weighs those against each other. `drops_required` is what
-        a side must drop to fit what arrives, priced nowhere here: name the
-        drops to that tool and the package is priced with them in.
-
-        `truncated` counts packages the bounds left out, unsolved or cut from a
-        full answer. Zero means `packages` is the whole of what the search
-        found; a nonzero one says there was more, not that it was better.
-        `locked_out` counts players the search leaves out, yours at the top and
-        each counterparty's in its row: ESPN has locked their trade, or their
-        game kicks off before the league's review of a trade accepted now would
-        end, so a package carrying them would wait for the period's end, which
-        the period this search prices cannot show. While games are in progress
-        that is most of a roster, and an empty answer then means search again
-        once they finish rather than that no trade exists;
-        `fantasy_evaluate_trade` prices a package naming them now. `offered` and `wanted` are the shortlists each side was built from, and
-        an exact package outside what came back can still be evaluated by
-        naming those players.
-
-        `past_deadline` is true once the league has stopped accepting trades.
-        The search runs the same either way, but no package it returns can be
-        offered unless the league manager moves the deadline.
+        A nonzero `truncated` means more was left out, not better. `locked_out`
+        counts players whose trade could not land this period; while games are
+        in progress that is most of a roster, so an empty answer then means
+        search again once they finish. `offered` and `wanted` are each side's
+        shortlist, and `fantasy_evaluate_trade` prices any package, locked-out
+        players included.
         """
         installation = read_installation()
         _refuse_unsupported_horizon(weeks)
@@ -3649,40 +3530,47 @@ def build_server(
 
     @server.tool()
     async def fantasy_rank_available_players(
-        positions: Sequence[str] | None = None, limit: int = DEFAULT_RANKING_LIMIT
+        positions: Annotated[
+            Sequence[str] | None,
+            Field(
+                description=(
+                    "The positions to return, named as `markets` names them; all"
+                    " where omitted. Narrowing never moves a baseline."
+                ),
+            ),
+        ] = None,
+        limit: Annotated[
+            int,
+            Field(
+                description=(
+                    "Players returned per position, at least one. Per position"
+                    " because one cut over the whole pool would return whichever"
+                    " positions happen to be tightly packed and hide the best"
+                    " player at the rest."
+                ),
+            ),
+        ] = DEFAULT_RANKING_LIMIT,
     ) -> AvailableRanking:
         """Price everyone nobody holds against the best left at his position.
 
-        Replacement at a position is what the wire still holds there, so what
-        a player is worth here is what he beats that by. The whole pool is
-        read and priced, so a baseline is the best player the league has left
-        rather than the best one a page happened to carry.
+        Replacement at a position is what the wire still holds there, so what a
+        player is worth here is what he beats that by.
 
         `value_over_replacement` is therefore zero for each position's best
         available and negative behind him, which orders the pool within a
-        position and says nothing across them. `limit` is per position for
-        that reason: a single cut over the whole pool would return whichever
-        positions happen to be tightly packed and hide the best player at the
-        rest. `markets` is what does compare positions: `outlier_gap` is what
-        the best available beats the second best by, so a large one says the
-        baseline falls away the moment somebody takes him. It is not on its
-        own a reason to act.
-
-        `positions` narrows which come back, named as `markets` names them,
-        and never moves a baseline. `pool_size` against `returned` says how
-        much of the pool this shows.
+        position and says nothing across them. `markets` is what does compare
+        positions: `outlier_gap` is what the best available beats the second
+        best by, so a large one says the baseline falls away the moment
+        somebody takes him. It is not on its own a reason to act. `pool_size`
+        against `returned` says how much of the pool this shows.
 
         A player ESPN publishes no projection for prices nothing and is in
-        neither, and so is one ESPN has ruled out of the week: replacement is
-        the single best player left, so somebody who cannot play would set the
-        baseline everyone else is scored against.
+        neither, and so is one ESPN has ruled out of the week, who would
+        otherwise set the baseline everyone else is scored against.
 
-        Every figure is ESPN's projection for the week the league is on. What
-        a team can do with an addition is a question about its roster, which
+        Every figure is ESPN's projection for the week the league is on. What a
+        team can do with an addition is a question about its roster, which
         `fantasy_calculate_coverage_horizon` answers.
-
-        `formula_version` names the arithmetic behind these figures and
-        changes when they would.
         """
         if limit < 1:
             raise ValueError(f"a limit of {limit} returns nobody")
@@ -3734,21 +3622,23 @@ def build_server(
 
     @server.tool()
     async def fantasy_calculate_coverage_horizon(
-        team_id: int | None = None, weeks: int = DEFAULT_HORIZON_WEEKS
+        team_id: TeamId = None,
+        weeks: Annotated[
+            int,
+            Field(
+                description=HORIZON,
+            ),
+        ] = DEFAULT_HORIZON_WEEKS,
     ) -> CoverageHorizon:
         """Whether one team can legally fill its starts, week by week.
 
-        Yours where no `team_id` is given, and any other team by the `team_id`
-        on its standings row. Every position the lineup demands a start at is
-        here for every week of the horizon, unfiltered: this is the whole
-        answer for one team rather than a selection from the league's. `weeks`
-        is how far ahead to look, from one to eight, and four by default.
+        Every position the lineup demands a start at is here for every week of
+        the horizon, unfiltered: this is the whole answer for one team rather
+        than a selection from the league's.
 
         `startable` counts the players the team could put in a seat that week:
         his eligibility reaches one, his club plays, no designation rules him
-        out, and no lock has already settled where he sits. A started player
-        stays counted once his game begins and a benched one stops being
-        countable, which is what a lock does to coverage. `coverage` is that
+        out, and no lock has already settled where he sits. `coverage` is that
         count less `required`, so a negative one is a lineup the team cannot
         legally fill and a zero is one it fills exactly, with nothing spare.
 
@@ -3758,13 +3648,9 @@ def build_server(
         seats the lineup fields.
 
         Only the week in play carries locks and a per-game designation; the
-        weeks after it are byes, roster counts and the designations that hold
-        a player out until they are lifted, which is what can be known without
-        a rest-of-season projection. Points do not enter at all: this says
+        weeks after it are byes, roster counts and the designations that hold a
+        player out until they are lifted. Points do not enter at all: this says
         whether a lineup can be filled and never how well.
-
-        `formula_version` names the arithmetic behind these figures and
-        changes when they would.
         """
         _refuse_unsupported_horizon(weeks)
         installation = read_installation()
@@ -3786,26 +3672,29 @@ def build_server(
 
     @server.tool()
     async def fantasy_survey_positional_market(
-        weeks: int = DEFAULT_HORIZON_WEEKS,
+        weeks: Annotated[
+            int,
+            Field(
+                description=(
+                    f"{HORIZON} A nonzero `truncated` is answered by a shorter one."
+                ),
+            ),
+        ] = DEFAULT_HORIZON_WEEKS,
     ) -> MarketSurvey:
         """Where every team in the league is thin, and where it has to spare.
 
         The whole team/position/week grid is computed and both of its tails
         come back: coverage at or below zero, where a team has nothing spare
         and a negative one cannot fill its starts at all, the near misses one
-        deep behind them, and the surplus deep enough to trade from. What is
-        dropped is the comfortable middle, which says nothing in either
-        direction. Trade discovery needs both halves, so a deficit-only answer
-        would be half a survey.
+        deep behind them, and the surplus deep enough to trade from. The
+        comfortable middle, which says nothing in either direction, is counted
+        in `omitted`. Early in a season the middle is thin, since a position
+        the lineup starts one of is filled by exactly one player on most teams
+        and sits on the boundary; the byes that pull those cells apart arrive
+        later.
 
-        `near_miss` and `surplus_floor` are the thresholds that decided it,
-        `grid_size` the cells computed, `omitted` the middle, and `truncated`
-        what the cap on one answer dropped. Early in a season the middle is
-        thin, since a position the lineup starts one of is filled by exactly
-        one player on most teams and sits on the boundary; the byes that pull
-        those cells apart arrive later. A nonzero `truncated` is answered by a
-        shorter `weeks`, and every deficit survives it before any surplus
-        does.
+        `truncated` is what the cap on one answer dropped, and every deficit
+        survives it before any surplus does.
 
         Each row reads as `fantasy_calculate_coverage_horizon` describes, and
         that tool is where one team's complete unfiltered grid comes from.
@@ -3814,9 +3703,6 @@ def build_server(
         does, so a deficit here can be read against what filling it would cost.
         A thin position nobody is available at is a trade rather than a claim,
         and that is the pair those two figures make.
-
-        `formula_version` names the arithmetic behind these figures and
-        changes when they would.
         """
         _refuse_unsupported_horizon(weeks)
         installation = read_installation()
@@ -3849,47 +3735,28 @@ def build_server(
     async def fantasy_calculate_waiver_priority_context() -> WaiverPriorityContext:
         """Where your claim stands in the order, and what winning one costs.
 
-        Only a league that settles its claims on waiver position is answered
-        here. One that prices them in budget is `fantasy_calculate_fab_context`
-        and one that runs no waivers takes an available player outright, and
-        both are refused rather than answered: an order and a budget are
-        different resources, and neither reasoning survives being carried to
-        the other.
+        A league pricing claims in budget, which
+        `fantasy_calculate_fab_context` answers, or running no waivers is
+        refused.
 
-        A successful claim sends you to the back under either `order_model`,
-        at once: a run takes claims one at a time from the front of the order,
-        so after your first claim wins, your next one in the same run competes
-        from `rank_after_claim`, behind every team marked `passed_by_claim`. An
-        unsuccessful claim leaves your place untouched. That makes your claims
-        ordinal: rank them in true preference, since your place may reach only
-        the first.
+        A successful claim sends you to the back at once, so your next one in
+        the same run competes from `rank_after_claim`, behind every team marked
+        `passed_by_claim`. An unsuccessful claim leaves your place untouched,
+        so rank your claims in true preference.
 
-        `order_model` decides how long the place stays lost. `reset` rebuilds
-        the order from the reverse of the playoff seeding as each fantasy week
-        opens, so a win costs the place for the rest of that week's nightly
-        runs and nothing after. `rolling` never rebuilds it, so the place is a
-        resource with one use: the teams marked `passed_by_claim`, against how
-        much of the season is left to claim in, are what surrendering it costs.
+        `order_model` decides for how long: `reset` rebuilds the order from the
+        reverse of the playoff seeding as each fantasy week opens, so a win
+        costs the place for that week's remaining runs; `rolling` never
+        rebuilds it, so the teams marked `passed_by_claim`, against the season
+        left to claim in, are what a win costs.
 
-        `rank` is your place and `order` is the league's, first to last.
+        `rank` is your place and `order` the league's, first to last.
         `claims_first` marks a team whose claim on the same player beats yours,
-        which is the only thing priority itself decides, unless that team has
-        already won an earlier claim in the run and dropped behind you. A claim
-        can still fail for roster illegality or a status change from any place
-        in the order, so treat your own success as an observation rather than
-        an assumption.
+        unless it has already won an earlier claim in the run. A team with
+        `open_roster_spots` can claim without giving a player up.
 
-        `open_roster_spots` is the places a team is holding nobody in. A team
-        with one open can claim without giving a player up. That is one of the observable grounds
-        a contention estimate stands on: where a team ahead of you is short is
-        `fantasy_survey_positional_market`, whose rows carry these same team
-        ids, and what the wire still offers at that position is
-        `fantasy_rank_available_players`. Read contention off that evidence
-        rather than off a prediction about how a manager behaves.
-
-        `acquisition_type` is ESPN's own token, and it says when a player
-        reaches waivers rather than how a claim is settled: continuous waivers
-        put him there at once where traditional ones hold him a period first.
+        `acquisition_type` is ESPN's own token and says when a player reaches
+        waivers, not how a claim is settled.
         """
         installation = read_installation()
         league = await league_of(installation)
@@ -3920,61 +3787,65 @@ def build_server(
 
     @server.tool()
     async def fantasy_compile_claims(
-        drop_order: Sequence[int],
-        bench_pickups: Sequence[int] = (),
-        order: Sequence[Step] = (),
+        drop_order: Annotated[
+            Sequence[int],
+            Field(
+                description=(
+                    "Your players you would give up, least valuable first, from"
+                    " the bench review; each on your roster once. The kicker or"
+                    " defense you carry is spent only on a need at his position,"
+                    " and a drop whose game this week starts before the run is"
+                    " skipped: he stays until ESPN turns the week over at its"
+                    " Tuesday run."
+                ),
+            ),
+        ],
+        bench_pickups: Annotated[
+            Sequence[int],
+            Field(
+                description=(
+                    "Players on waivers for the bench, best first, from the bench"
+                    " review, each claimable at the next run."
+                ),
+            ),
+        ] = (),
+        order: Annotated[
+            Sequence[Step],
+            Field(
+                description=(
+                    "The order the claims are tried in. Each step's `unit` names"
+                    " a need or pickup by the `chain` its claims carry, and for a"
+                    " need `take` is how many of its next targets to try, all the"
+                    " rest where omitted. A need split by the order keeps its drop"
+                    " for its later targets. Omitted, every need is tried, most"
+                    " valuable first, then every pickup; a need or pickup a given"
+                    " order leaves out is not claimed."
+                ),
+            ),
+        ] = (),
     ) -> ClaimPlan:
         """The waiver claims to file at the next waiver run, for this week's
         lineup and your bench.
 
-        The lineup's needs are read here, from the same solve
-        `fantasy_find_week_targets` answers: each target you do not hold, then
-        his fallbacks, stopping before one of yours or a free agent. Only
-        players clearing at the next run whose game has not kicked off by then
-        are claimed, so anyone else is passed over and his need goes on to
-        whoever follows him. A kicker or defense need whose own player has
-        played by the run is left out. A target who is a free agent is added
-        directly rather than claimed, so add him first; one still available is
-        named in `problems`.
+        The lineup's needs come from the same solve `fantasy_find_week_targets`
+        answers: each target you do not hold, then his fallbacks, stopping
+        before one of yours or a free agent. Only players clearing at the next
+        run whose game has not kicked off by then are claimed; anyone else is
+        passed over for whoever follows him. A kicker or defense need replaces
+        the one you carry, and is left out where he has played by the run.
 
-        `drop_order` is the players you would give up, least valuable first,
-        and `bench_pickups` the players on waivers for the bench, best first,
-        each claimable at the next run: both from the bench review. A kicker or defense need replaces the one
-        you carry at that position, who is never spent on any other claim. A
-        drop whose game this week has started before the run stays on the
-        roster until ESPN turns the week over at its Tuesday run, so he is
-        skipped.
+        A need's targets all give up the same drop, so one lands at most; past
+        the drops, a claim needs a free place. Past 20 claims the list is cut,
+        and `cut` counts what went: a pickup's lower drops first, then the
+        deepest fallbacks of the latest needs, so the cut changes who leaves
+        rather than who arrives.
 
-        `order` sets the order the claims are tried in, each step naming a
-        need or a pickup by the `chain` its claims carry and, for a need, how
-        many of its next targets to `take`, all the rest where none is given.
-        It defaults to every need, most valuable first, then every pickup. A
-        need or pickup left out is not claimed. Each need gives up the least
-        valuable drop the claims ahead of it cannot have spent, so its targets
-        all give up the same player and one lands at most; a need split by the
-        order keeps that drop for its later targets. Each pickup gives up
-        whoever is least valuable when his turn comes, one claim per drop he
-        could still find there. Past the drops, a claim needs a free place.
-
-        Past 20 claims the list is cut, and `cut` counts what went: a pickup's
-        lower drops first, the least valuable first and the latest pickup first
-        among them, then the deepest fallbacks of the latest needs. A pickup
-        keeps his highest drop, which is always there when he is tried, so the
-        cut changes who leaves rather than who arrives; a need keeps its first
-        choice.
-
-        `claims` is the list to file, the first tried first. Each claims `add`
-        and gives up `drop`, null where it needs a free place, with the ids
-        `espn_submit_waiver_claim` takes. `problems` is what the list cannot
-        fix by itself: an ineligible player in injured reserve, which makes
-        every claim fail until he leaves it, a target who is a free agent, or a
-        list still past 20.
-
-        Only a league settling claims on waiver order is answered: one pricing
-        them in budget or running no waivers is refused. So is a drop not on
-        your roster or named twice, a bench pickup not claimable at the next
-        run, a player ESPN does not know, and an order naming no need or pickup or asking a
-        need for more targets than it has.
+        `claims` is the list to file, the first tried first, with the ids
+        `espn_submit_waiver_claim` takes; `drop` is null where it needs a free
+        place. `problems` is what the list cannot fix by itself: an ineligible
+        player in injured reserve, which makes every claim fail until he leaves
+        it, a target who is a free agent and is added first, or a list still
+        past 20.
         """
         installation = read_installation()
         solve = await week_solve(installation)
@@ -4137,58 +4008,28 @@ def build_server(
     async def fantasy_calculate_fab_context() -> FabContext:
         """What each team can still spend, and what has been bid in this league.
 
-        Only a league that prices its claims in budget is answered here. One
-        that settles them on waiver position is
-        `fantasy_calculate_waiver_priority_context` and one that runs no
-        waivers takes an available player outright, and both are refused rather
-        than answered: a bid and an order position are different resources, and
-        neither reasoning survives being carried to the other.
-
-        A bid is three judgements and this answers none of them. The ceiling is
-        the most this roster and this objective make a player worth, and it is
-        settled before the market is looked at. The market range is what the
-        rest of the league would plausibly pay. The bid itself is chosen last,
-        at or below the ceiling, and never raised to look certain.
+        A league settling claims on waiver position, which
+        `fantasy_calculate_waiver_priority_context` answers, or running no
+        waivers is refused.
 
         `budget` is what every team began the season with and `minimum_bid` the
-        least ESPN accepts. Both bounds are enforced on submission, so a bid
-        outside either is refused rather than lost. State a figure against both
-        denominators when you name one: it is one share of the season's budget
-        and a different share of what is left.
+        least ESPN accepts; a bid outside either is refused on submission.
+        State a figure as a share of both the season's budget and what is left.
 
-        `teams` carries each team's `spent` and `remaining`. `spent` is ESPN's
-        own count of budget gone, and the counter beside it for acquisitions is
-        known to stay at zero through successful ones, so treat a league-wide
-        row of zeroes as possibly the counter rather than as a league that has
-        not bid.
+        `spent` is ESPN's own count, and ESPN's count of acquisitions is known
+        to stay at zero through successful claims, so `spent` at zero across
+        the league may be a stuck counter rather than a league that has not
+        bid.
 
-        `committed` is what your own outstanding claims would spend, and your
-        `remaining` already has it taken out. It is one figure rather than a
-        column because ESPN shows a team its own pending claims and no other
-        team's, which leaves every other team's `remaining` the most it could
-        bring rather than what it has kept back. Filing a claim holds nothing
-        against a budget, so a figure read off `spent` alone offers money
-        already promised.
+        `committed` is what your own outstanding claims would spend, already
+        taken out of your `remaining`. ESPN shows no team another's pending
+        claims, so every other team's `remaining` is the most it could bring,
+        not what it has kept back.
 
-        `bids` is every claim this account can see, newest first, and
-        `bids_seen` how many there were before the cap. Executed transactions
-        reach every member while a pending claim reaches only the team that
-        filed it, so this is your own outstanding claims beside what the league
-        has already done, each claim once however many views carry it.
-
-        `status` is what became of that claim, taken from the record that
-        resolved it, since resolving one never rewrites the claim itself. A
-        claim still reading `PENDING` is either outstanding or was defeated,
-        which ESPN does not separate: it writes nothing when a claim loses.
-        `bid` stays the amount that was offered even where the claim was
-        cancelled, the cancelling record carrying no bid of its own.
-
-        These are the closest thing to a comparable price this league
-        publishes, and they come before any prior about what a player goes for
-        in general.
-
-        `acquisition_type` is ESPN's own token, and it says when a player
-        reaches waivers rather than how a claim is settled.
+        `bids` is your outstanding claims beside the claims the league has
+        executed, newest first. A `status` still reading `PENDING` is either
+        outstanding or was defeated, which ESPN does not separate. `bid` stays
+        the amount offered even where the claim was cancelled.
         """
         installation = read_installation()
         league = await league_of(installation)

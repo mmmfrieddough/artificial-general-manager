@@ -286,6 +286,27 @@ class PlayerWeek:
 
 type PlayerPool = Literal["available", "rostered", "all"]
 type PlayerSort = Literal["above_line", "line_gap", "week", "owned"]
+OfferId = Annotated[
+    str,
+    Field(
+        description="The offer's own id, as `espn_get_pending_transactions` reports it."
+    ),
+]
+PlayerOnWaivers = Annotated[
+    int,
+    Field(
+        description="A player whose `status` is `waivers`, as `espn_find_players` reports him."
+    ),
+]
+RosteredPlayer = Annotated[
+    int,
+    Field(
+        description=(
+            "A player on your roster, checked against it as it stands when this"
+            " runs; one it does not hold is refused."
+        )
+    ),
+]
 
 IN_DOUBT: frozenset[str] = frozenset(("QUESTIONABLE", "DOUBTFUL", "OUT"))
 """ESPN's designations for a starter who may sit. It reverts last week's Out to
@@ -1852,59 +1873,27 @@ def build_server(
     async def espn_get_league_settings() -> LeagueSettings:
         """The rules this league enforces, as ESPN holds them.
 
-        `scoring_type` is ESPN's own token for how a matchup is decided, and
-        `scoring` carries one entry per category the league scores, named as
-        ESPN's own scoring page names it. `points` is awarded per unit of that
-        category. `by_position` scores it differently for the positions it
-        names, and most defensive categories are scored that way alone, with
-        `points` left at zero: reading `points` by itself gives a defence
-        nothing on those. `is_reverse` marks a category settled by league
-        ranking rather than by the stat, where `points` is not points per
-        unit. A category this does not name arrives as `stat 240`.
+        Most defensive categories in `scoring` score only through
+        `by_position`, with `points` at zero, so `points` alone gives a defence
+        nothing on them. On an `is_reverse` category, settled by league
+        ranking, `points` is not per unit.
 
-        `lineup.slots` is how many of each slot a team carries, and a slot the
-        league does not field is absent rather than present at zero. `Bench`
-        and `IR` hold a player without starting one, and every other slot
-        scores. `OP` is the only starting slot besides `QB` that a
-        quarterback is eligible for, so those two counts together are how many
-        quarterbacks the lineup can start, and `FLEX` takes none. A slot
-        arriving as `slot 22` is one nothing here has decoded: what it admits
-        is unknown, and that quarterback count cannot be read off a lineup
-        fielding one. `lineup.lineup_lock` and `lineup.roster_lock` are ESPN's
-        own tokens for when a started player and the roster itself lock, and a
-        league may set the roster one coarser than the lineup one.
+        `lineup.slots` omits a slot the league does not field. Only `QB` and
+        `OP` start a quarterback; `FLEX` takes none. A slot or category shown
+        as `slot 22` or `stat 240` is undecoded and unknown.
 
-        `acquisition.acquisition_type` is the only field saying whether the
-        league runs waivers at all rather than straight free agency. Every
-        other field in the block stays populated either way, the budget and
-        the minimum bid included where `uses_acquisition_budget` is false, so
-        a figure there is no evidence the league spends one. `waiver_hours` is
-        how long a player sits, a duration and not an hour of day. When a
-        claim processes is not a setting: `espn_get_league_overview` reports
-        the next waiver run. A claiming team drops to last whichever way
-        `waiver_order_reset` is set; true also rebuilds the order from the
-        reverse of the playoff seeding as each fantasy week opens.
-        `matchup_limit_per_scoring_period` says which of the two windows an
-        acquisition cap is spent over, and they differ wherever a matchup
-        covers more than one week. `locks_teams_not_eligible_for_place` is the
-        place behind the league's playoff transaction lock, null where the
-        league locks no team.
+        `acquisition.acquisition_type` alone says whether the league runs
+        waivers: the budget and minimum bid stay filled even where
+        `uses_acquisition_budget` is false. `waiver_hours` is a duration, and
+        `espn_get_league_overview` reports the next waiver run. A claiming
+        team drops to last either way; where `waiver_order_reset` is true, the
+        order is also rebuilt from reverse playoff seeding each week.
+        `matchup_limit_per_scoring_period` says whether an acquisition cap is
+        spent per week or per matchup. `locks_teams_not_eligible_for_place`
+        is the place behind the playoff transaction lock, null where none.
 
-        `trade.deadline` is a moment. `trade.review_window_hours` and
-        `trade.veto_votes_required` are independent numbers: ESPN reports no
-        review mode anywhere in these settings, and this pair does not encode
-        one. A window of zero is a setting a league can hold rather than a
-        sign that review is switched off.
-
-        `standings.seeding_tiebreaker` is the criterion the league separates
-        teams tied on record by first, before ESPN's fixed sequence. The two
-        matchup tie rules decide a level score in the regular season and in
-        the playoffs, `NONE` leaving it a tie, and `compares` names the slot or
-        stat a rule compares. `consolation_ladder` is whether the teams that
-        miss the playoffs play on through the playoff weeks.
-
-        A limit that is null is no limit, wherever one appears. The remaining
-        tokens are ESPN's own.
+        A `trade.review_window_hours` of zero is a setting, not review switched
+        off. A null limit is no limit.
         """
         installation = read_installation()
         league = await read_league(
@@ -1923,38 +1912,26 @@ def build_server(
     async def espn_get_standings() -> tuple[StandingsRow, ...]:
         """Every team in the league, ordered by the standing ESPN publishes.
 
-        The order is `playoff_seed`, which ESPN publishes before a game has
-        been played. Where ESPN has not seeded the league it is zero on every
-        team, and this order falls back to ESPN's own listing, which is not a
-        ranking. A record of all zeroes is a season that has not started
-        rather than a read that came back empty.
+        The order is `playoff_seed`. Where ESPN has not seeded the league it is
+        zero on every team and the order is ESPN's own listing, not a ranking.
+        A record of all zeroes is a season not yet started, not an empty read.
 
-        `is_yours` marks the team this installation manages. `team_id` is
-        what matches a row to its roster in `espn_get_all_rosters`; `abbrev`
-        is not unique, so two teams may carry the same one. `owners` are the
-        names ESPN holds for the team's owners, as typed, so one can be a
-        placeholder; it is empty where ESPN reports no owner. `waiver_rank`
-        is the team's place in the waiver order, `1` at the front.
-        `transactions_locked` is ESPN's own lock on the team's adds, drops and
-        trades.
+        `abbrev` is not unique; `team_id` is the identity. `owners` are names
+        as typed, so one can be a placeholder. `waiver_rank` `1` is the front
+        of the waiver order. `transactions_locked` is ESPN's own lock on the
+        team's adds, drops and trades.
 
-        `weekly_scores` is what the team scored in each week ESPN has
-        settled, in order. The week in progress is not there, and neither is
-        a matchup period covering two weeks, whose score is a total over both.
+        `weekly_scores` holds each week ESPN has settled, in order: not the
+        week in progress, and not a matchup period covering two weeks.
 
-        `head_to_head` is the team's regular-season record against each
-        opponent it has met, by `opponent_team_id`. `division` and
-        `division_record` are null in a league without divisions; elsewhere
-        the record is ESPN's count against the rest of the team's division.
+        `head_to_head` is the regular-season record against each opponent met.
 
-        `playoff_outlook` is ESPN's own. `clinch` is `UNKNOWN` while nothing
-        is settled and `ELIMINATED` once the playoffs are out of reach, and
-        otherwise names what the team has secured: `PLAYOFFS` a berth,
-        `DIVISION` its division, `TOP_SEED` the first seed, each with a `_BYE`
-        suffix where a first-round bye comes with it, and `BYE` alone.
+        `playoff_outlook` is ESPN's own, null where ESPN sent none. `clinch` is
+        `UNKNOWN` while nothing is settled, `ELIMINATED` once out of reach, and
+        otherwise what is secured: `PLAYOFFS`, `DIVISION` or `TOP_SEED`, with a
+        `_BYE` suffix where a first-round bye comes with it, or `BYE` alone.
         `playoff_chance` runs from 0 to 1, and `likely_record` is the final
         regular-season record ESPN's simulation lands on most often.
-        `playoff_outlook` is null where ESPN sent none.
         """
         installation = read_installation()
         schedule, teams = await schedule_and_teams(installation)
@@ -2000,48 +1977,42 @@ def build_server(
 
     @server.tool()
     async def espn_get_matchups(
-        matchup_period: Annotated[int | None, Field(ge=1)] = None,
+        matchup_period: Annotated[
+            int | None,
+            Field(
+                ge=1,
+                description=(
+                    "The period the league is on unless named; pass an earlier"
+                    " one for a past matchup. A matchup period is not a week: a"
+                    " playoff round can count two, and the week the league is on"
+                    " is `current_scoring_period` from"
+                    " `espn_get_league_overview`."
+                ),
+            ),
+        ] = None,
     ) -> MatchupReport:
         """Who played whom in one matchup period, and what each side scored.
 
-        Defaults to the period the league is on. Pass an earlier one to answer
-        what a past matchup did. A matchup period is not a week:
-        `scoring_periods` names the weeks this one counts, a playoff round can
-        count two, and the week the league is on comes from
-        `espn_get_league_overview` as `current_scoring_period` rather than
-        from here.
+        `points` is kept current while the period is played, and a period not
+        yet started is a real zero. `projected_points` is the points scored
+        plus ESPN's pregame projection for what is still to play;
+        `pregame_projected_points` is ESPN's projection from before the
+        period's first game, never revised. ESPN projects only the period in
+        progress, so a null on another says nothing about the team.
 
-        `points` is what a side has scored in this period, kept current while
-        the period is played, and a period whose games have not started is a
-        real zero rather than a figure nobody published.
-        `projected_points` is ESPN's projection as play stands: the points
-        already scored plus the pregame projection for what is still to be
-        played. `pregame_projected_points` is ESPN's projection from before
-        the period's first game, which it does not revise as games are played.
-        ESPN projects the period in progress and no other, so a null on any
-        other period says nothing about the team.
+        `win_probability` is ESPN's own chance, 0 to 1, for the period in
+        progress only. ESPN builds it as though every starter on a side has his
+        best week at once, so it sits too close to even:
+        `fantasy_calculate_win_chance` is the calculated chance for the same
+        matchup, and the two are different figures.
 
-        `win_probability` is ESPN's own chance, from 0 to 1, that the side
-        wins, served for the period in progress only. ESPN builds it as though
-        every starter on a side has his best week at once, so it sits too
-        close to even: `fantasy_calculate_win_chance` is the calculated chance
-        for the same matchup, and the two are different figures.
+        `away` is null where a team is unpaired: a fantasy bye, nothing to do
+        with an NFL bye. `winner` is ESPN's own token, `UNDECIDED` until the
+        period is settled. ESPN never decides a bye. `playoff_bracket` is
+        null where ESPN names none, as in the regular season.
 
-        `away` is null where the period left a team unpaired. That is a
-        fantasy bye, meaning a week with no opponent and nothing to do with
-        the NFL bye week a player carries on `espn_get_roster`. ESPN never
-        decides a bye.
-
-        `winner` is ESPN's own token, `UNDECIDED` until the period is settled,
-        and what it reads then is not a set this states. `is_yours` marks the
-        team this installation manages, and `team_id` matches a side to its
-        standings row and its roster. `playoff_bracket` names a playoff
-        matchup's bracket as ESPN's playoffs page heads it, and is null where
-        ESPN names none, as in the regular season.
-
-        A period ESPN has published no matchups for is refused rather than
-        answered, which is what a playoff round looks like before the bracket
-        that fills it is determined.
+        A period ESPN has published no matchups for is refused, which is what a
+        playoff round looks like before its bracket is determined.
         """
         installation = read_installation()
         schedule, teams = await schedule_and_teams(installation)
@@ -2075,8 +2046,27 @@ def build_server(
 
     @server.tool()
     async def espn_get_box_score(
-        week: Annotated[int | None, Field(ge=1)] = None,
-        team_id: int | None = None,
+        week: Annotated[
+            int | None,
+            Field(
+                ge=1,
+                description=(
+                    "An NFL week of this league's season, the one the league is"
+                    " on unless named. A past week shows each lineup as it stood"
+                    " then, and a week to come as it stands now. A matchup period"
+                    " covering two weeks is read one week at a time."
+                ),
+            ),
+        ] = None,
+        team_id: Annotated[
+            int | None,
+            Field(
+                description=(
+                    "Picks the matchup this team plays, by the `team_id` on its"
+                    " standings row; yours unless named."
+                ),
+            ),
+        ] = None,
     ) -> BoxScoreReport:
         """One matchup's box score for one week: both lineups slot by slot,
         with each player's projection for the week beside what he scored.
@@ -2086,34 +2076,21 @@ def build_server(
         matchup's score at once, and `espn_get_roster` the lineup as it
         stands now.
 
-        `week` is an NFL week of this league's season, the one the league is
-        on unless named. `team_id` picks the matchup that team plays, yours
-        unless named, by the `team_id` on its standings row. A past week shows
-        each lineup as it stood that week, and a week still to come shows it as
-        it stands now. A matchup period covering two weeks is read one week at
-        a time, and `matchup_period` names the period the week belongs to.
-
-        `home` and `away` are the two sides, and `is_yours` marks your team.
-        `away` is null where the period left the team unpaired, a fantasy bye.
-
-        `points` on a side is what its starters scored in the week, so far
-        while it is played, and null for a week not yet started.
-        `projected_points` on a side is ESPN's pregame projection for its
-        starters, which it does not revise as games are played.
+        `away` is null on a fantasy bye. A side's `points` is what its starters
+        scored, null before the week starts; its `projected_points` is ESPN's
+        pregame projection for them, never revised during play.
 
         `lineup` runs the starters in slot order, then the bench and injured
-        reserve. `slot` is where the player sat that week. A starting slot
-        nobody filled is a row whose `player_id` is null; it scored nothing.
+        reserve. A starting slot nobody filled has a null `player_id` and
+        scored nothing. A row's `projected_points` is null where ESPN projected
+        nothing, which counts as zero. A bench player's `points` are what he
+        would have added had he started. **A null `points` is unknown, never
+        zero**: before his game, in his team's bye week, and in a week he did
+        not play.
 
-        `projected_points` on a row is ESPN's pregame projection for him that
-        week, null where ESPN projected nothing for him, which counts as zero.
-        `points` is what he scored in it, so far while his game is played, and
-        a bench player's points are what he would have added had he started.
-        **A null `points` is unknown, never zero**: before his game, in his
-        team's bye week, and in a week he did not play.
-
-        `freshness` reads as `espn_find_players` describes it, and is null on a
-        seat nobody filled.
+        `freshness` is this system's judgement, not ESPN's, of whether the
+        projection has taken in his latest game, null on an empty seat;
+        `unchecked` means the check could not run.
         """
         installation = read_installation()
         names = await league_names(installation, holders=False)
@@ -2178,9 +2155,7 @@ def build_server(
         bracket; it is null where ESPN names none, as in the regular season.
 
         `away_team` is null where the period left a team unpaired, a fantasy
-        bye rather than an NFL one. `involves_you` marks the fixtures this
-        installation's own team plays, and `home_team_id` and `away_team_id`
-        match a side to its standings row and its roster.
+        bye rather than an NFL one. `involves_you` marks your team's fixtures.
         """
         installation = read_installation()
         schedule, teams = await schedule_and_teams(installation)
@@ -2205,44 +2180,29 @@ def build_server(
     async def espn_get_pending_transactions() -> tuple[PendingTransaction, ...]:
         """What is still outstanding, as far as this account can see it.
 
-        A waiver claim is visible only to the team that filed it, so a claim
-        another team has in is absent here rather than settled, and nothing
-        distinguishes the two. Trades this account is party to do arrive.
+        A waiver claim is visible only to the team that filed it, so another
+        team's claim is absent rather than settled. Trades this account is
+        party to do arrive. An empty result is the dependable sign that nothing
+        this account can see is outstanding.
 
-        An empty result is the dependable sign that nothing this account can
-        see is outstanding.
+        `stage` names the view rather than the transaction and differs for one
+        id in the history: match records by `transaction_id`.
 
-        `stage` is ESPN's own token for the view being read rather than a
-        property of the transaction, and one id reports a different token in
-        the history. Matching a record across the two views on it mismatches;
-        `transaction_id` is the identity that holds.
+        `team_id` is the team that filed it, so an offer made to you reads
+        `is_yours` false. In `moves`, a null team is the free-agent pool.
 
-        `team_id` is the team that filed the transaction and `is_yours` marks
-        it as this installation's own, so a trade offered to you is another
-        team's record and reads false.
+        `bid_amount` is null where the league does not bid, which is not a bid
+        of nothing; on a trade it means nothing.
 
-        `moves` is what the transaction does, one entry per player, each named
-        beside his `player_id`. `from_team` and `to_team` name the sides he
-        leaves and joins, and are null on the side that is the free-agent pool
-        rather than a team, whose id is `0`. The ids match a team to its
-        standings row.
+        `claim_order` is where one of your claims stands among yours, `1`
+        first, and a new claim goes in last. In a league that bids, read it
+        beside `bid_amount`: how ESPN orders claims beside bids is not
+        established.
 
-        `bid_amount` is null where this league does not acquire on a budget,
-        which is not a bid of nothing. Where it does, zero is a real bid and
-        one a league with no minimum accepts. ESPN carries the field on every
-        record including a trade, where it is always zero and means nothing.
-
-        `claim_order` is where one of your waiver claims stands among your
-        own, `1` first, and null on everything else. A new claim goes in at the
-        end, and `espn_reorder_waiver_claims` changes the order. In a league
-        that bids, how ESPN numbers claims beside their bids is not
-        established, so read it there alongside `bid_amount`.
-
-        `proposed_at` is when the transaction was filed. `processes_at` is when
-        ESPN is due to act on it: on a waiver claim the run it processes at,
-        and on an accepted trade the end of its review, when it executes
-        unless a veto ends it first. `expires_at` is when an offer nobody has
-        answered lapses. Each is null where ESPN publishes none.
+        `processes_at` is when ESPN is due to act: a claim's waiver run, or the
+        end of an accepted trade's review, when it executes unless vetoed.
+        `expires_at` is when an unanswered offer lapses. Each is null where
+        ESPN publishes none.
         """
         installation = read_installation()
         season, league_id = installation.season, installation.league_id
@@ -2269,88 +2229,93 @@ def build_server(
 
     @server.tool()
     async def espn_get_league_activity(
-        kinds: Sequence[ActivityKind] | None = None,
-        team_id: int | None = None,
-        player_id: int | None = None,
-        transaction_id: str | None = None,
-        since_week: Annotated[int | None, Field(ge=1)] = None,
-        limit: Annotated[int, Field(ge=1, le=40)] = 15,
+        kinds: Annotated[
+            Sequence[ActivityKind] | None,
+            Field(
+                description=(
+                    "Which moves to show: `add_drop` (a free-agent add, a drop,"
+                    " or both at once), `waiver_claim`, `trade`, `settings` (a"
+                    " change to the league's settings), `lineup` and `draft`."
+                    " Left out, the first four."
+                ),
+            ),
+        ] = None,
+        team_id: Annotated[
+            int | None,
+            Field(
+                description=(
+                    "Keeps the moves this team filed or that took a player to or"
+                    " from it, by the `team_id` on its standings row."
+                ),
+            ),
+        ] = None,
+        player_id: Annotated[
+            int | None,
+            Field(
+                description=(
+                    "Keeps the moves involving this player, which is how to ask"
+                    " what happened to him."
+                ),
+            ),
+        ] = None,
+        transaction_id: Annotated[
+            str | None,
+            Field(
+                description=(
+                    "Finds the one row this id belongs to, whatever its kind: the"
+                    " move's own id, or that of a record that settled it, such as"
+                    " the run that granted a claim, which is the id an event"
+                    " names."
+                ),
+            ),
+        ] = None,
+        since_week: Annotated[
+            int | None,
+            Field(
+                ge=1,
+                description=(
+                    "Reads back to this week rather than stopping once `limit`"
+                    " rows match; `limit` then keeps the newest."
+                ),
+            ),
+        ] = None,
+        limit: Annotated[
+            int,
+            Field(
+                ge=1,
+                le=40,
+                description=(
+                    "Rows to return. Without `since_week` this reads back one"
+                    " week at a time from the week the league is on, until this"
+                    " many match or the season's first week is read. Every week"
+                    " read is one request to ESPN, so a narrow filter over a long"
+                    " season costs more than a broad one."
+                ),
+            ),
+        ] = 15,
     ) -> tuple[ActivityRow, ...]:
         """What the league has done, one row per move, newest first.
 
-        What is still waiting on an answer or a run is
-        `espn_get_pending_transactions`, which is the dependable view of that.
+        What still waits on an answer or a run is
+        `espn_get_pending_transactions`, the dependable view of that. This is
+        the reading account's history: another team's waiver claim appears
+        only once it has run or been withdrawn. Trades between other teams and
+        settings changes come from the league's activity feed.
 
-        `kinds` picks what to show: `add_drop` (a free-agent add, a drop, or
-        both at once), `waiver_claim`, `trade`, `settings` (a change to the
-        league's settings), `lineup` and `draft`. Left out, it shows the first
-        four. `team_id` keeps the moves that team
-        filed or that took a player to or from it, and `player_id` the moves
-        involving that player, which is how to ask what happened to him.
-        `transaction_id` finds the one row an id belongs to, whatever its kind:
-        the move's own id, or the id of a record that settled it, such as the
-        run that granted a claim, which is the id an event names.
+        `outcome`: adds, drops, lineup changes and picks are `executed` when
+        filed. A claim is `pending`, then `granted` or `failed` with ESPN's
+        reason in `detail`, or `canceled` by its filer. A trade is `pending`
+        while unanswered and `accepted` during review, then `executed`,
+        `vetoed`, `declined`, `withdrawn` by its proposer, `lapsed`, or
+        `canceled` by ESPN. A `settings` row's `detail` names each setting with
+        its old and new value.
 
-        ESPN keeps the history by week. This reads back one week at a time
-        from the week the league is on, until `limit` rows match or the
-        season's first week has been read. `since_week` reads back to that
-        week instead, and `limit` then keeps the newest. Every week read is
-        one request to ESPN, so a narrow filter over a long season costs more
-        than a broad one.
-
-        This is the reading account's history rather than the league's:
-        another team's waiver claim is absent while it waits, and appears only
-        once it has run or been withdrawn. A trade between two other teams
-        takes its players and its end from the league's activity feed, as do
-        settings changes, and the feed is read back as far as the history was.
-
-        `outcome` is what became of the move. An add or drop, a lineup
-        change and a draft pick are `executed` when filed. A waiver claim is
-        `pending` until its run, then `granted` or `failed`, with ESPN's own
-        reason in `detail`; a claim its filer withdrew is `canceled`. A trade
-        is `pending` while the offer is unanswered and `accepted` while it
-        waits out the league's review, then `executed`, `vetoed`, `declined`
-        by the team it was offered to, `withdrawn` by its proposer, `lapsed`
-        unanswered, or `canceled` by ESPN before it lapsed. A settings change
-        is `changed`. Anything else carries ESPN's own status, lowercased.
-
-        `team_id` and `team_name` are the team that filed it, and `is_yours`
-        marks this installation's own, so an offer made to you is another
-        team's row.
-
-        `settled_at` is when its outcome happened, null while pending or
-        accepted. Rows are ordered by `settled_at`, or `filed_at` where nothing
-        has settled, so a claim filed last week and granted last night counts
-        as last night. `due_at` is when ESPN is due to act: the run a pending
-        claim processes at, or the end of an accepted trade's review, when it
-        executes unless a veto ends it first. It is null otherwise, and
-        wherever ESPN publishes none.
-
-        `accepted_at` is when a trade was accepted, and `veto_votes` each
-        team's vote to veto it with when it was cast.
-
-        A `settings` row has `detail` naming each setting changed with its
-        old and new value: a number as ESPN gives it, a draft date as a time,
-        and anything else quoted. `team_id` and `team_name` are the team of
-        the member who changed it, null where that member holds none. It has no `scoring_period` and no moves.
-
-        `bid_amount` is null where this league does not acquire on a budget.
-        Where it does, ESPN carries it on every row including a trade, where
-        it is zero and means nothing.
-
-        `moves` is what the transaction moved or would have moved, one entry
-        per player, each named beside his `player_id`. `action` is ESPN's own
-        token: `ADD`, `DROP`, `TRADE`, `DRAFT` or `LINEUP`. `from_team` and
-        `to_team` name the sides, and are null for the free-agent pool, whose
-        id is `0`. A `LINEUP` move names no team, since the row's own team is
-        the one it moves within, and is the only move carrying `from_slot` and
-        `to_slot`. On a row that did not go through, the moves are what was
-        asked for and never happened.
-
-        A transaction whose own record was not read, because it lies in a week
-        not read or because ESPN shows this account only what answered it,
-        appears built from that answer, and its `filed_at` is then when the
-        answer was filed.
+        `team_id` is the filer, so an offer made to you is another team's row.
+        `bid_amount` means nothing on a trade. Rows are ordered by
+        `settled_at`, else `filed_at`. On a row that did not go through,
+        `moves` were asked for and never happened. A row whose own record was
+        not read is built from what answered it, and its `filed_at` is then
+        that answer's.
         """
         installation = read_installation()
         season, league_id = installation.season, installation.league_id
@@ -2537,54 +2502,39 @@ def build_server(
             return {}
 
     @server.tool()
-    async def espn_get_roster(team_id: int | None = None) -> TeamRoster:
+    async def espn_get_roster(
+        team_id: Annotated[
+            int | None,
+            Field(
+                description=(
+                    "Any team, by the `team_id` on its standings row; yours unless"
+                    " named."
+                ),
+            ),
+        ] = None,
+    ) -> TeamRoster:
         """One team's roster as it currently stands, bench and all.
 
-        Yours where no `team_id` is given, and any other team by the `team_id`
-        on its standings row.
+        Starters come first, then the bench, then injured reserve. `eligible`
+        is where this league could start him, which `position` does not
+        settle. `slot 22` is a slot this does not name.
 
-        `slot` is where the player sits now, and the order runs starters,
-        then bench, then injured reserve. `eligible` is where else this
-        league's lineup could start him, which `position` does not settle: the
-        flex slots admit different sets, and a player can be eligible at more
-        than one position. A slot ESPN defines and this does not name arrives
-        as `slot 22`.
-
-        `injury` is ESPN's own designation, absent on every defence and on a
-        player it publishes none for, which is unknown rather than available.
-        `locks` names what has already closed for this player, and is empty
-        while nothing has.
-
-        `bye_week` is the week this player's NFL team does not play, the same
-        week for every player on that team, and it is null where ESPN
-        publishes no bye for the team he is listed under, which is unknown
-        rather than a player who plays every week. Compare it against
-        `scoring_period` rather than against a matchup period, which can cover
-        two. It is what to read to plan a week ahead; `game` is what the period
-        in front of you holds.
-
-        `game` is what this player's NFL team does in `scoring_period`, and
-        `kind` says which of three things that is. `scheduled` carries the
-        `opponent` and whether the player is at home. `bye` is the week his
-        team sits out. `not_published` is a week ESPN lists no game for, which
+        An absent `injury` is unknown rather than available, and is absent on
+        every defence. A null `bye_week` is unknown rather than no bye; compare
+        it with `scoring_period`, not a matchup period. `game` is what his team
+        does in `scoring_period`: `scheduled`, `bye`, or `not_published`, which
         is unknown rather than a week off. A missing projection settles none of
-        the three.
+        them, and a null `kickoff` is a game not yet timed, still a game.
 
-        `kickoff` is the scheduled start of that game, and it is null on a
-        scheduled game ESPN has not timed yet, which is most of the
-        last weeks of the season until the NFL sets them. A game with no
-        kickoff is still a game he plays.
+        `projected_points` is ESPN's pregame projection for `scoring_period`,
+        never revised during play, and null where ESPN published none, which
+        counts as zero. A null `current_period_points` is unknown rather than
+        zero. Another week's projection comes from `espn_get_projections`, and
+        every other figure from `espn_get_player`.
 
-        `projected_points` is ESPN's pregame projection for the scoring period
-        `scoring_period` names, which it does not revise as games are played,
-        and is null where ESPN published none, which counts as zero.
-        `current_period_points` is what the player has scored in that period
-        so far, and is null before his game or where ESPN published no figure,
-        which is unknown rather than zero. Another week's
-        projection comes from `espn_get_projections`, and every other figure
-        from `espn_get_player`.
-
-        `freshness` reads as `espn_find_players` describes it.
+        `freshness` is this system's judgement, not ESPN's, of whether the
+        projection has taken in his latest game; `unchecked` means the check
+        could not run.
         """
         installation = read_installation()
         names = await league_names(installation)
@@ -2703,127 +2653,129 @@ def build_server(
 
     @server.tool()
     async def espn_find_players(
-        positions: Annotated[Sequence[str] | None, Field(min_length=1)] = None,
-        pool: PlayerPool | None = None,
-        team_id: int | None = None,
-        name: Annotated[str | None, Field(min_length=1)] = None,
-        sort: PlayerSort = "above_line",
-        behind_starter_in_doubt: bool = False,
-        week: Annotated[int | None, Field(ge=1)] = None,
-        limit: Annotated[int, Field(ge=1, le=50)] = 10,
-        offset: Annotated[int, Field(ge=0)] = 0,
+        positions: Annotated[
+            Sequence[str] | None,
+            Field(
+                min_length=1,
+                description=(
+                    "Lineup slots as `espn_get_league_settings` names them,"
+                    " keeping the players this league could start there, which is"
+                    " wider than a listed position: `FLEX` takes everyone the flex"
+                    " admits. Each slot is a group of its own, in the order named,"
+                    " and `limit` and `offset` apply to each, so a player eligible"
+                    " at two appears in both. Left out, one group covers every"
+                    " position. The slots named times `limit` cannot pass 60."
+                ),
+            ),
+        ] = None,
+        pool: Annotated[
+            PlayerPool | None,
+            Field(
+                description=(
+                    "`available` (free agents and players on waivers together),"
+                    " `rostered` (held by a team), or `all`. Defaults to"
+                    " `available`, except that a `name` or a `team_id` with no"
+                    " `pool` looks at everyone."
+                ),
+            ),
+        ] = None,
+        team_id: Annotated[
+            int | None,
+            Field(
+                description=(
+                    "Keeps one fantasy team's players, by the `team_id` on its"
+                    " standings row."
+                ),
+            ),
+        ] = None,
+        name: Annotated[
+            str | None,
+            Field(
+                min_length=1,
+                description=(
+                    "Keeps players whose name contains every word given, ignoring"
+                    " case, accents and punctuation: `pineiro` finds Eddy Piñeiro"
+                    " and `aj brown` finds A.J. Brown."
+                ),
+            ),
+        ] = None,
+        sort: Annotated[
+            PlayerSort,
+            Field(
+                description=(
+                    "Orders each group highest first: `above_line` by"
+                    " `expected_points_above_line`, then `line_gap` among players"
+                    " level on it; `line_gap` by that alone; `week` by"
+                    " `projected_points`, a missing one counting as zero; `owned`"
+                    " by `percent_owned`. A player with no figure for the sort"
+                    " comes last and ties go by `player_id`, so the order holds"
+                    " between calls: reach the rest of a group with `offset`"
+                    " rather than a larger `limit`."
+                ),
+            ),
+        ] = "above_line",
+        behind_starter_in_doubt: Annotated[
+            bool,
+            Field(
+                description=(
+                    "Keeps only the players next in line behind a club-mate ESPN"
+                    " still projects as his club's top player at the position"
+                    " while designating him questionable, doubtful or out, for"
+                    " the week the league is on alone, and fills each one's"
+                    " `if_starter_out`: this system's estimate of what ESPN will"
+                    " project him once it rules `starter` out, in that branch"
+                    " only, in the shape `estimate_if_out` on"
+                    " `espn_get_projections` describes for `if_out`. A club-mate"
+                    " who did more of the last game's work may appear too,"
+                    " `named_by` `last game`."
+                ),
+            ),
+        ] = False,
+        week: Annotated[
+            int | None,
+            Field(
+                ge=1,
+                description=(
+                    "The week of this league's season each row's `game` and"
+                    " `projected_points` describe, the one the league is on unless"
+                    " named. It never changes who is in the pool."
+                ),
+            ),
+        ] = None,
+        limit: Annotated[
+            int,
+            Field(ge=1, le=50, description="Players in each group."),
+        ] = 10,
+        offset: Annotated[
+            int,
+            Field(ge=0, description="Players to skip in each group."),
+        ] = 0,
     ) -> PlayerList:
         """The league's players list, filtered and sorted.
 
-        What answers who is the best available at a position, who sits on
-        waivers, and which id belongs to a name you have. `espn_get_player` is
-        one player's full card, and `espn_get_projections` his projection for
-        weeks other than this one.
+        Who is the best available at a position, who is on waivers, and which
+        id a name belongs to. `espn_get_player` is one player's card, and
+        `espn_get_projections` other weeks.
 
-        `pool` is `available` (free agents and players on waivers together),
-        `rostered` (held by a team), or `all`. It defaults to `available`,
-        except that a `name` or a `team_id` with no `pool` looks at everyone.
+        A `status` of `free agent` is added outright and `waivers` claimed, at
+        the run `waiver_clears_at` names.
 
-        `name` searches by name, ignoring case, accents and punctuation, and
-        keeps a player whose name contains every word given: `pineiro` finds
-        Eddy Piñeiro and `aj brown` finds A.J. Brown. `team_id` keeps one
-        fantasy team's players, by the `team_id` on its standings row.
+        `rest_of_season` reads each week to the league's last against his
+        position's starter line. `games` leaves out a bye, a game already
+        kicked off, and a week projected under a tenth of his typical one.
+        `line_gap` is his average gap to the line per game.
+        `points_above_line` sums what each week projects above the line, a week
+        below adding nothing, and `expected_points_above_line` discounts that
+        at his position's measured rate of games missed.
 
-        `behind_starter_in_doubt` keeps only the players next in line behind a
-        club-mate ESPN still projects as his club's top player at the position
-        while designating him questionable, doubtful or out, for the week the
-        league is on alone, and fills each one's `if_starter_out`: what ESPN
-        can be expected to project him once it rules `starter` out, read as
-        `espn_get_projections` describes an entry of `if_out`, so a club-mate
-        who did more of the last game's work may appear too, `named_by` `last
-        game`. It is his figure in the branch where the starter sits, and only
-        that branch. Otherwise `if_starter_out` is null.
+        An absent `injury` and a `game` of `not_published` are unknown.
+        `percent_owned` is the market's view, not a forecast, and
+        `age_seconds` above zero a figure ESPN has not confirmed now.
 
-        `positions` names lineup slots as `espn_get_league_settings` names
-        them, and keeps the players this league could start there, which is
-        wider than the position a player is listed at: `FLEX` takes everyone
-        the flex admits. Each slot named is a group of its own, in the order
-        named, and `limit` and `offset` apply to each, so a player eligible at
-        two named slots appears in both. Without it there is one group over
-        every position. A call returns at most 60 players over all its groups,
-        so the slots named times `limit` cannot pass 60.
-
-        `sort` orders each group highest first: `above_line` by
-        `expected_points_above_line` and, among players level on it, by
-        `line_gap`;
-        `line_gap` by that alone; `week` by `projected_points`, a missing one
-        counting as zero; `owned` by `percent_owned`. A player with no figure for the sort comes last, and
-        ties go by `player_id`, so the order holds between calls: reach the
-        rest of a group with `offset` rather than a larger `limit`.
-
-        `status` is `free agent`, `waivers`, or `rostered`: a free agent is
-        added outright and a player on waivers is claimed. `waiver_clears_at`
-        is set on a player on waivers alone: the waiver run a claim on him
-        processes at, after which he can be added outright. `fantasy_team`
-        names the team holding him.
-
-        `week` is the week of this league's season each row's `game` and
-        `projected_points` describe, the one the league is on unless named. It
-        never changes who is in the pool.
-
-        `projected_points` is ESPN's pregame projection for `week` under this
-        league's scoring, which it does not revise as games are played. It is
-        the only forecast there is, and where it is absent it counts as zero.
-        `rest_of_season` runs from the week the league is on to its final
-        scoring period and no further, and reads each week against his
-        position's line: the projection of the last player there who would
-        start if every team filled its starting slots from the whole pool by
-        that week's projections. The line follows the league's size, its
-        slots and that week's byes and absences, and never any team's roster.
-        `games` counts the weeks he is projected to play. A bye, a week ESPN
-        projects nothing for, a game already kicked off, and a week projected
-        under a tenth of his typical one, which is how ESPN has marked a week
-        it expects him to miss, are not games, so a missed week lowers
-        `games` and neither average.
-        `per_game` is his average projection over those weeks, and `line_gap`
-        his average distance from the line over them: above zero he is
-        starter quality when he plays, and below it how far short he falls.
-        `points_above_line` adds up what each of those weeks is projected above
-        its line, a week below the line adding nothing: what he is projected
-        to add to a starting lineup, so a starter out for some weeks keeps the
-        weeks he is back, and a player a point short every week has none. It
-        allows nothing for injuries still to come, and
-        `expected_points_above_line` is it discounted at his position's
-        measured rate of games missed.
-        `rest_of_season_freshness` is `freshness` for the weeks after any game
-        played, so it waits on that game whatever `week` is.
-        `percent_owned` is the share of all ESPN leagues rostering him: who the
-        market rates, not a forecast.
-
-        **A null `projected_points` is ESPN projecting nothing, which counts
-        as zero, and a null rest-of-season figure is a player with no games to
-        read it over.** A total can be negative, and each is ESPN's central
-        estimate with no spread published beside it.
-
-        `injury` is ESPN's designation, absent on every defence and on players
-        it publishes none for, which is unknown rather than available.
-
-        `game` is what his NFL team does in `week`. `scheduled` carries the
-        `opponent`, whether he is at home, and the `kickoff`, which is null
-        where the NFL has not timed the game yet. `bye` is the week his team
-        sits out. `not_published` is a week ESPN lists no game for, which is
-        unknown rather than a week off.
-
-        `age_seconds` is how long ago ESPN last confirmed these figures. Zero
-        is a figure ESPN stands behind now, and anything above it was reused.
-
-        `freshness` says whether `projected_points` has taken in the
-        player's most recent game. ESPN works each game's result into the
-        projections for the weeks after it in batches over the next day or
-        two, and a result can move them a long way. ESPN publishes nothing
-        about this: the value is this system's judgement, from how the
-        projections themselves have moved. `settled`: it has, and
-        nothing more is expected. `likely fresh`: the first update carrying it
-        has landed, though ESPN has sometimes added to it the next day. `not
-        played`, `stale` (in play), `likely stale` and `unclear`: the
-        projection may not reflect that game yet. `unchecked`: the check could
-        not run, so nothing is known either way. A kicker's verdict is his own,
-        since ESPN moves kickers in a later pass than the rest of his game.
+        `freshness` is this system's judgement, not ESPN's, of whether
+        `projected_points` has taken in his latest game, and a kicker has his
+        own; `unchecked` means the check could not run.
+        `rest_of_season_freshness` is the same for the weeks after it.
         """
         installation = read_installation()
         season = installation.season
@@ -2949,44 +2901,42 @@ def build_server(
         )
 
     @server.tool()
-    async def espn_get_player(player_id: int) -> PlayerCard:
+    async def espn_get_player(
+        player_id: Annotated[
+            int,
+            Field(
+                description=(
+                    "From `espn_find_players`, a roster, or any other result"
+                    " naming him; a defence's is negative. An id ESPN does not"
+                    " know is refused."
+                ),
+            ),
+        ],
+    ) -> PlayerCard:
         """One player's card: what ESPN publishes about him this season, under
         this league's scoring.
 
-        For when one player's detail matters. `player_id` comes from
-        `espn_find_players`, a roster, or any other result naming him, and a
-        defence carries a negative one. An id ESPN does not know is refused.
+        For when one player's detail matters. `status`, `waiver_clears_at`,
+        `percent_owned`, `injury`, `rest_of_season`, `age_seconds`,
+        `rest_of_season_freshness` and `freshness` read as `espn_find_players`
+        describes them.
 
-        `status`, `waiver_clears_at`, `fantasy_team`, `percent_owned`,
-        `injury`, `rest_of_season`, `rest_of_season_freshness`, `age_seconds`
-        and `freshness` read as `espn_find_players` describes them.
-
-        `eligible` is where this league's lineup could start him, which
-        `position` does not settle: the flex slots admit different sets. A
-        slot ESPN defines and this does not name arrives as `slot 22`. `locks`
-        names what has already closed for him, and is empty while nothing has.
-        `bye_week` is the week his NFL team does not play, null where ESPN
-        publishes no bye for the team he is listed under.
+        `eligible` is where this league could start him, which `position` does
+        not settle. `locks` names what has already closed for him. A null
+        `bye_week` is unknown rather than no bye.
 
         `projected_points` is ESPN's pregame projection for
-        `current_scoring_period`, the week the league is on, which it does not
-        revise as games are played, and is null where ESPN publishes none,
-        which counts as zero. It is the only forecast there is, and the only
-        week projected here: `espn_get_projections` is where the rest of the
-        league's weeks are.
-        `current_period_points` is what he has scored in that week so far,
-        null before his game. `season_points` is what he has scored this
-        season, a game already played this week included.
+        `current_scoring_period` alone, never revised during play, and null
+        where ESPN publishes none, which counts as zero; the league's other
+        weeks are in `espn_get_projections`. `current_period_points` is null
+        before his game, and `season_points` includes a game already played
+        this week.
 
-        `weeks` runs over this league's season, first scoring period to final.
-        `game` is what his NFL team does that week, in the shape
-        `espn_find_players` describes, and `points` is what he scored in it.
-        `points` is null for a week not yet played, a bye, and a week ESPN
-        holds no figure for.
-
-        **A null `points` is unknown, never zero.** ESPN sends a total of zero
-        for a figure it holds no data for, and this reports that as null. A
-        week really worth nothing is a real zero.
+        `weeks` runs over the league's season, each with his NFL team's `game`
+        and the `points` he scored. **A null `points` is unknown, never zero**:
+        a week not yet played, a bye, or a week ESPN holds no figure for. ESPN
+        sends zero where it holds no data, and this reports that as null, so a
+        zero here is a real one.
         """
         installation = read_installation()
         names = await league_names(installation)
@@ -3022,76 +2972,97 @@ def build_server(
     @server.tool()
     async def espn_get_projections(
         player_ids: Annotated[Sequence[int], Field(min_length=1, max_length=50)],
-        weeks: Annotated[Sequence[Annotated[int, Field(ge=1)]], Field(min_length=1)],
-        estimate_pending: bool = False,
-        estimate_if_out: bool = False,
+        weeks: Annotated[
+            Sequence[Annotated[int, Field(ge=1)]],
+            Field(
+                min_length=1,
+                description=(
+                    "Weeks of this league's season; they come back in week order."
+                    " The weeks after the current one come with the"
+                    " rest-of-season figures at no further cost, so name every one"
+                    " the question needs. Each week before the current one costs a"
+                    " read of ESPN, however many players it covers."
+                ),
+            ),
+        ],
+        estimate_pending: Annotated[
+            bool,
+            Field(
+                description=(
+                    "Fills `estimated` for each week whose projection is `likely"
+                    " stale` or `unclear`, and `estimated_per_game` where"
+                    " `rest_of_season_freshness` is: what ESPN can be expected to"
+                    " move it to once it takes in the player's last game. ESPN"
+                    " has moved each projected stat by a share of how far the"
+                    " result beat or missed it, chasing carries and targets about"
+                    " twice as far as yards and touchdowns hardly at all, so a big"
+                    " game moves a projection a point or two, not ten. A kicker, a"
+                    " defence, and a projection that already holds the game get"
+                    " none."
+                ),
+            ),
+        ] = False,
+        estimate_if_out: Annotated[
+            bool,
+            Field(
+                description=(
+                    "Fills `if_out` for a player who is his club's top projection"
+                    " at his position: what ESPN will project the club-mate who"
+                    " replaces him if it rules him out, always for the league's"
+                    " current week, `week`, whatever `weeks` names. The first"
+                    " entry's `replacement` is the club-mate ESPN projects next"
+                    " highest, `named_by` `projection`. With `basis` `rebuilt` the"
+                    " starter played the club's last game, and the replacement's"
+                    " line is rebuilt on ESPN's arithmetic from the club's lines"
+                    " and box score for it and ESPN's lines for this week, scored"
+                    " by this league's rules: a running back, receiver or tight"
+                    " end takes the share of the club's targets and carries ESPN"
+                    " hands a promoted player, at his own rates per touch, and a"
+                    " quarterback takes the club's passing at the volume and"
+                    " rates ESPN gives a promoted passer, from his own earlier"
+                    " starts where he has any. With `already promoted` the starter"
+                    " missed that game and ESPN promoted the replacement for it:"
+                    " a running back's, receiver's or tight end's shares move"
+                    " toward his shares of that game, and a quarterback's figure"
+                    " moves by how far his game beat it per touch. No estimate is"
+                    " below his figure now, which is ESPN's for the branch in"
+                    " which the starter plays. Where ESPN promoted the replacement"
+                    " named, its figure has landed from `low` to `high` eight"
+                    " times in ten on PPR scoring, so in another league every"
+                    " range is rougher. `doubt` is a sentence where ESPN may"
+                    " promote someone else, and then a second entry, `named_by`"
+                    " `last game`, may follow for the club-mate not ruled out who"
+                    " did more of that game's work: the first is the likelier,"
+                    " the second the fallback. `if_out_withheld` says why a"
+                    " player gets none: a kicker, a defence, a player ESPN no"
+                    " longer projects, a club whose last game shows no passer"
+                    " line, or a league scoring a stat the rebuilt line cannot"
+                    " carry. This reads each club's last game week once, and a"
+                    " replacement quarterback's earlier seasons until it finds"
+                    " his last start."
+                ),
+            ),
+        ] = False,
     ) -> tuple[PlayerProjections, ...]:
         """ESPN's weekly projections for named players over named weeks, to
         compare players across weeks or to look ahead.
 
         A week outside this league's season is refused, and so is an id ESPN
-        does not know. The weeks come back in week order. The weeks after the
-        current one come with the rest-of-season figures at no further cost,
-        so name every one the question needs. **A week before the current one
-        costs a read of ESPN** each, however many players it covers.
+        does not know.
 
-        `projections` maps each week named to ESPN's pregame projection for
-        it under this league's scoring, or to `bye` in the week his NFL team
-        does not play. Null is a week ESPN holds no projection for, usually
-        one it expects him to miss, which counts as zero. A defence's bye reads
-        `bye` too, although ESPN publishes a projection for it that week.
+        `projections` maps each week to ESPN's pregame projection under this
+        league's scoring, or to `bye` in his NFL team's bye week, a defence's
+        included although ESPN projects one. Null is a week ESPN holds no
+        projection for, usually one it expects him to miss, and counts as zero.
 
-        `freshness` maps each week named to how `espn_find_players` describes
-        it for that week's projection. `rest_of_season` and
+        `freshness` maps each week to this system's judgement, not ESPN's, of
+        whether that projection has taken in his latest game; `unchecked`
+        means the check could not run. `rest_of_season` and
         `rest_of_season_freshness` read as `espn_find_players` describes them.
 
-        `estimate_pending`, off unless asked, fills `estimated` for each week
-        whose projection is `likely stale` or `unclear`, and
-        `estimated_per_game` where `rest_of_season` is: what ESPN can be
-        expected to move it to once it takes in the player's last game. It is
-        this system's estimate, never ESPN's figure, and ESPN's replaces it
-        when it lands. ESPN has moved each projected stat by a share of how
-        far the result beat or missed it, chasing carries and targets about
-        twice as far as yards and touchdowns hardly at all, so a big game
-        moves a projection a point or two, not ten. A kicker or a defence gets
-        none, since theirs barely move with their own stats, and a projection
-        that already holds the game gets none.
-
-        `estimate_if_out`, off unless asked, fills `if_out` for a player who is
-        his club's top projection at his position: this system's estimate of
-        what ESPN will project the club-mate who replaces him if it rules him
-        out, always for the league's current week, `week`, whatever `weeks`
-        names. ESPN's figure replaces it when it lands. The first entry's
-        `replacement` is the club-mate ESPN projects next highest, `named_by`
-        `projection`. With `basis` `rebuilt` the starter played their club's
-        last game, and the replacement's line is rebuilt on ESPN's own
-        arithmetic from the club's lines and box score for it and ESPN's lines
-        for this week, scored by this league's rules: a running back, receiver
-        or tight end takes over the share of the club's targets and carries
-        ESPN hands a promoted player, at his own rates per touch, and a
-        quarterback takes the club's passing at the volume and rates ESPN
-        gives a promoted passer, from his own earlier starts where he has any.
-        With `already promoted` the starter missed that game and ESPN promoted
-        the replacement for it: a running back's, receiver's or tight end's
-        line is rebuilt the same way from that promotion, his shares moved
-        toward his shares of the game, and a quarterback's figure for it is
-        moved by how far his game beat it per touch. No estimate is below his
-        figure now, which is ESPN's for the branch in which the starter plays.
-        Where ESPN promoted the replacement named, its figure has landed from
-        `low` to `high` eight times in ten, measured on PPR scoring, so in
-        another league every range is rougher.
-        `doubt` is a sentence where ESPN may promote someone else instead, and
-        then a second entry, `named_by` `last game`, may follow for the
-        club-mate not ruled out who did more of the work in that game,
-        estimated the same way: the first is the likelier, the second the
-        fallback. `if_out_withheld` says why a player gets none:
-        kickers and defences get none, nor does a player ESPN no longer
-        projects, since its figures for his club-mates are then its own, nor
-        one whose club's last game shows no passer line, and a league scoring
-        a stat ESPN shows on the replacement's line that the rebuilt one
-        cannot carry gets none either. This reads each club's last game week
-        once, and a replacement quarterback's earlier seasons until it finds
-        his last start.
+        `estimated`, `estimated_per_game` and `if_out` are filled only when
+        asked. Each is this system's estimate of ESPN's coming figure, never
+        ESPN's figure, and ESPN's replaces it when it lands.
         """
         installation = read_installation()
         season = installation.season
@@ -3230,62 +3201,45 @@ def build_server(
         player_ids: Annotated[Sequence[int], Field(min_length=1, max_length=10)],
         weeks: Annotated[
             Sequence[Annotated[int, Field(ge=1, le=LAST_PROJECTED_WEEK)]] | None,
-            Field(min_length=1),
+            Field(
+                min_length=1,
+                description=(
+                    "Narrows the weekly histories to the weeks named, each present"
+                    " even where nothing was recorded; left out, every week"
+                    " recorded comes back. The season, rest-of-season and status"
+                    " histories come back whatever it names. Each week's history"
+                    " moves about two days in five, so a busy player's histories"
+                    " run to several hundred changes by December and a call"
+                    " leaving this out fits only one or two such players: name the"
+                    " weeks the question is about. A call returning more than"
+                    " 1,000 changes is refused, saying how many it holds."
+                ),
+            ),
         ] = None,
     ) -> ProjectionHistory:
         """How and when ESPN changed named players' projections and injury
-        designations this season, as this installation recorded them.
+        designations this season, as this installation recorded them: when a
+        projection moved and from what, and whether ESPN has updated a player
+        since his last game.
 
-        What answers when a projection moved and from what to what, whether a
-        designation changed beside it, and whether ESPN has updated a player
-        since his last game. The record is this installation's own, and ESPN
-        is asked only for this league's scoring.
+        The recorder polls every five minutes and keeps only changes, each
+        dated by the first poll that saw it. A change first seen at the end of
+        one of the `gaps`, stretches without a poll, may have come at any point
+        in it. Each history maps times, oldest first, to the figure from then
+        on, and its first entry may have stood before it was seen. A null in
+        `statuses` is ESPN carrying no designation.
 
-        The recorder polls ESPN every five minutes while the installation
-        runs and keeps only what changed, so a change is dated by the first
-        poll that saw it and happened after the poll before. Where that poll
-        came more than fifteen minutes earlier, the installation stopped or
-        asleep or ESPN refusing it, `gaps` lists the stretch, and a change
-        first seen at its end may have come at any point during it. Each history
-        maps those times, oldest first, to the figure from then on, kept only
-        where the figure moves to the two places ESPN shows: ESPN often revises
-        a stat behind a projection without moving this league's points that
-        far. The first entry is the first figure the recorder saw, which may
-        have stood for some time before it.
+        `weeks` maps each week to ESPN's projection, a null counting as zero.
+        `season` totals the weeks still to come.
+        `rest_of_season` is ESPN's own figure, often unchanged for weeks, not
+        the value `espn_get_projections` works out.
 
-        `weeks` maps each week to ESPN's projection for it. `season` is ESPN's
-        season projection, which totals the weeks still to come, so it falls
-        as each is played. `rest_of_season` is ESPN's own rest-of-season
-        figure, which it has left unchanged for weeks at a time, and not the
-        rest-of-season value `espn_get_projections` works out. A null figure
-        is ESPN publishing no projection, which counts as zero. `statuses`
-        maps the first designation the recorder saw and each change after it
-        to the designation from then on, null where ESPN carries none.
-
-        Each figure is the projected stat line ESPN publishes, which is the
-        same in every league, scored by this league's rules with the position
-        the record held for the player then, or else the first it held, which
-        is how ESPN reaches this league's projection too.
-
-        The `weeks` argument narrows the weekly histories to the weeks named,
-        each present even where nothing was recorded; left out, every week
-        recorded comes back. The season, rest-of-season and status histories
-        come back whatever it names. ESPN revises every week still to come in
-        batches a few times a day: each week's history moves on about two days
-        in five and the season's on most days. A busy player's histories
-        together run to several hundred changes by December, so a call that
-        leaves out `weeks` fits only one or two such players. Name the weeks
-        the question is about. A call returning more than 1,000 changes is
-        refused, saying how many it holds.
-
-        A player the recorder never saw comes back empty, which is also what
-        an id ESPN does not know looks like. `recorded_since` is when the
-        recorder's polling began this season and `last_polled` its latest
-        poll, and both are null before it has polled. Nothing after
-        `last_polled` was observed. A history can also hold figures seen
-        before polling began, so entries can predate `recorded_since`: each
-        was seen when it is dated, but how long it had stood and what it did
-        before the next entry went unobserved.
+        An unrecorded player or an unknown id comes back empty.
+        **`recorded_since` is when polling began this season**, and nothing
+        after `last_polled` was observed; both are null before any poll.
+        Entries can predate `recorded_since`: each was seen when it is dated,
+        but how long it had stood, and what it did before the next entry, went
+        unobserved.
         """
         installation = read_installation()
         season = installation.season
@@ -3361,19 +3315,10 @@ def build_server(
         and is refused here instead.
 
         It is submitted once and touches nothing but this team's own list.
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN stored the list and said so, and `board` is what it
-        stored.
-        `refused`: it did not land, and the list is as it was. `reason` names
-        the condition, and it is the only thing that does: one status covers
-        both a draft still to come and a draft already over.
-        `unacknowledged`: it may have landed. Settle it by reading the board
-        back, never by sending it again.
-        `not_submitted`: it never reached ESPN, and it is the only outcome a
-        resend is safe for. `reason` is the write mode where this installation
-        permits no writes and `cooling_down` where the adapter is holding back
-        from ESPN.
+        `board` on `accepted` is what ESPN stored. On `refused`, `reason` is
+        the only thing that names the condition: one status covers both a
+        draft still to come and a draft already over. Read the board back
+        after `unacknowledged`.
         """
         installation = read_installation()
         return await submit_draft_board(
@@ -3386,53 +3331,42 @@ def build_server(
         )
 
     @server.tool()
-    async def espn_set_lineup(placements: Sequence[SlotPlacement]) -> LineupResult:
+    async def espn_set_lineup(
+        placements: Annotated[
+            Sequence[SlotPlacement],
+            Field(
+                description=(
+                    "Every starting seat this league fields, once each, with the"
+                    " player to start there. Slots are named as"
+                    " `espn_get_league_settings` and `espn_get_roster` name them,"
+                    " and a league fielding two of a slot takes two entries under"
+                    " that name. A seat to leave empty takes a null `player_id`."
+                    " A lineup missing a seat is refused, so a partial one cannot"
+                    " bench the players it forgot; everyone rostered and not"
+                    " placed is benched. Naming a player on injured reserve is"
+                    " refused: activating him is a roster move."
+                ),
+            ),
+        ],
+    ) -> LineupResult:
         """Set your starting lineup for the week the league is on.
-
-        `placements` names every starting seat this league fields, once
-        each, with the player to start there. Slots are named as
-        `espn_get_league_settings` and `espn_get_roster` name them, and a
-        league fielding two of a slot takes two entries under that name. A
-        seat you mean to leave empty is named with a null `player_id`; the
-        platform accepts an empty seat.
-
-        A lineup that does not account for every seat is refused rather than
-        applied, so a partial one cannot quietly bench the players it forgot.
-        Everyone rostered and not placed here is benched, which is what makes
-        naming all the seats the whole of the instruction.
-
-        A player on injured reserve stays there; activating one is a roster
-        move rather than a lineup change, and naming him is refused.
 
         Nothing here checks the lineup is legal. Bring one
         `fantasy_validate_lineup_change` or `fantasy_optimize_current_lineup`
-        produced, and read what comes back rather than assuming: ESPN refuses
-        what is left, and that refusal is the only legality check on this path.
+        produced, and read what comes back rather than assuming: ESPN's refusal
+        is the only legality check on this path.
 
-        The lineup you send is applied against your roster as it stands when
-        this runs, not against an earlier reading, so it is safe close to a
-        deadline.
+        The lineup is applied against your roster as it stands when this runs,
+        not against an earlier reading, so it is safe close to a deadline.
 
         `moves` is what the change does, each player named beside his
         `player_id`, and a dry run reports it having sent nothing. Only the
-        players it names are touched. It is empty where the lineup already
-        stands as asked, and empty too where this installation permits no
-        writes.
+        players it names are touched, and it is empty where the lineup already
+        stands as asked.
 
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the change and said so. `transaction_id` is what
-        it filed the change under.
-        `refused`: it did not land, and the lineup is as it was. `reason` names
-        the condition where this can name one, and `detail` is ESPN's own words
-        for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the roster
-        back, never by sending it again.
-        `not_submitted`: it never reached ESPN, and it is the only outcome a
-        resend is safe for. `reason` is `already_set` where the lineup is
-        already the one you asked for, the write mode where this installation
-        permits no writes or plans them without sending, and `cooling_down`
-        where the adapter is holding back from ESPN.
+        After `unacknowledged`, read the roster back. `not_submitted` with
+        `reason` `already_set` means the lineup is already the one you asked
+        for.
         """
         installation = read_installation()
         credentials = read_credentials()
@@ -3525,55 +3459,47 @@ def build_server(
 
     @server.tool()
     async def espn_propose_trade(
-        to_team_id: int,
-        you_send: Sequence[int] = (),
-        you_receive: Sequence[int] = (),
+        to_team_id: Annotated[
+            int,
+            Field(
+                description="The counterparty, by the `team_id` on its standings row."
+            ),
+        ],
+        you_send: Annotated[
+            Sequence[int],
+            Field(
+                description=(
+                    "Ids of the players you give up. Either side may be empty,"
+                    " which is a gift; both empty is refused."
+                ),
+            ),
+        ] = (),
+        you_receive: Annotated[
+            Sequence[int], Field(description="Ids of the players you get.")
+        ] = (),
     ) -> TradeResult:
         """Offer a trade to another team.
 
-        `to_team_id` is the counterparty, named the way
-        `espn_get_standings` names a team. `you_send` and `you_receive` are
-        player ids, taken the way `espn_get_roster` and `espn_find_players`
-        report them. Either side may be empty, which is a gift; both empty is
-        refused.
-
-        Every player is checked against the roster actually holding him when
-        this runs, because the offer has to say which team he leaves. One
-        neither side is holding is refused rather than offered, so a stale
-        reading cannot become an offer for a player somebody already traded
-        away.
+        Every player is checked against the roster holding him when this runs,
+        and one neither side holds is refused, so a stale reading cannot offer
+        a player somebody already traded away.
 
         Nothing here checks the trade is legal or wise. Bring one
-        `fantasy_evaluate_trade` has answered on. A locked player, a deadline
-        already passed, and a package this league does not permit are ESPN's
-        to refuse, and that refusal is the only legality check on this path.
+        `fantasy_evaluate_trade` has answered on. A locked player, a passed
+        deadline, and a package this league does not permit are ESPN's to
+        refuse, and that refusal is the only legality check on this path.
 
-        The offer stands until the other team answers it or ESPN expires it:
-        48 hours after it is made, or at the league's trade deadline if that
-        comes first. A deadline moved later afterwards does not extend it.
-        `espn_get_pending_transactions` carries the offer once it is filed,
-        with the moment it lapses as `expires_at`.
+        The offer stands until the other team answers it or ESPN expires it, 48
+        hours after it is made or at the trade deadline if that comes first; a
+        deadline moved later does not extend it. Once filed it is in
+        `espn_get_pending_transactions`, with `expires_at`.
 
         `offer` is what the trade moves, each player named beside his
-        `player_id`, and a dry run reports it having sent nothing. It is empty
-        where this installation permits no writes.
-
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the offer and said so. `transaction_id` is what
-        it filed the offer under, where ESPN named one; where it did not, read
-        the offer back from `espn_get_pending_transactions` for its id.
-        `refused`: it did not land, so no offer stands and nothing moved.
-        `offer` is still the package ESPN turned down. `reason` names the
-        condition where this can name one, and `detail` is ESPN's own words
-        for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the pending
-        transactions back, never by sending it again: a second send is a
-        second offer.
-        `not_submitted`: it never reached ESPN, and it is the only outcome a
-        resend is safe for. `reason` is the write mode where this installation
-        permits no writes or plans them without sending, and `cooling_down`
-        where the adapter is holding back from ESPN.
+        `player_id`, and a dry run reports it having sent nothing; on `refused`
+        it is the package ESPN turned down. Where `accepted` carries no
+        `transaction_id`, read the offer's id from the pending transactions.
+        After `unacknowledged`, read the pending transactions back: a second
+        send is a second offer.
         """
         installation = read_installation()
         return await trade_result(
@@ -3601,96 +3527,55 @@ def build_server(
 
         Withdrawing files a record pointing back at the offer rather than
         removing it. `espn_get_pending_transactions` going empty of the offer
-        is what says the withdrawal landed.
-
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the withdrawal and said so. `transaction_id` is
-        the record it filed, where ESPN named one.
-        `refused`: it did not land, and the offer stands. `reason` names the
-        condition where this can name one, and `detail` is ESPN's own words
-        for it. An offer already answered or expired is refused here.
-        `unacknowledged`: it may have landed. Settle it by reading the pending
-        transactions back rather than by sending it again.
-        `not_submitted`: it never reached ESPN. `reason` is the write mode
-        where this installation permits no writes or plans them without
-        sending, and `cooling_down` where the adapter is holding back from
-        ESPN. There is nothing to preview here, so a dry run reports only that
-        it sent nothing.
+        is what says the withdrawal landed; read them back after
+        `unacknowledged`. An offer already answered or expired is refused. A
+        dry run has nothing to preview and reports only that it sent nothing.
         """
         return await trade_answer("cancel", transaction_id)
 
     @server.tool()
-    async def espn_accept_trade(transaction_id: str) -> TradeResult:
+    async def espn_accept_trade(
+        transaction_id: OfferId,
+    ) -> TradeResult:
         """Accept an offer another team made to this one.
 
-        `transaction_id` is the offer's own id, as
-        `espn_get_pending_transactions` reports it.
-
         **Accepting is not executing.** The trade then waits out this league's
-        review window, which `espn_get_league_settings` reports as revision
-        hours, and the rosters do not move until it ends. In season, a window
-        that would end after any of the trade's players kicks off runs instead
-        to the end of the scoring period, so those players play the week for
-        the teams they are on. `processes_at` in
-        `espn_get_pending_transactions` is when it is due. A league that
-        reviews for no hours executes at once. During review the trade is
-        visible to every team, and where the league requires veto votes it can
-        still be stopped.
+        review window, which `espn_get_league_settings` reports, and the
+        rosters do not move until it ends. In season, a window that would end
+        after any of the trade's players kicks off runs instead to the end of
+        the scoring period, so those players play the week for the teams they
+        are on. `processes_at` in `espn_get_pending_transactions` is when it is
+        due, and a league that reviews for no hours executes at once. During
+        review every team can see the trade, and where the league requires
+        veto votes it can still be stopped.
 
         Nothing here checks the trade is worth taking. Bring one
-        `fantasy_evaluate_trade` has answered on, and read the roster back
-        once the window has passed rather than assuming the players moved.
+        `fantasy_evaluate_trade` has answered on, and read the roster back once
+        the window has passed rather than assuming the players moved.
 
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the acceptance and said so. `transaction_id` is
-        the record it filed, where ESPN named one.
-        `refused`: it did not land, and the offer is as it was. `reason` names
-        the condition where this can name one, and `detail` is ESPN's own
-        words for it. An offer already withdrawn or expired is refused here.
-        `unacknowledged`: it may have landed. Settle it by reading the pending
-        transactions back rather than by sending it again: an acceptance that
-        landed leaves the trade there for the whole review window, at a stage
-        of its own rather than as an offer awaiting an answer.
-        `not_submitted`: it never reached ESPN. `reason` is the write mode
-        where this installation permits no writes or plans them without
-        sending, and `cooling_down` where the adapter is holding back from
-        ESPN. There is nothing to preview here, so a dry run reports only that
-        it sent nothing.
+        An offer already withdrawn or expired is refused. After
+        `unacknowledged`, read the pending transactions back: an acceptance
+        that landed leaves the trade there for the whole review, at a stage of
+        its own rather than as an offer awaiting an answer. A dry run has
+        nothing to preview and reports only that it sent nothing.
         """
         return await trade_answer("accept", transaction_id)
 
     @server.tool()
-    async def espn_reject_trade(transaction_id: str) -> TradeResult:
+    async def espn_reject_trade(
+        transaction_id: OfferId,
+    ) -> TradeResult:
         """Decline an offer another team made to this one.
 
-        `transaction_id` is the offer's own id, as
-        `espn_get_pending_transactions` reports it. The decline carries no
-        message to the counterparty; ESPN accepts one and nothing here sends
-        it.
+        The decline carries no message to the counterparty. It is final for
+        that offer, and there is no counter here: a different package is a
+        fresh `espn_propose_trade`.
 
         Declining files a record pointing back at the offer rather than
-        removing it. `espn_get_pending_transactions` going empty of the offer
-        is what says the decline landed.
-
-        Declining is final for that offer. There is no counter here: a
-        different package is a fresh `espn_propose_trade`.
-
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the decline and said so. `transaction_id` is the
-        record it filed, where ESPN named one.
-        `refused`: it did not land, and the offer stands. `reason` names the
-        condition where this can name one, and `detail` is ESPN's own words
-        for it. An offer already withdrawn or expired is refused here.
-        `unacknowledged`: it may have landed. Settle it by reading the pending
-        transactions back rather than by sending it again.
-        `not_submitted`: it never reached ESPN. `reason` is the write mode
-        where this installation permits no writes or plans them without
-        sending, and `cooling_down` where the adapter is holding back from
-        ESPN. There is nothing to preview here, so a dry run reports only that
-        it sent nothing.
+        removing it, so the offer leaving `espn_get_pending_transactions` is
+        what says the decline landed; read them back after `unacknowledged`.
+        An offer already withdrawn or expired is refused. A dry run has nothing
+        to preview and reports only that it sent nothing.
         """
         return await trade_answer("reject", transaction_id)
 
@@ -3728,86 +3613,67 @@ def build_server(
         )
 
     @server.tool()
-    async def espn_add_free_agent(player_id: int) -> AcquisitionResult:
+    async def espn_add_free_agent(
+        player_id: Annotated[
+            int,
+            Field(
+                description=(
+                    "A player whose `status` is `free agent`, as"
+                    " `espn_find_players` reports him; one on waivers is claimed"
+                    " instead."
+                ),
+            ),
+        ],
+    ) -> AcquisitionResult:
         """Add a free agent to your roster outright, into a place already free.
 
-        `player_id` is taken the way `espn_find_players` reports it, and he
-        lands on your bench. Only a player whose `status` is `free agent` is
-        added this way; one on waivers is claimed instead.
-
-        This drops nobody, so it needs a free place on the roster.
-        `fantasy_validate_transaction` says whether there is one, and
-        `espn_add_drop` makes room and fills it as one transaction.
+        He lands on your bench. This drops nobody, so it needs a free place on
+        the roster: `fantasy_validate_transaction` says whether there is one,
+        and `espn_add_drop` makes room and fills it as one transaction.
 
         It executes at once rather than waiting on a waiver run. Nothing here
-        checks the add is legal or wise: ESPN refuses what is left, and that
-        refusal is the only legality check on this path.
+        checks the add is legal or wise: ESPN's refusal is the only legality
+        check on this path.
 
-        `added` is the player the add names, and a dry run reports it having
-        sent nothing. It is empty where this installation permits no writes.
-
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the write and said so. `transaction_id` is what
-        it filed it under, where ESPN named one.
-        `refused`: it did not land, and the roster is as it was. `reason` names
-        the condition where this can name one, and `detail` is ESPN's own words
-        for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the player back
-        with `espn_get_player`, never by sending it again: his `status` moves
-        at once, while a roster read has gone on listing a dropped player
-        after the drop landed.
-        `not_submitted`: it never reached ESPN, and it is the only outcome a
-        resend is safe for. `reason` is the write mode where this installation
-        permits no writes or plans them without sending, and `cooling_down`
-        where the adapter is holding back from ESPN.
+        `added` is the player the add names, and a dry run reports him having
+        sent nothing. After `unacknowledged`, read the player back with
+        `espn_get_player`: his `status` moves at once, while a roster read has
+        gone on listing a dropped player after the drop landed.
         """
         return await acquisition(submit_roster_move, add=player_id, drop=None)
 
     @server.tool()
-    async def espn_drop_player(player_id: int) -> AcquisitionResult:
+    async def espn_drop_player(
+        player_id: RosteredPlayer,
+    ) -> AcquisitionResult:
         """Release a player from your roster, adding nobody in his place.
 
-        `player_id` is taken the way `espn_get_roster` reports it, and he is
-        checked against your roster as it stands when this runs: one it does
-        not hold is refused rather than sent.
-
         A dropped player goes to waivers for this league's waiver period, and
-        any team can claim him there. Getting him back is a claim like
-        anyone else's, so this is not undone by adding him again.
+        any team can claim him there. Getting him back is a claim like anyone
+        else's, so this is not undone by adding him again.
 
-        `dropped` is the player the drop names, and a dry run reports it having
-        sent nothing. It is empty where this installation permits no writes.
-
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the write and said so. `transaction_id` is what
-        it filed it under, where ESPN named one.
-        `refused`: it did not land, and the roster is as it was. `reason` names
-        the condition where this can name one, and `detail` is ESPN's own words
-        for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the player back
-        with `espn_get_player`, never by sending it again: his `status` moves
-        at once, while a roster read has gone on listing a dropped player
-        after the drop landed.
-        `not_submitted`: it never reached ESPN, and it is the only outcome a
-        resend is safe for. `reason` is the write mode where this installation
-        permits no writes or plans them without sending, and `cooling_down`
-        where the adapter is holding back from ESPN.
+        `dropped` is the player the drop names, and a dry run reports him
+        having sent nothing. After `unacknowledged`, read the player back with
+        `espn_get_player`: his `status` moves at once, while a roster read has
+        gone on listing a dropped player after the drop landed.
         """
         return await acquisition(submit_roster_move, add=None, drop=player_id)
 
     @server.tool()
     async def espn_add_drop(
-        add_player_id: int, drop_player_id: int
+        add_player_id: Annotated[
+            int,
+            Field(
+                description=(
+                    "A free agent, as `espn_find_players` reports him; he lands on"
+                    " your bench. A player on waivers is claimed instead, with"
+                    " `espn_submit_waiver_claim` or `espn_submit_faab_claim`."
+                ),
+            ),
+        ],
+        drop_player_id: RosteredPlayer,
     ) -> AcquisitionResult:
         """Add a free agent and release a player from your roster as one move.
-
-        `add_player_id` is a free agent, taken the way `espn_find_players`
-        reports him, and lands on your bench. `drop_player_id` is checked
-        against your roster as it stands when this runs: one it does not hold
-        is refused rather than sent. A player on waivers is claimed instead,
-        with `espn_submit_waiver_claim` or `espn_submit_faab_claim`.
 
         Both happen or neither does, so the roster is never left a player short
         in between. It executes at once, and the dropped player goes to waivers
@@ -3815,28 +3681,14 @@ def build_server(
 
         Nothing here checks the pair is legal or wise. Bring one
         `fantasy_simulate_roster_change` has priced, and read what comes back
-        rather than assuming: ESPN refuses what is left, and that refusal is the
-        only legality check on this path.
+        rather than assuming: ESPN's refusal is the only legality check on this
+        path.
 
         `added` and `dropped` are the players the move names, and a dry run
-        reports them having sent nothing. Both are empty where this
-        installation permits no writes.
-
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the write and said so. `transaction_id` is what
-        it filed it under, where ESPN named one.
-        `refused`: it did not land, and the roster is as it was. `reason` names
-        the condition where this can name one, and `detail` is ESPN's own words
-        for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the player back
-        with `espn_get_player`, never by sending it again: his `status` moves
-        at once, while a roster read has gone on listing a dropped player
-        after the drop landed.
-        `not_submitted`: it never reached ESPN, and it is the only outcome a
-        resend is safe for. `reason` is the write mode where this installation
-        permits no writes or plans them without sending, and `cooling_down`
-        where the adapter is holding back from ESPN.
+        reports them having sent nothing. After `unacknowledged`, read the
+        added player back with `espn_get_player`: his `status` moves at once,
+        while a roster read has gone on listing a dropped player after the drop
+        landed.
         """
         return await acquisition(
             submit_roster_move, add=add_player_id, drop=drop_player_id
@@ -3844,16 +3696,22 @@ def build_server(
 
     @server.tool()
     async def espn_submit_waiver_claim(
-        player_id: int, drop_player_id: int | None = None
+        player_id: PlayerOnWaivers,
+        drop_player_id: Annotated[
+            int | None,
+            Field(
+                description=(
+                    "Who goes if the claim succeeds, checked against your roster"
+                    " as it stands when this runs. Leave it out only where the"
+                    " roster will have a place free when the claim processes."
+                ),
+            ),
+        ] = None,
     ) -> AcquisitionResult:
         """Claim a player on waivers, in a league that claims without bidding.
 
-        `player_id` is a player whose `status` is `waivers`, taken the way
-        `espn_find_players` reports him. `drop_player_id` is who goes if the
-        claim succeeds, checked against your roster as it stands when this
-        runs; leave it out only where the roster will have a place free when
-        the claim processes. A league that bids for players takes its claims
-        through `espn_submit_faab_claim`, and one sent here is refused.
+        A league that bids for players takes its claims through
+        `espn_submit_faab_claim`, and one sent here is refused.
 
         The claim waits for the waiver run that `waiver_clears_at` names, and
         nothing moves until then. Whether it succeeds is the run's to decide,
@@ -3862,23 +3720,9 @@ def build_server(
         `espn_reorder_waiver_claims` sets where it stands among your claims.
 
         `added` and `dropped` are the players the claim names, and a dry run
-        reports them having sent nothing. Both are empty where this
-        installation permits no writes. Once filed, the claim is in
-        `espn_get_pending_transactions` until the run settles it.
-
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the write and said so. `transaction_id` is what
-        it filed it under, where ESPN named one.
-        `refused`: it did not land, and the roster is as it was. `reason` names
-        the condition where this can name one, and `detail` is ESPN's own words
-        for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the pending
-        transactions back, never by sending it again.
-        `not_submitted`: it never reached ESPN, and it is the only outcome a
-        resend is safe for. `reason` is the write mode where this installation
-        permits no writes or plans them without sending, and `cooling_down`
-        where the adapter is holding back from ESPN.
+        reports them having sent nothing. Once filed, the claim is in
+        `espn_get_pending_transactions` until the run settles it: read that
+        back after `unacknowledged`.
         """
         return await acquisition(
             submit_waiver_claim, add=player_id, drop=drop_player_id, bid=None
@@ -3886,47 +3730,45 @@ def build_server(
 
     @server.tool()
     async def espn_submit_faab_claim(
-        player_id: int,
-        bid: Annotated[int, Field(ge=0)],
-        drop_player_id: int | None = None,
+        player_id: PlayerOnWaivers,
+        bid: Annotated[
+            int,
+            Field(
+                ge=0,
+                description=(
+                    "What you offer from your budget. `espn_get_league_settings`"
+                    " carries the budget and the minimum bid, and ESPN refuses a"
+                    " bid outside them."
+                ),
+            ),
+        ],
+        drop_player_id: Annotated[
+            int | None,
+            Field(
+                description=(
+                    "Who goes if the bid wins, checked against your roster as it"
+                    " stands when this runs. Leave it out only where the roster"
+                    " will have a place free when the claim processes."
+                ),
+            ),
+        ] = None,
     ) -> AcquisitionResult:
         """Bid on a player on waivers, in a league that acquires on a budget.
 
-        `player_id` is a player whose `status` is `waivers`, taken the way
-        `espn_find_players` reports him, and `bid` is what you offer from your
-        budget. `drop_player_id` is who goes if the bid wins, checked against
-        your roster as it stands when this runs; leave it out only where the
-        roster will have a place free when the claim processes. A league with
-        no budget takes its claims through `espn_submit_waiver_claim`, and one
-        sent here is refused.
+        A league with no budget takes its claims through
+        `espn_submit_waiver_claim`, and one sent here is refused.
 
-        `espn_get_league_settings` carries the budget and the minimum bid, and
-        ESPN refuses a bid outside them. Nothing is reserved when the bid is
-        filed, so bids still pending count against the budget only in your own
-        arithmetic.
+        Nothing is reserved when the bid is filed, so bids still pending count
+        against the budget only in your own arithmetic.
 
         The claim waits for the waiver run that `waiver_clears_at` names, and
         nothing moves until then. `espn_cancel_waiver_claim` withdraws it
         while it is pending.
 
         `added` and `dropped` are the players the bid names, and a dry run
-        reports them having sent nothing. Both are empty where this
-        installation permits no writes. Once filed, the bid is in
-        `espn_get_pending_transactions` until the run settles it.
-
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the write and said so. `transaction_id` is what
-        it filed it under, where ESPN named one.
-        `refused`: it did not land, and the roster is as it was. `reason` names
-        the condition where this can name one, and `detail` is ESPN's own words
-        for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the pending
-        transactions back, never by sending it again.
-        `not_submitted`: it never reached ESPN, and it is the only outcome a
-        resend is safe for. `reason` is the write mode where this installation
-        permits no writes or plans them without sending, and `cooling_down`
-        where the adapter is holding back from ESPN.
+        reports them having sent nothing. Once filed, the bid is in
+        `espn_get_pending_transactions` until the run settles it: read that
+        back after `unacknowledged`.
         """
         return await acquisition(
             submit_waiver_claim, add=player_id, drop=drop_player_id, bid=bid
@@ -3952,20 +3794,8 @@ def build_server(
         In a league without a budget, your claims behind it each move up one
         place in `claim_order`.
 
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the withdrawal and said so. `transaction_id` is
-        the record it filed, where ESPN named one.
-        `refused`: it did not land, and the claim stands. `reason` names the
-        condition where this can name one, and `detail` is ESPN's own words
-        for it.
-        `unacknowledged`: it may have landed. Settle it by reading the pending
-        transactions back, never by sending it again.
-        `not_submitted`: it never reached ESPN. `reason` is the write mode
-        where this installation permits no writes or plans them without
-        sending, and `cooling_down` where the adapter is holding back from
-        ESPN. There is nothing to preview here, so a dry run reports only that
-        it sent nothing.
+        Read the pending transactions back after `unacknowledged`. A dry run
+        has nothing to preview and reports only that it sent nothing.
         """
         installation = read_installation()
         return claims_result(
@@ -3982,36 +3812,30 @@ def build_server(
 
     @server.tool()
     async def espn_reorder_waiver_claims(
-        transaction_ids: Annotated[Sequence[str], Field(min_length=1)],
+        transaction_ids: Annotated[
+            Sequence[str],
+            Field(
+                min_length=1,
+                description=(
+                    "Every one of your pending claims, by the id"
+                    " `espn_get_pending_transactions` reports, the one to try"
+                    " first first. The order is replaced whole, so a list leaving"
+                    " one of your claims out, naming one twice, or naming one no"
+                    " longer pending is refused rather than sent. Your claims are"
+                    " read fresh when this runs."
+                ),
+            ),
+        ],
     ) -> ClaimsResult:
         """Set the order your pending waiver claims are tried in.
-
-        `transaction_ids` is every one of your pending claims, by the id
-        `espn_get_pending_transactions` reports, the one to try first first.
-        The order is replaced whole, so a list leaving one of your claims out,
-        naming one twice, or naming one that is no longer pending is refused
-        rather than sent. Your claims are read fresh when this runs, so the
-        check is against what is pending now.
 
         This is for a league without a budget, and is refused in one that bids:
         how ESPN orders claims beside their bids is not established.
 
-        A dry run checks the list the same way and sends nothing. ESPN does
-        not echo the ids back, so settle what it stored from `claim_order` in
-        `espn_get_pending_transactions`.
-
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN took the order and said so.
-        `refused`: it did not land, and your claims keep the order they had.
-        `reason` names the condition where this can name one, and `detail` is
-        ESPN's own words for it.
-        `unacknowledged`: it may have landed. Settle it by reading the pending
-        transactions back; sending the same order again is harmless.
-        `not_submitted`: it never reached ESPN. `reason` is the write mode
-        where this installation permits no writes or plans them without
-        sending, and `cooling_down` where the adapter is holding back from
-        ESPN.
+        A dry run checks the list the same way and sends nothing. ESPN does not
+        echo the ids back, so settle what it stored from `claim_order` in
+        `espn_get_pending_transactions`. After `unacknowledged`, read that
+        back; sending the same order again is harmless.
         """
         installation = read_installation()
         return claims_result(
