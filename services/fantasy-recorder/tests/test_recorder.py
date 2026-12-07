@@ -179,9 +179,13 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
 
     assert rows("projections", "season, player_id, split, week, stats") == [
         (YEAR, 10, WEEK, 17, '{"23":1.5,"53":4.5,"58":6.0}'),
+        (YEAR, 11, WEEK, 17, None),
         (YEAR, 10, WEEK, 18, '{"53":4.0}'),
+        (YEAR, 11, WEEK, 18, None),
         (YEAR, 10, SEASON, None, '{"53":70.0}'),
+        (YEAR, 11, SEASON, None, None),
         (YEAR, 10, REST_OF_SEASON, None, '{"53":8.5}'),
+        (YEAR, 11, REST_OF_SEASON, None, None),
     ]
     assert rows(
         "players",
@@ -192,9 +196,10 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
         (YEAR, 11, "Player 11", 3, 2, "[2,23]", None, 1796477428.0),
     ]
     assert rows("ownership", "season, player_id, ownership") == [
-        (YEAR, 10, '{"percentChange":0.02,"percentOwned":99.6,"percentStarted":97.1}')
+        (YEAR, 10, '{"percentChange":0.02,"percentOwned":99.6,"percentStarted":97.1}'),
+        (YEAR, 11, None),
     ]
-    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"first_week": 17}', 2, 7)]
+    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"first_week": 17}', 2, 12)]
     # Every row from one read shares its attempt, which dates them all.
     assert {
         attempt
@@ -234,19 +239,23 @@ async def test_only_what_changed_is_kept_again() -> None:
     )
     await run(espn, polls=3)
 
-    # A record with no stat components is no projection, so it keeps no row
-    # until it follows one.
-    assert rows("projections", "attempt_id, player_id, week, stats") == [
-        (1, 10, 18, '{"53":4.0}'),
-        (3, 10, 18, None),
+    # A record with no stat components is no projection.
+    assert rows("projections", "attempt_id, player_id, split, week, stats") == [
+        (1, 10, WEEK, 18, '{"53":4.0}'),
+        (1, 11, WEEK, 18, None),
+        (1, 10, SEASON, None, None),
+        (1, 11, SEASON, None, None),
+        (1, 10, REST_OF_SEASON, None, None),
+        (1, 11, REST_OF_SEASON, None, None),
+        (3, 10, WEEK, 18, None),
     ]
     assert rows("players", "attempt_id, player_id, injury_status") == [
         (1, 10, "ACTIVE"),
         (1, 11, "ACTIVE"),
         (3, 10, "OUT"),
     ]
-    assert rows("ownership", "attempt_id, player_id") == [(1, 10), (3, 10)]
-    assert [changed for *_, changed in attempts(TEMPLATE)] == [4, 0, 3]
+    assert rows("ownership", "attempt_id, player_id") == [(1, 10), (1, 11), (3, 10)]
+    assert [changed for *_, changed in attempts(TEMPLATE)] == [10, 0, 3]
 
 
 async def test_a_failed_read_is_kept_and_the_loop_goes_on(
@@ -269,7 +278,7 @@ async def test_a_failed_read_is_kept_and_the_loop_goes_on(
         ("failed", "unreadable"),
         ("read", None),
     ]
-    assert rows("projections", "player_id, stats") == [(10, '{"53":4.0}')]
+    assert (10, WEEK, '{"53":4.0}') in rows("projections", "player_id, split, stats")
 
 
 async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
@@ -295,5 +304,5 @@ async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
     os.kill(os.getpid(), signal.SIGTERM)
     await stopping
 
-    assert rows("projections", "player_id, stats") == [(10, '{"53":4.0}')]
+    assert (10, WEEK, '{"53":4.0}') in rows("projections", "player_id, split, stats")
     assert not Path(f"{history_path()}-wal").exists()

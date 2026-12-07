@@ -569,6 +569,23 @@ moves it" (§5) fails on 2023 to 2025; "a league scored differently needs a
 refit" (§9) no longer applies to the model versions; and its 24 repeats among
 72 RB events are not reproduced.
 
+**Derived, December 6.** Refit with each season left out in turn on every stored
+season through 2026's week 12, the forms re-chosen inside each fold by the same
+rules, the model versions beat the old formulas refit the same way by the mean
+at RB first week (1.45 against 1.70) and later weeks (1.16 against 1.30), by
+both measures at WR and TE first week and at TE later weeks, and by the median
+at WR later weeks (0.64 against 0.84), and tie them at QB in both cases. No 2026
+cell stands apart from the other seasons. The RB, WR and TE forms hold (lin4,
+lin3, lin4; the later-week step 0.2 and 0.4). At QB, interceptions take the
+own-history form, the designed share a flat 6%, the median of ESPN's typed ones,
+and the later-week residual rises to 0.0847. Across the nine folds one stand-in
+changes form, in one fold, where leaving 2022 out of 2018 to 2022 changed four
+of the eleven. Reading ESPN's post-game update from its coming-week lines,
+instead of predicting it with update5f, ties on the old tool's 20 events of 2026
+(-0.002, interval -0.173 to +0.161), as does rerunning the first-week rebuild at
+week k (-0.043). In 2 of the 20 ESPN ruled the starter out in the same pass as
+the update, so only the state before it was ever readable.
+
 ## 11. Limits, and what stays open
 
 - One season's log: the update is scored on 2026 weeks 5 to 12, and some
@@ -602,14 +619,15 @@ three single-defence steps.
 | Alternation in how many field-goal levels a sitting retypes | weeks 13 and 14, pre-registered | each week's residual opposite in sign to the week before's retyped share keeps it a candidate; the same side retires it |
 | Single-play sources | weeks 13 and 14, from the game-feed recorder | the sheet's air yards matching an early feed version shows it reads data before revisions, and a receiverless throw charted toward a back explains his one-target offset; versions agreeing where the sheet differs end the search |
 | Correction timing | every correction from week 12 on, from `tools/stat-correction-recorder/` | the corrected value entering at the first pass that rewrites the input confirms §7's rule for that stat; a target correction entering is a counterexample |
-| Backup, first week | new first promotions and quarterback rulings | lin4 tying or beating 2.65 + 0.189 H + 0.613 B keeps it at TE; passing the exact opponent term through replaces the QB form if it ties or beats it |
+| Backup, first week | new first promotions and quarterback rulings | lin4 tying or beating 2.65 + 0.189 H + 0.613 B keeps it at TE; the QB form that passes the club's whole change through, which ships, tying or beating 10.48 + 0.227 H keeps it |
 | Backup, the old tool's later-week case | new events, pooled with 2026's 20 | the per-position comparison of §10 on more events |
 
 **The 2027 re-check (#616).** The constants of §6 can change before any season,
 so 2027's can be read only from its own first lines. The 2026
 log saw the season-start switch and its typed preseason values only from week 4
 on; a log running from 2027's preseason would show them directly. The
-stored-season stand-ins of §10 were fitted on 2018 to 2022, and 2026 is not yet
-complete. The rows above that read single plays and correction timing depend on
+stand-ins of §10 were refit on 2018 to 2026's week 12; once 2026 is complete
+they are refit with it, each season left out in turn. The rows above that
+read single plays and correction timing depend on
 the game-feed recorder's versions of every game from week 13 and the
 stat-correction recorder's timed changes from December 2.

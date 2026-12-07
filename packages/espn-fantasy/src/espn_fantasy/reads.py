@@ -277,6 +277,7 @@ async def read_players(
     slot_ids: Sequence[int] | None = None,
     limit: int | None = DEFAULT_POOL_LIMIT,
     recent_results: int = DEFAULT_RECENT_RESULTS,
+    results_of: Sequence[int] = (),
     max_age: float = DEFAULT_MAX_AGE,
 ) -> PlayerRead:
     """Players with the week's projection and their most recent results.
@@ -285,7 +286,8 @@ async def read_players(
     other, and nothing past `LAST_PROJECTED_WEEK`. `player_ids` names an exact
     set and supersedes `limit`; without it the read is bounded, and ordered by
     how widely a player is owned. `slot_ids` narrows the pool to players
-    eligible at those lineup slots.
+    eligible at those lineup slots. `results_of` names NFL games whose results
+    come too.
     """
     answer = await http.get_json(
         operation=PLAYERS,
@@ -300,6 +302,7 @@ async def read_players(
                 pool_statuses=pool_statuses,
                 slot_ids=slot_ids,
                 limit=limit,
+                results_of=results_of,
             )
         ),
         max_age=max_age,
@@ -318,6 +321,8 @@ async def read_template_players(
     scoring_period: int,
     also_projected: Sequence[int],
     recent_results: int,
+    player_ids: Sequence[int] | None = None,
+    results_of: Sequence[int] = (),
     max_age: float = DEFAULT_MAX_AGE,
 ) -> PlayerRead:
     """Every player, from ESPN's PPR league template rather than a league.
@@ -326,7 +331,9 @@ async def read_template_players(
     else the filter names, so this is the one read carrying several weeks'
     projections at once: `scoring_period` and each week in `also_projected`.
     Its points are PPR's whatever a league scores, while the stat components
-    behind them are the same in every league.
+    behind them are the same in every league. It needs no login, and answers
+    for past seasons too. `player_ids` names an exact set, and `results_of`
+    names NFL games whose results come too.
     """
     answer = await http.get_json(
         operation=PLAYERS,
@@ -337,11 +344,12 @@ async def read_template_players(
                 season=season,
                 scoring_period=scoring_period,
                 recent_results=recent_results,
-                player_ids=None,
+                player_ids=player_ids,
                 pool_statuses=None,
                 slot_ids=None,
                 limit=None,
                 also_projected=also_projected,
+                results_of=results_of,
             )
         ),
         max_age=max_age,
