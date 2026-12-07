@@ -2757,8 +2757,8 @@ def build_server(
     async def fantasy_optimize_current_lineup() -> CurrentLineup:
         """The highest-projected legal lineup your roster can still be set to.
 
-        Scored on ESPN's league-applied projection alone, for the period in
-        progress. A player scores zero and is benched where ESPN publishes no
+        Scored on ESPN's projection alone, for the period in progress. A
+        player scores zero and is benched where ESPN publishes no
         projection, his club has no game, or ESPN designates him out, on
         injured reserve, or suspended, as `ruled_out` names; questionable and
         doubtful rule nobody out.
@@ -2772,11 +2772,12 @@ def build_server(
         `win_chance` is this week's matchup against three lineups the opponent
         might field: `as set`, `obvious fixes` with every empty or
         zero-scoring seat filled, and `best by points`, each with the
-        `opponent_changes` it makes. For each, `points_lineup_chance` is the
-        chance of your highest-projected lineup, and `lineup` the one within
+        `opponent_changes` it makes. For each, `points_lineup_chance` is your
+        highest-projected lineup's chance, and `lineup` the one within
         two substitutions of it with the best `win_chance`. A chance is null
         where a starter's figures cannot be read, and `win_chance` itself
-        where there is no single-week opponent.
+        where there is no single-week opponent or its roster or the schedule
+        cannot be read.
         """
         installation = read_installation()
         league, roster, nfl = await roster_reads(installation)

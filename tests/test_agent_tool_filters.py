@@ -63,8 +63,8 @@ model. It cuts the rest and appends "...", and nothing reports the cut."""
 
 
 def test_every_tool_description_reaches_the_model_whole() -> None:
-    """A parameter's own description travels whole in the input schema, so
-    guidance about one argument belongs there rather than here."""
+    """Parameter descriptions travel whole in the input schema and are not
+    counted here, so guidance about one argument fits there."""
     for name, build in SERVERS.items():
         for tool in tools(build):
             length = len(tool.description or "")
