@@ -1977,8 +1977,8 @@ def build_server(
         and what it reads then is not a set this states. `is_yours` marks the
         team this installation manages, and `team_id` matches a side to its
         standings row and its roster. `playoff_bracket` names a playoff
-        matchup's bracket as ESPN's playoffs page heads it, and is null in the
-        regular season.
+        matchup's bracket as ESPN's playoffs page heads it, and is null where
+        ESPN names none, as in the regular season.
 
         A period ESPN has published no matchups for is refused rather than
         answered, which is what a playoff round looks like before the bracket
@@ -2116,7 +2116,7 @@ def build_server(
         pairing for one until the bracket is determined. That is a round
         nobody is drawn against yet rather than a week the league does not
         play. Once a round is drawn, `playoff_bracket` names each fixture's
-        bracket; it is null in the regular season.
+        bracket; it is null where ESPN names none, as in the regular season.
 
         `away_team` is null where the period left a team unpaired, a fantasy
         bye rather than an NFL one. `involves_you` marks the fixtures this

@@ -58,8 +58,8 @@ class Matchup:
     reads then is not a known set."""
 
     playoff_tier: str
-    """ESPN's own token: `NONE` in the regular season, and in the playoffs one
-    of the keys of `PLAYOFF_BRACKET_NAMES`."""
+    """ESPN's own token for the playoff bracket the matchup is in, `NONE`
+    outside one."""
 
     @property
     def settled(self) -> bool:
@@ -68,8 +68,8 @@ class Matchup:
     @property
     def bracket(self) -> str | None:
         """The playoff bracket this matchup is in, by ESPN's name for it, and
-        nothing in the regular season. A tier nothing here names is ESPN's
-        token as sent."""
+        nothing where ESPN names none, as in the regular season. A tier nothing
+        here names is ESPN's token as sent."""
         if self.playoff_tier == REGULAR_SEASON_TIER:
             return None
         return PLAYOFF_BRACKET_NAMES.get(self.playoff_tier, self.playoff_tier)
@@ -305,7 +305,9 @@ class BoxScore:
     matchup_period: int
     home: BoxScoreSide
     away: BoxScoreSide | None
-    """Absent where a league's team count leaves one team unpaired."""
+    """Absent where the team has no opponent: the odd team where a league's
+    team count leaves one unpaired, a top seed's first-round bye, or the team
+    sitting out an odd-sized consolation ladder."""
 
 
 def _lineup_entry(
