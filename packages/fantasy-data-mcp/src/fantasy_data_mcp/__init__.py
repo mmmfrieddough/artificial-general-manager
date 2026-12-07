@@ -178,66 +178,54 @@ def build_server(
 
     @server.tool()
     async def football_get_injury_report(
-        players: Annotated[Sequence[RequestedPlayer], Field(min_length=1)],
-        week: Annotated[int, Field(ge=FIRST_WEEK, le=FINAL_WEEK)],
+        players: Annotated[
+            Sequence[RequestedPlayer],
+            Field(
+                min_length=1,
+                description=(
+                    "Each player as ESPN describes him, copied from a roster or"
+                    " the available pool: `name` in full, `club` the NFL"
+                    " abbreviation, `position` the one ESPN gives him. All three"
+                    " are evidence, because this report carries no ESPN id and"
+                    " many of its players share a name with one a lineup starts."
+                    " A generational suffix and an accent are tolerated. Name the"
+                    " players a decision turns on: the report runs to about three"
+                    " hundred rows a week."
+                ),
+            ),
+        ],
+        week: Annotated[
+            int,
+            Field(
+                ge=FIRST_WEEK,
+                le=FINAL_WEEK,
+                description=(
+                    "An NFL week of the season this installation is bound to; no"
+                    " other season is reachable."
+                ),
+            ),
+        ],
     ) -> InjuryReportView:
-        """What the clubs officially reported about these players this week.
+        """What the clubs officially reported about these players this week:
+        the latest filing only, so a player has at most one row and there is no
+        daily history.
 
-        The one official statement of practice participation and game
-        designation, and it is the **latest** filing for the week rather than a
-        Wednesday-to-Friday progression: a player carries at most one row, and
-        no daily history is published or available.
+        Read `published` first. `not_published` means no club has filed yet,
+        which is **unknown, not a clean bill of health**: every player asked
+        for then comes back under `absent`, as an unlisted one does.
+        `unreadable` is a source failure.
 
-        Each of `players` is one player as ESPN describes him, copied from a
-        roster or the available pool: `name` in full, `club` the NFL
-        abbreviation, `position` the one ESPN gives him. All three are
-        evidence, because this provider carries no ESPN id and the report is
-        mostly players no fantasy lineup starts, several of whom share a name
-        with one it does. A generational suffix and an accent on either side
-        are tolerated, and a club is named back in the spelling it was asked
-        for. Ask for the players a decision turns on: the report runs
-        to roughly three hundred rows a week and two in three are at positions
-        no fantasy lineup starts. `week` is an NFL week of the season this
-        installation is bound to; no other season is reachable.
+        On a published report, `absent` is a club's silence, not a statement
+        that he practiced or will play, and a club under `clubs_awaited` has
+        not filed yet. `ambiguous` and `contradicted` players matched no single
+        row. `disagreed` names evidence that did not match on a row joined
+        anyway: read it before acting on a surprising row.
 
-        `published` is what to read before anything else.
-        `published`: clubs have filed, and `reported` is what they filed.
-        `not_published`: no club has filed for this week yet. This is
-        **unknown, not a clean bill of health for anyone**. An unpublished
-        page renders its full scaffold at a normal size, so it does not look
-        empty, and every player asked for comes back under `absent` for the
-        same reason a genuinely unlisted player does.
-        `unreadable`: the page was not the report, or did not say which week
-        it carries, which is a source failure.
-
-        `absent` are players carrying no row. On a published report that means
-        the club filed nothing about them, which is a club's silence rather
-        than a statement that a player practiced fully or will play.
-        `ambiguous` are names matching more than one row; nothing picks one.
-        `contradicted` are players whose name was on the report over another
-        player's club and position both, so the row was refused rather than
-        joined; nothing more is reported about them than about an absent one.
-        `clubs_awaited` are clubs whose heading rendered with no filing under
-        it, so a player of theirs under `absent` is a filing still to come.
-
-        `disagreed` on a reported row names the evidence that did not match
-        while the rest did, `club` after a trade and `position` where the two
-        sources classify a player differently. One disagreement leaves the join
-        standing; it is worth reading before acting on a surprising row.
-
-        `designation` is the club's own: `out` is a hard exclusion, while
-        `questionable` and `doubtful` are forecasts and neither excludes a
-        player nor adjusts a projection. `none` is a player carried on the
-        report with no designation.
-
-        `practice` describes a practice and never becomes a game designation.
-        It is `full`, `limited`, `did_not_participate`, or `unknown` where the
-        club left the column blank, which is not the same as a player who did
-        not practice. Both fields arrive as `unknown` where the club wrote a
-        word this does not decode. `reason` is the club's free text and carries
-        a personal or non-injury absence in the same field as a body part.
-
-        `age_seconds` is how long ago the provider served this page.
+        `designation` is the club's: `out` excludes him, while `questionable`
+        and `doubtful` are forecasts that exclude nobody and adjust no
+        projection. `practice` never becomes a designation, and its `unknown`
+        is a blank column rather than a missed practice. `reason` is free text
+        and may be a non-injury absence.
         """
         installation = read_installation()
         report = await read_weekly_report(
@@ -250,8 +238,26 @@ def build_server(
 
     @server.tool()
     async def football_get_game_day_inactives(
-        clubs: Annotated[Sequence[str], Field(min_length=1)],
-        week: Annotated[int, Field(ge=FIRST_WEEK, le=FINAL_WEEK)],
+        clubs: Annotated[
+            Sequence[str],
+            Field(
+                min_length=1,
+                description=(
+                    "NFL abbreviations as ESPN spells them. Name the clubs a"
+                    " decision turns on, your own and those you are choosing a"
+                    " defense against: a full slate runs to about two hundred"
+                    " players."
+                ),
+            ),
+        ],
+        week: Annotated[
+            int,
+            Field(
+                ge=FIRST_WEEK,
+                le=FINAL_WEEK,
+                description="An NFL week of the season this installation is bound to.",
+            ),
+        ],
     ) -> InactivesView:
         """Which players a club has declared it will not dress for its game.
 
@@ -259,35 +265,20 @@ def build_server(
         final for that game: a listed player will not play, whatever any earlier
         forecast said. It is not a health report and carries no reason.
 
-        `clubs` are NFL abbreviations as ESPN spells them. Ask for the clubs a
-        decision turns on, your own and the ones you are choosing a defense
-        against; a full slate runs to roughly two hundred players and most of
-        them are at positions no fantasy lineup starts. `week` is an NFL week of
-        the season this installation is bound to.
+        Read `published` first. `not_published` is the ordinary state until
+        about ninety minutes before kickoff and is **unknown, not everybody
+        being available**. `unreadable` is a source failure, also unknown.
 
-        `published` is what to read before anything else.
-        `published`: at least one list was found, and `games` is what it said.
-        `not_published`: no list has been published for a game yet. This is the
-        ordinary state until about ninety minutes before kickoff and it is
-        **unknown, not everybody being available**.
-        `unreadable`: something was published and did not read, which is a
-        source failure and also unknown.
+        `games` holds only the week asked for, and `inactive` is every player a
+        club listed, at every position. A club under
+        `clubs_without_a_listed_game` had no list found: a filing still to come
+        or a game not on this slate, **not a club that listed nobody**. A player
+        missing from a list that was found is not declared inactive, and that
+        is all it says about him.
 
-        `games` carries only games in the week asked for, so an earlier week's
-        list can never speak for a later game. `inactive` is every player that
-        club listed, at every position, because a defensive line missing two
-        starters is worth knowing when choosing a defense even though it never
-        changes a projection.
-
-        A club under `clubs_without_a_listed_game` had no list found for it.
-        That is a filing still to come or a game not on this slate, and it is
-        **not a statement that the club listed nobody**. A player absent from a
-        list that was found is not declared inactive, which is as much as this
-        source says about him: it does not make him healthy or certain to play.
-
-        `published_at` is when the provider published the newest list read, and
-        `age_seconds` how long ago it was fetched. Both matter here in a way
-        they do not elsewhere, because a list minutes old is the point of it.
+        `published_at` is when the newest list read was published, and
+        `age_seconds` how long ago it was fetched; a list minutes old is the
+        point of this tool.
         """
         installation = read_installation()
         reports = await read_current_inactives(source, observed_at=datetime.now(UTC))
