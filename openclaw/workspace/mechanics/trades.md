@@ -63,6 +63,7 @@ period elapses.
 | Trade Review Period | A count of hours; ESPN's menu offers 1, 2, or 3 days, or No Trade Review | Never locks |
 | Votes Required to Veto Trade | Threshold count | Never locks |
 | Trade Limit | No Trades, No Limit (default), or a specific number | Never locks |
+| Lock Transactions for Eliminated Teams During Playoffs | Yes or No (default), with the place a team must still be eligible for to stay free, under Lock Teams Not Eligible for | Unpublished |
 
 **No Trades** in an LM league leaves only the LM able to move players between
 teams; a limit of 0 refused an owner's offer. A team
@@ -111,6 +112,13 @@ A team with an ineligible player in an IR/IL slot can neither offer nor accept a
 trade, except an offer that sends that player away. That offer still needs
 roster room for whoever arrives, because the IR/IL slot was never counted
 against the roster limit (`MECH-IRIL`).
+
+With Lock Transactions for Eliminated Teams During Playoffs on, a team that
+missed the playoffs or has been knocked out of them, and is no longer eligible
+for the place the league chose, can neither propose nor accept a trade during
+the playoff weeks. ESPN switches the lock on at the deepest place it offers,
+fifth with six playoff teams, and every team is free again once the season is
+over.
 
 Severely unbalanced trades are a conduct matter, not merely a competitive one;
 one-sided trades are an example of collusion, and Standard-league

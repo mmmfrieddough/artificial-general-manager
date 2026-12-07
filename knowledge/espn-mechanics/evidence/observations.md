@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23, November 24 and December 2, 2026 ·
+**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23, November 24, December 2 and December 6, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -653,3 +653,49 @@ stopped at their positions' limits, and a raised kicker limit allowed 16 kicker
 slots; a drafted league refused added kicker and tight end slots (ROST-C20). A
 game start limit was stored as a stat and a value per slot, and refused no
 lineup move with nothing yet counted against it (LINE-C11).
+
+---
+
+## O-29: The projected first round and the bracket tiers
+
+**Related claims:** `SCHD-C22`, `SCHD-C30`, `SCHD-C34`, `SCHD-C38` ·
+**Sources:** SRC-OBS-BRACKET-20261206, SRC-OBS-CLIENTBRACKET-20261206
+
+`docs/research/espn-playoff-brackets.md` §1 and §2 carry the reads. With week
+13 in progress, four test leagues with decided games each served a projected
+first round under the view ESPN's playoffs page requests, every entry naming
+its tier: seeds 1 and 2 alone in the winner's bracket of a six-team field, the
+rest paired in seed order, and the teams that missed the playoffs paired in
+seed order in the consolation ladder, an odd one out alone (SCHD-C22,
+SCHD-C34, SCHD-C38). The page draws one section per tier, the third, the
+winner's consolation ladder, starting with the second round (SCHD-C30).
+
+---
+
+## O-30: Sixteen finished brackets
+
+**Related claims:** `SCHD-C22`, `SCHD-C30` to `SCHD-C34` ·
+**Source:** SRC-OBS-FINISHEDBRACKETS-20261206
+
+`docs/research/espn-playoff-brackets.md` §3 transcribes every playoff week of
+sixteen finished seasons from leagues outside the project. Fourteen followed
+the consolation ladder rule in every game, 29 of 31 week-to-week changes; the
+two that did not are ten-team final weeks whose cause the files cannot show
+(SCHD-C31). In all 13 carrying final ranks the final week alone decided each
+place, five of them against an earlier meeting of the same two teams
+(SCHD-C32). Every six-team field gave seeds 1 and 2 the byes and had its
+first-round losers meet twice (SCHD-C22, SCHD-C33), and every bye was a scored
+entry nobody decided (SCHD-C34).
+
+---
+
+## O-31: The Consolation Ladder and the playoff transaction lock
+
+**Related claims:** `SCHD-C35`, `SCHD-C36`, `SCHD-C37`, `WAIV-C40`, `TRAD-C39` ·
+**Sources:** SRC-OBS-CLIENTBRACKET-20261206, SRC-OBS-BRACKET-20261206
+
+`docs/research/espn-playoff-brackets.md` §4 carries the settings page's help
+text and the writes. Both settings read off, the ladder on and no team locked,
+in all six format templates and every league read, and both were written and
+read back in two leagues set up for the playoffs (§5). What either does once
+the playoffs are played is not yet seen (SCHD-C36): #637 reads it.
