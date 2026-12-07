@@ -14,13 +14,8 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parent.parent.parent
 
 # The whole package rather than the module that assembles today, so a read
-# moved into a sibling stays covered instead of dropping out silently. The season
-# model's stages live in a shared package, which binds leagues with a read no
-# adapter needs, so only their module is added.
-REFERENCE = (
-    REPOSITORY / "packages/fantasy-reference/src/fantasy_reference",
-    REPOSITORY / "packages/fantasy-state/src/fantasy_state/season_model.py",
-)
+# moved into a sibling stays covered instead of dropping out silently.
+REFERENCE = REPOSITORY / "packages/fantasy-reference/src/fantasy_reference"
 
 ADAPTERS = (
     REPOSITORY / "packages/espn-fantasy-mcp/src/espn_fantasy_mcp",
@@ -67,28 +62,22 @@ def _source_reads(path: Path) -> set[str]:
 
 
 def _package_reads(package: Path) -> set[str]:
-    """The source operations a package calls, across every module in it, or
-    one module's."""
-    if package.is_file():
-        return _source_reads(package)
+    """The source operations a package calls, across every module in it."""
     reads: set[str] = set()
     for module in sorted(package.rglob("*.py")):
         reads |= _source_reads(module)
     return reads
 
 
-def _packages(
-    arguments: Sequence[str],
-) -> tuple[Sequence[Path], Sequence[Path]] | None:
-    """The reference's packages and the adapters, defaulting to this
-    repository's."""
+def _packages(arguments: Sequence[str]) -> tuple[Path, Sequence[Path]] | None:
+    """The reference package and the adapters, defaulting to this repository's."""
     if not arguments:
         return REFERENCE, ADAPTERS
     if len(arguments) < 2:
         print("Usage: check.py [REFERENCE_PACKAGE ADAPTER_PACKAGE ...]")
         return None
     given = [Path(argument).resolve() for argument in arguments]
-    return given[:1], given[1:]
+    return given[0], given[1:]
 
 
 def main() -> int:
@@ -97,20 +86,17 @@ def main() -> int:
         return 2
     reference, adapters = given
 
-    for path in (*reference, *adapters):
-        if not path.exists():
+    for path in (reference, *adapters):
+        if not path.is_dir():
             print(f"No such package: {path}")
             return 2
 
-    assembled: set[str] = set()
-    for package in reference:
-        reads = _package_reads(package)
-        if not reads:
-            # Passing on an empty set would report parity for a reference this
-            # check can no longer read at all.
-            print(f"No source reads found under {package}, so parity says nothing.")
-            return 2
-        assembled |= reads
+    assembled = _package_reads(reference)
+    if not assembled:
+        # Passing on an empty set would report parity for a reference this
+        # check can no longer read at all.
+        print(f"No source reads found under {reference}, so parity says nothing.")
+        return 2
 
     retrievable: set[str] = set()
     for adapter in adapters:

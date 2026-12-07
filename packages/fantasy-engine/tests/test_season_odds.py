@@ -285,7 +285,22 @@ def test_a_bracket_the_playoff_periods_do_not_fit_is_refused() -> None:
 
 
 def by_id(season: Season, runs: int = 500) -> dict[int, TeamOdds]:
-    return {team.team_id: team for team in season_odds(season, runs=runs, seed=3).teams}
+    odds = season_odds(season, runs=runs, seed=3, detail=True)
+    return {team.team_id: team for team in odds.teams}
+
+
+def test_the_detail_is_counted_only_when_asked_for_and_moves_no_odds() -> None:
+    plain = season_odds(four_teams(), runs=500, seed=3)
+    detailed = season_odds(four_teams(), runs=500, seed=3, detail=True)
+
+    for summary, full in zip(plain.teams, detailed.teams, strict=True):
+        assert (summary.playoffs, summary.bye, summary.title) == (
+            full.playoffs,
+            full.bye,
+            full.title,
+        )
+        assert (summary.wins, summary.finish, summary.opponents) == ((), (), ())
+        assert full.finish
 
 
 def test_a_matchup_set_at_its_own_chance_plays_out_as_though_nothing_were_set() -> None:
@@ -432,3 +447,39 @@ def test_the_same_clubs_in_two_weeks_are_two_games() -> None:
             lineup_score([[QUARTERBACK]]).spread, lineup_score([[RECEIVER]]).spread
         )
     )
+
+
+@pytest.mark.parametrize(
+    ("chances", "played"),
+    [
+        ({(SEMIFINAL, 1): 1.0}, []),
+        ({(FINAL, 4): 1.0}, []),
+        ({(SEMIFINAL, 2): 1.0}, [won(SEMIFINAL, 3, 2)]),
+    ],
+    ids=["the top seed's bye", "a team outside the field", "a decided matchup"],
+)
+def test_a_playoff_chance_no_run_plays_is_refused(
+    chances: dict[tuple[int, int], float], played: list[Result]
+) -> None:
+    season = four_teams(chances=chances, playoff_results=played)
+
+    with pytest.raises(ValueError, match="plays no matchup in matchup period"):
+        season_odds(season, runs=500, seed=3)
+
+
+@pytest.mark.parametrize(
+    ("changes", "said"),
+    [
+        ({"chances": {(LAST_WEEK, 9): 1.0}}, "team 9 is not in this league"),
+        ({"chances": {(13, 1): 1.0}}, "team 1 has no matchup still to be played"),
+        (
+            {"scores": {k: v for k, v in scores().items() if k != (LAST_WEEK, 3)}},
+            "no score for team 3 in period 14",
+        ),
+    ],
+)
+def test_a_season_that_cannot_be_played_as_given_is_refused_when_built(
+    changes: dict[str, object], said: str
+) -> None:
+    with pytest.raises(ValueError, match=said):
+        four_teams(**changes)

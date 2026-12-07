@@ -44,6 +44,7 @@ from espn_fantasy import (
     read_rosters,
     read_teams,
     read_transactions,
+    read_week_projections,
     resolutions,
     slot_name,
     waiver_claims,
@@ -138,6 +139,7 @@ from fantasy_state import (
     Overrides,
     Participation,
     SeasonReads,
+    Sits,
     espn_availability,
     espn_participation,
     open_espn_cache,
@@ -145,7 +147,6 @@ from fantasy_state import (
     player_game,
     read_credentials,
     read_installation,
-    read_week_projections,
     season_stages,
     season_weeks,
     unsupported,
@@ -573,7 +574,7 @@ class PlayerWeekRow(NamedPlayer):
     projection: float
     projection_set: bool
     spread: float | None
-    sits: Literal["no game", "ruled out", "set"] | None
+    sits: Sits | None
     started: bool
 
 
@@ -1948,14 +1949,21 @@ MAX_RESULT_CHARACTERS = 60_000
 how the runtime renders it to the model before cutting it at 64,000."""
 
 
+def _rounded(chance: float) -> float:
+    """A chance short of certain is never rounded to certain, which would read
+    as settled."""
+    if chance in (0.0, 1.0):
+        return chance
+    return min(max(round(chance, 3), 0.001), 0.999)
+
+
 def _chance(share: float, runs: int) -> Chance:
-    """A share of runs, beside its sampling error from the run count alone. A
-    share short of certain is never rounded to certain, nor its error to none,
-    since that would read as settled."""
+    """A share of runs, beside its sampling error from the run count alone,
+    which is never rounded to none while the share is short of certain."""
     if share in (0.0, 1.0):
         return Chance(chance=share, error=0.0)
     return Chance(
-        chance=min(max(round(share, 3), 0.001), 0.999),
+        chance=_rounded(share),
         error=max(round(sqrt(share * (1.0 - share) / runs), 3), 0.001),
     )
 
@@ -3758,6 +3766,10 @@ def build_server(
         if outside := [week for week in weeks or () if week not in every_week]:
             raise ValueError(f"week {outside[0]} is not one the model plays out")
         shown_weeks = set(weeks or every_week[:1])
+
+        def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
+            return every_week if named is None else named
+
         stages = season_stages(
             SeasonReads(
                 league=league,
@@ -3773,7 +3785,7 @@ def build_server(
                     (
                         ((one.player_id, week), one.points)
                         for one in projections or ()
-                        for week in (every_week if one.weeks is None else one.weeks)
+                        for week in weeks_of(one.weeks)
                     ),
                     "a projection for player and week",
                 ),
@@ -3781,7 +3793,7 @@ def build_server(
                     (
                         ((one.player_id, week), one.plays)
                         for one in statuses or ()
-                        for week in (every_week if one.weeks is None else one.weeks)
+                        for week in weeks_of(one.weeks)
                     ),
                     "whether a player plays, for player and week",
                 ),
@@ -3795,14 +3807,14 @@ def build_server(
             ),
         )
         wanted = set(detail)
-        starting = {
-            (lineup.team_id, lineup.week): {
-                player.player.player_id for player in lineup.starters
-            }
-            for lineup in stages.lineups
-        }
         players = None
         if "players" in wanted:
+            starting = {
+                (lineup.team_id, lineup.week): {
+                    player.player.player_id for player in lineup.starters
+                }
+                for lineup in stages.lineups
+            }
             players = tuple(
                 PlayerWeekRow(
                     **vars(_named(player.player, nfl)),
@@ -3843,26 +3855,25 @@ def build_server(
                     matchup_period=game.matchup_period,
                     home_team_id=game.home,
                     away_team_id=game.away,
-                    home_expected=round(home.mean, 1),
-                    home_spread=round(home.spread, 1),
-                    away_expected=round(away.mean, 1),
-                    away_spread=round(away.spread, 1),
-                    home_win_chance=round(game.home_win_chance, 3),
+                    home_expected=round(game.home_score.mean, 1),
+                    home_spread=round(game.home_score.spread, 1),
+                    away_expected=round(game.away_score.mean, 1),
+                    away_spread=round(game.away_score.spread, 1),
+                    home_win_chance=_rounded(game.home_win_chance),
                     set=game.set,
                 )
                 for game in stages.games
                 if {game.home, game.away} & selected
-                for home, away in [
-                    (
-                        stages.scores[(game.matchup_period, game.home)],
-                        stages.scores[(game.matchup_period, game.away)],
-                    )
-                ]
             )
         odds = (
             None
             if through == "games"
-            else season_odds(stages.season, runs=runs, seed=seed)
+            else season_odds(
+                stages.season,
+                runs=runs,
+                seed=seed,
+                detail=bool(wanted & {"season", "paths"}),
+            )
         )
         season_rows = paths = None
         if odds is not None and "season" in wanted:
@@ -3922,7 +3933,7 @@ def build_server(
             season=season_rows,
             paths=paths,
         )
-        size = len(json.dumps(asdict(report), indent=2, sort_keys=True))
+        size = len(json.dumps(asdict(report), indent=2))
         if size > MAX_RESULT_CHARACTERS:
             raise ValueError(
                 f"the result runs to {size:,} characters, more than the"

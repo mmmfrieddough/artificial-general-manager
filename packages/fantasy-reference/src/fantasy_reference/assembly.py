@@ -14,6 +14,7 @@ from enum import Enum
 
 import httpx
 from espn_fantasy import (
+    WEEK_PROJECTIONS_MAX_AGE,
     ActivityStore,
     League,
     LeagueSchedule,
@@ -38,6 +39,7 @@ from espn_fantasy import (
     read_rosters,
     read_teams,
     read_transactions,
+    read_week_projections,
 )
 from espn_fantasy.games_feed import read_games_played
 from espn_fantasy.transactions import TRADE_ACCEPTED
@@ -73,7 +75,6 @@ from fantasy_engine import (
 from fantasy_state import (
     CACHE_LIFETIME,
     POSITIONS,
-    PROJECTION_AGE,
     SEASON_RUNS,
     SEASON_SEED,
     Installation,
@@ -82,7 +83,6 @@ from fantasy_state import (
     SqliteProjectionObservations,
     espn_availability,
     espn_participation,
-    read_week_projections,
     season_stages,
     season_weeks,
     unsupported,
@@ -651,7 +651,7 @@ async def _season(
                 week=week,
                 max_age=age,
             ),
-            PROJECTION_AGE,
+            WEEK_PROJECTIONS_MAX_AGE,
         )
 
     weeks = season_weeks(schedule, current_week=league.current_scoring_period)

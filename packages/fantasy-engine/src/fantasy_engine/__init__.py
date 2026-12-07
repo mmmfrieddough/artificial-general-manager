@@ -125,6 +125,7 @@ from .season_odds import (
     lineup_score,
     matchup_chance,
     season_odds,
+    set_chance,
 )
 from .starter_line import (
     UNPROJECTED,
@@ -330,6 +331,7 @@ __all__ = [
     "season_odds",
     "season_value",
     "select_survey_rows",
+    "set_chance",
     "simulate_roster_change",
     "starter_in_week",
     "starter_lines",

@@ -687,9 +687,8 @@ Responsibilities:
   game his lock is read from, so the reference and Fantasy Tools decide lineups
   from the same reading.
 - the season model's stages, from the league as read to the season the engine
-  plays out, with the read of each remaining week's projections they need, so
-  the reference's season odds and the agent's runs of the model are one
-  calculation.
+  plays out, so the reference's season odds and the agent's runs of the model
+  are one calculation.
 
 It does not expose model-facing schemas or choose prompt content, and the
 season model's stages call the engine for every calculation they make. SQLite is

@@ -28,18 +28,16 @@ missing projection, which is a different fact.
 
 ## What it compares
 
-The shared application operations live in `espn_fantasy` and `fantasy_data`, and
-both sides import their reads from there, except the one the reference reaches
-through the season model, whose module is read as part of the reference for that
-reason. The check parses every module in each package below, takes the names
-imported from those two packages that begin with `read_`, keeps the ones the
-module calls, and requires the reference's set to be covered by the adapters'
-set. An aliased import is compared under its exported name.
+Both sides import their reads from `espn_fantasy` and `fantasy_data`, which is
+where the shared application operations live. The check parses every module in
+each package below, takes the names imported from those two packages that begin
+with `read_`, keeps the ones the module calls, and requires the reference's set
+to be covered by the adapters' set. An aliased import is compared under its
+exported name.
 
 | Package | Read as |
 | --- | --- |
 | `packages/fantasy-reference/src/fantasy_reference` | what the reference renders from |
-| `packages/fantasy-state/src/fantasy_state/season_model.py` | what the reference plays the season out from |
 | `packages/espn-fantasy-mcp/src/espn_fantasy_mcp` | what the agent can ask ESPN for |
 | `packages/fantasy-data-mcp/src/fantasy_data_mcp` | what the agent can ask the data source for |
 | `packages/fantasy-tools-mcp/src/fantasy_tools_mcp` | what the agent can ask to have calculated |

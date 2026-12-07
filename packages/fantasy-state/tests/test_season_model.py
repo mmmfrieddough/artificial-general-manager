@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 
 import pytest
-from espn_fantasy import LeagueSchedule, PlayerRead, Roster
+from espn_fantasy import LeagueSchedule, Matchup, PlayerRead, Roster
 from fantasy_engine import Position, TeamScore, Winner, matchup_chance, typical_miss
 from fantasy_state import (
     Overrides,
@@ -18,20 +18,16 @@ from fantasy_state import (
 from season_league import (
     BACKUP,
     KICKOFF,
-    QB,
     RUN_AT,
     STARTER,
     WEEK,
-    entry,
     figures,
     league,
     meeting,
-    player,
     projected,
     reads,
     rosters,
     schedule,
-    teams,
 )
 
 
@@ -50,22 +46,30 @@ def staged(
     return season_stages(reads(on=on, weekly=weekly, held=held, now=now), overrides)
 
 
+def settled(*after: Matchup) -> LeagueSchedule:
+    """Week 3's matchup settled, with week 4's still to play unless `after`
+    settles it too."""
+    return schedule(
+        meeting(3, home=90.0, away=80.0, winner="HOME"), *(after or (meeting(4),))
+    )
+
+
 def test_each_team_starts_its_best_lineup_wherever_it_has_set_one() -> None:
-    scores = staged().scores
+    scores = staged().season.scores
 
     assert scores[(4, 1)] == qb(20.0)
     assert scores[(4, 2)] == qb(15.0)
 
 
 def test_a_defence_on_bye_scores_nothing_whatever_espn_projects() -> None:
-    assert staged().scores[(3, 1)] == qb(20.0)
+    assert staged().season.scores[(3, 1)] == qb(20.0)
 
 
 def test_a_player_espn_projects_nothing_for_scores_nothing() -> None:
     weekly = figures()
     weekly[4] = projected(4, backup=12.0, other=15.0)
 
-    assert staged(weekly=weekly).scores[(4, 1)] == qb(12.0)
+    assert staged(weekly=weekly).season.scores[(4, 1)] == qb(12.0)
 
 
 def test_a_settled_matchup_keeps_espn_s_verdict_and_a_past_one_its_points() -> None:
@@ -92,7 +96,7 @@ def test_a_matchup_in_play_is_played_from_pregame_projections() -> None:
 
     assert [fixture.period for fixture in stages.season.to_play] == [3, 4]
     # The backup's game has kicked off, locking him in the QB seat.
-    assert stages.scores[(3, 1)] == qb(12.0)
+    assert stages.season.scores[(3, 1)] == qb(12.0)
 
 
 def test_a_starter_espn_reports_locked_keeps_his_seat_before_kickoff() -> None:
@@ -107,16 +111,14 @@ def test_a_starter_espn_reports_locked_keeps_his_seat_before_kickoff() -> None:
         ),
     )
 
-    scores = staged(held=(locked, second)).scores
+    scores = staged(held=(locked, second)).season.scores
 
     assert scores[(3, 1)] == qb(12.0)
     assert scores[(4, 1)] == qb(20.0)
 
 
 def test_a_settled_period_is_not_played_out_again() -> None:
-    settled = schedule(meeting(3, home=90.0, away=80.0, winner="HOME"), meeting(4))
-
-    season = staged(on=settled, now=KICKOFF + timedelta(days=2)).season
+    season = staged(on=settled(), now=KICKOFF + timedelta(days=2)).season
 
     assert [fixture.period for fixture in season.to_play] == [4]
     assert season.played[-1].winner is Winner.HOME
@@ -132,8 +134,8 @@ def test_an_all_play_league_is_refused_before_anything_is_read() -> None:
 def test_a_set_projection_replaces_espn_s_for_that_week_alone() -> None:
     stages = staged(Overrides(projections={(BACKUP.player_id, 4): 25.0}))
 
-    assert stages.scores[(4, 1)] == qb(25.0)
-    assert stages.scores[(5, 1)] == qb(20.0)
+    assert stages.season.scores[(4, 1)] == qb(25.0)
+    assert stages.season.scores[(5, 1)] == qb(20.0)
     (backup,) = (
         player
         for player in stages.players
@@ -145,7 +147,7 @@ def test_a_set_projection_replaces_espn_s_for_that_week_alone() -> None:
 def test_a_player_set_to_sit_scores_nothing_and_gives_up_his_seat() -> None:
     stages = staged(Overrides(plays={(STARTER.player_id, 4): False}))
 
-    assert stages.scores[(4, 1)] == qb(12.0)
+    assert stages.season.scores[(4, 1)] == qb(12.0)
     (lineup,) = (
         lineup for lineup in stages.lineups if (lineup.team_id, lineup.week) == (1, 4)
     )
@@ -155,9 +157,9 @@ def test_a_player_set_to_sit_scores_nothing_and_gives_up_his_seat() -> None:
 def test_a_player_set_to_play_is_no_longer_ruled_out_by_his_designation() -> None:
     out = replace(STARTER, injury_status="OUT")
 
-    assert staged(held=rosters(out)).scores[(3, 1)] == qb(12.0)
+    assert staged(held=rosters(out)).season.scores[(3, 1)] == qb(12.0)
     playing = staged(Overrides(plays={(out.player_id, WEEK): True}), held=rosters(out))
-    assert playing.scores[(3, 1)] == qb(20.0)
+    assert playing.season.scores[(3, 1)] == qb(20.0)
 
 
 def test_an_override_for_a_player_on_no_roster_is_refused() -> None:
@@ -186,63 +188,13 @@ def test_a_playoff_period_takes_a_set_chance_before_its_matchups_are_known() -> 
 
 
 def test_a_set_chance_for_a_matchup_already_decided_is_refused() -> None:
-    settled = schedule(meeting(3, home=90.0, away=80.0, winner="HOME"), meeting(4))
-
     with pytest.raises(ValueError, match="team 1 has no matchup still to be played"):
-        staged(Overrides(chances={(3, 1): 0.5}), on=settled)
-
-
-def settled() -> LeagueSchedule:
-    """The regular season over, so ESPN's seeds stand."""
-    return schedule(
-        meeting(3, home=90.0, away=80.0, winner="HOME"),
-        meeting(4, home=90.0, away=80.0, winner="HOME"),
-    )
+        staged(Overrides(chances={(3, 1): 0.5}), on=settled())
 
 
 def test_a_set_chance_for_a_team_not_in_the_league_is_refused() -> None:
     with pytest.raises(ValueError, match="team 99 is not in this league"):
         staged(Overrides(chances={(5, 99): 1.0}))
-
-
-def test_a_playoff_chance_for_a_seed_outside_the_field_is_refused() -> None:
-    one_team_field = replace(
-        reads(on=settled()), league=replace(league(), playoff_team_count=1)
-    )
-
-    with pytest.raises(ValueError, match="team 2 has no matchup still to be played"):
-        season_stages(one_team_field, Overrides(chances={(5, 2): 1.0}))
-
-
-def test_a_playoff_chance_after_the_team_was_knocked_out_is_refused() -> None:
-    two_rounds = replace(
-        schedule(
-            meeting(3, home=90.0, away=80.0, winner="HOME"),
-            meeting(4, home=90.0, away=80.0, winner="HOME"),
-            meeting(5, home=110.0, away=100.0, winner="HOME"),
-        ),
-        scoring_periods={period: (period,) for period in range(1, 7)},
-    )
-
-    with pytest.raises(ValueError, match="team 2 has no matchup still to be played"):
-        staged(Overrides(chances={(6, 2): 1.0}), on=two_rounds)
-
-
-def test_a_first_round_chance_for_a_seed_with_a_bye_is_refused() -> None:
-    """A three-team field gives its first seed the first round off."""
-    third = replace(teams()[1], team_id=3, playoff_seed=3)
-    three_teams = replace(
-        reads(
-            on=settled(),
-            held=(*rosters(), Roster(3, (entry(QB, player(31, "Third"), 14.0),))),
-        ),
-        league=replace(league(), playoff_team_count=3),
-        teams=(*teams(), third),
-    )
-
-    with pytest.raises(ValueError, match="team 1 has no matchup still to be played"):
-        season_stages(three_teams, Overrides(chances={(5, 1): 1.0}))
-    assert season_stages(three_teams, Overrides(chances={(5, 2): 1.0}))
 
 
 def test_a_matchup_with_no_score_is_refused_rather_than_failing() -> None:
