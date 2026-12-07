@@ -163,6 +163,7 @@ def weekly_line(kind: StatKind, scoring_period: int, points: float | None) -> St
         average=None,
         component_count=0 if points is None else 4,
         game_id=None if kind is StatKind.PROJECTION else 401,
+        pro_team_id=None,
     )
 
 

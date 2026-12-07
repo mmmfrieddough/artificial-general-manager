@@ -1,6 +1,6 @@
 # ADR 0106: Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced
 
-**Status:** Accepted
+**Status:** Accepted; amended by ADR 0115, which estimates every replacement on ESPN's projection arithmetic and retires the fitted formulas
 **Date:** October 17, 2026
 **Amends:** [ADR 0011](0011-espn-projection-authority.md), [ADR 0097](0097-estimated-pending-projection-updates.md)
 

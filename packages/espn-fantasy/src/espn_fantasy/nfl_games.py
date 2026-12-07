@@ -63,6 +63,15 @@ class NflSeasonSchedule:
     what ESPN publishes and all this key admits.
     """
 
+    def game_ids(self, scoring_period: int) -> list[int]:
+        return sorted(
+            {
+                game.game_id
+                for (_, week), game in self.games.items()
+                if week == scoring_period
+            }
+        )
+
     def team_week(self, team_id: int, scoring_period: int) -> TeamWeek:
         """What a team is doing in one week: playing, on bye, on no club at
         all, or not published."""
