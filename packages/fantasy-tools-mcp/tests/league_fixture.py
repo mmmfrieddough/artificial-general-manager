@@ -100,6 +100,8 @@ ACQUISITION: dict[str, Any] = {
     "acquisitionLimit": -1,
     "matchupAcquisitionLimit": -1,
     "matchupLimitPerScoringPeriod": False,
+    "transactionLockingEnabled": False,
+    "finalPlaceTransactionEligible": 0,
 }
 """Traditional waivers ordered on priority, which is one of the four ways a
 league can be configured to acquire; `acquisition` overlays the rest."""
@@ -136,6 +138,7 @@ def league_body(
                 "playoffTeamCount": 2,
                 "playoffSeedingRule": "TOTAL_POINTS_SCORED",
                 "playoffReseed": False,
+                "consolationLadderDisabled": False,
                 "divisions": [{"id": 0, "name": "League Standings"}],
             },
             "draftSettings": {
@@ -435,6 +438,7 @@ def teams_body() -> dict[str, Any]:
                 "playoffSeed": team_id,
                 "divisionId": 0,
                 "waiverRank": WAIVER_RANKS[team_id],
+                "isTransactionLocked": False,
                 "transactionCounter": {"acquisitionBudgetSpent": BUDGET_SPENT[team_id]},
                 "record": {
                     "division": {"wins": 0, "losses": 0, "ties": 0},
@@ -574,6 +578,7 @@ def schedule_body() -> dict[str, Any]:
                 "home": matchup_side(TEAM_ID, 38.2),
                 "away": matchup_side(OTHER_TEAM_ID, 39.4),
                 "winner": "UNDECIDED",
+                "playoffTierType": "NONE",
             }
         ],
     }

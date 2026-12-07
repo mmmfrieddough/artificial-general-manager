@@ -58,6 +58,7 @@ LEAGUE_BODY: dict[str, Any] = {
             "playoffTeamCount": 6,
             "playoffSeedingRule": "TOTAL_POINTS_SCORED",
             "playoffReseed": False,
+            "consolationLadderDisabled": False,
             "divisions": [{"id": 0, "name": "League Standings"}],
         },
         "rosterSettings": {
@@ -78,6 +79,8 @@ LEAGUE_BODY: dict[str, Any] = {
             "acquisitionLimit": -1,
             "matchupAcquisitionLimit": -1,
             "matchupLimitPerScoringPeriod": False,
+            "transactionLockingEnabled": False,
+            "finalPlaceTransactionEligible": 0,
         },
         "tradeSettings": {
             "deadlineDate": 1788224400000,
@@ -111,6 +114,7 @@ def teams_body(owned: int | None) -> dict[str, Any]:
                 "playoffSeed": team_id,
                 "divisionId": 0,
                 "waiverRank": team_id,
+                "isTransactionLocked": False,
                 "transactionCounter": {"acquisitionBudgetSpent": 0},
             }
             for team_id in (TEAM_ID, OTHER_TEAM_ID)

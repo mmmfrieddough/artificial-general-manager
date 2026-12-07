@@ -922,6 +922,7 @@ class MatchupSideRow:
 @dataclass(frozen=True)
 class MatchupRow:
     matchup_id: int
+    playoff_bracket: str | None
     winner: str
     home: MatchupSideRow
     away: MatchupSideRow | None
@@ -973,6 +974,7 @@ class Fixture:
     away_team_id: int | None
     away_team: str | None
     involves_you: bool
+    playoff_bracket: str | None
 
 
 @dataclass(frozen=True)
@@ -1083,6 +1085,7 @@ class StandingsRow:
     head_to_head: tuple[HeadToHead, ...]
     playoff_seed: int
     waiver_rank: int
+    transactions_locked: bool
     is_yours: bool
     weekly_scores: tuple[WeekScore, ...]
     playoff_outlook: PlayoffSimulation | None
@@ -1111,6 +1114,7 @@ def _matchup_row(
 ) -> MatchupRow:
     return MatchupRow(
         matchup_id=matchup.matchup_id,
+        playoff_bracket=matchup.bracket,
         winner=matchup.winner,
         home=_matchup_side(matchup.home, teams, your_team_id=your_team_id),
         away=(
@@ -1192,6 +1196,7 @@ def _fixture(
         away_team_id=away,
         away_team=None if away is None else _team_name(away, teams),
         involves_you=your_team_id in {matchup.home.team_id, away},
+        playoff_bracket=matchup.bracket,
     )
 
 
@@ -1881,7 +1886,9 @@ def build_server(
         reverse of the playoff seeding as each fantasy week opens.
         `matchup_limit_per_scoring_period` says which of the two windows an
         acquisition cap is spent over, and they differ wherever a matchup
-        covers more than one week.
+        covers more than one week. `locks_teams_not_eligible_for_place` is the
+        place behind the league's playoff transaction lock, null where the
+        league locks no team.
 
         `trade.deadline` is a moment. `trade.review_window_hours` and
         `trade.veto_votes_required` are independent numbers: ESPN reports no
@@ -1893,7 +1900,8 @@ def build_server(
         teams tied on record by first, before ESPN's fixed sequence. The two
         matchup tie rules decide a level score in the regular season and in
         the playoffs, `NONE` leaving it a tie, and `compares` names the slot or
-        stat a rule compares.
+        stat a rule compares. `consolation_ladder` is whether the teams that
+        miss the playoffs play on through the playoff weeks.
 
         A limit that is null is no limit, wherever one appears. The remaining
         tokens are ESPN's own.
@@ -1927,6 +1935,8 @@ def build_server(
         names ESPN holds for the team's owners, as typed, so one can be a
         placeholder; it is empty where ESPN reports no owner. `waiver_rank`
         is the team's place in the waiver order, `1` at the front.
+        `transactions_locked` is ESPN's own lock on the team's adds, drops and
+        trades.
 
         `weekly_scores` is what the team scored in each week ESPN has
         settled, in order. The week in progress is not there, and neither is
@@ -1967,6 +1977,7 @@ def build_server(
                 ),
                 playoff_seed=team.playoff_seed,
                 waiver_rank=team.waiver_rank,
+                transactions_locked=team.transaction_locked,
                 is_yours=team.team_id == installation.team_id,
                 weekly_scores=schedule.weekly_scores(team.team_id),
                 playoff_outlook=team.playoff_outlook,
@@ -2018,12 +2029,15 @@ def build_server(
 
         `away` is null where the period left a team unpaired. That is a
         fantasy bye, meaning a week with no opponent and nothing to do with
-        the NFL bye week a player carries on `espn_get_roster`.
+        the NFL bye week a player carries on `espn_get_roster`. ESPN never
+        decides a bye.
 
         `winner` is ESPN's own token, `UNDECIDED` until the period is settled,
         and what it reads then is not a set this states. `is_yours` marks the
         team this installation manages, and `team_id` matches a side to its
-        standings row and its roster.
+        standings row and its roster. `playoff_bracket` names a playoff
+        matchup's bracket as ESPN's playoffs page heads it, and is null where
+        ESPN names none, as in the regular season.
 
         A period ESPN has published no matchups for is refused rather than
         answered, which is what a playoff round looks like before the bracket
@@ -2160,7 +2174,8 @@ def build_server(
         `fixtures` is empty on a playoff round, because ESPN publishes no
         pairing for one until the bracket is determined. That is a round
         nobody is drawn against yet rather than a week the league does not
-        play.
+        play. Once a round is drawn, `playoff_bracket` names each fixture's
+        bracket; it is null where ESPN names none, as in the regular season.
 
         `away_team` is null where the period left a team unpaired, a fantasy
         bye rather than an NFL one. `involves_you` marks the fixtures this

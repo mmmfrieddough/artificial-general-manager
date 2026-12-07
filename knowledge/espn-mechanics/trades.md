@@ -4,7 +4,7 @@ title: Trades, review, veto, and deadlines
 topics: [trades, trade-review, veto, trade-deadline, trade-limit, pending-trades]
 applicability: ESPN Fantasy Football; review and veto settings are LM-configurable
 season: 2026
-last_verified: 2026-12-02
+last_verified: 2026-12-06
 evidence:
   - SRC-HC-115003850331
   - SRC-HC-115003850351
@@ -19,6 +19,7 @@ evidence:
   - SRC-HC-47090276933908
   - SRC-HC-47186990340372
   - SRC-HC-47191636761492
+  - SRC-OBS-CLIENTBRACKET-20261206
   - SRC-OBS-DEADLINE-20261202
   - SRC-OBS-DEFAULTS-20260901
   - SRC-OBS-IRHEALTHY-20261123
@@ -99,6 +100,7 @@ period elapses [TRAD-C10].
 | Trade Review Period | A count of hours; ESPN's menu offers 1, 2, or 3 days, or No Trade Review [TRAD-C26 · observed] | Never locks [TRAD-C12] |
 | Votes Required to Veto Trade | Threshold count | Never locks [TRAD-C07] |
 | Trade Limit | No Trades, No Limit (default), or a specific number | Never locks [TRAD-C13] |
+| Lock Transactions for Eliminated Teams During Playoffs | Yes or No (default), with the place a team must still be eligible for to stay free, under Lock Teams Not Eligible for | Unpublished [TRAD-C39] |
 
 **No Trades** in an LM league leaves only the LM able to move players between
 teams [TRAD-C13]; a limit of 0 refused an owner's offer [TRAD-C38 · observed]. A team
@@ -151,6 +153,13 @@ A team with an ineligible player in an IR/IL slot can neither offer nor accept a
 trade, except an offer that sends that player away. That offer still needs
 roster room for whoever arrives, because the IR/IL slot was never counted
 against the roster limit (`MECH-IRIL`) [TRAD-C35 · observed].
+
+With Lock Transactions for Eliminated Teams During Playoffs on, a team that
+missed the playoffs or has been knocked out of them, and is no longer eligible
+for the place the league chose, can neither propose nor accept a trade during
+the playoff weeks. ESPN switches the lock on at the deepest place it offers,
+fifth with six playoff teams, and every team is free again once the season is
+over [TRAD-C39].
 
 Severely unbalanced trades are a conduct matter, not merely a competitive one;
 one-sided trades are an example of collusion, and Standard-league
@@ -260,3 +269,4 @@ seconds before, so whether a trade can take effect early is open. See
 | TRAD-C36 | observed | SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | Acceptance cancelled the other pending offers sharing players with it, and the proposer's player in it was refused another offer until a veto ended it; the accepting team's player read `tradeLocked` but was not offered. |
 | TRAD-C37 | observed | SRC-OBS-DEADLINE-20261202 | No settings, status, team or player field changed at the deadline but the pending lists; players were not marked trade-locked. |
 | TRAD-C38 | observed | SRC-OBS-DEADLINE-20261202 | A trade counted from acceptance and a veto returned it; at the limit a team's offers and acceptances of its offers were refused, others' offers to it were not; a limit of 0 refused the one offer tried. |
+| TRAD-C39 | documented | SRC-OBS-CLIENTBRACKET-20261206 | Help text and options on ESPN's settings page, off by default; the client counts a team able to trade only while it is not locked. Never yet seen locking a team. |

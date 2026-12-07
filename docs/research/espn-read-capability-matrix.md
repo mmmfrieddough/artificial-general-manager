@@ -221,7 +221,7 @@ list are read as the continuous-waiver schedule.
 | `…waiverProcessDays`, `…waiverProcessHour` | `mSettings` | yes | always | When a waiver run is scheduled. Day names and an integer hour; the hour is **derived** to be Eastern in `docs/research/espn-scheduling-inputs.md` §2, under the fixed-offset limit §7.7 names. Read as the continuous-waiver schedule: see above |
 | `…isUsingAcquisitionBudget`, `…acquisitionBudget`, `…minimumBid` | `mSettings` | yes | always | FAAB. `false`/`100`/`1` observed; a budget league was not exercised |
 | `…acquisitionLimit`, `…matchupAcquisitionLimit` | `mSettings` | yes | always | Transaction limits. `-1` observed for no limit |
-| `…transactionLockingEnabled`, `…finalPlaceTransactionEligible` | `mSettings` | yes | always | Absent from the write echo |
+| `…transactionLockingEnabled`, `…finalPlaceTransactionEligible` | `mSettings` | yes | always | Absent from the write echo. The playoff transaction lock, and the place a team must still be eligible for to stay free of it. `false` and `0` observed: `docs/research/espn-playoff-brackets.md` §4.2 |
 | `…isUsingVickreyRules` | `allon`, write echo only | **absent from `mSettings`** | always | Bid rules |
 | `settings.tradeSettings.revisionHours` | `mSettings` | yes | always | Trade review window, `24` observed |
 | `settings.tradeSettings.vetoVotesRequired` | `mSettings` | yes | always | Veto threshold, `1` observed |
@@ -237,6 +237,7 @@ list are read as the continuous-waiver schedule.
 | `…scoringSettings.scoringType` | `mSettings` | yes | always | How a matchup is decided. `H2H_POINTS` observed |
 | `settings.scoringSettings.usingFractionalScoring`, `…maxDecimalsUsed` | `allon` only | **absent from `mSettings`** | always | How a point value should be read |
 | `settings.scheduleSettings.matchupPeriodCount`, `…playoffTeamCount`, `…divisions` | `mSettings` | yes | always | Schedule and playoff structure |
+| `settings.scheduleSettings.consolationLadderDisabled` | `mSettings` | yes | always | Whether the teams that miss the playoffs play a consolation ladder, the inverse of ESPN's Yes or No. `false` observed in every league and format template read: `docs/research/espn-playoff-brackets.md` §4.1 |
 | `settings.scheduleSettings.playoffSeedingRule`, `…playoffReseed` | `mSettings` | yes | always | The one configurable seeding tiebreaker, and whether the bracket reseeds after each round. `TOTAL_POINTS_SCORED` and `false` observed. The values are §4.1.2 |
 | `settings.scoringSettings.matchupTieRule`, `…matchupTieRuleBy`, `…playoffMatchupTieRule`, `…playoffMatchupTieRuleBy` | `mSettings` | yes | always | How a level score is decided, in the regular season and the playoffs. `NONE` and `0` observed. `…By` names the slot or stat the rule compares (§4.1.2) |
 | `teams[].divisionId` | `mTeam` | yes | always | The team's division, an id in `scheduleSettings.divisions` (§4.9) |
@@ -347,7 +348,7 @@ needs a pair level on the first criterion with one side ahead head to head.
 | `teams[].id`, `…abbrev`, `…name`, `…logo` | `mTeam` | yes | always | Team identity. `name` is one field, with `location` and `nickname` null beside it. **`abbrev` is not unique:** two of the four teams read `JST`, so only `id` identifies a team |
 | `teams[].primaryOwner`, `…owners[]` | `mTeam` | **on a claimed team only** | a team has an owner | Owner SWIDs. Match against `members[].id`. The value is the `SWID` cookie verbatim, braces and case included, so an installation's own credential names the team it owns: the manager account's `SWID` matched exactly one team's `owners`. **Both keys are absent outright, not null, on a team nobody has claimed** (§4.2.1) |
 | `teams[].waiverRank` | `mTeam` | yes | always | **The league-wide waiver order.** One integer per team, `1` through `4` observed across four teams. This is the whole exposure; there is no separate order document. `1` claims first, **observed** through a processing run in `docs/research/espn-waiver-processing.md` §1 |
-| `teams[].isTransactionLocked` | `mTeam` | yes | always | Team-level transaction lock, `false` throughout |
+| `teams[].isTransactionLocked` | `mTeam` | yes | always | Team-level transaction lock, `false` throughout. ESPN's client disables a team's add, drop and trade controls while it reads `true`: `docs/research/espn-playoff-brackets.md` §4.2 |
 | `teams[].transactionCounter.{acquisitions,drops,trades,moveToIR,acquisitionBudgetSpent}` | `mTeam` | yes | always | Counts against the limits in §4.1. See the caveat below |
 | `teams[].record.{overall,home,away,division}` | `mTeam` | yes | zeroed in preseason | Standings inputs |
 | `teams[].playoffSeed`, `…currentProjectedRank`, `…draftDayProjectedRank` | `mTeam` | yes | always | Seeding and ESPN's own projection of finish. `playoffSeed` is distinct per team and ran `1` through `4` across four teams in preseason, so it orders the standings before a game has been played |
@@ -2101,8 +2102,8 @@ Named so none of it is mistaken for established.
 | The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02`. Both have since been sent: §7.3.1, §7.5 and §7.9 |
 | Postponement, cancellation, relocation, rescheduling | No such NFL game existed, and the schedule document carries no status field that would express one | The four disruption cases the canonical game record has to represent. A start time ESPN has not set yet, §4.5, is a game not scheduled rather than one moved, and covers none of them |
 | A decided matchup | Preseason: `winner` read `UNDECIDED` on all 28 | What the won, lost and tied tokens are, and whether a tie is one of them. **Taken up on October 15, 2026** with `mMatchupScore` in week 6: all ten matchups of periods 1 to 5 read `HOME` or `AWAY`, each side's `totalPoints` its final score with no `totalPointsLive`, and periods 6 on read `UNDECIDED`. No tie has occurred, so its token is still unobserved |
-| A playoff matchup | Periods 15 and 16 hold none before the bracket is set | `playoffTierType` beyond `NONE`, and how a two-week round reports its weeks |
-| A league whose team count leaves a team unpaired | This league is four teams | Whether an unpaired matchup omits `away`, carries a null, or is not published |
+| A playoff matchup | Periods 15 and 16 hold none before the bracket is set | `playoffTierType` beyond `NONE`, and how a two-week round reports its weeks. **Taken up on December 6, 2026** in `docs/research/espn-playoff-brackets.md` §1 and §3: a projected first round reads `WINNERS_BRACKET` and `LOSERS_CONSOLATION_LADDER`, and finished seasons other projects published add `WINNERS_CONSOLATION_LADDER` from the second round. A two-week round is still unread |
+| A league whose team count leaves a team unpaired | This league is four teams | Whether an unpaired matchup omits `away`, carries a null, or is not published. **Taken up on December 6, 2026** in `docs/research/espn-playoff-brackets.md` §1 and §3: a playoff bye and the odd team in a consolation ladder omit `away`, with `winner: "UNDECIDED"` for good, and a published eleven-team season leaves one team unpaired in every regular-season period |
 | Any upstream failure: a `403`, a `5xx`, a timeout | None occurred under this workload | The `upstream_unavailable` half of the credential-health states. §6.1 is an **authorization** taxonomy only, and `docs/research/espn-api-traffic-policy.md` already records that a `403` is not diagnostic |
 | A `draftStrategy` board write from the ordinary manager account | Out of scope here, and the draft is complete so the board is closed | `AS-ESPN-04`'s actual question. §7.1 shows the role gate exists on a settings write, which is not the same operation. **Taken up on August 20, 2026** in `espn-draft-strategy-writes.md` §5: the board write is gated on ownership rather than role, and the completed draft closes the board under its own type |
 | Whether a declared cookie expiry is honoured | The dates in §6.3 are a year out; nothing waits that long | Only the metadata clause of `AS-ESPN-01` is closed, not the lifetime |
@@ -2160,7 +2161,12 @@ rather than to the league document; `docs/research/espn-session-scoped-endpoints
 requests**, alongside `mMatchupScore`, `mScoreboard`, `mSettings`, `mTeam`,
 `mNav` and `modular`. **Untested:** every `projected` value read `false` here.
 A four team league two weeks into the season has no projected bracket, so a
-`true` was never seen and the shape of a projected entry is unknown.
+`true` was never seen and the shape of a projected entry is unknown. **Taken
+up on December 6, 2026** in `docs/research/espn-playoff-brackets.md` §1: with
+the view beside `mMatchupScore`, a league with decided games gains the first
+round as the standings would draw it, each entry `projected: true` with its
+`playoffTierType`; alone, the view returns entries holding only
+`matchupPeriodId` and `projected`.
 
 **Untested for the rest:** these were measured for size and top-level shape
 only. `mRosterRecommends` is named for a recommendation this record did not find

@@ -59,6 +59,7 @@ SCHEDULE_BODY: dict[str, Any] = {
             "home": side(OPPONENT, 90.0),
             "away": side(TEAM_ID, 110.5),
             "winner": "AWAY",
+            "playoffTierType": "NONE",
         },
         {
             "id": 31,
@@ -66,6 +67,7 @@ SCHEDULE_BODY: dict[str, Any] = {
             "home": in_play(TEAM_ID, 40.0, pregame=110.0, projected=124.4),
             "away": in_play(BYSTANDER, 50.0, pregame=118.2, projected=118.2),
             "winner": "UNDECIDED",
+            "playoffTierType": "NONE",
         },
         # A team the period left unpaired, which ESPN sends without an away side.
         {
@@ -73,6 +75,7 @@ SCHEDULE_BODY: dict[str, Any] = {
             "matchupPeriodId": CURRENT_MATCHUP,
             "home": in_play(OPPONENT, 0.0, pregame=101.0, projected=101.0),
             "winner": "UNDECIDED",
+            "playoffTierType": "NONE",
         },
         # Drawn the other way round from period 3, so reading the opponent off
         # a fixed side answers with the owner's own team here.
@@ -82,6 +85,7 @@ SCHEDULE_BODY: dict[str, Any] = {
             "home": side(OPPONENT, 0.0),
             "away": side(TEAM_ID, 0.0),
             "winner": "UNDECIDED",
+            "playoffTierType": "NONE",
         },
     ],
 }
@@ -95,6 +99,7 @@ def team_body(team_id: int) -> dict[str, Any]:
         "playoffSeed": team_id,
         "divisionId": 0,
         "waiverRank": team_id,
+        "isTransactionLocked": False,
         "transactionCounter": {"acquisitionBudgetSpent": 0},
         "record": {
             "division": {"wins": 0, "losses": 0, "ties": 0},
@@ -260,6 +265,65 @@ def test_a_playoff_round_reaches_the_agent_though_espn_pairs_nobody_for_it() -> 
         period for period in schedule["periods"] if period["matchup_period"] == 5
     ]
     assert playoff["fixtures"] == []
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_drawn_playoff_round_names_each_matchup_s_bracket(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The owner drawn into the consolation ladder, beside a top seed's bye in
+    # the winner's bracket. Without the bracket a consolation game reads as a
+    # playoff game the title still runs through.
+    monkeypatch.setitem(
+        SCHEDULE_BODY,
+        "schedule",
+        [
+            *SCHEDULE_BODY["schedule"],
+            {
+                "id": 51,
+                "matchupPeriodId": 5,
+                "home": side(BYSTANDER, 0.0),
+                "winner": "UNDECIDED",
+                "playoffTierType": "WINNERS_BRACKET",
+            },
+            {
+                "id": 52,
+                "matchupPeriodId": 5,
+                "home": side(TEAM_ID, 0.0),
+                "away": side(OPPONENT, 0.0),
+                "winner": "UNDECIDED",
+                "playoffTierType": "LOSERS_CONSOLATION_LADDER",
+            },
+        ],
+    )
+
+    drawn = structured("espn_get_matchups", matchup_period=5)
+    schedule = structured("espn_get_schedule")
+    (regular,) = structured("espn_get_matchups", matchup_period=2)["matchups"]
+
+    assert {
+        matchup["home"]["team_id"]: matchup["playoff_bracket"]
+        for matchup in drawn["matchups"]
+    } == {BYSTANDER: "winner's bracket", TEAM_ID: "consolation ladder"}
+    (round_,) = [one for one in schedule["periods"] if one["matchup_period"] == 5]
+    (yours,) = [fixture for fixture in round_["fixtures"] if fixture["involves_you"]]
+    assert yours["playoff_bracket"] == "consolation ladder"
+    assert regular["playoff_bracket"] is None
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_standing_says_when_espn_has_locked_the_team_out_of_transactions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (yours,) = [team for team in TEAMS_BODY["teams"] if team["id"] == TEAM_ID]
+    monkeypatch.setitem(yours, "isTransactionLocked", True)
+
+    standings = {
+        row["team_id"]: row for row in structured("espn_get_standings")["result"]
+    }
+
+    assert standings[TEAM_ID]["transactions_locked"] is True
+    assert standings[OPPONENT]["transactions_locked"] is False
 
 
 @pytest.mark.usefixtures("configured")

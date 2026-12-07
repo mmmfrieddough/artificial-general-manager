@@ -4,7 +4,7 @@ title: Waivers and free agency
 topics: [acquisitions, waivers, free-agency, faab, waiver-order, claims, drops]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-11-24
+last_verified: 2026-12-06
 evidence:
   - SRC-HC-115003862932
   - SRC-HC-115003863672
@@ -18,6 +18,7 @@ evidence:
   - SRC-HC-360035123032
   - SRC-HC-4407164936980
   - SRC-HC-47186990340372
+  - SRC-OBS-CLIENTBRACKET-20261206
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRSWAP-20261124
   - SRC-OBS-RULES-20261016
@@ -113,6 +114,7 @@ a player on waivers; an **add** is an immediate acquisition of a free agent.
 | Season Signing Limit | Cap on acquisitions across the season | LM, any time in season [WAIV-C19] |
 | Matchup Signing Limit | Cap on acquisitions within one matchup period | LM, any time in season [WAIV-C19] |
 | Observe ESPN's Undroppable Player List | Whether ESPN's undroppable list is enforced | LM, any time in season [WAIV-C18] |
+| Lock Transactions for Eliminated Teams During Playoffs | Whether teams out of contention may add and drop in the playoff weeks, and, under Lock Teams Not Eligible for, the place a team must still be eligible for to stay free | LM; when it locks is unpublished [WAIV-C40] |
 
 Players acquired by trade do not count against signing limits [WAIV-C20].
 
@@ -172,6 +174,13 @@ The Undroppable Players List blocks drops of listed players in all Standard
 leagues. ESPN sets it before the season on star potential, does not remove a
 player merely because they are injured, and an LM league may switch enforcement
 off [WAIV-C18].
+
+With Lock Transactions for Eliminated Teams During Playoffs on, a team that
+missed the playoffs or has been knocked out of them, and is no longer eligible
+for the place the league chose, can neither add nor drop during the playoff
+weeks. ESPN switches the lock on at the deepest place it offers, fifth with six
+playoff teams, and every team is free again once the season is over
+[WAIV-C40].
 
 Cycling players through free agency to deny them to other teams is a conduct
 violation, not a mechanical one; see `MECH-COND`.
@@ -297,3 +306,4 @@ on Monday, the time ESPN's help gives, is not observed.
 | WAIV-C37 | observed | SRC-OBS-WAIVERWEEK-20261020 | A player whose game has started cannot be dropped, and an unrostered one stays on waivers until the Wednesday run after the next week opens. |
 | WAIV-C38 | observed | SRC-OBS-WAIVERWEEK-20261020 | An LM settings change that recomputes the standings rebuilds the waiver order at once under the reset setting. |
 | WAIV-C39 | observed | SRC-HC-360029528571, SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | With an ineligible player in the IR slot, a claim is refused when filed, with or without a drop or an open spot; one with no drop was refused the same way with him unlocked. |
+| WAIV-C40 | documented | SRC-OBS-CLIENTBRACKET-20261206 | Help text and options on ESPN's settings page, off by default. Never yet seen locking a team, and whether a claim counts as an add under it is not said. |

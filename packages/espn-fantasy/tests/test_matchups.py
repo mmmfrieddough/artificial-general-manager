@@ -41,6 +41,7 @@ def payload() -> dict[str, object]:
                 "home": side(1, points=110.4),
                 "away": side(2),
                 "winner": "UNDECIDED",
+                "playoffTierType": "NONE",
             },
             {
                 "id": 2,
@@ -48,6 +49,7 @@ def payload() -> dict[str, object]:
                 "home": in_play(1, pregame=115.3, scored=63.7, projected=144.1),
                 "away": in_play(2, pregame=102.6, scored=0.0, projected=102.6),
                 "winner": "UNDECIDED",
+                "playoffTierType": "NONE",
             },
             {
                 "id": 3,
@@ -55,6 +57,7 @@ def payload() -> dict[str, object]:
                 "home": side(2),
                 "away": side(1),
                 "winner": "UNDECIDED",
+                "playoffTierType": "NONE",
             },
         ],
     }
@@ -121,6 +124,31 @@ def test_an_undrawn_period_is_one_the_league_still_holds() -> None:
 
     assert schedule.for_matchup_period(3) == ()
     assert schedule.matchup_periods() == (1, 2, 3)
+
+
+def test_a_playoff_matchup_names_its_bracket_as_espn_s_playoffs_page_does() -> None:
+    body = payload()
+    schedule_entries = body["schedule"]
+    assert isinstance(schedule_entries, list)
+    schedule_entries[2]["playoffTierType"] = "LOSERS_CONSOLATION_LADDER"
+
+    schedule = parse_league_schedule(body)
+
+    (regular,) = schedule.for_matchup_period(1)
+    (playoff,) = schedule.for_matchup_period(3)
+    assert regular.bracket is None
+    assert playoff.bracket == "consolation ladder"
+
+
+def test_a_tier_nothing_here_names_is_not_read_as_the_regular_season() -> None:
+    body = payload()
+    schedule_entries = body["schedule"]
+    assert isinstance(schedule_entries, list)
+    schedule_entries[2]["playoffTierType"] = "WINNERS_THIRD_PLACE"
+
+    (playoff,) = parse_league_schedule(body).for_matchup_period(3)
+
+    assert playoff.bracket == "WINNERS_THIRD_PLACE"
 
 
 def test_a_body_without_a_schedule_is_a_read_that_did_not_happen() -> None:
@@ -367,6 +395,7 @@ def meetings(*games: tuple[int, int, int, str]) -> dict[str, object]:
                 "home": side(home),
                 "away": side(away),
                 "winner": winner,
+                "playoffTierType": "NONE",
             }
             for index, (period, home, away, winner) in enumerate(games, start=1)
         ],

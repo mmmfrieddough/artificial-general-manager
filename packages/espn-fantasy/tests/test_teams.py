@@ -40,6 +40,7 @@ def team_body(
         "playoffSeed": seed,
         "divisionId": 0,
         "waiverRank": seed,
+        "isTransactionLocked": False,
         "transactionCounter": {"acquisitionBudgetSpent": 0},
         "record": {
             "division": {"wins": 0, "losses": 0, "ties": 0},

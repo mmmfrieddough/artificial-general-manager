@@ -200,6 +200,7 @@ def _league_block(league: League, now: datetime) -> list[str]:
         if trade.veto_votes_required == 0
         else str(trade.veto_votes_required)
     )
+    lock = acquisition.locks_teams_not_eligible_for_place
     return [
         "LEAGUE",
         (
@@ -238,6 +239,12 @@ def _league_block(league: League, now: datetime) -> list[str]:
         f"Matchup tiebreaker: {standings.matchup_tie.describe()}",
         f"Playoff matchup tiebreaker: {standings.playoff_matchup_tie.describe()}",
         f"Playoff reseeding: {'on' if standings.playoff_reseed else 'off'}",
+        f"Consolation ladder: {'on' if standings.consolation_ladder else 'off'}",
+        (
+            "Playoff transaction lock: off"
+            if lock is None
+            else f"Playoff transaction lock: on, for teams not eligible for place {lock}"
+        ),
     ]
 
 
@@ -352,6 +359,7 @@ def _standing_row(
         "Division": None if division is None else _text(division),
         "Division W-L-T": (None if division is None else _record(team.division_record)),
         "ESPN clinch": None if outlook is None else outlook.clinch,
+        "Transaction lock": "on" if team.transaction_locked else None,
         "Playoff chance": None if outlook is None else _chance(outlook.playoff_chance),
         "Most likely final": (
             None if outlook is None else _record(outlook.likely_record)
@@ -666,10 +674,16 @@ def _side(side: MatchupSide, teams: Sequence[Team] | None) -> str:
 
 
 def _matchup_lines(matchup: Matchup, teams: Sequence[Team] | None) -> list[str]:
+    bracket = [] if matchup.bracket is None else [f"Bracket: {matchup.bracket}"]
     home = f"Home: {_side(matchup.home, teams)}"
     if matchup.away is None:
-        return [home, "Away: none, unpaired this period"]
-    return [home, f"Away: {_side(matchup.away, teams)}", f"Winner: {matchup.winner}"]
+        return [*bracket, home, "Away: none, unpaired this period"]
+    return [
+        *bracket,
+        home,
+        f"Away: {_side(matchup.away, teams)}",
+        f"Winner: {matchup.winner}",
+    ]
 
 
 _CALCULATED = (

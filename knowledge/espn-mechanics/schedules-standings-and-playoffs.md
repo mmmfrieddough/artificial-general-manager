@@ -1,10 +1,10 @@
 ---
 id: MECH-SCHD
 title: Schedules, standings, tiebreakers, and playoffs
-topics: [schedule, matchups, standings, tiebreakers, playoffs, byes, seeding]
+topics: [schedule, matchups, standings, tiebreakers, playoffs, byes, seeding, consolation]
 applicability: ESPN Fantasy Football; schedule shape is LM-configurable
 season: 2026
-last_verified: 2026-10-17
+last_verified: 2026-12-06
 evidence:
   - SRC-HC-115003850751
   - SRC-HC-115003870091
@@ -21,8 +21,11 @@ evidence:
   - SRC-HC-360031085331
   - SRC-HC-360036952471
   - SRC-HC-47190901074708
+  - SRC-OBS-BRACKET-20261206
+  - SRC-OBS-CLIENTBRACKET-20261206
   - SRC-OBS-CLIENTTIEBREAK-20261017
   - SRC-OBS-DEFAULTS-20260901
+  - SRC-OBS-FINISHEDBRACKETS-20261206
   - SRC-OBS-LEAGUE-20260901
   - SRC-OBS-SEEDING-20261017
   - SRC-OBS-WAIVERS-20261014
@@ -69,12 +72,29 @@ Standings, playoff seeding, and waiver order are all updated by the nightly
 run, which processes between 3 a.m. and about 4:15 a.m. ET
 [SCHD-C07 · observed].
 
+**Every team keeps playing through the playoff weeks.** Teams knocked out of
+the championship, and teams that missed it, play in consolation brackets that
+decide every remaining place, and a place is decided by the final playoff
+week's game alone: an earlier consolation game decides only whom a team meets
+next, and in a bracket of two teams it decides nothing
+[SCHD-C32 · observed]. Whether the teams that miss the playoffs play at all is
+a league setting, the Consolation Ladder [SCHD-C35], and a league can lock
+eliminated teams out of adds, drops and trades until the season ends
+[SCHD-C37]. Read both from the league.
+
 ## Concepts and terminology
 
 A **matchup period** is the span of one head-to-head matchup. A **bye** is a
-period in which a team has no opponent. The **consolation bracket** holds teams
-eliminated from championship contention; its winners cannot re-enter the
-championship bracket [SCHD-C08].
+period in which a team has no opponent.
+
+ESPN splits the playoffs three ways, and every playoff matchup belongs to one:
+the **winner's bracket** is the championship; the **winner's consolation
+ladder** holds the teams the winner's bracket knocks out, playing for third
+place and below; and the **consolation ladder** holds the teams that missed
+the playoffs, playing for the places after the playoff field. All three play
+in the same weeks, round for round [SCHD-C30 · observed]. ESPN's articles call
+the last the consolation bracket, and no win in it moves a team into the
+championship [SCHD-C08].
 
 ## Controlling settings
 
@@ -86,6 +106,13 @@ championship bracket [SCHD-C08].
 | Teams and weeks in playoffs | Playoff start [SCHD-C09] |
 | Weeks per playoff matchup | Playoff start [SCHD-C09] |
 | Home-field advantage points | LM-editable through schedule settings [SCHD-C10] |
+| Consolation Ladder | Unpublished [SCHD-C35] |
+| Lock Transactions for Eliminated Teams During Playoffs, and the place it spares | Unpublished [SCHD-C37] |
+
+The **Consolation Ladder** is on by default. ESPN's help says that with it
+off, only the winners' brackets are included in the playoffs [SCHD-C35]; what
+the teams that missed the playoffs then play, and how they are placed, is
+unpublished [SCHD-C36 · unresolved].
 
 An LM may also edit individual head-to-head matchups at any time and assign bye
 weeks to teams [SCHD-C11].
@@ -105,7 +132,10 @@ round length is configurable [SCHD-C15], and it is carried per round rather
 than once for the bracket [SCHD-C28 · observed].
 
 Playoffs begin the week after the last regular-season week; read it from the
-schedule [SCHD-C16 · observed].
+schedule [SCHD-C16 · observed]. Until ESPN draws the bracket, its playoffs page
+shows the first round as the current standings would draw it, under the
+heading Projected Playoff Matchups, while the league's matchups hold no
+playoff round at all [SCHD-C38 · observed].
 
 In Standard leagues the top four teams reach the championship bracket — two
 division winners and two wild cards — with the top division winner facing the
@@ -118,6 +148,15 @@ Manager has final say over which teams advance and chooses the first seeding
 tiebreaker [SCHD-C18]. In a tied playoff matchup the **higher seed advances** by
 default in both league types; where an LM league uses a custom rule, the LM
 advances the winner manually [SCHD-C19].
+
+A league can lock eliminated teams out of transactions for the playoffs. With
+Lock Transactions for Eliminated Teams During Playoffs on, a team that missed
+the playoffs or has been knocked out of them, and is no longer eligible for the
+place the league sets beside it under Lock Teams Not Eligible for, may not
+add, drop, propose or accept a trade during the playoff weeks. ESPN offers the
+odd places from first to the number of playoff teams and sets the last of them
+when the lock is switched on. Every team is free again once the season is over
+[SCHD-C37].
 
 ## Interactions
 
@@ -139,9 +178,30 @@ or produce all-bye weeks, and repairing the resulting matchups is the LM's job
 - A bracket larger than the field leaves its highest-numbered *slots* unfilled,
   and the teams drawn against those empty slots receive the byes. An eight-team
   bracket holding six teams leaves slots 7 and 8 empty, so the 1 and 2 seeds
-  play nobody in the first round [SCHD-C22].
-- Consolation-bracket teams keep playing and keep needing lineups; final
-  placings 5th through 10th come from that bracket [SCHD-C08].
+  play nobody in the first round [SCHD-C22 · observed].
+- Consolation-bracket teams keep playing and keep needing lineups; in a
+  Standard league, final placings 5th through 10th come from that bracket
+  [SCHD-C08].
+- **The consolation ladder** pairs the teams that missed the playoffs by seed
+  in the first playoff week, the top two together and so on down, the lowest
+  seed sitting out when their number is odd. After each week a game's winner
+  plays next in the game one higher and its loser in the game one lower, a team
+  that sat out counting as a winner, and nobody moves above the top game or
+  below the bottom one. The final week's games decide the places after the
+  playoff field, two each from the top game down [SCHD-C31 · observed]. A team
+  climbs at most one game a week, so where a ladder has more games than the
+  playoffs have weeks, its lowest seeds cannot reach the top game.
+- **The winner's consolation ladder** of a six-team field: the two first-round
+  losers play each other in the semifinal week and again in the final week, for
+  fifth, and the semifinal losers play each other in the final week, for third
+  [SCHD-C33 · observed].
+- **A bracket of two teams** meets every week, and only the final week counts:
+  in an eight-team league with six in the playoffs, seeds 7 and 8 meet three
+  times and the first-round losers twice [SCHD-C32 · observed].
+- **A bye**, whether a top seed's first round or the odd team out of a
+  consolation ladder, is a matchup holding one team and no opponent. ESPN still
+  scores that team's lineup and never decides the matchup
+  [SCHD-C34 · observed].
 - "Most Points from Bench" survives as a tiebreaker only in grandfathered
   custom leagues and is unavailable to new ones [SCHD-C23].
 - The scheduling system automatically balances home and away games [SCHD-C24].
@@ -162,6 +222,23 @@ is read per league. See `evidence/observations.md` O-07.
 Beyond that, ESPN does not publish how a bye week is scored in standings — as a
 non-result, a win, or otherwise — for LM leagues that assign byes
 [SCHD-C25 · unresolved].
+
+No ESPN article describes the consolation ladder, the winner's consolation
+ladder, or how a final place is decided. Those claims come from ESPN's own
+responses in sixteen finished seasons of leagues outside the project, which
+other projects published, checked against the project's test leagues and ESPN's
+web client. See `evidence/observations.md` O-29 to O-31. In two of the sixteen,
+both ten-team leagues, the final week's ladder pairings followed no rule, and
+nothing in them shows whether a League Manager had edited the games (SCHD-C11)
+[SCHD-C31 · observed]. What ESPN does with the Consolation Ladder off
+[SCHD-C36 · unresolved] and what the transaction lock refuses on the wire
+[SCHD-C37] are not yet observed; two leagues set up for them play the 2026
+playoffs (O-31). Whom the four first-round losers of an
+eight-team field play, and whether the playoff matchup tie rule decides a
+consolation game, are unobserved too. ESPN's settings page reads a team as
+locked when it is "not eligible for" the chosen place; that this means unable
+to finish there or higher is the only reading under which a finalist is not
+locked, and it is not yet seen.
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -186,7 +263,7 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C19 | documented | SRC-HC-115003870091, SRC-HC-360004507992 | Higher seed advances on a playoff tie. |
 | SCHD-C20 | documented | SRC-HC-115003883612 | Two-week playoff projection is the sum of both weeks. |
 | SCHD-C21 | documented | SRC-HC-360012409752 | Late playoff-setting changes truncate or add all-bye weeks. |
-| SCHD-C22 | documented | SRC-HC-115003883552 | Byes assigned from the highest seed number downward. |
+| SCHD-C22 | observed | SRC-HC-115003883552, SRC-OBS-BRACKET-20261206, SRC-OBS-FINISHEDBRACKETS-20261206 | Byes assigned from the highest seed number downward. Seeds 1 and 2 had the byes in every six-team field read, projected or finished. |
 | SCHD-C23 | documented | SRC-HC-360036952471, SRC-HC-115003870091 | Bench-points tiebreaker limited to grandfathered leagues. |
 | SCHD-C24 | documented | SRC-HC-115003870271 | Automatic home and away balancing. |
 | SCHD-C25 | unresolved | — | Standings treatment of an assigned bye week is unpublished. |
@@ -194,3 +271,12 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C27 | observed | SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901 | The primary seeding criterion is a league setting, read rather than assumed. |
 | SCHD-C28 | observed | SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901 | Playoff round length is carried per round, not once for the bracket. |
 | SCHD-C29 | observed | SRC-OBS-DEFAULTS-20260901 | Two of ESPN's six football format templates score weekly all-play, so the scoring type is read rather than assumed. |
+| SCHD-C30 | observed | SRC-OBS-BRACKET-20261206, SRC-OBS-CLIENTBRACKET-20261206, SRC-OBS-FINISHEDBRACKETS-20261206 | Each playoff matchup names its tier in `playoffTierType`, and the playoffs page draws one section per tier. Every tier's matchups of a round share its matchup period. |
+| SCHD-C31 | observed | SRC-OBS-FINISHEDBRACKETS-20261206, SRC-OBS-BRACKET-20261206, SRC-OBS-CLIENTBRACKET-20261206 | The ladder held in 29 of 31 week-to-week changes across sixteen finished seasons, and the client labels its games by the same rule. The two exceptions are ten-team final weeks of unknown cause. |
+| SCHD-C32 | observed | SRC-OBS-FINISHEDBRACKETS-20261206 | In all 13 finished seasons carrying final ranks, each final-week game decided two neighbouring places, and five reversed an earlier meeting between the same two teams. |
+| SCHD-C33 | observed | SRC-OBS-FINISHEDBRACKETS-20261206 | All 15 finished six-team fields. Larger fields unobserved. |
+| SCHD-C34 | observed | SRC-OBS-BRACKET-20261206, SRC-OBS-FINISHEDBRACKETS-20261206 | An entry with `home` alone, `winner` left `UNDECIDED` after the season, `totalPoints` still scored. |
+| SCHD-C35 | documented | SRC-OBS-CLIENTBRACKET-20261206, SRC-OBS-BRACKET-20261206 | Help text on ESPN's settings page. Read `false`, the ladder on, in all six format templates and every league read. |
+| SCHD-C36 | unresolved | — | What the teams that miss the playoffs play, and how they are placed, with the Consolation Ladder off. |
+| SCHD-C37 | documented | SRC-OBS-CLIENTBRACKET-20261206, SRC-OBS-BRACKET-20261206 | Help text and options on ESPN's settings page. Off in all six format templates; never seen locking a team. |
+| SCHD-C38 | observed | SRC-OBS-BRACKET-20261206, SRC-OBS-CLIENTBRACKET-20261206 | Projected first-round entries under the view the playoffs page requests, in four test leagues with decided games. |

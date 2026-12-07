@@ -79,6 +79,7 @@ a player on waivers; an **add** is an immediate acquisition of a free agent.
 | Season Signing Limit | Cap on acquisitions across the season | LM, any time in season |
 | Matchup Signing Limit | Cap on acquisitions within one matchup period | LM, any time in season |
 | Observe ESPN's Undroppable Player List | Whether ESPN's undroppable list is enforced | LM, any time in season |
+| Lock Transactions for Eliminated Teams During Playoffs | Whether teams out of contention may add and drop in the playoff weeks, and, under Lock Teams Not Eligible for, the place a team must still be eligible for to stay free | LM; when it locks is unpublished |
 
 Players acquired by trade do not count against signing limits.
 
@@ -135,6 +136,12 @@ The Undroppable Players List blocks drops of listed players in all Standard
 leagues. ESPN sets it before the season on star potential, does not remove a
 player merely because they are injured, and an LM league may switch enforcement
 off.
+
+With Lock Transactions for Eliminated Teams During Playoffs on, a team that
+missed the playoffs or has been knocked out of them, and is no longer eligible
+for the place the league chose, can neither add nor drop during the playoff
+weeks. ESPN switches the lock on at the deepest place it offers, fifth with six
+playoff teams, and every team is free again once the season is over.
 
 Cycling players through free agency to deny them to other teams is a conduct
 violation, not a mechanical one; see `MECH-COND`.

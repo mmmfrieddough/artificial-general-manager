@@ -949,3 +949,59 @@ sources:
       What ESPN's own client believes, which is weaker than a wire
       observation. Used here only to name stat ids whose values were read
       from the wire separately.
+
+  - id: SRC-OBS-BRACKET-20261206
+    title: "Projected playoff brackets and the playoff settings, read and written in the project's private ESPN test leagues"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-06
+    revalidate: RM-01
+    retrieval: >-
+      `mMatchupScore`, `mProjectedPlayoffMatchups`, `mTeam` and `mSettings`
+      read from the commissioner test account in five test leagues with week
+      13 in progress, and ESPN's six format templates under `mSettings`; then
+      two eight-team leagues created, and their playoff, consolation ladder,
+      reseeding and transaction lock settings POSTed and read back.
+      `docs/research/espn-playoff-brackets.md` §1, §4 and §5 hold them.
+    limitations: >-
+      Projected first rounds only: no league had played a playoff week, and
+      no lock had locked a team.
+
+  - id: SRC-OBS-CLIENTBRACKET-20261206
+    title: "The playoffs page and the playoff settings in the ESPN Fantasy web client bundle"
+    type: espn-client-bundle-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-06
+    revalidate: RM-01
+    retrieval: >-
+      The playoffs page and league settings page chunks of the fantasy web
+      client, Kona build `d7e761657d6d-1.528`, served as public assets from
+      ESPN's CDN: the bracket's sections and headings, the consolation
+      ladder's game labels, what the page does with the ladder off, and the
+      label, help text, options and settings path of the Consolation Ladder
+      and of both transaction lock settings.
+      `docs/research/espn-playoff-brackets.md` §2 and §4 hold them.
+    limitations: >-
+      What ESPN's client tells a League Manager and lays out, which is weaker
+      than a wire observation of what its server schedules or refuses.
+
+  - id: SRC-OBS-FINISHEDBRACKETS-20261206
+    title: "Sixteen finished ESPN playoff brackets, from responses other projects published"
+    type: published-espn-api-capture
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-06
+    revalidate: RM-01
+    retrieval: >-
+      ESPN league responses for sixteen finished seasons, 2015 to 2025, of
+      leagues of eight to fourteen teams outside the project, published in
+      seven public GitHub repositories and pinned by git blob; read for each
+      playoff matchup's `playoffTierType`, teams and `winner`, each team's
+      `playoffSeed` and `rankCalculatedFinal`, and the settings where
+      present. `docs/research/espn-playoff-brackets.md` §3 lists them and
+      transcribes every playoff week.
+    limitations: >-
+      Captured by others, so the requests, accounts and moments are theirs,
+      and a League Manager's edit to a game would not show. Three of the
+      sixteen are one project's summaries rather than ESPN's payloads, and
+      carry no final ranks. None had the consolation ladder off, reseeding
+      on, or a playoff field of seven or eight teams.

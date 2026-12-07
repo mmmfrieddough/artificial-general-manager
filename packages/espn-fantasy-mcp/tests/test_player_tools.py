@@ -75,6 +75,7 @@ def team(team_id: int, name: str) -> dict[str, Any]:
         "playoffSeed": team_id,
         "divisionId": 0,
         "waiverRank": team_id,
+        "isTransactionLocked": False,
         "transactionCounter": {"acquisitionBudgetSpent": 0},
         "record": {
             "division": {"wins": 0, "losses": 0, "ties": 0},

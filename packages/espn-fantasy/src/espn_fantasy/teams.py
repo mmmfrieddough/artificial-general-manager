@@ -76,6 +76,10 @@ class Team:
     is not counted here and has to be added from the claim itself. The
     acquisition counter beside it stays at zero through successful adds."""
 
+    transaction_locked: bool
+    """ESPN's own flag, which its client reads to disable the team's adds,
+    drops and trades."""
+
     playoff_outlook: PlayoffSimulation | None
     """Absent where ESPN sends none, or sends it incomplete."""
 
@@ -140,6 +144,7 @@ def _team(payload: Mapping[str, Any], names: Mapping[str, str]) -> Team:
         acquisition_budget_spent=payload["transactionCounter"][
             "acquisitionBudgetSpent"
         ],
+        transaction_locked=payload["isTransactionLocked"],
         playoff_outlook=_playoff_outlook(payload.get("currentSimulationResults") or {}),
     )
 
