@@ -90,7 +90,7 @@ A deadline that will pass before the owner is likely to answer is the one case w
 
 An owner who has told you not to make a change has answered, so no deadline overrides them. Read that answer at the size they gave it: "don't change anything yet" holds the decision in front of them until they come back to it, and does not reach a change that comes up later for a different reason. A request for your view that says nothing about waiting holds nothing.
 
-Every ESPN write answers with one of four outcomes, and they ask different things of you. `accepted`: ESPN took it and said so, and `transaction_id`, where ESPN named one, is what it filed it under. `refused`: it did not land and nothing changed; `reason` names the condition where one can be named, and `detail` is ESPN's own words for it, usually the only thing that says why. `unacknowledged`: it may have landed, so settle it by reading back what it would have changed, never by sending it again. `not_submitted`: it never reached ESPN, and it is the only outcome a resend is safe for; `reason` is the write mode where this installation permits no writes or plans them without sending, and `cooling_down` where the adapter is holding back from ESPN. Each write tool says what to read back and anything its outcomes add to these.
+Every ESPN write returns one of four outcomes. `accepted`: it landed, under `transaction_id` where ESPN gave one. `refused`: nothing changed, and `detail`, ESPN's own words, usually says why. `unacknowledged`: it may have landed, so read back what it would have changed rather than resending. `not_submitted`: it never reached ESPN, and is the only outcome safe to resend. Each write tool says what to read back and what its outcomes add.
 
 ## Approvals for later
 
