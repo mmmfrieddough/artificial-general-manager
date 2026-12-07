@@ -267,13 +267,12 @@ class Source:
     the last."""
 
     logged_in: bool = False
-    """Whether it reads with the installation's login."""
 
 
 SIMULATION_EVERY = 3 * 3600
 """ESPN reruns its simulation each night and after some changes during the day,
-and each read is megabytes, so this sees each run within three hours at eight
-reads a day."""
+and each read is megabytes, so eight reads a day see every run that stands for
+three hours."""
 
 SOURCES: Mapping[str, Source] = {
     TEMPLATE: Source(_read_template, every=POLL_INTERVAL),

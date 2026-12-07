@@ -152,7 +152,7 @@ async def test_the_season_state_comes_back_as_espn_sent_it() -> None:
 
 async def test_the_season_simulation_comes_back_run_by_run_as_espn_sent_it() -> None:
     seen: list[httpx.Request] = []
-    # Trimmed from a test league's `allon`, which carries 21 members a team.
+    # Trimmed from a test league's `allon`.
     leader = {"id": 1, "championPct": 0.3205, "playoffByePct": 0.0, "playoffPct": 1.0}
     trailer = {"id": 2, "championPct": 0.0, "playoffByePct": 0.0, "playoffPct": 0.0}
     answers = [
@@ -172,7 +172,7 @@ async def test_the_season_simulation_comes_back_run_by_run_as_espn_sent_it() -> 
         },
         # A league ESPN has not simulated yet.
         {"teams": []},
-        # A team whose odds cannot be read, which no later reader could use.
+        # A team whose odds cannot be read.
         {
             "scheduleSimulations": {
                 "currentResults": {

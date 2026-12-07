@@ -496,20 +496,16 @@ def _template_player(player: Mapping[str, Any]) -> TemplatePlayer:
 @dataclass(frozen=True, slots=True)
 class SimulationRun:
     run_at: float
-    """When ESPN ran it."""
-
     teams: Mapping[int, Mapping[str, Any]]
     """Each team's results as ESPN sent them, by team id."""
 
 
 @dataclass(frozen=True, slots=True)
 class SeasonSimulation:
-    """ESPN's own simulation of the league's season, playoffs included, each run
-    playing the rest of the season out 4,000 times."""
+    """ESPN's own simulation of the league's season, playoffs included."""
 
     current: SimulationRun | None
-    """The latest run, which ESPN makes each night and after some changes during
-    the day, and nothing where ESPN sent none."""
+    """The latest run, and nothing where ESPN sent none."""
 
     draft_day: SimulationRun | None
     """The run made at the league's draft, which stands unchanged beside it."""

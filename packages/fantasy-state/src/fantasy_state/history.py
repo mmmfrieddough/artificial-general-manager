@@ -321,8 +321,8 @@ class SqliteHistory:
     def simulation_changes(
         self, *, season: int, league_id: int, team_ids: Iterable[int]
     ) -> tuple[SimulationChange, ...]:
-        """Each run kept for these teams of the league this season, oldest
-        first."""
+        """Each run kept for these teams of the league this season, in the order
+        kept."""
         wanted = sorted(set(team_ids))
         marks = ", ".join("?" * len(wanted))
         return tuple(

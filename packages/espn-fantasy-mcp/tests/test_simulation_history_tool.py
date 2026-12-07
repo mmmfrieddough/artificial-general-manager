@@ -58,6 +58,7 @@ def simulated(
     return Fact(
         "simulations",
         (season, league, team, run),
+        # A fraction of a second past the whole second the run is reported at.
         (when.timestamp() + 0.04, json.dumps(results)),
     )
 
@@ -135,7 +136,7 @@ def test_each_figure_is_dated_by_espns_run_and_kept_where_it_moved() -> None:
         simulated(TEAM_ID, CURRENT, ran(12, 4), title=0.32, bye=0.2),
     )
     last_read = datetime(SEASON, 12, 5, 14, 0, 7, tzinfo=UTC)
-    # A title share that moved by less than ESPN's 4,000 seasons can tell apart.
+    # A title share that moved by a fraction of a percent.
     keep(
         log, last_read, simulated(TEAM_ID, CURRENT, ran(12, 5), title=0.3215, bye=0.25)
     )

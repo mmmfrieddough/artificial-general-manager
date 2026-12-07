@@ -446,8 +446,8 @@ def _polled(at: float) -> datetime:
 
 
 def _changed[T](entries: Iterable[tuple[float, T]]) -> dict[datetime, T]:
-    """Each value that differs from the one before it, by when it was seen,
-    since the record keeps a value again wherever anything beside it moved."""
+    """Each value that differs from the one before it, since the record keeps a
+    value again wherever anything beside it moved."""
     moved: dict[datetime, T] = {}
     last: T | Literal["unseen"] = "unseen"
     for at, value in entries:
