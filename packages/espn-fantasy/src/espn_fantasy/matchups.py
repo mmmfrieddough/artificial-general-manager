@@ -10,7 +10,7 @@ from .teams import WinLoss
 Decision = Literal["HOME", "AWAY", "TIE"]
 _DECISIONS = frozenset(get_args(Decision))
 
-REGULAR_SEASON_TIER = "NONE"
+NO_PLAYOFF_TIER = "NONE"
 
 PLAYOFF_BRACKET_NAMES = {
     "WINNERS_BRACKET": "winner's bracket",
@@ -70,7 +70,7 @@ class Matchup:
         """The playoff bracket this matchup is in, by ESPN's name for it, and
         nothing where ESPN names none, as in the regular season. A tier nothing
         here names is ESPN's token as sent."""
-        if self.playoff_tier == REGULAR_SEASON_TIER:
+        if self.playoff_tier == NO_PLAYOFF_TIER:
             return None
         return PLAYOFF_BRACKET_NAMES.get(self.playoff_tier, self.playoff_tier)
 
