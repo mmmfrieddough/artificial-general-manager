@@ -10,6 +10,15 @@ from .teams import WinLoss
 Decision = Literal["HOME", "AWAY", "TIE"]
 _DECISIONS = frozenset(get_args(Decision))
 
+REGULAR_SEASON_TIER = "NONE"
+
+PLAYOFF_BRACKET_NAMES = {
+    "WINNERS_BRACKET": "winner's bracket",
+    "WINNERS_CONSOLATION_LADDER": "winner's consolation ladder",
+    "LOSERS_CONSOLATION_LADDER": "consolation ladder",
+}
+"""Each playoff tier by the heading ESPN's playoffs page gives it."""
+
 
 @dataclass(frozen=True, slots=True)
 class MatchupSide:
@@ -39,15 +48,31 @@ class Matchup:
     matchup_period: int
     home: MatchupSide
     away: MatchupSide | None
-    """Absent where a league's team count leaves one team unpaired."""
+    """Absent where the team has no opponent: the odd team where a league's
+    team count leaves one unpaired, a top seed's first-round bye, or the team
+    sitting out an odd-sized consolation ladder. ESPN scores such a team but
+    never decides its matchup."""
 
     winner: str
     """ESPN's own token, as sent. `UNDECIDED` until a period is decided; what it
     reads then is not a known set."""
 
+    playoff_tier: str
+    """ESPN's own token: `NONE` in the regular season, and in the playoffs one
+    of the keys of `PLAYOFF_BRACKET_NAMES`."""
+
     @property
     def settled(self) -> bool:
         return self.winner != "UNDECIDED"
+
+    @property
+    def bracket(self) -> str | None:
+        """The playoff bracket this matchup is in, by ESPN's name for it, and
+        nothing in the regular season. A tier nothing here names is ESPN's
+        token as sent."""
+        if self.playoff_tier == REGULAR_SEASON_TIER:
+            return None
+        return PLAYOFF_BRACKET_NAMES.get(self.playoff_tier, self.playoff_tier)
 
     @property
     def decision(self) -> Decision | None:
@@ -209,6 +234,7 @@ def _matchup(payload: Mapping[str, Any]) -> Matchup:
         home=_side(home),
         away=_side(away) if away is not None else None,
         winner=payload["winner"],
+        playoff_tier=payload["playoffTierType"],
     )
 
 

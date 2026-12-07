@@ -104,6 +104,7 @@ def league_body(
                 "playoffTeamCount": playoff_teams,
                 "playoffSeedingRule": "TOTAL_POINTS_SCORED",
                 "playoffReseed": False,
+                "consolationLadderDisabled": False,
                 "divisions": [{"id": 0, "name": "League Standings"}],
             },
             "rosterSettings": {
@@ -124,6 +125,8 @@ def league_body(
                 "acquisitionLimit": -1,
                 "matchupAcquisitionLimit": -1,
                 "matchupLimitPerScoringPeriod": False,
+                "transactionLockingEnabled": False,
+                "finalPlaceTransactionEligible": 0,
             },
             "tradeSettings": {
                 "deadlineDate": 1788224400000,

@@ -99,6 +99,8 @@ def league_body() -> dict[str, Any]:
                 "isUsingAcquisitionBudget": False,
                 "matchupAcquisitionLimit": -1.0,
                 "matchupLimitPerScoringPeriod": True,
+                "transactionLockingEnabled": False,
+                "finalPlaceTransactionEligible": 0,
                 "minimumBid": 1,
                 "waiverHours": 24,
                 "waiverOrderReset": True,
@@ -115,6 +117,7 @@ def league_body() -> dict[str, Any]:
                 "playoffTeamCount": 4,
                 "playoffSeedingRule": "TOTAL_POINTS_SCORED",
                 "playoffReseed": False,
+                "consolationLadderDisabled": False,
                 "divisions": [{"id": 0, "name": "League Standings"}],
             },
             "scoringSettings": {
@@ -146,6 +149,7 @@ def teams_body() -> dict[str, Any]:
                 "playoffSeed": 1,
                 "divisionId": 0,
                 "waiverRank": 1,
+                "isTransactionLocked": False,
                 "transactionCounter": {"acquisitionBudgetSpent": 0},
                 "record": {
                     "division": {"wins": 0, "losses": 0, "ties": 0},

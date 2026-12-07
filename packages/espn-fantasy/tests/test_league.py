@@ -46,6 +46,8 @@ def league_body(
                 "isUsingAcquisitionBudget": False,
                 "matchupAcquisitionLimit": matchup_acquisition_limit,
                 "matchupLimitPerScoringPeriod": True,
+                "transactionLockingEnabled": False,
+                "finalPlaceTransactionEligible": 0,
                 "minimumBid": 1,
                 "waiverHours": 24,
                 "waiverOrderReset": True,
@@ -62,6 +64,7 @@ def league_body(
                 "playoffTeamCount": 4,
                 "playoffSeedingRule": "TOTAL_POINTS_SCORED",
                 "playoffReseed": False,
+                "consolationLadderDisabled": False,
                 "divisions": [{"id": 0, "name": "League Standings"}],
             },
             "scoringSettings": {
@@ -237,3 +240,27 @@ def test_a_tie_rule_comparing_nothing_reads_as_its_token() -> None:
     standings = parse_league(league_body()).standings
 
     assert standings.matchup_tie.describe() == "NONE"
+
+
+def test_the_consolation_ladder_reads_the_way_round_the_league_set_it() -> None:
+    # ESPN stores whether the ladder is disabled, so the flag passed through
+    # says the opposite of the league's setting.
+    body = league_body()
+    settings = body["settings"]
+    assert isinstance(settings, dict)
+
+    assert parse_league(body).standings.consolation_ladder
+    settings["scheduleSettings"].update(consolationLadderDisabled=True)
+    assert not parse_league(body).standings.consolation_ladder
+
+
+def test_the_lock_s_place_counts_only_while_the_lock_is_on() -> None:
+    body = league_body()
+    settings = body["settings"]
+    assert isinstance(settings, dict)
+    acquisition = settings["acquisitionSettings"]
+
+    acquisition.update(transactionLockingEnabled=False, finalPlaceTransactionEligible=5)
+    assert parse_league(body).acquisition.locks_teams_not_eligible_for_place is None
+    acquisition.update(transactionLockingEnabled=True, finalPlaceTransactionEligible=3)
+    assert parse_league(body).acquisition.locks_teams_not_eligible_for_place == 3

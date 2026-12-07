@@ -274,4 +274,5 @@ def test_the_tiebreakers_reach_the_agent_with_what_they_compare(
         "matchup_tie": {"rule": "SLOT_POINTS", "compares": "Bench"},
         "playoff_matchup_tie": {"rule": "NONE", "compares": None},
         "playoff_reseed": False,
+        "consolation_ladder": True,
     }

@@ -84,6 +84,7 @@ def league(name: str = "Test League") -> League:
             season_acquisition_limit=None,
             matchup_acquisition_limit=4,
             matchup_limit_per_scoring_period=True,
+            locks_teams_not_eligible_for_place=None,
         ),
         trade=TradeRules(
             deadline=datetime(2026, 11, 25, 5, 0, tzinfo=UTC),
@@ -96,6 +97,7 @@ def league(name: str = "Test League") -> League:
             matchup_tie=TieRule(rule="NONE", compares=None),
             playoff_matchup_tie=TieRule(rule="NONE", compares=None),
             playoff_reseed=False,
+            consolation_ladder=True,
         ),
     )
 
@@ -116,6 +118,7 @@ def teams(*names: str) -> tuple[Team, ...]:
             playoff_seed=index,
             waiver_rank=index,
             acquisition_budget_spent=0,
+            transaction_locked=False,
             playoff_outlook=None,
         )
         for index, name in enumerate(names, start=1)
@@ -220,6 +223,7 @@ def schedule() -> LeagueSchedule:
                 win_probability=None,
             ),
             winner="UNDECIDED",
+            playoff_tier="NONE",
         )
 
     return LeagueSchedule(

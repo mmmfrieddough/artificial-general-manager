@@ -1053,6 +1053,7 @@ def _played(
                 home=_side(1, home),
                 away=_side(2, away),
                 winner=winner,
+                playoff_tier="NONE",
             )
             for period, (home, away, winner) in enumerate(periods, start=1)
         ),
@@ -1175,6 +1176,44 @@ def test_the_league_s_tiebreakers_sit_in_its_block() -> None:
     } <= set(_section(text, "LEAGUE").splitlines())
 
 
+def test_the_league_s_consolation_ladder_and_playoff_lock_sit_in_its_block() -> None:
+    reviewed = league()
+    changed = replace(
+        reviewed,
+        standings=replace(reviewed.standings, consolation_ladder=False),
+        acquisition=replace(reviewed.acquisition, locks_teams_not_eligible_for_place=3),
+    )
+
+    lines = set(
+        _section(render(replace(snapshot(), league=changed)), "LEAGUE").splitlines()
+    )
+    default = set(_section(render(snapshot()), "LEAGUE").splitlines())
+
+    assert {
+        "Consolation ladder: off",
+        "Playoff transaction lock: on, for teams not eligible for place 3",
+    } <= lines
+    assert {"Consolation ladder: on", "Playoff transaction lock: off"} <= default
+
+
+def test_a_playoff_matchup_says_which_bracket_it_is_in() -> None:
+    turn = snapshot()
+    assert turn.schedule is not None
+    drawn = replace(
+        turn.schedule,
+        matchups=tuple(
+            replace(matchup, playoff_tier="WINNERS_CONSOLATION_LADDER")
+            for matchup in turn.schedule.matchups
+        ),
+    )
+
+    regular = _section(render(turn), "MATCHUP PERIOD").splitlines()
+    playoff = _section(render(replace(turn, schedule=drawn)), "MATCHUP PERIOD")
+
+    assert "Bracket: winner's consolation ladder" in playoff.splitlines()
+    assert not any(line.startswith("Bracket:") for line in regular)
+
+
 def test_a_trade_deadline_still_ahead_names_its_day() -> None:
     lines = _section(render(snapshot()), "LEAGUE").splitlines()
 
@@ -1263,6 +1302,7 @@ def _bye_race(*, playoff_teams: int, scoring_type: str = "H2H_POINTS") -> str:
                 home=_side(1, 90.0),
                 away=_side(2, 100.0),
                 winner="AWAY" if period < 6 else "UNDECIDED",
+                playoff_tier="NONE",
             )
             for period in range(1, 8)
         ),

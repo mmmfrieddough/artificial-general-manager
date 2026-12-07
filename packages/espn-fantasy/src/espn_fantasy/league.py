@@ -135,6 +135,11 @@ class AcquisitionRules:
     """Whether that cap is spent per scoring period or per matchup period,
     which differ wherever a matchup covers more than one week."""
 
+    locks_teams_not_eligible_for_place: int | None
+    """The place behind the league's playoff transaction lock: a team out of
+    contention that is not eligible for it may not add, drop or trade in the
+    playoff weeks. Nothing where the league locks no team."""
+
     def has_waivers(self) -> bool:
         """Whether a player is claimed here rather than taken outright.
 
@@ -197,6 +202,10 @@ class StandingsRules:
     matchup_tie: TieRule
     playoff_matchup_tie: TieRule
     playoff_reseed: bool
+    consolation_ladder: bool
+    """Whether the teams that miss the playoffs play a consolation ladder
+    through the playoff weeks. ESPN stores the opposite, as the ladder being
+    disabled."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -270,6 +279,11 @@ def _acquisition(payload: Mapping[str, Any]) -> AcquisitionRules:
         season_acquisition_limit=_limit(payload["acquisitionLimit"]),
         matchup_acquisition_limit=_limit(payload["matchupAcquisitionLimit"]),
         matchup_limit_per_scoring_period=payload["matchupLimitPerScoringPeriod"],
+        locks_teams_not_eligible_for_place=(
+            payload["finalPlaceTransactionEligible"]
+            if payload["transactionLockingEnabled"]
+            else None
+        ),
     )
 
 
@@ -300,6 +314,7 @@ def _standings(
             scoring["playoffMatchupTieRule"], scoring["playoffMatchupTieRuleBy"]
         ),
         playoff_reseed=schedule["playoffReseed"],
+        consolation_ladder=not schedule["consolationLadderDisabled"],
     )
 
 

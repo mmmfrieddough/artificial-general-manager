@@ -63,6 +63,7 @@ def team_body(team_id: int) -> dict[str, Any]:
         "playoffSeed": SEEDS[team_id],
         "divisionId": 0,
         "waiverRank": SEEDS[team_id],
+        "isTransactionLocked": False,
         "transactionCounter": {"acquisitionBudgetSpent": 0},
         "record": {
             "division": {"wins": 0, "losses": 0, "ties": 0},

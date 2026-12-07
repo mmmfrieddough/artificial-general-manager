@@ -58,6 +58,7 @@ def meeting(
         home=side(1, home),
         away=side(2, away),
         winner=winner,
+        playoff_tier="NONE",
     )
 
 
