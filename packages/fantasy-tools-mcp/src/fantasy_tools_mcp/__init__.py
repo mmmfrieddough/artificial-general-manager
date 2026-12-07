@@ -7,6 +7,7 @@ than one tool result and a kickoff no read publishes are both reachable.
 """
 
 import asyncio
+import json
 import logging
 import time
 from collections import Counter
@@ -151,7 +152,7 @@ from fantasy_state import (
 )
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 SERVICE = "fantasy-tools-mcp"
 
@@ -513,22 +514,35 @@ class WinChanceReport:
     unresolved: tuple[int, ...]
 
 
+Weeks = Annotated[tuple[int, ...], Field(min_length=1)]
+
+FORBID_EXTRA = ConfigDict(extra="forbid")
+"""A key the schema does not name is refused rather than dropped, since a
+dropped `week` would leave an override applying to every week."""
+
+
 @dataclass(frozen=True)
 class SetProjection:
+    __pydantic_config__ = FORBID_EXTRA
+
     player_id: int
     points: float
-    weeks: tuple[int, ...] | None = None
+    weeks: Weeks | None = None
 
 
 @dataclass(frozen=True)
 class SetStatus:
+    __pydantic_config__ = FORBID_EXTRA
+
     player_id: int
     plays: bool
-    weeks: tuple[int, ...] | None = None
+    weeks: Weeks | None = None
 
 
 @dataclass(frozen=True)
 class SetMatchup:
+    __pydantic_config__ = FORBID_EXTRA
+
     team_id: int
     matchup_period: int
     win_chance: Annotated[float, Field(ge=0.0, le=1.0)]
@@ -604,7 +618,7 @@ class SeasonRow:
 class OpponentRow:
     team_id: int
     met: Chance
-    win_if_met: Chance
+    beaten: Chance
 
 
 @dataclass(frozen=True)
@@ -1929,15 +1943,20 @@ LEFT_OUT = (
 """What the season model does not simulate. Its odds are surer than the season
 they stand for wherever one of these would move them."""
 
-MAX_PLAYER_ROWS = 150
-"""The most player rows one call returns. A row runs to about 200 characters as
-the runtime renders it, and the runtime cuts a result at 64,000."""
+MAX_RESULT_CHARACTERS = 60_000
+"""The longest season model result one call returns, as indented JSON, which is
+how the runtime renders it to the model before cutting it at 64,000."""
 
 
 def _chance(share: float, runs: int) -> Chance:
-    """A share of runs, beside its sampling error from the run count alone."""
+    """A share of runs, beside its sampling error from the run count alone. A
+    share short of certain is never rounded to certain, nor its error to none,
+    since that would read as settled."""
+    if share in (0.0, 1.0):
+        return Chance(chance=share, error=0.0)
     return Chance(
-        chance=round(share, 3), error=round(sqrt(share * (1.0 - share) / runs), 3)
+        chance=min(max(round(share, 3), 0.001), 0.999),
+        error=max(round(sqrt(share * (1.0 - share) / runs), 3), 0.001),
     )
 
 
@@ -3612,10 +3631,10 @@ def build_server(
                 description=(
                     "Whether a rostered player plays, in the `weeks` named or"
                     " every week still to be played. Sitting scores him nothing"
-                    " and frees his seat. Playing overrides a designation that"
-                    " rules him out, but gives no game to a club without one, and"
-                    " ESPN withdraws most such players' projections, so set his"
-                    " projection too."
+                    " and, before his game locks, frees his seat. Playing"
+                    " overrides a designation that rules him out, but gives no"
+                    " game to a club without one, and a player whose projection"
+                    " ESPN withdrew still scores nothing."
                 ),
             ),
         ] = None,
@@ -3648,10 +3667,11 @@ def build_server(
                     " projection, spread, and whether he plays and starts."
                     " `lineups`: each team's starters, expected score and spread."
                     " `games`: each regular-season matchup still to be played."
-                    " `season`: every team's win totals, expected points, and"
+                    " `season`: each team's win totals, expected points, and"
                     " chance of each place and of coming through each playoff"
-                    " round. `paths`: who a team meets in each playoff round, and"
-                    " how often it wins when it does."
+                    " round. `paths`: each opponent a team can meet in each"
+                    " playoff round, with the chance of meeting him and of"
+                    " meeting and beating him."
                 ),
             ),
         ] = (),
@@ -3660,8 +3680,8 @@ def build_server(
             Field(
                 min_length=1,
                 description=(
-                    "The teams `players`, `lineups` and `paths` cover, by"
-                    " `team_id`; yours where omitted."
+                    "The teams the detail covers, by `team_id`; yours where"
+                    " omitted. A game is covered where either side is named."
                 ),
             ),
         ] = None,
@@ -3670,9 +3690,9 @@ def build_server(
             Field(
                 min_length=1,
                 description=(
-                    "The weeks `players` and `lineups` cover; the current week"
-                    f" where omitted. More than {MAX_PLAYER_ROWS} player rows is"
-                    " refused, saying how many there are."
+                    "The weeks `players` and `lineups` cover; the first still to"
+                    " be played where omitted. A result past what one call"
+                    " returns is refused, saying how long it runs."
                 ),
             ),
         ] = None,
@@ -3682,9 +3702,8 @@ def build_server(
                 ge=100,
                 le=20_000,
                 description=(
-                    "Seasons played out. The default is the reference's, so with"
-                    " nothing set the odds match the reference's; more runs"
-                    " shrink each `error`."
+                    "Seasons played out; the default is the reference's. More"
+                    " runs shrink each `error`."
                 ),
             ),
         ] = SEASON_RUNS,
@@ -3692,9 +3711,9 @@ def build_server(
             int,
             Field(
                 description=(
-                    "Fixes each run's luck. Calls on one seed and run count give"
-                    " every team the same luck, so what differs between them is"
-                    " what was set."
+                    "Fixes each run's luck. Two calls on one seed and run count"
+                    " give every team the same luck, so compare a set value"
+                    " against a call without it made alongside."
                 ),
             ),
         ] = SEASON_SEED,
@@ -3714,7 +3733,7 @@ def build_server(
         Each chance carries `error`, its sampling error from the run count
         alone. `left_out` is what the model does not simulate; say so where it
         bears on an answer. A player on no roster, a week not still to be
-        played, or a matchup already decided is refused.
+        played, or a matchup its team cannot still play is refused.
         """
         installation = read_installation()
         league = await league_of(installation)
@@ -3731,14 +3750,14 @@ def build_server(
         weekly = await asyncio.gather(
             *(read_week_projections(espn, **where, week=week) for week in later)
         )
-        selected = list(dict.fromkeys(team_ids or (installation.team_id,)))
+        selected = set(team_ids or (installation.team_id,))
         known = {team.team_id for team in teams}
-        if unknown := [team for team in selected if team not in known]:
+        if unknown := sorted(selected - known):
             raise ValueError(f"team {unknown[0]} is not in this league")
         every_week = played_out_weeks(schedule)
-        shown_weeks = list(dict.fromkeys(weeks or (current,)))
-        if outside := [week for week in shown_weeks if week not in every_week]:
+        if outside := [week for week in weeks or () if week not in every_week]:
             raise ValueError(f"week {outside[0]} is not one the model plays out")
+        shown_weeks = set(weeks or every_week[:1])
         stages = season_stages(
             SeasonReads(
                 league=league,
@@ -3754,7 +3773,7 @@ def build_server(
                     (
                         ((one.player_id, week), one.points)
                         for one in projections or ()
-                        for week in one.weeks or every_week
+                        for week in (every_week if one.weeks is None else one.weeks)
                     ),
                     "a projection for player and week",
                 ),
@@ -3762,7 +3781,7 @@ def build_server(
                     (
                         ((one.player_id, week), one.plays)
                         for one in statuses or ()
-                        for week in one.weeks or every_week
+                        for week in (every_week if one.weeks is None else one.weeks)
                     ),
                     "whether a player plays, for player and week",
                 ),
@@ -3784,16 +3803,6 @@ def build_server(
         }
         players = None
         if "players" in wanted:
-            shown = [
-                player
-                for player in stages.players
-                if player.team_id in selected and player.week in shown_weeks
-            ]
-            if len(shown) > MAX_PLAYER_ROWS:
-                raise ValueError(
-                    f"the players detail runs to {len(shown)} rows, more than the"
-                    f" {MAX_PLAYER_ROWS} one call returns; name fewer teams or weeks"
-                )
             players = tuple(
                 PlayerWeekRow(
                     **vars(_named(player.player, nfl)),
@@ -3808,7 +3817,8 @@ def build_server(
                     started=player.player.player_id
                     in starting[(player.team_id, player.week)],
                 )
-                for player in shown
+                for player in stages.players
+                if player.team_id in selected and player.week in shown_weeks
             )
         lineups = None
         if "lineups" in wanted:
@@ -3841,6 +3851,7 @@ def build_server(
                     set=game.set,
                 )
                 for game in stages.games
+                if {game.home, game.away} & selected
                 for home, away in [
                     (
                         stages.scores[(game.matchup_period, game.home)],
@@ -3848,25 +3859,13 @@ def build_server(
                     )
                 ]
             )
-        names = {team.team_id: team.name for team in teams}
-        if through == "games":
-            return SeasonModelReport(
-                runs=None,
-                seed=None,
-                teams=tuple(
-                    TeamOddsRow(team.team_id, team.name, None, None, None)
-                    for team in sorted(teams, key=lambda team: team.team_id)
-                ),
-                left_out=LEFT_OUT,
-                players=players,
-                lineups=lineups,
-                games=games,
-                season=None,
-                paths=None,
-            )
-        odds = season_odds(stages.season, runs=runs, seed=seed)
-        season_rows = None
-        if "season" in wanted:
+        odds = (
+            None
+            if through == "games"
+            else season_odds(stages.season, runs=runs, seed=seed)
+        )
+        season_rows = paths = None
+        if odds is not None and "season" in wanted:
             season_rows = tuple(
                 SeasonRow(
                     team_id=team.team_id,
@@ -3879,9 +3878,9 @@ def build_server(
                     advanced=tuple(_chance(share, runs) for share in team.advanced),
                 )
                 for team in odds.teams
+                if team.team_id in selected
             )
-        paths = None
-        if "paths" in wanted:
+        if odds is not None and "paths" in wanted:
             paths = tuple(
                 PathRow(
                     team_id=team.team_id,
@@ -3890,10 +3889,7 @@ def build_server(
                         OpponentRow(
                             team_id=opponent.team_id,
                             met=_chance(opponent.met, runs),
-                            win_if_met=_chance(
-                                opponent.beaten / opponent.met,
-                                round(opponent.met * runs),
-                            ),
+                            beaten=_chance(opponent.beaten, runs),
                         )
                         for opponent in opponents
                     ),
@@ -3904,18 +3900,20 @@ def build_server(
                     stages.season.playoff_periods, team.opponents, strict=True
                 )
             )
-        return SeasonModelReport(
-            runs=runs,
-            seed=seed,
+        by_id = {} if odds is None else {team.team_id: team for team in odds.teams}
+        report = SeasonModelReport(
+            runs=None if odds is None else runs,
+            seed=None if odds is None else seed,
             teams=tuple(
                 TeamOddsRow(
                     team_id=team.team_id,
-                    name=names[team.team_id],
-                    playoffs=_chance(team.playoffs, runs),
-                    bye=_chance(team.bye, runs),
-                    title=_chance(team.title, runs),
+                    name=team.name,
+                    playoffs=None if odd is None else _chance(odd.playoffs, runs),
+                    bye=None if odd is None else _chance(odd.bye, runs),
+                    title=None if odd is None else _chance(odd.title, runs),
                 )
-                for team in odds.teams
+                for team in sorted(teams, key=lambda team: team.team_id)
+                for odd in [by_id.get(team.team_id)]
             ),
             left_out=LEFT_OUT,
             players=players,
@@ -3924,6 +3922,14 @@ def build_server(
             season=season_rows,
             paths=paths,
         )
+        size = len(json.dumps(asdict(report), indent=2, sort_keys=True))
+        if size > MAX_RESULT_CHARACTERS:
+            raise ValueError(
+                f"the result runs to {size:,} characters, more than the"
+                f" {MAX_RESULT_CHARACTERS:,} one call returns: ask for less detail,"
+                " or name fewer teams or weeks"
+            )
+        return report
 
     @server.tool()
     async def fantasy_enumerate_trade_packages(

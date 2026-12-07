@@ -343,6 +343,11 @@ def _wins(chance: float, margin_luck: float) -> bool:
     return chance > 0.0 and margin_luck >= 1.0 - chance
 
 
+def _inside(share: float) -> float:
+    """`share` kept strictly between 0 and 1, where a quantile exists."""
+    return min(max(share, nextafter(0.0, 1.0)), nextafter(1.0, 0.0))
+
+
 def _set_result(
     home: TeamScore,
     away: TeamScore,
@@ -369,14 +374,15 @@ def _set_result(
         return home_points, away_points, 1.0 if home_wins else 0.0
     spread = sqrt(variance)
     centre = home.mean - away.mean
-    below = _NORMAL.cdf(-centre / spread)
     if home_wins:
+        # Counted from the top, so a long-odds win keeps the precision the
+        # tail it lands in needs.
         depth = (luck - (1.0 - home_chance)) / home_chance
-        quantile = below + depth * (1.0 - below)
+        top = (1.0 - depth) * _NORMAL.cdf(centre / spread)
+        margin = centre - spread * _NORMAL.inv_cdf(_inside(top))
     else:
-        quantile = luck / (1.0 - home_chance) * below
-    quantile = min(max(quantile, nextafter(0.0, 1.0)), nextafter(1.0, 0.0))
-    margin = centre + spread * _NORMAL.inv_cdf(quantile)
+        bottom = luck / (1.0 - home_chance) * _NORMAL.cdf(-centre / spread)
+        margin = centre + spread * _NORMAL.inv_cdf(_inside(bottom))
     kept = away_variance * home_points + home_variance * away_points
     home_points = (kept + home_variance * margin) / variance
     return home_points, home_points - margin, 1.0 if home_wins else 0.0

@@ -36,6 +36,7 @@ from fantasy_engine import (
     Starter,
     TeamScore,
     Winner,
+    bye_count,
     lineup_score,
     matchup_chance,
     optimize_current_lineup,
@@ -361,26 +362,53 @@ def _scores(
     }
 
 
+def _score(
+    scores: Mapping[tuple[int, int], TeamScore], period: int, team: int
+) -> TeamScore:
+    score = scores.get((period, team))
+    if score is None:
+        raise ValueError(f"no score for team {team} in period {period}")
+    return score
+
+
 def _refuse_unplayable_chances(
     chances: Mapping[tuple[int, int], float],
-    to_play: Sequence[Fixture],
-    playoff_periods: Sequence[int],
-    playoff_results: Sequence[Result],
+    season: Season,
 ) -> None:
+    """A set chance has to name a matchup its team can still play, since one
+    that cannot apply would change nothing and say nothing.
+
+    Whether a team reaches a playoff round is only known in each run until the
+    seeds are fixed, so a chance for a round it reaches in some runs stands.
+    """
     playing = {
         (fixture.period, team)
-        for fixture in to_play
+        for fixture in season.to_play
         for team in (fixture.home, fixture.away)
     }
-    decided = {
-        (result.period, team)
-        for result in playoff_results
-        for team in (result.home, result.away)
-    }
+    decided = set()
+    knocked_out: dict[int, int] = {}
+    for result in season.playoff_results:
+        decided |= {(result.period, result.home), (result.period, result.away)}
+        if result.winner is not Winner.TIE:
+            loser = result.away if result.winner is Winner.HOME else result.home
+            knocked_out[loser] = result.period
+    seeds = season.seeds
+    field = None if seeds is None else set(seeds[: season.playoff_teams])
+    byes = set() if seeds is None else set(seeds[: bye_count(season.playoff_teams)])
+    first_round = season.playoff_periods[0] if season.playoff_periods else None
     for period, team in chances:
+        if team not in season.divisions:
+            raise ValueError(f"team {team} is not in this league")
         if (period, team) in playing:
             continue
-        if period in playoff_periods and (period, team) not in decided:
+        if (
+            period in season.playoff_periods
+            and (period, team) not in decided
+            and (field is None or team in field)
+            and not (period == first_round and team in byes)
+            and knocked_out.get(team, period) >= period
+        ):
             continue
         raise ValueError(
             f"team {team} has no matchup still to be played in matchup period {period}"
@@ -422,44 +450,6 @@ def season_stages(
             to_play.append(
                 Fixture(matchup.matchup_period, matchup.home.team_id, away.team_id)
             )
-    playoff_periods = [
-        period for period in schedule.matchup_periods() if period > regular
-    ]
-    _refuse_unplayable_chances(given.chances, to_play, playoff_periods, playoff_results)
-
-    games = []
-    for fixture in to_play:
-        home_set = given.chances.get((fixture.period, fixture.home))
-        away_set = given.chances.get((fixture.period, fixture.away))
-        if (
-            home_set is not None
-            and away_set is not None
-            and abs(home_set + away_set - 1.0) > 1e-9
-        ):
-            raise ValueError(
-                f"teams {fixture.home} and {fixture.away} meet in period"
-                f" {fixture.period} with set chances of {home_set} and"
-                f" {away_set}, which do not add up to 1"
-            )
-        if home_set is not None:
-            chance = home_set
-        elif away_set is not None:
-            chance = 1.0 - away_set
-        else:
-            chance = matchup_chance(
-                scores[(fixture.period, fixture.home)],
-                scores[(fixture.period, fixture.away)],
-            )
-        games.append(
-            Game(
-                matchup_period=fixture.period,
-                home=fixture.home,
-                away=fixture.away,
-                home_win_chance=chance,
-                set=home_set is not None or away_set is not None,
-            )
-        )
-
     # ESPN updates the seeding in the nightly run that settles matchups, so
     # its seeds are final once every regular-season matchup is settled.
     seeds = None
@@ -479,7 +469,9 @@ def season_stages(
         divisions={team.team_id: team.division_id for team in reads.teams},
         played=played,
         to_play=to_play,
-        playoff_periods=playoff_periods,
+        playoff_periods=[
+            period for period in schedule.matchup_periods() if period > regular
+        ],
         scores=scores,
         playoff_teams=league.playoff_team_count,
         tiebreaker=league.standings.seeding_tiebreaker,
@@ -488,4 +480,39 @@ def season_stages(
         playoff_results=playoff_results,
         chances=dict(given.chances),
     )
+    _refuse_unplayable_chances(given.chances, season)
+
+    games = []
+    for fixture in to_play:
+        home_score, away_score = (
+            _score(scores, fixture.period, team)
+            for team in (fixture.home, fixture.away)
+        )
+        home_set = given.chances.get((fixture.period, fixture.home))
+        away_set = given.chances.get((fixture.period, fixture.away))
+        if (
+            home_set is not None
+            and away_set is not None
+            and abs(home_set + away_set - 1.0) > 1e-9
+        ):
+            raise ValueError(
+                f"teams {fixture.home} and {fixture.away} meet in period"
+                f" {fixture.period} with set chances of {home_set} and"
+                f" {away_set}, which do not add up to 1"
+            )
+        if home_set is not None:
+            chance = home_set
+        elif away_set is not None:
+            chance = 1.0 - away_set
+        else:
+            chance = matchup_chance(home_score, away_score)
+        games.append(
+            Game(
+                matchup_period=fixture.period,
+                home=fixture.home,
+                away=fixture.away,
+                home_win_chance=chance,
+                set=home_set is not None or away_set is not None,
+            )
+        )
     return SeasonStages(players, lineups, scores, tuple(games), season)

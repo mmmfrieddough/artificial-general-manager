@@ -330,6 +330,32 @@ def test_a_result_set_against_the_scores_carries_the_points_with_it() -> None:
     )
 
 
+def test_a_long_shot_set_to_win_still_outscores_the_side_it_beats() -> None:
+    """Twelve combined spreads behind, far past where a margin counted from
+    the bottom of its range runs out of precision."""
+    season = Season(
+        divisions={1: 0, 2: 0},
+        played=[],
+        to_play=[Fixture(1, 1, 2)],
+        playoff_periods=[2],
+        scores={
+            (1, 1): TeamScore(0.0, 5.0),
+            (1, 2): TeamScore(140.0, 10.0),
+            (2, 1): TeamScore(100.0, 10.0),
+            (2, 2): TeamScore(100.0, 10.0),
+        },
+        playoff_teams=2,
+        tiebreaker="TOTAL_POINTS_SCORED",
+        reseed=False,
+        chances={(1, 1): 1.0},
+    )
+
+    odds = by_id(season)
+
+    assert odds[1].wins == ((1.0, 1.0),)
+    assert odds[1].points_for > odds[2].points_for
+
+
 def test_a_playoff_chance_holds_in_whichever_matchup_the_team_plays() -> None:
     """The top seed has the bye, so set to win the final it takes every title."""
     assert by_id(four_teams(chances={(FINAL, 1): 1.0}))[1].title == 1.0

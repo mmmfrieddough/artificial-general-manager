@@ -3,10 +3,10 @@ to land in the stage it names: a figure read wrong or an override applied in
 the wrong place changes every odd built on it without saying so."""
 
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
-from espn_fantasy import Roster
+from espn_fantasy import LeagueSchedule, PlayerRead, Roster
 from fantasy_engine import Position, TeamScore, Winner, matchup_chance, typical_miss
 from fantasy_state import (
     Overrides,
@@ -18,15 +18,20 @@ from fantasy_state import (
 from season_league import (
     BACKUP,
     KICKOFF,
+    QB,
+    RUN_AT,
     STARTER,
     WEEK,
+    entry,
     figures,
     league,
     meeting,
+    player,
     projected,
     reads,
     rosters,
     schedule,
+    teams,
 )
 
 
@@ -34,8 +39,15 @@ def qb(points: float) -> TeamScore:
     return TeamScore(points, typical_miss(Position.QB, points))
 
 
-def staged(overrides: Overrides | None = None, **given: object) -> SeasonStages:
-    return season_stages(reads(**given), overrides)  # type: ignore[arg-type]
+def staged(
+    overrides: Overrides | None = None,
+    *,
+    on: LeagueSchedule | None = None,
+    weekly: dict[int, PlayerRead] | None = None,
+    held: tuple[Roster, ...] | None = None,
+    now: datetime = RUN_AT,
+) -> SeasonStages:
+    return season_stages(reads(on=on, weekly=weekly, held=held, now=now), overrides)
 
 
 def test_each_team_starts_its_best_lineup_wherever_it_has_set_one() -> None:
@@ -178,3 +190,67 @@ def test_a_set_chance_for_a_matchup_already_decided_is_refused() -> None:
 
     with pytest.raises(ValueError, match="team 1 has no matchup still to be played"):
         staged(Overrides(chances={(3, 1): 0.5}), on=settled)
+
+
+def settled() -> LeagueSchedule:
+    """The regular season over, so ESPN's seeds stand."""
+    return schedule(
+        meeting(3, home=90.0, away=80.0, winner="HOME"),
+        meeting(4, home=90.0, away=80.0, winner="HOME"),
+    )
+
+
+def test_a_set_chance_for_a_team_not_in_the_league_is_refused() -> None:
+    with pytest.raises(ValueError, match="team 99 is not in this league"):
+        staged(Overrides(chances={(5, 99): 1.0}))
+
+
+def test_a_playoff_chance_for_a_seed_outside_the_field_is_refused() -> None:
+    one_team_field = replace(
+        reads(on=settled()), league=replace(league(), playoff_team_count=1)
+    )
+
+    with pytest.raises(ValueError, match="team 2 has no matchup still to be played"):
+        season_stages(one_team_field, Overrides(chances={(5, 2): 1.0}))
+
+
+def test_a_playoff_chance_after_the_team_was_knocked_out_is_refused() -> None:
+    two_rounds = replace(
+        schedule(
+            meeting(3, home=90.0, away=80.0, winner="HOME"),
+            meeting(4, home=90.0, away=80.0, winner="HOME"),
+            meeting(5, home=110.0, away=100.0, winner="HOME"),
+        ),
+        scoring_periods={period: (period,) for period in range(1, 7)},
+    )
+
+    with pytest.raises(ValueError, match="team 2 has no matchup still to be played"):
+        staged(Overrides(chances={(6, 2): 1.0}), on=two_rounds)
+
+
+def test_a_first_round_chance_for_a_seed_with_a_bye_is_refused() -> None:
+    """A three-team field gives its first seed the first round off."""
+    third = replace(teams()[1], team_id=3, playoff_seed=3)
+    three_teams = replace(
+        reads(
+            on=settled(),
+            held=(*rosters(), Roster(3, (entry(QB, player(31, "Third"), 14.0),))),
+        ),
+        league=replace(league(), playoff_team_count=3),
+        teams=(*teams(), third),
+    )
+
+    with pytest.raises(ValueError, match="team 1 has no matchup still to be played"):
+        season_stages(three_teams, Overrides(chances={(5, 1): 1.0}))
+    assert season_stages(three_teams, Overrides(chances={(5, 2): 1.0}))
+
+
+def test_a_matchup_with_no_score_is_refused_rather_than_failing() -> None:
+    """A period the schedule lists no weeks for has no lineups to score."""
+    unmapped = replace(
+        schedule(),
+        scoring_periods={period: (period,) for period in (1, 2, 3, 5)},
+    )
+
+    with pytest.raises(ValueError, match="no score for team 1 in period 4"):
+        staged(on=unmapped)

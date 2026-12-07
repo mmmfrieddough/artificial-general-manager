@@ -104,12 +104,13 @@ def main() -> int:
 
     assembled: set[str] = set()
     for package in reference:
-        assembled |= _package_reads(package)
-    if not assembled:
-        # Passing on an empty set would report parity for a reference this
-        # check can no longer read at all.
-        print(f"No source reads found under {reference[0]}, so parity says nothing.")
-        return 2
+        reads = _package_reads(package)
+        if not reads:
+            # Passing on an empty set would report parity for a reference this
+            # check can no longer read at all.
+            print(f"No source reads found under {package}, so parity says nothing.")
+            return 2
+        assembled |= reads
 
     retrievable: set[str] = set()
     for adapter in adapters:

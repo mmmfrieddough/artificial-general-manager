@@ -28,12 +28,13 @@ missing projection, which is a different fact.
 
 ## What it compares
 
-Both sides import their reads from `espn_fantasy` and `fantasy_data`, which is
-where the shared application operations live. The check parses every module in
-each package below, takes the names imported from those two packages that begin
-with `read_`, keeps the ones the module calls, and requires the reference's set
-to be covered by the adapters' set. An aliased import is compared under its
-exported name.
+The shared application operations live in `espn_fantasy` and `fantasy_data`, and
+both sides import their reads from there, except the one the reference reaches
+through the season model, whose module is read as part of the reference for that
+reason. The check parses every module in each package below, takes the names
+imported from those two packages that begin with `read_`, keeps the ones the
+module calls, and requires the reference's set to be covered by the adapters'
+set. An aliased import is compared under its exported name.
 
 | Package | Read as |
 | --- | --- |

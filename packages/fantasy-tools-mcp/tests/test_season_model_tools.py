@@ -103,6 +103,7 @@ def test_a_matchup_set_to_a_result_decides_the_seeding_it_carries() -> None:
             {"team_id": OTHER_TEAM_ID, "matchup_period": PERIOD, "win_chance": 1.0}
         ],
         detail=["season", "games"],
+        team_ids=[TEAM_ID, OTHER_TEAM_ID],
     )
 
     season = {row["team_id"]: row for row in report["season"]}
@@ -161,7 +162,8 @@ def test_a_team_s_path_is_who_it_meets_in_each_playoff_round() -> None:
     (opponent,) = path["opponents"]
     assert opponent["team_id"] == OTHER_TEAM_ID
     assert opponent["met"]["chance"] == 1.0
-    assert opponent["win_if_met"]["chance"] == teams[TEAM_ID]["title"]["chance"]
+    # Two teams always meet in the final, so beating him there is the title.
+    assert opponent["beaten"] == teams[TEAM_ID]["title"]
 
 
 @pytest.mark.usefixtures("configured")
@@ -197,6 +199,18 @@ def test_one_seed_and_run_count_give_the_same_answer() -> None:
             },
             "less than or equal to 1",
         ),
+        (
+            {"statuses": [{"player_id": 101, "plays": False, "weeks": []}]},
+            "at least 1 item",
+        ),
+        (
+            {"projections": [{"player_id": 103, "points": 30.0, "week": 5}]},
+            "Unexpected keyword argument",
+        ),
+        (
+            {"matchups": [{"team_id": 99, "matchup_period": FINAL, "win_chance": 1}]},
+            "team 99 is not in this league",
+        ),
     ],
 )
 def test_a_question_the_model_cannot_answer_is_refused_saying_why(
@@ -206,9 +220,20 @@ def test_a_question_the_model_cannot_answer_is_refused_saying_why(
 
 
 @pytest.mark.usefixtures("configured")
-def test_players_detail_past_what_one_result_holds_is_refused(
+def test_a_result_past_what_one_call_returns_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(fantasy_tools_mcp, "MAX_PLAYER_ROWS", 5)
+    monkeypatch.setattr(fantasy_tools_mcp, "MAX_RESULT_CHARACTERS", 2_000)
 
-    assert "runs to 6 rows" in refusal(detail=["players"])
+    assert "the result runs to" in refusal(detail=["players"])
+
+
+def test_a_chance_short_of_certain_is_never_shown_as_certain() -> None:
+    """1,999 runs of 2,000 rounds to 1.0 at three places, which reads as
+    settled."""
+    assert fantasy_tools_mcp._chance(1_999 / 2_000, 2_000) == fantasy_tools_mcp.Chance(
+        chance=0.999, error=0.001
+    )
+    assert fantasy_tools_mcp._chance(1 / 20_000, 20_000) == fantasy_tools_mcp.Chance(
+        chance=0.001, error=0.001
+    )
