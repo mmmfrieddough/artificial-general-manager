@@ -24,7 +24,7 @@ from .matchups import (
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
 from .players import Player, parse_players, player_stat_filter
 from .rosters import Roster, parse_roster, parse_rosters
-from .teams import Team, parse_teams
+from .teams import Team, parse_teams, simulation_odds
 from .transactions import (
     Transaction,
     parse_pending_transactions,
@@ -545,10 +545,15 @@ async def read_season_simulation(
 def _simulation_run(run: Any) -> SimulationRun | None:
     if not run:
         return None
+    teams = {team["id"]: team for team in run["teams"]}
+    # Here, so a run whose odds cannot be read fails the read rather than being
+    # kept for every later reader to fail on.
+    for results in teams.values():
+        simulation_odds(results)
     return SimulationRun(
         # ESPN sends milliseconds.
         run_at=run["creationInfo"]["date"] / 1000,
-        teams={team["id"]: team for team in run["teams"]},
+        teams=teams,
     )
 
 

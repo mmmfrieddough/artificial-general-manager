@@ -446,16 +446,20 @@ async def test_no_league_makes_no_simulation_attempt() -> None:
     assert len(attempts(TEMPLATE)) == 1
 
 
-async def test_a_failed_simulation_read_is_tried_again_at_the_next_poll() -> None:
+async def test_a_failed_simulation_read_waits_its_turn_like_any_other() -> None:
+    """Retried every poll, a body that downloads but cannot be read would cost
+    megabytes every five minutes until ESPN changed it back."""
     bind()
+    every = SIMULATION_EVERY // POLL_INTERVAL
     espn = Espn(
         week=14,
-        templates=[{"players": []}, {"players": []}],
-        simulations=[503, {"scheduleSimulations": {}}],
+        templates=[{"players": []} for _ in range(every + 1)],
+        # A run with no time ESPN ran it, which the read cannot keep.
+        simulations=[{"scheduleSimulations": {"currentResults": {"teams": []}}}, 503],
     )
-    await run(espn, polls=2)
+    await run(espn, polls=every + 1)
 
     assert [(outcome, failure) for outcome, failure, *_ in attempts(SIMULATION)] == [
+        ("failed", "unreadable"),
         ("failed", "transport"),
-        ("read", None),
     ]

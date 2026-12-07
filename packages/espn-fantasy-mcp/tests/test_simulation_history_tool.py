@@ -1,7 +1,8 @@
 """ESPN's simulation history the agent would report as ESPN's word: one team's
 figures under another, another league's or season's run read as this one's, a
-figure dated by when the recorder read it rather than when ESPN ran it, and a
-settled figure repeated run after run."""
+figure dated by when the recorder read it rather than when ESPN ran it, a
+settled figure or the simulation's own noise repeated run after run, and an
+answer the runtime would cut from the middle."""
 
 import json
 from datetime import UTC, datetime
@@ -12,7 +13,7 @@ import anyio
 import httpx
 import pytest
 from espn_fantasy.transport import EspnHttpClient
-from espn_fantasy_mcp import build_server
+from espn_fantasy_mcp import MAX_HISTORY_CHANGES, build_server
 from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
@@ -25,6 +26,7 @@ from fantasy_state import (
     read_credentials,
 )
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 from synthetic import LEAGUE_ID, SEASON, TEAM_ID, install
 
@@ -133,7 +135,10 @@ def test_each_figure_is_dated_by_espns_run_and_kept_where_it_moved() -> None:
         simulated(TEAM_ID, CURRENT, ran(12, 4), title=0.32, bye=0.2),
     )
     last_read = datetime(SEASON, 12, 5, 14, 0, 7, tzinfo=UTC)
-    keep(log, last_read, simulated(TEAM_ID, CURRENT, ran(12, 5), title=0.32, bye=0.25))
+    # A title share that moved by less than ESPN's 4,000 seasons can tell apart.
+    keep(
+        log, last_read, simulated(TEAM_ID, CURRENT, ran(12, 5), title=0.3215, bye=0.25)
+    )
     log.close()
 
     read = history({})
@@ -174,6 +179,36 @@ def test_named_teams_come_back_in_the_order_named() -> None:
         "bye_chance": {},
         "playoff_chance": {},
     }
+
+
+@pytest.mark.usefixtures("history_path")
+def test_a_history_the_runtime_would_cut_is_refused() -> None:
+    log = open_history()
+    runs = MAX_HISTORY_CHANGES // 6 + 1
+    for n in range(runs):
+        when = datetime.fromtimestamp(ran(10, 18).timestamp() + n * 86400, UTC)
+        # Each run moves every figure of both teams.
+        share = 0.25 + 0.5 * (n % 2)
+        keep(
+            log,
+            when,
+            *(
+                simulated(team, CURRENT, when, title=share, bye=share, playoffs=share)
+                for team in (TEAM_ID, RIVAL)
+            ),
+        )
+    log.close()
+
+    with pytest.raises(ToolError) as refused:
+        anyio.run(
+            server().call_tool,
+            "espn_get_simulation_history",
+            {"team_ids": [TEAM_ID, RIVAL]},
+        )
+
+    assert f"holds {6 * runs} changes" in str(refused.value)
+    assert "name fewer teams" in str(refused.value)
+    assert history({"team_ids": [RIVAL]})["teams"][0]["team_id"] == RIVAL
 
 
 @pytest.mark.usefixtures("history_path")

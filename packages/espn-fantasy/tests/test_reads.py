@@ -172,6 +172,15 @@ async def test_the_season_simulation_comes_back_run_by_run_as_espn_sent_it() -> 
         },
         # A league ESPN has not simulated yet.
         {"teams": []},
+        # A team whose odds cannot be read, which no later reader could use.
+        {
+            "scheduleSimulations": {
+                "currentResults": {
+                    "creationInfo": {"date": 1796546437040},
+                    "teams": [{"id": 1, "championPct": 0.3205}],
+                }
+            }
+        },
     ]
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -182,6 +191,8 @@ async def test_the_season_simulation_comes_back_run_by_run_as_espn_sent_it() -> 
     try:
         simulated = await read_season_simulation(http, season=2026, league_id=9998887)
         unsimulated = await read_season_simulation(http, season=2026, league_id=9998887)
+        with pytest.raises(EspnUnavailableError):
+            await read_season_simulation(http, season=2026, league_id=9998887)
     finally:
         await http.aclose()
 

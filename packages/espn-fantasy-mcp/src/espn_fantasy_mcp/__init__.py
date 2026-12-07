@@ -436,7 +436,7 @@ it."""
 
 
 MAX_HISTORY_CHANGES = 1000
-"""The most changes one projection history returns. A change runs to about 50
+"""The most changes one history returns. A change runs to at most about 50
 characters as the runtime renders it, and the runtime cuts a result at 64,000."""
 
 
@@ -529,7 +529,14 @@ def _team_simulation(
     for change in changes:
         if change.team_id != team_id:
             continue
-        odds = simulation_odds(change.results)
+        exact = simulation_odds(change.results)
+        # ESPN's 4,000 seasons pin a chance down no closer than about a point,
+        # so a finer move between runs is chance.
+        odds = SimulationOdds(
+            title_chance=round(exact.title_chance, 2),
+            bye_chance=round(exact.bye_chance, 2),
+            playoff_chance=round(exact.playoff_chance, 2),
+        )
         if change.run == DRAFT_DAY:
             draft_day = odds
         else:
@@ -3421,12 +3428,13 @@ def build_server(
         target.
 
         `team_ids` defaults to this installation's team. Each history maps when
-        ESPN made a run to the figure from then on, from 0 to 1, kept only where
-        it moved. `draft_day` is ESPN's run at the draft. The recorder reads
-        every three hours while the installation runs, so a run ESPN replaced
-        in between is missing. `recorded_since` is its first read this season
-        and `last_read` its latest, both null before one. A team it never saw
-        comes back empty.
+        ESPN made a run to the figure from then on, from 0 to 1 to the whole
+        percent, kept only where it moved. `draft_day` is ESPN's run at the
+        draft. The recorder reads every three hours while the installation runs,
+        so a run ESPN replaced in between is missing. `recorded_since` is its
+        first read this season and `last_read` its latest, both null before one.
+        A team it never saw comes back empty. A call returning more than 1,000
+        changes is refused, saying how many it holds.
         """
         installation = read_installation()
         season = installation.season
@@ -3439,10 +3447,21 @@ def build_server(
                 changes = history.simulation_changes(
                     season=season, league_id=installation.league_id, team_ids=ids
                 )
+        teams = tuple(_team_simulation(team_id, changes) for team_id in ids)
+        held = sum(
+            len(team.title_chance) + len(team.bye_chance) + len(team.playoff_chance)
+            for team in teams
+        )
+        if held > MAX_HISTORY_CHANGES:
+            raise ValueError(
+                f"these teams' history holds {held} changes, more than the "
+                f"{MAX_HISTORY_CHANGES} one call returns"
+                + ("; name fewer teams" if len(ids) > 1 else "")
+            )
         return SimulationHistory(
             recorded_since=None if read is None else _polled(read[0]),
             last_read=None if read is None else _polled(read[1]),
-            teams=tuple(_team_simulation(team_id, changes) for team_id in ids),
+            teams=teams,
         )
 
     @server.tool()

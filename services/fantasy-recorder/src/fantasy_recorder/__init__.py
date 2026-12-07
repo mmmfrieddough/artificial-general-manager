@@ -85,7 +85,7 @@ async def serve(
     checking."""
     anonymous_reads, member_reads = anonymous(), logged_in()
     history: SqliteHistory | None = None
-    # Polls since each source's last successful read, so each reads on the first.
+    # Polls since each source's last attempt, so each reads on the first.
     since_read = dict.fromkeys(SOURCES, math.inf)
     attempts = 0
     try:
@@ -120,8 +120,8 @@ async def _attempt(
     history: SqliteHistory, source: str, read: Callable[[], Awaitable[Reading]]
 ) -> bool:
     """Read one source and keep the attempt, whatever came of it, returning
-    whether a read was kept. A source with no league or login to read with makes
-    no attempt."""
+    whether it made one: a source with no league or login to read with makes
+    none."""
     started_at = time.time()
     reading: Reading | None = None
     outcome: dict[str, Any]
@@ -164,7 +164,7 @@ async def _attempt(
                 "changed": changed,
             },
         )
-    return reading is not None and changed is not None
+    return True
 
 
 def _failure(failure: Exception) -> str:
@@ -256,8 +256,8 @@ async def _read_simulation(reads: EspnHttpClient) -> Reading:
 class Source:
     read: Callable[[EspnHttpClient], Awaitable[Reading]]
     every: int
-    """Seconds between its reads, a whole number of polls. A failed read is
-    tried again at the next poll."""
+    """Seconds between its attempts, a whole number of polls, whatever came of
+    the last."""
 
     logged_in: bool = False
     """Whether it reads with the installation's login."""
