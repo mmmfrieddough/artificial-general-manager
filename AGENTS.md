@@ -163,7 +163,6 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   installation is being described. Development has no owner, and the people
   and agents doing the work are one party: what needs doing is yours to carry
   out, asking the person you are working with where it needs their judgement.
-  A decision is stated, never justified by who made it.
 
 - **GitHub issues are the implementation task tracker.** Milestone work uses
   real GitHub milestones, a tracker issue per milestone, sub-issues, and issue
