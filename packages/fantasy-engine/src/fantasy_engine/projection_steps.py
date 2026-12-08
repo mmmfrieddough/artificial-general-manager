@@ -1,0 +1,254 @@
+"""Which of ESPN's update steps have reached its lines for each club's last
+game, read from the history of its projections.
+
+ESPN takes a game in at the first full pass that starts after the game ends:
+a run of rewrites to the weeks still to come that touches most kickers and
+D/ST lines. That pass moves the club's shares and volume. Its rates move at
+the first pass that re-rates the league's defences, its typed level when a
+pass re-types club levels, and the touchdown number of the defence it faced
+when a pass moves the defences' numbers off their common rescaling.
+"""
+
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+
+from .projection_model import DST, Inputs, K, Season
+from .projection_update import Pending
+
+GAP = 600.0
+"""Seconds between two rewrites of one pass, at most."""
+
+FULL = 30
+"""Kickers, and D/ST lines, a full pass rewrites at least."""
+
+OVER = 3.5 * 3600.0
+"""Seconds after kickoff by which a game is over."""
+
+SETTLED = 90.0
+"""Seconds after a pass's last rewrite at which its lines are read."""
+
+MOVED = 8
+"""Defences whose number moves when a pass re-rates or re-types them all."""
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    """A rewrite of one player's projection for one week, when the history
+    first saw it."""
+
+    player_id: int
+    week: int
+    seen_at: float
+
+
+@dataclass(frozen=True, slots=True)
+class Pass:
+    start: float
+    end: float
+
+
+@dataclass(frozen=True, slots=True)
+class Steps:
+    """What a moment's lines hold of the played week's games."""
+
+    pending: dict[int, Pending | None]
+    """By club whose game is over, the steps still to come, or nothing where
+    the history cannot tell."""
+
+    held: frozenset[int]
+    """Defences whose completion number the last re-rating left where it was,
+    as ESPN holds one it typed."""
+
+    last_intake: float | None
+    """When the last full pass started, which set the league's TD scale."""
+
+    last_rerating: float | None
+    """When the last pass that re-rated the defences started."""
+
+
+def full_passes(changes: Iterable[Change], season: Season) -> list[Pass]:
+    """Every full pass among the rewrites, oldest first. Only rewrites of the
+    weeks after the one in progress count."""
+    events = sorted(
+        (change.seen_at, change.player_id)
+        for change in changes
+        if change.week > season.week_in_progress(change.seen_at)
+    )
+    runs: list[list[tuple[float, int]]] = []
+    for event in events:
+        if runs and event[0] - runs[-1][-1][0] <= GAP:
+            runs[-1].append(event)
+        else:
+            runs.append([event])
+    passes = []
+    for run in runs:
+        kickers = {player for _, player in run if season.pos(player) == K}
+        defences = {player for _, player in run if season.pos(player) == DST}
+        if len(kickers) >= FULL and len(defences) >= FULL:
+            passes.append(Pass(run[0][0], run[-1][0]))
+    return passes
+
+
+def rerated(before: Inputs, after: Inputs) -> bool:
+    """Whether the defences' yardage numbers were re-rated between the two."""
+    moved = sum(
+        abs(after["defs"][o]["dR"] - d["dR"]) > 1e-6
+        for o, d in before["defs"].items()
+        if "dR" in d and "dR" in after["defs"].get(o, {})
+    )
+    return moved >= MOVED
+
+
+def retyped(before: Inputs, after: Inputs, taken_in: Iterable[int]) -> bool:
+    """Whether ESPN reviewed typed club levels between the two: a level typed
+    afresh for a club whose game the pass did not take in."""
+    taken = set(taken_in)
+    old, new = _levels(before), _levels(after)
+    return any(
+        club not in taken and _typed(level) and abs(level - old.get(club, level)) > 2e-6
+        for club, level in new.items()
+    )
+
+
+def moved_defences(before: Inputs, after: Inputs) -> set[int]:
+    """Defences whose touchdown number moved off the common rescaling that
+    the most defences share."""
+    shared = sorted(
+        o
+        for o, d in before["defs"].items()
+        if "D" in d and "D" in after["defs"].get(o, {})
+    )
+    x = [before["defs"][o]["D"] for o in shared]
+    y = [after["defs"][o]["D"] for o in shared]
+    unchanged = sum(abs(b - a) < 3e-7 for a, b in zip(x, y, strict=True))
+    best = (unchanged, 1.0, 0.0) if unchanged >= MOVED else (0, 1.0, 0.0)
+    if best[0] == 0:
+        for i in range(len(shared)):
+            for j in range(i + 1, len(shared)):
+                if abs(x[i] - x[j]) < 1e-3:
+                    continue
+                slope = (y[i] - y[j]) / (x[i] - x[j])
+                if not 0.85 < slope < 1.15:
+                    continue
+                offset = y[i] - slope * x[i]
+                on = sum(
+                    abs(b - offset - slope * a) < 3e-7
+                    for a, b in zip(x, y, strict=True)
+                )
+                if on > best[0]:
+                    best = (on, slope, offset)
+    _, slope, offset = best
+    return {
+        o
+        for o, a, b in zip(shared, x, y, strict=True)
+        if abs(b - offset - slope * a) > 3e-7
+    }
+
+
+def steps(
+    season: Season,
+    week: int,
+    now: float,
+    passes: list[Pass],
+    inputs_at: Callable[[float], Inputs | None],
+) -> Steps:
+    """The steps still to come for each club whose game in `week` is over by
+    `now`. `inputs_at` inverts the lines live at a time, or gives nothing
+    where the history cannot."""
+    over = {
+        club: kickoff + OVER
+        for (club, w), (_, _, kickoff) in season.game.items()
+        if w == week and kickoff + OVER <= now
+    }
+    done = [p for p in passes if p.end + SETTLED <= now]
+    states: dict[Pass, tuple[Inputs | None, Inputs | None]] = {}
+
+    def around(p: Pass) -> tuple[Inputs | None, Inputs | None]:
+        if p not in states:
+            states[p] = (inputs_at(p.start), inputs_at(p.end + SETTLED))
+        return states[p]
+
+    def is_rerating(p: Pass) -> bool:
+        before, after = around(p)
+        return before is not None and after is not None and rerated(before, after)
+
+    last_rerating = next((p for p in reversed(done) if is_rerating(p)), None)
+    held: frozenset[int] = frozenset()
+    if last_rerating is not None:
+        before, after = around(last_rerating)
+        if before is not None and after is not None:
+            held = frozenset(
+                o
+                for o, d in before["defs"].items()
+                if "dC" in d
+                and "dC" in after["defs"].get(o, {})
+                and abs(after["defs"][o]["dC"] - d["dC"]) < 1e-9
+            )
+    pending: dict[int, Pending | None] = {}
+    if over:
+        since = [p for p in done if p.start >= min(over.values())]
+        intake = {
+            club: next((p for p in since if p.start >= end), None)
+            for club, end in over.items()
+        }
+        reviews, defence_reviews, rates = [], [], []
+        for p in since:
+            before, after = around(p)
+            if before is None or after is None:
+                continue
+            if rerated(before, after):
+                rates.append(p)
+            if retyped(before, after, {c for c, q in intake.items() if q == p}):
+                reviews.append(p)
+            if len(moved_defences(before, after)) >= MOVED:
+                defence_reviews.append(p)
+        current = inputs_at(now)
+        for club, first in intake.items():
+            if first is None:
+                pending[club] = Pending(
+                    shares=True, rates=True, typed_level=True, typed_defence=True
+                )
+                continue
+            base = around(first)[0]
+            if (
+                base is None
+                or current is None
+                or any(None in around(p) for p in since if p.start >= first.start)
+            ):
+                pending[club] = None
+                continue
+            old, new = _levels(base).get(club), _levels(current).get(club)
+            level_moved = (
+                _typed(old)
+                and old is not None
+                and new is not None
+                and abs(new - old) > 2e-6
+            )
+            pending[club] = Pending(
+                shares=False,
+                rates=not any(p.start >= first.start for p in rates),
+                typed_level=not (
+                    level_moved or any(p.start >= first.start for p in reviews)
+                ),
+                typed_defence=not any(p.start >= first.start for p in defence_reviews),
+            )
+    return Steps(
+        pending=pending,
+        held=held,
+        last_intake=done[-1].start if done else None,
+        last_rerating=None if last_rerating is None else last_rerating.start,
+    )
+
+
+def _typed(level: float | None) -> bool:
+    return level is not None and abs(level * 10 - round(level * 10)) < 2e-5
+
+
+def _levels(inputs: Inputs) -> dict[int, float]:
+    """Each club's touchdown level, from the unit that carries one."""
+    levels: dict[int, float] = {}
+    for (club, _), unit in inputs["units"].items():
+        level = unit.get("a")
+        if unit.get("weeks_fit") and level is not None:
+            levels[club] = level
+    return levels
