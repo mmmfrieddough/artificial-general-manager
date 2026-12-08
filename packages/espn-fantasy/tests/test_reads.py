@@ -10,11 +10,13 @@ from espn_fantasy import (
     SeasonState,
     SimulationOdds,
     SimulationRun,
+    StoredLine,
     TemplatePlayer,
     read_league_schedule,
     read_season_simulation,
     read_season_state,
     read_template_projections,
+    read_template_season,
     simulation_odds,
 )
 from espn_fantasy.transport import EspnUnavailableError
@@ -135,6 +137,64 @@ async def test_the_template_read_names_every_week_and_both_season_records() -> N
             ownership=None,
         ),
     }
+
+
+async def test_the_template_season_files_each_line_by_source_and_split() -> None:
+    seen: list[httpx.Request] = []
+
+    def stored(
+        source: int, split: int, week: int, season: int = 2026
+    ) -> dict[str, object]:
+        return {
+            "seasonId": season,
+            "statSourceId": source,
+            "statSplitTypeId": split,
+            "scoringPeriodId": week,
+            "proTeamId": 14,
+            "stats": {"53": float(week)},
+        }
+
+    payload = {
+        "players": [
+            {
+                "player": {
+                    "id": 1,
+                    "fullName": "Puka Nacua",
+                    "proTeamId": 14,
+                    "defaultPositionId": 3,
+                    "stats": [
+                        stored(0, 1, 12),
+                        stored(1, 1, 12),
+                        stored(1, 1, 13),
+                        stored(0, 0, 0),
+                        stored(1, 2, 0),
+                        stored(0, 1, 12, season=2025),
+                        {**stored(0, 1, 11), "stats": {}},
+                    ],
+                }
+            }
+        ]
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=payload)
+
+    http = build_client(handler, clock=FakeClock(), credentials=None)
+    try:
+        read = await read_template_season(http, season=2026, max_age=0.0)
+    finally:
+        await http.aclose()
+
+    (request,) = seen
+    assert request.url.path.endswith("/seasons/2026/segments/0/leaguedefaults/3")
+    assert read.results == {(1, 12): StoredLine(14, {"53": 12.0})}
+    assert read.projections == {
+        (1, 12): StoredLine(14, {"53": 12.0}),
+        (1, 13): StoredLine(14, {"53": 13.0}),
+    }
+    assert read.totals == {1: StoredLine(14, {"53": 0.0})}
+    assert read.players[1].position_id == 3
 
 
 async def test_the_season_state_comes_back_as_espn_sent_it() -> None:
