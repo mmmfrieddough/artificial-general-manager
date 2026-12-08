@@ -25,7 +25,7 @@ def open_site_client() -> httpx.AsyncClient:
 
 def parse_games_played(payload: Any) -> dict[int, float]:
     """How much of each game has been played, from 0 to 1, by its ESPN event
-    id. A game in a stage outside the three is left out."""
+    id. A game in a stage other than `pre`, `in` or `post` is left out."""
     played: dict[int, float] = {}
     for event in payload["events"]:
         stage = event["status"]

@@ -531,8 +531,8 @@ class TemplateSeason:
 async def read_template_season(
     http: EspnHttpClient, *, season: int, max_age: float
 ) -> TemplateSeason:
-    """Every player's stored results for `season`, past seasons included: tens
-    of megabytes for a season under way, since the template answers every
+    """Every player's stored results for `season`, which may be a past one:
+    tens of megabytes for a season under way, since the template answers every
     week's results and projections at once. It needs no login."""
     answer = await http.get_json(
         operation=TEMPLATE_SEASON,

@@ -42,8 +42,8 @@ def coming_lines(
     """The lines once ESPN has taken in `week`'s games, from its lines at `now`
     and the history before, or nothing where those lines do not read back
     into the model. `state_at` gives every weekly line live at a time, and
-    `kept` holds what the gate read of each earlier moment of each played
-    week between calls."""
+    `kept` holds what `steps` read of each earlier moment of each played week
+    between calls."""
     weeks = list(range(week + 1, season.last_week + 1))
 
     def inverted(at: float) -> Inversion | None:

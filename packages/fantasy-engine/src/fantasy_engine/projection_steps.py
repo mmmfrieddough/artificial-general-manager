@@ -33,11 +33,12 @@ BEFORE = 1.0
 the read that first saw it holds some of its rewrites already."""
 
 MOVED = 8
-"""Defences whose number moves when a pass re-rates or re-types them all."""
+"""The fewest defences whose number moves when a pass re-rates or re-types
+them all."""
 
 
 class Ratings(TypedDict):
-    """What the gate reads of a moment's inputs."""
+    """What `steps` reads of a moment's inputs."""
 
     units: dict[tuple[int, int], Unit]
     defs: dict[int, Defence]

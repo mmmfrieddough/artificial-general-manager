@@ -129,13 +129,13 @@ type Moment = tuple[int, float]
 
 
 KEPT_MOMENTS = 48
-"""Moments whose ratings are kept, more than the passes of the days the gate
-reads back over."""
+"""Moments whose ratings are kept: more than the passes found within
+`REWRITES_SINCE`."""
 
 
 class Recent(MutableMapping[Moment, Ratings | None]):
-    """What the gate read of the latest moments asked about, the oldest let
-    go: it reads the same few passes over and over."""
+    """Ratings read back at the latest moments asked about, the oldest let go:
+    each call of `coming_projections` reads the same few passes again."""
 
     def __init__(self) -> None:
         self._held: OrderedDict[Moment, Ratings | None] = OrderedDict()

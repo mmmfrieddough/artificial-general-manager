@@ -2,14 +2,11 @@
 played week's games: each update step it has still to run, applied to the
 model inputs read back from its current lines.
 
-A club's game reaches its later-week lines in steps. Its shares, volume and
-fumble rates move at the first full pass that starts after the game ends, its
-rates at the first pass that re-rates the league, and its typed touchdown
-values when ESPN reviews them. The defences' yardage numbers are re-rated for
-the whole league at every rate pass, and their touchdown numbers carried to
-the league's scale at every pass that takes games in. A step already in the
-lines is never applied again: applying one twice misses by more than leaving
-every step out.
+A club's game reaches its later-week lines in the steps `Pending` names. The
+defences' yardage numbers are re-rated for the whole league at every rate
+pass, and their touchdown numbers carried to the league's scale at every pass
+that takes games in. A step already in the lines is never applied again:
+applying one twice misses by more than leaving every step out.
 """
 
 import copy
@@ -130,7 +127,10 @@ class Pending:
     """Rates, and the game's part of the league's re-rating."""
 
     typed_level: bool
+    """The club's touchdown level, where ESPN typed it."""
+
     typed_defence: bool
+    """The touchdown number of the defence the club faced."""
 
     @property
     def to_come(self) -> bool:
