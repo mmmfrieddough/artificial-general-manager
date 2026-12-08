@@ -95,6 +95,24 @@ STRAY_HEADING = STRIP + game(
 """A heading between two clubs naming neither, which must not carry the players
 under it into the club above."""
 
+
+def earlier_game_in_header(earlier: str) -> str:
+    """A header whose venue links an earlier game, ahead of the address of the
+    game the article lists."""
+    return (
+        STRIP
+        + '<img data-src="https://static.www.nfl.com/f_auto/league/api/clubs/logos/DAL">'
+        + '<img data-src="https://static.www.nfl.com/f_auto/league/api/clubs/logos/SEA">'
+        + "<ul><li><strong>WHERE: </strong>"
+        + f'<a href="https://www.nfl.com/games/{earlier}">Lumen Field (Seattle)</a>'
+        + "</li><li><strong>WHEN: </strong>"
+        + '<a href="https://www.nfl.com/games/cowboys-at-seahawks-2026-reg-13?tab=overview">'
+        + "8:15 p.m. ET | ABC, ESPN, NFL+</a></li></ul>"
+        + club("<strong>cowboys</strong>", "WR/KR KaVontae Turpin", "TE Jake Ferguson")
+        + club("<strong>seahawks</strong>", "RB Jadarian Price")
+    )
+
+
 LATER_WEEK = STRIP + game(
     ("DAL", "cowboys"),
     ("NYG", "giants"),

@@ -159,7 +159,10 @@ class _ArticleParser(HTMLParser):
     address, and the two logos immediately before that address are the visiting
     club and the home club in the order the address gives them. That pairing is
     the translation the rest of this project needs, and the article supplies it
-    itself rather than it being a table to maintain here.
+    itself rather than it being a table to maintain here. An editor sometimes
+    leaves an earlier game's address in the header ahead of this one's, so every
+    address after the logos is a candidate, and the one nearest the headings
+    that names a heading's club is the game.
 
     The page carries a strip of unrelated fixtures whose addresses are shaped
     like the article's own. A game is recorded only once a heading beneath it
@@ -174,7 +177,7 @@ class _ArticleParser(HTMLParser):
         # taken `_pending` since 3.14.7, so they are chosen not to collide with
         # one it might use.
         self._logos: list[str] = []
-        self._unconfirmed: _Game | None = None
+        self._candidates: list[_Game] = []
         self._game: _Game | None = None
         self._heading: list[str] | None = None
         self._item: list[str] | None = None
@@ -185,6 +188,10 @@ class _ArticleParser(HTMLParser):
         source = values.get("src") or values.get("data-src") or ""
         href = values.get("href") or ""
         if _LOGO_PATH in source:
+            if self._candidates:
+                # A logo after a game's address opens the next game's header.
+                self._candidates.clear()
+                self._logos.clear()
             self._logos.append(source.split(_LOGO_PATH, 1)[1].split("/")[0].strip())
         elif tag == "a" and _GAME_PATH in href:
             self._open(href)
@@ -224,8 +231,7 @@ class _ArticleParser(HTMLParser):
             self._logos.clear()
             return
         away, home = self._logos[-2], self._logos[-1]
-        self._logos.clear()
-        self._unconfirmed = _Game(scope=scope, away=away, home=home, listed=[])
+        self._candidates.append(_Game(scope=scope, away=away, home=home, listed=[]))
         self._club = None
 
     def _club_named(self, heading: str) -> str | None:
@@ -234,31 +240,38 @@ class _ArticleParser(HTMLParser):
         the club rather than carrying the previous one's players on, because a
         list under a club this cannot name is worse than a list nothing claims.
         """
-        game = self._unconfirmed or self._game
-        if game is None or not heading:
-            return None
-        nicknames = (_nickname(game.scope[0]), _nickname(game.scope[1]))
         wanted = heading.strip().lower()
-        if wanted not in nicknames:
+        candidates = self._candidates or ([self._game] if self._game else [])
+        game = next(
+            (one for one in reversed(candidates) if wanted in _nicknames(one)), None
+        )
+        if game is None:
             return None
-        if self._unconfirmed is not None:
-            self.games.append(self._unconfirmed)
-            self._game, self._unconfirmed = self._unconfirmed, None
-        return game.away if wanted == nicknames[0] else game.home
+        if self._candidates:
+            self.games.append(game)
+            self._game = game
+            self._candidates.clear()
+            self._logos.clear()
+        return game.away if wanted == _nicknames(game)[0] else game.home
 
     def _add(self, item: str) -> None:
-        """A list item is the position then the name. The article's other lists
-        carry prose and a venue, neither of which opens with a position."""
+        """A list item is the position, or two joined as `WR/KR`, then the name.
+        The article's other lists carry prose and a venue, neither of which
+        opens with a position."""
         position, _, name = item.partition(" ")
         if (
             self._game is None
             or self._club is None
             or not name
-            or not position.isalpha()
+            or not position.replace("/", "").isalpha()
             or not position.isupper()
         ):
             return
         self._game.listed.append((self._club, position, name.strip()))
+
+
+def _nicknames(game: _Game) -> tuple[str, str]:
+    return _nickname(game.scope[0]), _nickname(game.scope[1])
 
 
 def _nickname(slug: str) -> str:
