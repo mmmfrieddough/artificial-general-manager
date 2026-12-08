@@ -1,6 +1,5 @@
-"""What ESPN can be expected to project before it does, in this league's
-scoring: how far a player's later projections move once it takes in a game it
-has not yet, and what it gives a starter's replacement once it rules him out."""
+"""What ESPN can be expected to give a starter's replacement once it rules him
+out, before it does, in this league's scoring."""
 
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -24,7 +23,6 @@ from fantasy_engine.backup_estimate import (
     first_week,
     later_week,
 )
-from fantasy_engine.projection_update import Stat, expected_moves
 from fantasy_engine.promoted_line import (
     ATTEMPTS,
     ClubWeek,
@@ -43,21 +41,6 @@ from fantasy_engine.promoted_passer import (
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_engine.scoring import score
 from fantasy_mcp import NamedPlayer
-
-ESPN_STATS: Mapping[Stat, int] = {
-    Stat.PASS_ATTEMPTS: 0,
-    Stat.COMPLETIONS: 1,
-    Stat.PASSING_YARDS: 3,
-    Stat.PASSING_TOUCHDOWNS: 4,
-    Stat.INTERCEPTIONS: 20,
-    Stat.CARRIES: 23,
-    Stat.RUSHING_YARDS: 24,
-    Stat.RUSHING_TOUCHDOWNS: 25,
-    Stat.TARGETS: 58,
-    Stat.RECEPTIONS: 53,
-    Stat.RECEIVING_YARDS: 42,
-    Stat.RECEIVING_TOUCHDOWNS: 43,
-}
 
 POSITIONS: Mapping[int, Position] = {
     1: Position.QB,
@@ -89,38 +72,6 @@ def scoring(rules: Sequence[ScoringRule]) -> dict[int, Rule]:
         for rule in rules
         if not rule.is_reverse
     }
-
-
-def weekly_move(
-    *,
-    position_id: int,
-    projected: StatLine | None,
-    result: StatLine | None,
-    rules: Mapping[int, Rule],
-) -> float | None:
-    """The points each later week's projection can be expected to move by, from
-    the played week's projection and result. Nothing where either is missing
-    or the position does not move with its own stats."""
-    position = POSITIONS.get(position_id)
-    if position is None or projected is None or result is None:
-        return None
-    if not projected.components or not result.components:
-        return None
-
-    def named(line: StatLine) -> dict[Stat, float]:
-        return {
-            stat: line.components.get(espn_id, 0.0)
-            for stat, espn_id in ESPN_STATS.items()
-        }
-
-    moves = expected_moves(position, named(projected), named(result))
-    if moves is None:
-        return None
-    return score(
-        {ESPN_STATS[stat]: move for stat, move in moves.items()},
-        rules,
-        position_ids=(position_id, LINEUP_SLOTS[position_id]),
-    )
 
 
 Basis = Literal["rebuilt", "already promoted"]

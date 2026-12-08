@@ -11,16 +11,18 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+import espn_fantasy_mcp
 import httpx
 import pytest
 from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
+from fantasy_engine.coming_projections import Coming
+from fantasy_engine.projection_update import Pending
 from fantasy_state import (
-    ProjectionSnapshot,
-    SnapshotPlayer,
+    TEMPLATE,
     SqliteReadCache,
     connect,
-    open_snapshots,
+    open_history,
     read_credentials,
 )
 from mcp.server.mcpserver import MCPServer
@@ -244,14 +246,15 @@ def player_filter(request: httpx.Request) -> dict[str, Any]:
     return sent
 
 
-def freshness_read(request: httpx.Request) -> bool:
+def template_read(request: httpx.Request) -> bool:
+    """A read of ESPN's template league rather than this one."""
     return request.url.path.endswith("/leaguedefaults/3")
 
 
 def season_read(request: httpx.Request) -> bool:
     """One week's whole pool, which the rest of the season is read against,
     told apart by selecting nobody in particular."""
-    return not freshness_read(request) and not {"filterStatus", "filterIds"} & set(
+    return not template_read(request) and not {"filterStatus", "filterIds"} & set(
         player_filter(request)
     )
 
@@ -299,7 +302,17 @@ def server(
             telemetry=lambda record: None,
         )
 
-    return build_server(connect_espn, clock=lambda: now)
+    return build_server(connect_espn, clock=lambda: now, connect_public=refusing)
+
+
+def refusing() -> EspnHttpClient:
+    """ESPN's reads that need no login, refused, so that none reaches it."""
+    return EspnHttpClient(
+        credentials=None,
+        policy=TransportPolicy(max_attempts=1),
+        transport=httpx.MockTransport(lambda request: httpx.Response(503)),
+        telemetry=lambda record: None,
+    )
 
 
 def call(
@@ -923,181 +936,18 @@ def test_a_figure_served_from_the_cache_says_how_old_it_is(tmp_path: Path) -> No
 
 
 AFTER_THE_GAME = KICKOFF + timedelta(hours=5)
+LAST_READ = AFTER_THE_GAME - timedelta(minutes=10)
+"""The projection history's latest read of ESPN's lines."""
 
-PROJECTED_TARGETS = [9.0, 7.0, 5.5, 4.0]
-SEEN_TARGETS = [5.0, 10.0, 2.0, 7.0]
-PROJECTED_CARRIES = [14.0, 6.0, 2.0, 1.0]
-SEEN_CARRIES = [9.0, 11.0, 1.0, 3.0]
-UNRELATED = [0.2, -0.1, -0.3, 0.1]
-"""Small moves that track neither the projection nor the result."""
+MONDAY_NIGHT = KICKOFF + timedelta(days=1, hours=7, minutes=15)
+GREEN_BAY = 9
 
+DETROIT_RECEIVER = 801
+CHIEFS_RECEIVER = 1201
+CHICAGO_RECEIVER = 301
 
-def usage(stat: dict[str, Any], targets: float, carries: float) -> dict[str, Any]:
-    return {**stat, "stats": {"58": targets, "23": carries}}
-
-
-def week_players(*, absorbed: bool) -> list[dict[str, Any]]:
-    """Four players a side of the week's one game, their coming weeks leaning
-    toward what they saw where ESPN has absorbed it."""
-    players = []
-    for team in (DETROIT, KANSAS_CITY):
-        for i, (pt, st, pc, sc, noise) in enumerate(
-            zip(
-                PROJECTED_TARGETS,
-                SEEN_TARGETS,
-                PROJECTED_CARRIES,
-                SEEN_CARRIES,
-                UNRELATED,
-                strict=True,
-            )
-        ):
-            nt, nc = (
-                ((pt + st) / 2, (pc + sc) / 2) if absorbed else (pt + noise, pc - noise)
-            )
-            players.append(
-                entry(
-                    team * 100 + i,
-                    f"Player {team}-{i}",
-                    usage(week_projection(CURRENT_WEEK, 10.0), pt, pc),
-                    usage(weekly_result(CURRENT_WEEK, 10.0), st, sc),
-                    usage(week_projection(6, 10.0), nt, nc),
-                    usage(week_projection(7, 10.0), nt, nc),
-                    pro_team=team,
-                )
-            )
-    return players
-
-
-def freshness_after_the_game(
-    handler: MockHandler, weeks: Sequence[int] = (6,), shared: MCPServer | None = None
-) -> Any:
-    """The freshness by week of one Detroit receiver's projections."""
-    result = anyio.run(
-        (shared or server(handler, now=AFTER_THE_GAME)).call_tool,
-        "espn_get_projections",
-        {"player_ids": [DETROIT * 100], "weeks": list(weeks)},
-    )
-    assert isinstance(result, CallToolResult)
-    assert not result.is_error, result.content
-    assert result.structured_content is not None
-    (player,) = result.structured_content["result"]
-    return player["freshness"]
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_projection_after_a_game_espn_has_not_absorbed_says_so() -> None:
-    asked, record = recorded(serving(*week_players(absorbed=False)))
-
-    freshness = freshness_after_the_game(record, weeks=(CURRENT_WEEK, 6))
-
-    (pool,) = [one for one in player_requests(asked) if freshness_read(one)]
-    sent = player_filter(pool)
-    assert sent["filterStatsForTopScoringPeriodIds"]["additionalValue"][:3] == [
-        f"11{SEASON}{CURRENT_WEEK}",
-        f"11{SEASON}6",
-        f"11{SEASON}7",
-    ]
-    # A league answers with the week asked for alone; the template carries all.
-    assert pool.url.path.endswith("/leaguedefaults/3")
-    # The week's own projection is the pregame one, so only the next waits.
-    assert freshness == {str(CURRENT_WEEK): "settled", "6": "likely stale"}
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_settled_week_is_not_read_again() -> None:
-    asked, record = recorded(serving(*week_players(absorbed=True)))
-    shared = server(record, now=AFTER_THE_GAME)
-
-    assert freshness_after_the_game(record, shared=shared) == {"6": "settled"}
-    assert freshness_after_the_game(record, shared=shared) == {"6": "settled"}
-    assert len([one for one in player_requests(asked) if freshness_read(one)]) == 1
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_week_already_on_is_settled_while_the_rest_of_the_season_waits() -> None:
-    # The rest of the season covers the weeks after the game as well, so it waits on
-    # the game even where the week shown is its own.
-    _, record = recorded(serving(*week_players(absorbed=False)))
-
-    result = anyio.run(
-        server(record, now=AFTER_THE_GAME).call_tool,
-        "espn_get_projections",
-        {"player_ids": [DETROIT * 100], "weeks": [CURRENT_WEEK]},
-    )
-
-    assert isinstance(result, CallToolResult)
-    assert result.structured_content is not None
-    (player,) = result.structured_content["result"]
-    assert player["freshness"] == {str(CURRENT_WEEK): "settled"}
-    assert player["rest_of_season_freshness"] == "likely stale"
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_freshness_check_that_could_not_run_is_unchecked() -> None:
-    players = serving(*week_players(absorbed=False))
-
-    def failing(request: httpx.Request) -> httpx.Response:
-        if request.url.params.get("view") == "kona_player_info" and freshness_read(
-            request
-        ):
-            return httpx.Response(503)
-        return players(request)
-
-    assert freshness_after_the_game(failing) == {"6": "unchecked"}
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_read_carrying_no_roles_to_compare_is_unchecked_not_unclear() -> None:
-    # Without the coming weeks' projections every game is a coin flip, which
-    # would read as a verdict about ESPN rather than about the read.
-    bare = [
-        {
-            **one,
-            "player": {
-                **one["player"],
-                "stats": [
-                    stat
-                    for stat in one["player"]["stats"]
-                    if stat.get("scoringPeriodId") == CURRENT_WEEK
-                ],
-            },
-        }
-        for one in week_players(absorbed=False)
-    ]
-
-    assert freshness_after_the_game(serving(*bare)) == {"6": "unchecked"}
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_final_whistle_snapshot_outweighs_what_one_read_suggests() -> None:
-    # The coming weeks lean toward what each player saw, which one read takes
-    # as absorbed. Nothing has moved since the whistle, which says otherwise.
-    players = week_players(absorbed=True)
-    end = KICKOFF + timedelta(hours=3)
-    kept = {}
-    for one in players:
-        stats = {
-            stat["scoringPeriodId"]: stat["stats"] for stat in one["player"]["stats"]
-        }
-        kept[one["id"]] = SnapshotPlayer(
-            team=one["player"]["proTeamId"],
-            position=one["player"]["defaultPositionId"],
-            weeks={
-                week: (stats[week]["58"], stats[week]["23"], 10.0) for week in (6, 7)
-            },
-        )
-    open_snapshots().record(
-        season=SEASON,
-        snapshot=ProjectionSnapshot(
-            game_id=NFL_GAME["id"],
-            ended_at=end.timestamp(),
-            taken_at=(end + timedelta(minutes=5)).timestamp(),
-            players=kept,
-        ),
-    )
-
-    assert freshness_after_the_game(serving(*players)) == {"6": "likely stale"}
-
+TO_COME = Pending(shares=True, rates=False, typed_level=False, typed_defence=False)
+LANDED = Pending(shares=False, rates=False, typed_level=False, typed_defence=False)
 
 PPR_ITEMS = [
     {"statId": 53, "points": 1.0, "isReverseItem": False, "pointsOverrides": {}},
@@ -1105,18 +955,27 @@ PPR_ITEMS = [
 ]
 
 
-def receiver_week(*, absorbed: bool) -> MockHandler:
-    """The week's players, the first a receiver who beat his projection by four
-    catches and 80 yards, in a league paying a point a catch."""
-    players = week_players(absorbed=absorbed)
-    star = players[0]
-    for stat in star["player"]["stats"]:
-        if stat["scoringPeriodId"] == CURRENT_WEEK and stat["statSourceId"] == 1:
-            stat["stats"] = {**stat["stats"], "53": 5.0, "42": 60.0}
-        elif stat["scoringPeriodId"] == CURRENT_WEEK:
-            stat["stats"] = {**stat["stats"], "53": 9.0, "42": 140.0}
-    star["player"]["defaultPositionId"] = RECEIVER
-    served = serving(*players)
+def week_players() -> list[dict[str, Any]]:
+    """A receiver at each club, projected 10 points in the week and in each of
+    the two after it."""
+    return [
+        entry(
+            player_id,
+            f"Receiver {player_id}",
+            *(week_projection(week, 10.0) for week in (CURRENT_WEEK, 6, 7)),
+            position=RECEIVER,
+            pro_team=team,
+        )
+        for player_id, team in (
+            (DETROIT_RECEIVER, DETROIT),
+            (CHIEFS_RECEIVER, KANSAS_CITY),
+            (CHICAGO_RECEIVER, CHICAGO),
+        )
+    ]
+
+
+def in_ppr(handler: MockHandler) -> MockHandler:
+    """The same reads, in a league paying a point a catch and a tenth a yard."""
     league = league_body(
         scoring_period=CURRENT_WEEK,
         current_matchup=CURRENT_WEEK,
@@ -1126,43 +985,271 @@ def receiver_week(*, absorbed: bool) -> MockHandler:
         scoring_items=PPR_ITEMS,
     )
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def answer(request: httpx.Request) -> httpx.Response:
         if request.url.params["view"] == "mSettings":
             return httpx.Response(200, json=league)
-        return served(request)
+        return handler(request)
 
-    return handler
+    return answer
 
 
-def estimate(handler: MockHandler, **asked: Any) -> Any:
+def with_monday_night(handler: MockHandler) -> MockHandler:
+    """The same reads, with Chicago playing on the week's Monday night rather
+    than taking its bye."""
+    game = {
+        **NFL_GAME,
+        "id": NFL_GAME["id"] + 1,
+        "homeProTeamId": CHICAGO,
+        "awayProTeamId": GREEN_BAY,
+        "date": int(MONDAY_NIGHT.timestamp() * 1000),
+    }
+    teams = [
+        *(one for one in NFL_BODY["settings"]["proTeams"] if one["id"] != CHICAGO),
+        *(
+            {
+                "id": team,
+                "abbrev": abbrev,
+                "byeWeek": 14,
+                "proGamesByScoringPeriod": {str(GAME_WEEK): [game]},
+            }
+            for team, abbrev in ((CHICAGO, "CHI"), (GREEN_BAY, "GB"))
+        ),
+    ]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.params["view"] == "proTeamSchedules_wl":
+            return httpx.Response(200, json={"settings": {"proTeams": teams}})
+        return handler(request)
+
+    return answer
+
+
+def read_at(moment: datetime) -> None:
+    """A read of ESPN's lines kept in the projection history at `moment`."""
+    history = open_history()
+    history.record_attempt(
+        source=TEMPLATE,
+        started_at=moment.timestamp() - 1,
+        finished_at=moment.timestamp(),
+        outcome="read",
+        season=SEASON,
+    )
+    history.close()
+
+
+def expecting(monkeypatch: pytest.MonkeyPatch, coming: Coming | None) -> list[float]:
+    """ESPN's coming projections as `coming`, and each moment they are then
+    figured as of."""
+    asked: list[float] = []
+
+    async def figured(*args: Any, now: float, **kwargs: Any) -> Coming | None:
+        asked.append(now)
+        return coming
+
+    monkeypatch.setattr(espn_fantasy_mcp, "coming_projections", figured)
+    return asked
+
+
+def projections(
+    handler: MockHandler,
+    weeks: Sequence[int] = (CURRENT_WEEK, 6),
+    shared: MCPServer | None = None,
+    now: datetime = AFTER_THE_GAME,
+    **asked: Any,
+) -> dict[int, Any]:
+    """Every receiver's projections, by id."""
     result = anyio.run(
-        server(handler, now=AFTER_THE_GAME).call_tool,
+        (shared or server(handler, now=now)).call_tool,
         "espn_get_projections",
-        {"player_ids": [DETROIT * 100], "weeks": [CURRENT_WEEK, 6], **asked},
+        {
+            "player_ids": [DETROIT_RECEIVER, CHIEFS_RECEIVER, CHICAGO_RECEIVER],
+            "weeks": list(weeks),
+            **asked,
+        },
     )
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     assert result.structured_content is not None
-    (player,) = result.structured_content["result"]
-    return player
+    return {
+        player["player_id"]: player for player in result.structured_content["result"]
+    }
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_projection_still_missing_its_game_gets_an_estimate_when_asked() -> None:
-    player = estimate(receiver_week(absorbed=False), estimate_pending=True)
+def test_a_club_whose_update_is_still_to_come_is_likely_stale_after_its_game(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read_at(LAST_READ)
+    expecting(
+        monkeypatch,
+        Coming(
+            week=GAME_WEEK, lines={}, pending={DETROIT: TO_COME, KANSAS_CITY: LANDED}
+        ),
+    )
 
-    # Catches move about 0.14 of their surprise and yards about 0.1.
-    move = 0.137 * 4 * 1.0 + 0.098 * 80 * 0.1
-    assert player["freshness"]["6"] == "likely stale"
-    assert player["estimated"] == {"6": pytest.approx(10.0 + move)}
-    assert player["estimated_per_game"] == pytest.approx(10.0 + move)
+    players = projections(serving(*week_players()))
+
+    # The week's own projection is the pregame one, so only the next waits.
+    detroit = players[DETROIT_RECEIVER]
+    assert detroit["freshness"] == {str(CURRENT_WEEK): "settled", "6": "likely stale"}
+    assert players[CHIEFS_RECEIVER]["freshness"]["6"] == "settled"
+    # Chicago's bye leaves it its last game, taken in the week before.
+    assert players[CHICAGO_RECEIVER]["freshness"]["6"] == "settled"
 
 
 @pytest.mark.usefixtures("configured")
-def test_no_estimate_unasked_or_once_the_game_is_in() -> None:
-    unasked = estimate(receiver_week(absorbed=False))
-    settled = estimate(receiver_week(absorbed=True), estimate_pending=True)
+def test_a_week_already_on_is_settled_while_the_rest_of_the_season_waits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The rest of the season covers the weeks after the game as well, so it
+    # waits on the game even where the week shown is its own.
+    read_at(LAST_READ)
+    expecting(monkeypatch, Coming(week=GAME_WEEK, lines={}, pending={DETROIT: TO_COME}))
 
-    assert (unasked["estimated"], unasked["estimated_per_game"]) == ({}, None)
-    assert settled["freshness"]["6"] == "settled"
-    assert (settled["estimated"], settled["estimated_per_game"]) == ({}, None)
+    detroit = projections(serving(*week_players()), weeks=[CURRENT_WEEK])[
+        DETROIT_RECEIVER
+    ]
+
+    assert detroit["freshness"] == {str(CURRENT_WEEK): "settled"}
+    assert detroit["rest_of_season_freshness"] == "likely stale"
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_club_yet_to_play_or_still_playing_waits_on_its_game() -> None:
+    # Nothing to read the history for, so its absence changes nothing.
+    players = projections(
+        with_monday_night(serving(*week_players())),
+        now=KICKOFF + timedelta(hours=2),
+    )
+
+    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "stale"
+    assert players[CHICAGO_RECEIVER]["freshness"]["6"] == "not played"
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_club_the_history_cannot_place_is_unclear_and_gets_no_estimate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read_at(LAST_READ)
+    expecting(
+        monkeypatch,
+        Coming(
+            week=GAME_WEEK,
+            lines={(DETROIT_RECEIVER, 6): ({53: 7.0, 42: 90.0}, 16.0)},
+            pending={DETROIT: None},
+        ),
+    )
+
+    detroit = projections(in_ppr(serving(*week_players())), estimate_pending=True)[
+        DETROIT_RECEIVER
+    ]
+
+    assert detroit["freshness"]["6"] == "unclear"
+    assert (detroit["estimated"], detroit["estimated_per_game"]) == ({}, None)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_game_over_since_the_historys_latest_read_is_unclear(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Read before the game ended, when every club had taken in the week before.
+    read_at(KICKOFF + timedelta(hours=3))
+    expecting(
+        monkeypatch,
+        Coming(
+            week=GAME_WEEK - 1, lines={}, pending={DETROIT: LANDED, KANSAS_CITY: LANDED}
+        ),
+    )
+
+    players = projections(serving(*week_players()))
+
+    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "unclear"
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_check_with_no_history_to_read_is_unchecked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = expecting(
+        monkeypatch, Coming(week=GAME_WEEK, lines={}, pending={DETROIT: TO_COME})
+    )
+
+    players = projections(serving(*week_players()))
+
+    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "unchecked"
+    assert asked == []
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_check_espn_refused_to_answer_is_unchecked() -> None:
+    read_at(LAST_READ)
+
+    players = projections(serving(*week_players()))
+
+    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "unchecked"
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_coming_projections_are_figured_once_for_each_read_of_the_history(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read_at(LAST_READ)
+    asked = expecting(
+        monkeypatch, Coming(week=GAME_WEEK, lines={}, pending={DETROIT: TO_COME})
+    )
+    shared = server(serving(*week_players()), now=AFTER_THE_GAME)
+
+    projections(serving(), shared=shared)
+    projections(serving(), shared=shared)
+    read_at(LAST_READ + timedelta(minutes=5))
+    projections(serving(), shared=shared)
+
+    assert asked == [
+        LAST_READ.timestamp(),
+        (LAST_READ + timedelta(minutes=5)).timestamp(),
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_estimate_is_espns_coming_line_scored_by_this_leagues_rules(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read_at(LAST_READ)
+    expecting(
+        monkeypatch,
+        Coming(
+            week=GAME_WEEK,
+            lines={
+                (DETROIT_RECEIVER, 6): ({53: 7.0, 42: 90.0}, 99.0),
+                (DETROIT_RECEIVER, 7): ({53: 6.0, 42: 80.0}, 99.0),
+                (CHIEFS_RECEIVER, 7): ({53: 9.0, 42: 120.0}, 99.0),
+            },
+            pending={DETROIT: TO_COME, KANSAS_CITY: LANDED},
+        ),
+    )
+
+    players = projections(in_ppr(serving(*week_players())), estimate_pending=True)
+
+    detroit = players[DETROIT_RECEIVER]
+    assert detroit["estimated"] == {"6": pytest.approx(16.0)}
+    # Over every week to come, week 7 too, where it is 14.
+    assert detroit["estimated_per_game"] == pytest.approx(15.0)
+    chiefs = players[CHIEFS_RECEIVER]
+    assert (chiefs["estimated"], chiefs["estimated_per_game"]) == ({}, None)
+
+
+@pytest.mark.usefixtures("configured")
+def test_no_estimate_unasked(monkeypatch: pytest.MonkeyPatch) -> None:
+    read_at(LAST_READ)
+    expecting(
+        monkeypatch,
+        Coming(
+            week=GAME_WEEK,
+            lines={(DETROIT_RECEIVER, 6): ({53: 7.0, 42: 90.0}, 16.0)},
+            pending={DETROIT: TO_COME},
+        ),
+    )
+
+    detroit = projections(in_ppr(serving(*week_players())))[DETROIT_RECEIVER]
+
+    assert (detroit["estimated"], detroit["estimated_per_game"]) == ({}, None)

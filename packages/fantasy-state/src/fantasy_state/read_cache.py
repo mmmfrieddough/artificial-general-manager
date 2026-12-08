@@ -196,6 +196,12 @@ def connect(path: Path, *, readonly: bool = False) -> sqlite3.Connection:
 
 
 def open_read_cache(
-    path: Path, *, source: str, readonly: bool = False
+    path: Path,
+    *,
+    source: str,
+    readonly: bool = False,
+    lifetime: float = CACHE_LIFETIME,
 ) -> SqliteReadCache:
-    return SqliteReadCache(connect(path, readonly=readonly), source=source)
+    return SqliteReadCache(
+        connect(path, readonly=readonly), source=source, lifetime=lifetime
+    )

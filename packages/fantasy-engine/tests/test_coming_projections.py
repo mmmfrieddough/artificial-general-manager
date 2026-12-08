@@ -1,7 +1,7 @@
 """The coming lines read from the wrong moment, or missing a week or a club."""
 
 from fantasy_engine.coming_projections import coming_lines
-from fantasy_engine.projection_model import Inversion, State
+from fantasy_engine.projection_model import Inversion, K, State
 from fantasy_engine.projection_steps import OVER
 from fantasy_engine.projection_update import Game, Pending
 from projection_league import CLUBS, league, published, schedule
@@ -58,8 +58,11 @@ def test_every_week_after_the_played_one_comes_back_moved_by_its_games() -> None
     )
 
     assert coming is not None
+    assert coming.week == WEEK
     assert coming.pending == {club: Pending(True, True, True, True) for club in CLUBS}
     assert {week for _, week in coming.lines} == {4, 5, 6}
+    assert any(season.pos(player) == K for player, _ in lines)
+    assert all(season.pos(player) != K for player, _ in coming.lines)
     # 14 drives in the played game against 11 before move the club levels.
     moved = [
         key

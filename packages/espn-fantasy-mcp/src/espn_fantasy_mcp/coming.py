@@ -3,8 +3,18 @@ ESPN serves without a login: the season's stored lines, each game's summary,
 and the scoreboards."""
 
 import asyncio
-from collections.abc import Collection, Iterable, Mapping, MutableMapping
+import math
+from collections import OrderedDict
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+)
 from datetime import datetime, timedelta
+from typing import Literal
 
 from espn_fantasy import (
     NflSeasonSchedule,
@@ -31,6 +41,87 @@ from fantasy_engine.projection_steps import OVER, Change
 from fantasy_engine.projection_update import Game, Passing, Stats
 from fantasy_state import SqliteHistory
 
+type Freshness = Literal[
+    "not played", "stale", "likely stale", "settled", "unclear", "unchecked"
+]
+"""Whether a projection has taken in its player's latest game: `not played`
+before his club's game, `stale` while it is in play, `likely stale` while a
+step of ESPN's update for it is still to come, `unclear` where the history
+cannot tell, `unchecked` where nothing could be read."""
+
+type FreshnessOf = Callable[[int], Freshness]
+"""A projection's freshness from its player's NFL team."""
+
+
+def played_week(nfl: NflSeasonSchedule, now: datetime) -> int | None:
+    """The latest week with a game already kicked off."""
+    return max(
+        (
+            g.scoring_period
+            for g in nfl.games.values()
+            if g.kickoff is not None and g.kickoff <= now
+        ),
+        default=None,
+    )
+
+
+def freshness_of(
+    coming: Coming | None, nfl: NflSeasonSchedule, played: int, now: datetime
+) -> FreshnessOf:
+    """Each club's verdict on its game in the played week. A club without one
+    last played the week before, which settled first."""
+
+    def of(team: int) -> Freshness:
+        game = nfl.team_week(team, played).game
+        if game is None:
+            return "settled"
+        if game.kickoff is None or game.kickoff > now:
+            return "not played"
+        if game.kickoff.timestamp() + OVER > now.timestamp():
+            return "stale"
+        if coming is None:
+            return "unchecked"
+        # Nothing where the game ended after the history's latest read.
+        steps = coming.pending.get(team) if coming.week == played else None
+        if steps is None:
+            return "unclear"
+        to_come = (
+            steps.shares or steps.rates or steps.typed_level or steps.typed_defence
+        )
+        return "likely stale" if to_come else "settled"
+
+    return of
+
+
+class Recent(MutableMapping[float, Inversion | None]):
+    """The inputs read back at the latest moments asked about, the oldest let
+    go: the gate reads the same few passes over and over, and each read of the
+    history's latest lines is asked about once."""
+
+    def __init__(self, capacity: int = 48) -> None:
+        self._held: OrderedDict[float, Inversion | None] = OrderedDict()
+        self._capacity = capacity
+
+    def __getitem__(self, at: float) -> Inversion | None:
+        self._held.move_to_end(at)
+        return self._held[at]
+
+    def __setitem__(self, at: float, inputs: Inversion | None) -> None:
+        self._held[at] = inputs
+        self._held.move_to_end(at)
+        while len(self._held) > self._capacity:
+            self._held.popitem(last=False)
+
+    def __delitem__(self, at: float) -> None:
+        del self._held[at]
+
+    def __iter__(self) -> Iterator[float]:
+        return iter(self._held)
+
+    def __len__(self) -> int:
+        return len(self._held)
+
+
 FUMBLE_SEASONS = 4
 """Seasons before this one whose fumbles ESPN's fumble rate weighs: 2022 to
 2025 in 2026. Whether the window rolls forward each season is unknown until a
@@ -49,8 +140,9 @@ PLAYED_MAX_AGE = 900.0
 """A finished game's summary and the season's results move for a while after
 the final whistle, as ESPN revises its record."""
 
-SETTLED_MAX_AGE = 7 * 86400.0
-PAST_MAX_AGE = 30 * 86400.0
+SETTLED_MAX_AGE = math.inf
+"""An earlier week's game summaries and an earlier season's lines, which ESPN
+has stopped revising: read again only once the cache lets them go."""
 
 
 async def coming_projections(
@@ -265,7 +357,7 @@ async def _fumble_history(
     playoffs from each game's box score."""
     years = range(season - FUMBLE_SEASONS, season)
     seasons = await asyncio.gather(
-        *(read_template_season(http, season=y, max_age=PAST_MAX_AGE) for y in years)
+        *(read_template_season(http, season=y, max_age=SETTLED_MAX_AGE) for y in years)
     )
     counts: dict[int, list[float]] = {}
     for stored in seasons:
@@ -277,14 +369,16 @@ async def _fumble_history(
             mine[1] += float(line.stats.get("68", 0.0))
     boards = await asyncio.gather(
         *(
-            read_scoreboard(http, season=y, season_type=3, week=r, max_age=PAST_MAX_AGE)
+            read_scoreboard(
+                http, season=y, season_type=3, week=r, max_age=SETTLED_MAX_AGE
+            )
             for y in years
             for r in PLAYOFF_ROUNDS
         )
     )
     finals = sorted({g.game_id for board in boards for g in board if g.final})
     playoffs: list[GameSummary] = await asyncio.gather(
-        *(read_game_summary(http, game, (), max_age=PAST_MAX_AGE) for game in finals)
+        *(read_game_summary(http, game, (), max_age=SETTLED_MAX_AGE) for game in finals)
     )
     for summary in playoffs:
         for player, touched in summary.touches.items():

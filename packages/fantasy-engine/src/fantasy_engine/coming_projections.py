@@ -4,16 +4,20 @@ has run every update step the played week's games still owe them."""
 from collections.abc import Callable, Iterable, Mapping, MutableMapping
 from dataclasses import dataclass
 
-from .projection_model import Inversion, Season, State, invert, project_week
+from .projection_model import Inversion, K, Season, State, invert, project_week
 from .projection_steps import Change, full_passes, steps
 from .projection_update import Game, Passing, Pending, Played, Stats, predicted_inputs
 
 
 @dataclass(frozen=True, slots=True)
 class Coming:
+    week: int
+    """The played week, whose games ESPN is expected to take in."""
+
     lines: Mapping[tuple[int, int], tuple[Mapping[int, float], float]]
     """By player and week after the played one, the stat line ESPN can be
-    expected to publish and its points under the PPR template."""
+    expected to publish and its points under the PPR template. A kicker has
+    none, since the model does not carry the update to his own figures."""
 
     pending: Mapping[int, Pending | None]
     """By club whose game in the played week is over, the steps still to come,
@@ -69,6 +73,7 @@ def coming_lines(
     predicted = predicted_inputs(current, season, played, pending, found.held)
     lines: dict[tuple[int, int], tuple[Mapping[int, float], float]] = {}
     for later in weeks:
-        for player, (stats, points) in project_week(season, predicted, later).items():
-            lines[(player, later)] = (stats, points)
-    return Coming(lines=lines, pending=found.pending)
+        for player, line in project_week(season, predicted, later).items():
+            if season.pos(player) != K:
+                lines[(player, later)] = line
+    return Coming(week=week, lines=lines, pending=found.pending)
