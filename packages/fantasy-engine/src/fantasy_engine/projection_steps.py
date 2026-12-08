@@ -27,6 +27,10 @@ OVER = 3.5 * 3600.0
 SETTLED = 90.0
 """Seconds after a pass's last rewrite at which its lines are read."""
 
+BEFORE = 1.0
+"""Seconds before a pass's first rewrite at which the lines it found are read:
+the read that first saw it holds some of its rewrites already."""
+
 MOVED = 8
 """Defences whose number moves when a pass re-rates or re-types them all."""
 
@@ -165,7 +169,7 @@ def steps(
 
     def around(p: Pass) -> tuple[Inputs | None, Inputs | None]:
         if p not in states:
-            states[p] = (inputs_at(p.start), inputs_at(p.end + SETTLED))
+            states[p] = (inputs_at(p.start - BEFORE), inputs_at(p.end + SETTLED))
         return states[p]
 
     def is_rerating(p: Pass) -> bool:

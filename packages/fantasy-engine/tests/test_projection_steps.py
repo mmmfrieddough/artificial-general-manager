@@ -10,6 +10,7 @@ from fantasy_engine.projection_model import (
     Unit,
 )
 from fantasy_engine.projection_steps import (
+    BEFORE,
     OVER,
     Change,
     Pass,
@@ -144,11 +145,11 @@ def test_each_step_lands_with_the_pass_that_carries_it() -> None:
         {**LEVELS, 30: 2.4}, {c: v + 0.1 * (c % 2) for c, v in d.items()}, moved_r
     )
     states = {
-        share_only.start: base,
+        share_only.start - BEFORE: base,
         share_only.end + 90.0: base,
-        rating.start: base,
+        rating.start - BEFORE: base,
         rating.end + 90.0: after_rating,
-        review.start: after_rating,
+        review.start - BEFORE: after_rating,
         review.end + 90.0: after_review,
     }
 
