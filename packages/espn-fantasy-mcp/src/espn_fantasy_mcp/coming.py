@@ -43,13 +43,10 @@ from fantasy_engine.projection_update import Game, Passing, Stats
 from fantasy_engine.promoted_line import CARRIES, FUMBLES, RECEPTIONS
 from fantasy_state import SqliteHistory
 
-type Freshness = Literal[
-    "not played", "stale", "likely stale", "settled", "unclear", "unchecked"
-]
-"""Whether a projection has taken in its player's latest game: `not played`
-before his club's game, `stale` while it is in play, `likely stale` while a
-step of ESPN's update for it is still to come, `unclear` where the history
-cannot tell, `unchecked` where nothing could be read."""
+type Freshness = Literal["fresh", "stale", "unknown"]
+"""Whether ESPN's projection has taken in every game already played that it
+depends on: `stale` while ESPN still owes it a step of its update, `unknown`
+where the history cannot tell or nothing could be read."""
 
 type FreshnessOf = Callable[[int], Freshness]
 """A projection's freshness from its player's NFL team."""
@@ -76,7 +73,7 @@ def over(nfl: NflSeasonSchedule, now: float) -> list[tuple[NflGame, float]]:
     return list(found.values())
 
 
-def settled(coming: Coming, nfl: NflSeasonSchedule, now: float) -> bool:
+def taken_in(coming: Coming, nfl: NflSeasonSchedule, now: float) -> bool:
     """Whether every club's update for the week `coming` takes in had landed
     once all its games were over, with no game ended since: until one ends,
     nothing it says can change."""
@@ -90,38 +87,99 @@ def settled(coming: Coming, nfl: NflSeasonSchedule, now: float) -> bool:
     )
 
 
-def _taken_in(team: int) -> Freshness:
-    return "settled"
+def _fresh(team: int) -> Freshness:
+    return "fresh"
+
+
+def worst(verdicts: Iterable[Freshness]) -> Freshness:
+    found = set(verdicts)
+    return "stale" if "stale" in found else "unknown" if "unknown" in found else "fresh"
+
+
+type _State = Literal["fresh", "to come", "in play", "unknown"]
+
+
+def _states(
+    coming: Coming | None, nfl: NflSeasonSchedule, now: datetime
+) -> tuple[int, Callable[[int, int], set[_State]]] | None:
+    """The played week, and for a later week and a player's club, the state of
+    every game whose clubs' lines his projection for that week reads: his
+    club's and that week's opponent's."""
+    played = played_week(nfl, now)
+    if played is None:
+        return None
+
+    def club(team: int) -> _State:
+        game = nfl.team_week(team, played).game
+        if game is None or game.kickoff is None or game.kickoff > now:
+            return "fresh"
+        if game.kickoff.timestamp() + OVER > now.timestamp():
+            return "in play"
+        if coming is None:
+            return "unknown"
+        # Unknown where the game ended after the history's latest read.
+        steps = coming.pending.get(team) if coming.week == played else None
+        if steps is None:
+            return "unknown"
+        return "to come" if steps.to_come else "fresh"
+
+    def with_opponent(team: int) -> list[int]:
+        game = nfl.team_week(team, played).game
+        return [team] if game is None else [team, game.opponent_of(team)]
+
+    def states(week: int, team: int) -> set[_State]:
+        clubs = with_opponent(team)
+        game = nfl.team_week(team, week).game
+        if game is not None:
+            clubs += with_opponent(game.opponent_of(team))
+        return {club(c) for c in clubs}
+
+    return played, states
 
 
 def freshness_of(
     coming: Coming | None, nfl: NflSeasonSchedule, now: datetime
 ) -> Callable[[int], FreshnessOf]:
-    """For each week, whether a projection for it has taken in its player's
-    most recent game. A week's own projection is the one in force before its
-    games, so it waits on the week before, which settles first. After it, a
-    club without a game in the played week last played the week before."""
-    played = played_week(nfl, now)
-    if played is None:
-        return lambda week: _taken_in
+    """For each week, whether a player's projection for it has taken in every
+    game already played that it depends on. A week's own projection is the one
+    in force before its games, so only a week after the played one can be
+    stale: from the kickoff of his club's game or that week's opponent's until
+    ESPN has run every step of its update for it."""
+    found = _states(coming, nfl, now)
+    if found is None:
+        return lambda week: _fresh
+    played, states = found
 
-    def of(team: int) -> Freshness:
-        game = nfl.team_week(team, played).game
-        if game is None:
-            return "settled"
-        if game.kickoff is None or game.kickoff > now:
-            return "not played"
-        if game.kickoff.timestamp() + OVER > now.timestamp():
-            return "stale"
-        if coming is None:
-            return "unchecked"
-        # Nothing where the game ended after the history's latest read.
-        steps = coming.pending.get(team) if coming.week == played else None
-        if steps is None:
-            return "unclear"
-        return "likely stale" if steps.to_come else "settled"
+    def in_week(week: int) -> FreshnessOf:
+        def of(team: int) -> Freshness:
+            seen = states(week, team)
+            if seen & {"to come", "in play"}:
+                return "stale"
+            return "unknown" if "unknown" in seen else "fresh"
 
-    return lambda week: of if week > played else _taken_in
+        return of
+
+    return lambda week: in_week(week) if week > played else _fresh
+
+
+def predicted_whole(
+    coming: Coming | None, nfl: NflSeasonSchedule, now: datetime
+) -> Callable[[int], Callable[[int], bool]]:
+    """For a week and a player's club, whether the coming line holds every game
+    his projection reads: none of them still in play or unknown."""
+    found = _states(coming, nfl, now)
+    if found is None:
+        return lambda week: lambda team: True
+    _, states = found
+    return lambda week: lambda team: states(week, team) <= {"fresh", "to come"}
+
+
+def over_weeks(
+    fresh: Callable[[int], FreshnessOf], weeks: Iterable[int]
+) -> FreshnessOf:
+    """A projection's freshness over several weeks: stale if any is."""
+    covered = list(weeks)
+    return lambda team: worst(fresh(week)(team) for week in covered)
 
 
 type Moment = tuple[int, float]

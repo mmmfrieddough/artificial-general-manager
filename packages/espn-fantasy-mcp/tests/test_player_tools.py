@@ -993,27 +993,34 @@ def in_ppr(handler: MockHandler) -> MockHandler:
     return answer
 
 
-def with_monday_night(handler: MockHandler) -> MockHandler:
-    """The same reads, with Chicago playing on the week's Monday night rather
-    than taking its bye."""
-    game = {
-        **NFL_GAME,
-        "id": NFL_GAME["id"] + 1,
-        "homeProTeamId": CHICAGO,
-        "awayProTeamId": GREEN_BAY,
-        "date": int(MONDAY_NIGHT.timestamp() * 1000),
+def with_games(
+    handler: MockHandler, *games: tuple[int, int, int, datetime]
+) -> MockHandler:
+    """The same reads, with these games beside the week's one, each as week,
+    home club, away club and kickoff. Chicago takes its bye later."""
+    listed: dict[int, dict[str, list[dict[str, Any]]]] = {
+        team: {str(GAME_WEEK): [NFL_GAME]} for team in (DETROIT, KANSAS_CITY)
     }
+    for number, (week, home, away, kickoff) in enumerate(games, 1):
+        game = {
+            **NFL_GAME,
+            "id": NFL_GAME["id"] + number,
+            "scoringPeriodId": week,
+            "homeProTeamId": home,
+            "awayProTeamId": away,
+            "date": int(kickoff.timestamp() * 1000),
+        }
+        for team in (home, away):
+            listed.setdefault(team, {}).setdefault(str(week), []).append(game)
+    byes = {KANSAS_CITY: 6, DETROIT: 8, CHICAGO: 14, GREEN_BAY: 14}
     teams = [
-        *(one for one in NFL_BODY["settings"]["proTeams"] if one["id"] != CHICAGO),
-        *(
-            {
-                "id": team,
-                "abbrev": abbrev,
-                "byeWeek": 14,
-                "proGamesByScoringPeriod": {str(GAME_WEEK): [game]},
-            }
-            for team, abbrev in ((CHICAGO, "CHI"), (GREEN_BAY, "GB"))
-        ),
+        {
+            "id": team,
+            "abbrev": str(team),
+            "byeWeek": byes[team],
+            "proGamesByScoringPeriod": weeks,
+        }
+        for team, weeks in listed.items()
     ]
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -1076,14 +1083,14 @@ def projections(
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_club_whose_update_is_still_to_come_is_likely_stale_after_its_game(
+def test_a_club_whose_update_is_still_to_come_is_stale_after_its_game(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     read_at(LAST_READ)
     expecting(
         monkeypatch,
         Coming(
-            week=GAME_WEEK, lines={}, pending={DETROIT: TO_COME, KANSAS_CITY: LANDED}
+            week=GAME_WEEK, lines={}, pending={DETROIT: TO_COME, KANSAS_CITY: TO_COME}
         ),
     )
 
@@ -1091,43 +1098,86 @@ def test_a_club_whose_update_is_still_to_come_is_likely_stale_after_its_game(
 
     # The week's own projection is the pregame one, so only the next waits.
     detroit = players[DETROIT_RECEIVER]
-    assert detroit["freshness"] == {str(CURRENT_WEEK): "settled", "6": "likely stale"}
-    assert players[CHIEFS_RECEIVER]["freshness"]["6"] == "settled"
+    assert detroit["freshness"] == {str(CURRENT_WEEK): "fresh", "6": "stale"}
     # Chicago's bye leaves it its last game, taken in the week before.
-    assert players[CHICAGO_RECEIVER]["freshness"]["6"] == "settled"
+    assert players[CHICAGO_RECEIVER]["freshness"]["6"] == "fresh"
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_week_already_on_is_settled_while_the_rest_of_the_season_waits(
+def test_a_week_waits_on_its_opponents_game_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Detroit has taken its own game in, but plays Chicago next, whose Monday
+    # night game moves Chicago's defence once ESPN takes it in.
+    now = MONDAY_NIGHT + timedelta(hours=5)
+    read_at(now - timedelta(minutes=10))
+    expecting(
+        monkeypatch,
+        Coming(
+            week=GAME_WEEK,
+            lines={(DETROIT_RECEIVER, 6): {53: 7.0, 42: 90.0}},
+            pending={
+                DETROIT: LANDED,
+                KANSAS_CITY: LANDED,
+                CHICAGO: TO_COME,
+                GREEN_BAY: TO_COME,
+            },
+        ),
+    )
+    schedule = with_games(
+        in_ppr(serving(*week_players())),
+        (GAME_WEEK, CHICAGO, GREEN_BAY, MONDAY_NIGHT),
+        (6, CHICAGO, DETROIT, KICKOFF + timedelta(days=7)),
+    )
+
+    players = projections(schedule, now=now)
+
+    detroit = players[DETROIT_RECEIVER]
+    assert detroit["freshness"]["6"] == "stale"
+    assert detroit["estimated"]["6"] == pytest.approx(16.0)
+    assert players[CHIEFS_RECEIVER]["freshness"]["6"] == "fresh"
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_week_already_on_is_fresh_while_the_rest_of_the_season_waits(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # The rest of the season covers the weeks after the game as well, so it
     # waits on the game even where the week shown is its own.
     read_at(LAST_READ)
-    expecting(monkeypatch, Coming(week=GAME_WEEK, lines={}, pending={DETROIT: TO_COME}))
+    expecting(
+        monkeypatch,
+        Coming(
+            week=GAME_WEEK, lines={}, pending={DETROIT: TO_COME, KANSAS_CITY: TO_COME}
+        ),
+    )
 
     detroit = projections(serving(*week_players()), weeks=[CURRENT_WEEK])[
         DETROIT_RECEIVER
     ]
 
-    assert detroit["freshness"] == {str(CURRENT_WEEK): "settled"}
-    assert detroit["rest_of_season_freshness"] == "likely stale"
+    assert detroit["freshness"] == {str(CURRENT_WEEK): "fresh"}
+    assert detroit["rest_of_season_freshness"] == "stale"
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_club_yet_to_play_or_still_playing_waits_on_its_game() -> None:
+def test_a_club_still_playing_is_stale_and_one_yet_to_play_fresh() -> None:
     # Nothing to read the history for, so its absence changes nothing.
     players = projections(
-        with_monday_night(serving(*week_players())),
+        with_games(
+            serving(*week_players()), (GAME_WEEK, CHICAGO, GREEN_BAY, MONDAY_NIGHT)
+        ),
         now=KICKOFF + timedelta(hours=2),
     )
 
+    # No prediction can hold a game still being played.
     assert players[DETROIT_RECEIVER]["freshness"]["6"] == "stale"
-    assert players[CHICAGO_RECEIVER]["freshness"]["6"] == "not played"
+    assert "6" not in players[DETROIT_RECEIVER]["estimated"]
+    assert players[CHICAGO_RECEIVER]["freshness"]["6"] == "fresh"
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_club_the_history_cannot_place_is_unclear_and_gets_no_estimate(
+def test_a_club_the_history_cannot_place_is_unknown_and_gets_no_estimate(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     read_at(LAST_READ)
@@ -1136,20 +1186,19 @@ def test_a_club_the_history_cannot_place_is_unclear_and_gets_no_estimate(
         Coming(
             week=GAME_WEEK,
             lines={(DETROIT_RECEIVER, 6): {53: 7.0, 42: 90.0}},
-            pending={DETROIT: None},
+            pending={DETROIT: None, KANSAS_CITY: None},
         ),
     )
 
-    detroit = projections(in_ppr(serving(*week_players())), estimate_pending=True)[
-        DETROIT_RECEIVER
-    ]
+    detroit = projections(in_ppr(serving(*week_players())))[DETROIT_RECEIVER]
 
-    assert detroit["freshness"]["6"] == "unclear"
-    assert (detroit["estimated"], detroit["estimated_per_game"]) == ({}, None)
+    assert detroit["freshness"]["6"] == "unknown"
+    assert "6" not in detroit["estimated"]
+    assert detroit["estimated_per_game"] is None
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_game_over_since_the_historys_latest_read_is_unclear(
+def test_a_game_over_since_the_historys_latest_read_is_unknown(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Read before the game ended, when every club had taken in the week before.
@@ -1163,11 +1212,11 @@ def test_a_game_over_since_the_historys_latest_read_is_unclear(
 
     players = projections(serving(*week_players()))
 
-    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "unclear"
+    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "unknown"
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_check_with_no_history_to_read_is_unchecked(
+def test_a_check_with_no_history_to_read_is_unknown(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     asked = expecting(
@@ -1176,17 +1225,17 @@ def test_a_check_with_no_history_to_read_is_unchecked(
 
     players = projections(serving(*week_players()))
 
-    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "unchecked"
+    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "unknown"
     assert asked == []
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_check_espn_refused_to_answer_is_unchecked() -> None:
+def test_a_check_espn_refused_to_answer_is_unknown() -> None:
     read_at(LAST_READ)
 
     players = projections(serving(*week_players()))
 
-    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "unchecked"
+    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "unknown"
 
 
 @pytest.mark.usefixtures("configured")
@@ -1245,11 +1294,11 @@ def test_callers_while_they_are_figured_wait_even_after_one_gives_up(
     anyio.run(run)
 
     assert asked == [LAST_READ.timestamp()]
-    assert found == [{"6": "likely stale"}, {"6": "likely stale"}]
+    assert found == [{"6": "stale"}, {"6": "stale"}]
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_settled_week_is_not_figured_again(
+def test_a_week_taken_in_is_not_figured_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Every club of the week's one game has taken it in.
@@ -1267,7 +1316,7 @@ def test_a_settled_week_is_not_figured_again(
     players = projections(serving(), shared=shared)
 
     assert asked == [LAST_READ.timestamp()]
-    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "settled"
+    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "fresh"
 
 
 @pytest.mark.usefixtures("configured")
@@ -1281,16 +1330,15 @@ def test_a_failure_in_the_arithmetic_costs_only_the_freshness(
 
     monkeypatch.setattr(espn_fantasy_mcp, "coming_projections", failing)
 
-    players = projections(serving(*week_players()), estimate_pending=True)
+    detroit = projections(serving(*week_players()))[DETROIT_RECEIVER]
 
-    detroit = players[DETROIT_RECEIVER]
     assert detroit["projections"]["6"] == 10.0
-    assert detroit["freshness"]["6"] == "unchecked"
-    assert detroit["estimated"] == {}
+    assert detroit["freshness"]["6"] == "unknown"
+    assert "6" not in detroit["estimated"]
 
 
 @pytest.mark.usefixtures("configured")
-def test_an_estimate_is_espns_coming_line_scored_by_this_leagues_rules(
+def test_the_estimate_is_espns_figure_or_its_coming_line_in_this_leagues_scoring(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     read_at(LAST_READ)
@@ -1301,34 +1349,23 @@ def test_an_estimate_is_espns_coming_line_scored_by_this_leagues_rules(
             lines={
                 (DETROIT_RECEIVER, 6): {53: 7.0, 42: 90.0},
                 (DETROIT_RECEIVER, 7): {53: 6.0, 42: 80.0},
-                (CHIEFS_RECEIVER, 7): {53: 9.0, 42: 120.0},
             },
-            pending={DETROIT: TO_COME, KANSAS_CITY: LANDED},
+            pending={DETROIT: TO_COME, KANSAS_CITY: TO_COME},
         ),
     )
 
-    players = projections(in_ppr(serving(*week_players())), estimate_pending=True)
+    players = projections(in_ppr(serving(*week_players())))
 
+    # A point a catch and a tenth a yard for the stale week, and ESPN's own
+    # figure for the week already on.
     detroit = players[DETROIT_RECEIVER]
-    assert detroit["estimated"] == {"6": pytest.approx(16.0)}
+    assert detroit["estimated"] == {
+        str(CURRENT_WEEK): 10.0,
+        "6": pytest.approx(16.0),
+    }
     # Over every week to come, week 7 too, where it is 14.
     assert detroit["estimated_per_game"] == pytest.approx(15.0)
-    chiefs = players[CHIEFS_RECEIVER]
-    assert (chiefs["estimated"], chiefs["estimated_per_game"]) == ({}, None)
-
-
-@pytest.mark.usefixtures("configured")
-def test_no_estimate_unasked(monkeypatch: pytest.MonkeyPatch) -> None:
-    read_at(LAST_READ)
-    expecting(
-        monkeypatch,
-        Coming(
-            week=GAME_WEEK,
-            lines={(DETROIT_RECEIVER, 6): {53: 7.0, 42: 90.0}},
-            pending={DETROIT: TO_COME},
-        ),
-    )
-
-    detroit = projections(in_ppr(serving(*week_players())))[DETROIT_RECEIVER]
-
-    assert (detroit["estimated"], detroit["estimated_per_game"]) == ({}, None)
+    # Chicago took its bye in the played week, so its figure stands.
+    chicago = players[CHICAGO_RECEIVER]
+    assert chicago["estimated"] == {"6": 10.0}
+    assert chicago["estimated_per_game"] == chicago["rest_of_season"]["per_game"]
