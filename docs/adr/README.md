@@ -17,7 +17,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0001](0001-openclaw-agent-host.md) | OpenClaw as the agent host and one-assistant runtime | Accepted |
 | [0002](0002-monorepo.md) | One monorepo with independently packageable components | Accepted |
 | [0003](0003-native-nixos-vps.md) | Native NixOS VPS provisioned with OpenTofu | Superseded by ADR 0030 |
-| [0004](0004-custom-semantic-espn-integration.md) | Custom semantic ESPN integration hiding undocumented wire details | Accepted |
+| [0004](0004-custom-semantic-espn-integration.md) | Custom semantic ESPN integration hiding undocumented wire details | Accepted; amended by ADR 0044 and ADR 0120 |
 | [0005](0005-agent-facing-mcp-boundaries.md) | Separate agent-facing MCP services; shared libraries internally | Superseded by ADR 0021 |
 | [0006](0006-gateway-event-delivery.md) | Direct best-effort Gateway event delivery with simple checkpoints | Accepted; amended by ADR 0076 |
 | [0007](0007-storage-model.md) | Git/OpenClaw/SQLite storage split; no Postgres | Superseded by ADR 0014 |
@@ -33,7 +33,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0017](0017-openai-gpt-openclaw-embedded-runtime.md) | OpenAI flagship GPT through the embedded OpenClaw runtime | Accepted; amended by ADR 0105 |
 | [0018](0018-early-boundary-compaction.md) | Completed-turn compaction with generous next-task headroom | Accepted |
 | [0019](0019-purpose-built-openclaw-workspace-and-curated-memory.md) | Purpose-built immutable OpenClaw workspace with one curated open-memory file | Accepted |
-| [0020](0020-minimize-model-visible-capability-surface.md) | Minimal positive-allowlisted model-visible tools, skills, and plugins | Accepted |
+| [0020](0020-minimize-model-visible-capability-surface.md) | Minimal positive-allowlisted model-visible tools, skills, and plugins | Accepted; amended by ADR 0049, ADR 0059, ADR 0064, and ADR 0120 |
 | [0021](0021-single-league-stdio-mcp.md) | Two single-league stdio MCP adapters over shared semantic libraries | Superseded by ADR 0024 |
 | [0022](0022-telegram-espn-credential-rotation.md) | Owner-only Telegram ESPN setup and credential rotation | Accepted |
 | [0023](0023-conservative-browser-compatible-espn-client.md) | Conservative browser-compatible ESPN HTTP client | Accepted; amended by ADR 0093, ADR 0104, and ADR 0109 |
@@ -58,7 +58,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0042](0042-portable-openclaw-configuration.md) | One portable OpenClaw configuration consumed by NixOS and by an unsupported local run | Accepted |
 | [0043](0043-dependency-direction-reviewed-not-enforced.md) | Dependency direction is reviewed rather than enforced | Accepted |
 | [0044](0044-hand-written-fixtures.md) | Fixtures are written by hand from a capture that stays local | Accepted |
-| [0045](0045-write-path-validation-ownership.md) | Write-path validation is input schema and upstream classification, with legality carried by candidate generation | Accepted |
+| [0045](0045-write-path-validation-ownership.md) | Write-path validation is input schema and upstream classification, with legality carried by candidate generation | Accepted; extended by ADR 0048; amended by ADR 0120 |
 | [0046](0046-eu-location-and-current-generation-tier.md) | Host runs in the EU on a current-generation shared tier | Accepted |
 | [0047](0047-native-scheduler-and-heartbeat-tick.md) | Native scheduler used directly, with the heartbeat as the declared tick | Superseded by ADR 0080 |
 | [0048](0048-agent-owns-runtime-write-judgment.md) | Runtime write judgment belongs to the agent, not the write path | Accepted |
@@ -75,8 +75,8 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0059](0059-wake-procedure-in-a-skill.md) | The wake's procedure is a skill, and the wake file leaves ordinary turns | Accepted |
 | [0060](0060-frozen-specifications.md) | The specifications are frozen and the queue carries the obligations they held | Superseded by ADR 0073 |
 | [0061](0061-liveness-check-registered-by-the-deploy.md) | The liveness check is registered by the deploy, matched by the installation's name | Accepted |
-| [0062](0062-fantasy-data-tool-surface.md) | The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time | Accepted; amended by ADR 0096 |
-| [0063](0063-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted; amended by ADR 0091 |
+| [0062](0062-fantasy-data-tool-surface.md) | The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time | Accepted; amended by ADR 0096 and ADR 0120 |
+| [0063](0063-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted; amended by ADR 0091 and ADR 0120 |
 | [0064](0064-repository-shipped-context-plugin.md) | A repository-shipped plugin carries what has to be in every prompt | Accepted |
 | [0065](0065-mechanics-core-in-context-modules-on-demand.md) | The mechanics core is in every prompt and the modules are read on demand | Accepted; amended by ADR 0085 and ADR 0098 |
 | [0066](0066-messaging-reach-is-the-transports-not-the-schemas.md) | The messaging tool's reach is the transport's, and the addressing parameters advertise a capability the bot does not have | Accepted |
@@ -109,7 +109,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0093](0093-final-whistle-projection-snapshots.md) | The events service snapshots projections at each final whistle | Superseded by ADR 0119 |
 | [0094](0094-offers-withdrawn-for-a-reason.md) | A trade offer is withdrawn where there is a reason to, not at a fixed point | Accepted |
 | [0095](0095-strategy-has-one-source.md) | The strategy the agent reads is the only source of it | Accepted |
-| [0096](0096-depth-on-demand-and-moves-with-the-headlines.md) | Listed depth is read on demand, and NFL moves ride with the headlines | Accepted |
+| [0096](0096-depth-on-demand-and-moves-with-the-headlines.md) | Listed depth is read on demand, and NFL moves ride with the headlines | Accepted; amends ADR 0062; amended by ADR 0120 |
 | [0097](0097-estimated-pending-projection-updates.md) | ESPN's pending projection update may be estimated at its measured rate | Accepted; amended by ADR 0106 and ADR 0119 |
 | [0098](0098-agent-reads-rules-not-evidence.md) | The agent reads the handbook's rules, not how they were established | Accepted |
 | [0099](0099-value-against-the-weekly-starter-line.md) | Players are valued week by week against the league's starter line, over the league's own weeks | Accepted |
@@ -133,5 +133,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0117](0117-recorder-reads-espns-season-simulation.md) | The recorder reads ESPN's season simulation, and the agent may read what it kept | Accepted; amends ADR 0114 |
 | [0118](0118-plugin-failures-page-on-a-run.md) | A context plugin failure pages on a run of three, from the plugin's own record | Accepted; amends ADR 0039 |
 | [0119](0119-post-game-estimate-from-the-steps-still-to-come.md) | The post-game estimate runs the update steps the history shows still to come | Accepted; supersedes ADR 0093 and amends ADR 0091, ADR 0097 and ADR 0106 |
+| [0120](0120-the-agent-and-its-suite.md) | The agent is a power user, and the system is its suite | Accepted; amends ADR 0004, ADR 0020, ADR 0045, ADR 0062, ADR 0063, and ADR 0096 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

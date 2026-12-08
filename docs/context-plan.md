@@ -163,9 +163,8 @@ runtime reference.
 
 Rejected:
 
-- team records, momentum, scoring/defensive efficiency, offensive identity,
-  tendencies, pressure/coverage rates, fantasy points allowed, and power
-  rankings;
+- momentum, scoring/defensive efficiency, offensive identity, tendencies,
+  pressure/coverage rates, fantasy points allowed, and power rankings;
 - player snaps, routes, carries, targets, shares, air yards, red-zone work,
   alignment, rotations, game-script usage, and with/without splits;
 - player box-score game logs beyond recent league-scored fantasy points,
@@ -289,15 +288,6 @@ Rejected as separate fields or blocks:
 Reason: raw facts appear once. A derived value is duplicated only when it is an
 approved concrete calculation that is important and not reliably obvious to
 the model, with its formula and sample size visible.
-
-### 5.7 No miscellaneous on-demand bucket
-
-Data is not retained as a planned integration merely because the agent could
-conceivably investigate it. The deployed agent has no generic browsing
-capability. A separate human-directed maintainer session may research whether
-an exceptional need justifies a durable source and bounded integration, but
-that possibility does not create a runtime schema, refresh process, test
-obligation, or context field.
 
 ## 6. Addition, reopening, and review rule
 
