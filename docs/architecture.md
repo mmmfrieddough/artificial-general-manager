@@ -322,10 +322,7 @@ Responsibilities:
 - deliver events directly to OpenClaw Gateway with `chat.send`;
 - retain the affected source checkpoint after an ordinary delivery failure and retry later;
 - persist canonical source state and health through the shared repository and
-  keep event cursors/delivery checkpoints in SQLite;
-- watch ESPN's live games feed while a game could be ending, and keep each
-  game's players' projected roles for the coming weeks as it ends, which the
-  projection freshness check compares against; and
+  keep event cursors/delivery checkpoints in SQLite; and
 - avoid repeated unchanged notifications.
 
 Events monitors only source surfaces required by defined event logic. It does

@@ -1,7 +1,8 @@
 # ADR 0097: ESPN's pending projection update may be estimated at its measured rate
 
 **Status:** Accepted; amended by ADR 0106, which extends the estimate to a
-change of role and a branch ESPN has not priced
+change of role and a branch ESPN has not priced, and by ADR 0119, which
+predicts ESPN's figure from the update steps still to come
 **Date:** October 14, 2026
 **Amends:** [ADR 0011](0011-espn-projection-authority.md)
 

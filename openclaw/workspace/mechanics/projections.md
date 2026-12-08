@@ -49,12 +49,14 @@ After a week's games, ESPN updates later weeks' projections in batches over the
 next day or two: a Sunday-night batch taking in every game then over, a pass
 the next day taking in the Sunday-night game and moving kickers, and the
 Monday-night game the next morning. Until its batch, a game's players'
-projections for later weeks predate it. When a batch
-takes a game in, it moves each projected stat for every later week by a steady
-share of how far the player's result beat or missed it: about a fifth to a
-quarter for carries and targets, a tenth for yards and a few hundredths for
-touchdowns, so in points about a tenth of the surprise per week. A kicker's and
-a defence's projections barely move with their own stats.
+projections for later weeks predate it. Taking a game
+in moves the inputs behind the lines rather than the lines one by one, in steps
+that can land in different passes: the club's volume and each player's share
+of it at the first full pass after the game ends, his rates and the league's
+re-rating of every defence at the first rate pass at or after that, and a
+review of typed club and defence values, usually in Monday's pass and on
+Tuesday for the Monday-night game. In points the steps move each later week by
+about a tenth of how far the player's result beat or missed his projection.
 
 ## Interactions
 

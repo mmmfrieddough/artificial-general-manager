@@ -1,6 +1,7 @@
 # ADR 0091: Projections say whether their player's last game is in them
 
-**Status:** Accepted
+**Status:** Accepted; amended by ADR 0119, which reads from the projection
+history whether each step of ESPN's update has landed
 **Date:** October 13, 2026
 **Amends:** The ESPN Fantasy MCP clause of
 [ADR 0063](0063-composed-tools-read-their-own-sources.md)

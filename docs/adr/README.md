@@ -104,13 +104,13 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0088](0088-surprise-ranked-by-usual-miss.md) | Recent-result surprises are ranked by the miss usual for the position and projection | Accepted |
 | [0089](0089-waiver-run-reviewed-not-woken.md) | A waiver run is reviewed by its scheduled check, not woken for | Accepted |
 | [0090](0090-veto-votes-from-the-pending-tally.md) | A veto vote short of the threshold is read from the pending tally | Accepted |
-| [0091](0091-projections-say-whether-their-game-is-in.md) | Projections say whether their player's last game is in them | Accepted |
+| [0091](0091-projections-say-whether-their-game-is-in.md) | Projections say whether their player's last game is in them | Accepted; amended by ADR 0119 |
 | [0092](0092-wake-liveness-from-the-scheduler.md) | The wake's liveness is read from the scheduler's own record | Accepted |
-| [0093](0093-final-whistle-projection-snapshots.md) | The events service snapshots projections at each final whistle | Accepted; amended by ADR 0109 |
+| [0093](0093-final-whistle-projection-snapshots.md) | The events service snapshots projections at each final whistle | Superseded by ADR 0119 |
 | [0094](0094-offers-withdrawn-for-a-reason.md) | A trade offer is withdrawn where there is a reason to, not at a fixed point | Accepted |
 | [0095](0095-strategy-has-one-source.md) | The strategy the agent reads is the only source of it | Accepted |
 | [0096](0096-depth-on-demand-and-moves-with-the-headlines.md) | Listed depth is read on demand, and NFL moves ride with the headlines | Accepted |
-| [0097](0097-estimated-pending-projection-updates.md) | ESPN's pending projection update may be estimated at its measured rate | Accepted; amended by ADR 0106 |
+| [0097](0097-estimated-pending-projection-updates.md) | ESPN's pending projection update may be estimated at its measured rate | Accepted; amended by ADR 0106 and ADR 0119 |
 | [0098](0098-agent-reads-rules-not-evidence.md) | The agent reads the handbook's rules, not how they were established | Accepted |
 | [0099](0099-value-against-the-weekly-starter-line.md) | Players are valued week by week against the league's starter line, over the league's own weeks | Accepted |
 | [0100](0100-roster-ranking-by-week-and-a-board-only-the-draft-saw.md) | Rosters are ranked by their best lineup in each remaining league week; the draft's board is refused once a game has kicked off since the draft | Accepted |
@@ -119,7 +119,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0103](0103-inactives-wake-nothing.md) | Game-day inactives wake nothing; the weekly report does | Accepted |
 | [0104](0104-polling-interval-paces-a-repeated-request.md) | ESPN's polling interval paces a repeated request, not the next page | Accepted |
 | [0105](0105-gpt-6-models.md) | The agent runs on GPT-6.1 Sol, and GPT-6 Luna writes the compaction summary | Accepted |
-| [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted; amended by ADR 0115 |
+| [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted; amended by ADR 0115 and ADR 0119 |
 | [0107](0107-weekly-roster-pass.md) | The weekly roster pass composes skills that also run alone, and its only state is the claims pending at ESPN | Accepted |
 | [0108](0108-reordering-approved-claims.md) | Reordering waiver claims the owner already approved needs no further approval | Accepted |
 | [0109](0109-the-http-librarys-own-user-agent.md) | Every ESPN and NFL.com read sends the HTTP library's own `User-Agent` | Accepted; amends ADR 0023 and ADR 0093 |
@@ -132,5 +132,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0116](0116-tool-descriptions-within-the-runtimes-limit.md) | A tool's description fits what the runtime passes to the model | Accepted |
 | [0117](0117-recorder-reads-espns-season-simulation.md) | The recorder reads ESPN's season simulation, and the agent may read what it kept | Accepted; amends ADR 0114 |
 | [0118](0118-plugin-failures-page-on-a-run.md) | A context plugin failure pages on a run of three, from the plugin's own record | Accepted; amends ADR 0039 |
+| [0119](0119-post-game-estimate-from-the-steps-still-to-come.md) | The post-game estimate runs the update steps the history shows still to come | Accepted; supersedes ADR 0093 and amends ADR 0091, ADR 0097 and ADR 0106 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

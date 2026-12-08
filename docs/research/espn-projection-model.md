@@ -405,17 +405,35 @@ while fumbles, kicks and rushing totals follow the official record.
 
 ## 8. The rule the predictors were built under
 
-Exact structure is kept even where a fitted value scores as well or slightly
-better. Where part of an input is exact and part unknown, a predictor uses the
-exact part and carries the remainder as an explicit, labelled residual or
-stand-in fitted on earlier weeks only, never a fitted constant that silently
-absorbs it, so the remainder's size measures what is left to recover. A
-constant tuned on the scored weeks is no gain. A difference within noise is a
-tie, and a tie goes to the exact form. Stopping the search on an input means it
-no longer pays this season, not that it is closed. Constants are fitted on all
-the data that applies, held out by season or week, never pooled across a dated
-change of method, and rounded to a clean value where the data cannot tell the
-difference.
+Every number in the arithmetic is one of three kinds, and each is chosen its
+own way (#627):
+
+1. **Exact rules**, ESPN's formula and its numbers reproducing its recorded
+   values to about a millionth, are kept whatever they score. A points
+   comparison only checks the wiring: an exact rule scoring meaningfully worse
+   exposes an error elsewhere.
+2. **ESPN's formula with a fitted number**, where the shape is ESPN's and the
+   data does not pin the number down, is fitted on all the data that holds it,
+   2026 and the stored seasons alike, never pooled across a dated change of
+   method. It is rounded only where ESPN's own constants in the same role are
+   round: its caps and simple multipliers usually are (0.7, 0.98, 40, 7/8), and
+   its levels and starting values usually are not (61.354059, 1.911635,
+   64.19622). A case that could be this kind or the next is treated as this
+   kind unless a rough version beats it beyond noise on held-out weeks.
+3. **Rough approximations**, for values typed at ESPN's weekly reviews and for
+   calculations not yet cracked, are whatever predicts ESPN best on weeks held
+   out of their fit, judged on the post-game figure first and the kickoff
+   figure second, and where points tie, on how close the input itself comes.
+   They ship as fitted, and take a round value only where it predicts better.
+
+Where part of an input is exact and part not, the exact part is used and the
+remainder is a labelled approximation, never a fitted constant that silently
+absorbs it. Nothing is fitted to one league's behaviour. A constant fitted on
+2026 alone stands where 2026's log is the only data that separates it, as it
+is for every step that needs a before and an after. A difference within noise
+is a tie: beyond noise means more than about two standard errors from zero,
+keeping its sign under both of §9's trims. Stopping the search on an input
+means it no longer pays this season, not that it is closed.
 
 **Derived.** So the quarterbacks' yards-per-carry step runs on the exact 0.012,
 which ties the fitted 0.01244 (step rms 0.0611 against 0.0614), and a residual
@@ -432,12 +450,15 @@ rules run where they exist; the rest are labelled stand-ins chosen on earlier
 weeks only, such as the carry step (0.3 in weeks 5 and 6, then 0.25) and the
 typed field-goal regime's coefficients. Still chosen on the scored weeks: the
 0.08 typed defence step, the pass-share blend's constant, the play-base slope
-0.25, the typed TD step 0.125 and which passes are sittings; the constants
-earlier versions chose on these weeks' points, and dY's opponent coefficient,
-both carried forward; and the dated facts: the November 23 scaling, Buffalo's
-and Tennessee's typed completion numbers, a one-off partial intake for the
-2-point try rate at week 8's Sunday-night pass, when Robinson's correction
-entered, and Chicago's week-12 drive count.
+0.25, the typed TD step 0.125 and which passes are sittings; ten numbers fitted
+on every 2026 week, the defence TD step 0.1, the own-term steps of dC 0.1 and
+dR 0.125, and seven stand-ins for the opponent and club terms and running
+backs' yards per carry; and the constants earlier versions chose on these
+weeks' points, carried forward. dY's opponent coefficient is an exact read, and
+so are the dated facts: the November 23 scaling, Buffalo's and Tennessee's
+typed completion numbers, a one-off partial intake for the 2-point try rate at
+week 8's Sunday-night pass, when Robinson's correction entered, and Chicago's
+week-12 drive count.
 
 Post-game scores the coming week's lines once the week's steps have landed,
 weeks 5 to 12; to kickoff scores them at the club's next kickoff, weeks 5 to 11.
@@ -490,6 +511,27 @@ club totals is untested.
 **Derived.** The post-game skill miss, about 0.63, has not moved in seven rounds
 of formula search: the exact rules tie in points, and the forward carry step,
 the play base and the typed field-goal regime are what earn them.
+
+**Derived, December 8.** Every choice above holds out by week. Re-chosen without
+the scored week, the set beats the current rates by 0.074 per skill row
+post-game (T1 0.055, 8 of 8 weeks) and by 0.102 to kickoff (T1 0.073, 7 of 7).
+Under §8 the typed defence step ships at its fit, 0.0834; the pass-share blend
+gives way to the stored seasons' count update, which ties it; the sitting list
+gives way to a rule a live predictor can apply, that every club taking in a
+game is reviewed that week, which differs from the list only for Dallas and
+Green Bay in week 6; the defence TD step and dC's own term ship at 0.1, which
+predicted better than either fit held out; and every other fit ships as fitted.
+That set ties update5f on every scored set.
+
+**Derived, December 8.** The estimate the projections tool ships (ADR 0119) is
+that set without its kicker rules, which come separately, and without the depth
+term in the receivers' catch-base step, with every input read from ESPN and the
+forward carry step at 0.3, near the stored seasons' slope of 0.31. Held out by
+week it misses by 0.628 post-game and 0.853 to kickoff for skill players and by
+0.314 post-game for D/ST, a tie with the set. Started from every pass between a
+game and its settled line, and running only the steps the history shows still
+to come, it beats no change by 0.055 per skill row once step A has landed (se
+0.015, 5 of 5 weeks), where running every step again would cost 0.30.
 
 ## 10. The backup promotion rebuilt on the model
 
@@ -612,7 +654,7 @@ three single-defence steps.
 |---|---|---|
 | Kicker skill past 40 own attempts | the first kicker line past 40, expected in weeks 14 to 16 | the cap form, 40 q = 40 L + (40 / n) × the sum of his own (v - L) + H, within 1e-6 makes the window exact; within about 0.005, the form is right and an offset or the pool is off; another form fitting replaces it |
 | 2-point try-rate cap | the first full pass after league games pass 199.5, in week 14 | 0.7 reproducing all 32 clubs within 1e-6 confirms the cap; G / 285 fitting means there is none |
-| update5f held out | every choice locked at week 12 | the kickoff margin over the first predictor carrying over confirms it; single post-game weeks say nothing |
+| §9's shipped estimate held out | every choice locked at week 12 | the kickoff margin over the first predictor carrying over confirms it; single post-game weeks say nothing |
 | Availability with quarterbacks | final reports from `tools/injury-report-recorder/` | ESPN's kickoff line at 0 for each reported Out or Doubtful player keeps the row-level drop; one well above 0 is a counterexample |
 | Typed defence step 0.08 | weeks 13 and 14 | beating both no step and the unrounded step keeps it; losing to either drops it |
 | A computed defence write after those of November 9 and 30 | week 15's matching pass, if one comes | rms near 0.092 for 0.093 + 0.408 T + 0.534 × the weighted TDs allowed per game keeps that blend as the description |
