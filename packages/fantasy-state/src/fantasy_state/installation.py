@@ -30,7 +30,6 @@ from .logged_reads import LoggingReadCache
 from .observations import open_observations
 from .projections import SqliteProjectionObservations, open_projection_observations
 from .read_cache import open_read_cache
-from .snapshots import SqliteProjectionSnapshots, open_projection_snapshots
 
 STATE_DIR_VARIABLE = "AGM_STATE_DIR"
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
@@ -195,12 +194,6 @@ def open_history(*, readonly: bool = False) -> SqliteHistory:
     """Everything the recorder has seen. A file of its own, since it grows all
     season and a cap on it would lose the record it exists to keep."""
     return open_history_store(history_path(), readonly=readonly)
-
-
-def open_snapshots() -> SqliteProjectionSnapshots:
-    """Each game's projected roles at its final whistle, which the events
-    service takes and the freshness check reads."""
-    return open_projection_snapshots(observations_path())
 
 
 def open_checkpoints() -> SqliteEventCheckpoints:
