@@ -335,7 +335,7 @@ async def read_game_summary(
     )
     try:
         return parse_game_summary(answer.payload, quarterbacks)
-    except (KeyError, TypeError, ValueError, StopIteration) as failure:
+    except (AttributeError, KeyError, TypeError, ValueError, StopIteration) as failure:
         raise EspnUnreadableError(
             GAME_SUMMARY, f"unusable body: {failure}"
         ) from failure
@@ -358,5 +358,5 @@ async def read_scoreboard(
     )
     try:
         return parse_scoreboard(answer.payload)
-    except (KeyError, TypeError, ValueError) as failure:
+    except (AttributeError, KeyError, TypeError, ValueError) as failure:
         raise EspnUnreadableError(SCOREBOARD, f"unusable body: {failure}") from failure

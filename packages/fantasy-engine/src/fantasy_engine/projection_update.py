@@ -28,8 +28,8 @@ ATTEMPTS, COMPLETIONS, PASSING_YARDS, PASSING_TDS, INTERCEPTIONS = 0, 1, 3, 4, 2
 CARRIES, RUSHING_YARDS, RUSHING_TDS = 23, 24, 25
 RECEIVING_YARDS, RECEIVING_TDS, RECEPTIONS, TARGETS, FUMBLES = 42, 43, 53, 58, 68
 
-# Fitted on ESPN's own moves over 2026's weeks 5 to 12, each where no exact rule
-# for the input was recovered.
+# Fitted on one season's moves by ESPN, each where no exact rule for the input
+# was recovered.
 TYPED_LEVEL_STEP = 0.12259939879776306  # typed club TD level, per TD of surprise
 DEFENCE_STEP = 0.1  # a defence's TD number, per TD it allowed above projection
 TYPED_DEFENCE_STEP = 0.08336039808835846  # typed TDs allowed per game, before rounding
@@ -62,8 +62,8 @@ PLAY_SLOPE = 0.25
 PLAY_GRID = 61.354059  # typed play bases sit on this plus whole half plays
 TRY_BLEND, TRY_GAMES = 0.7, 285.0
 DEFENCE_GAMES, DEFENCE_WEIGHT = 152.0, 570.0
-# Since November 23, 2026 the completion and yards-per-target numbers carry 7/8
-# of the re-rating they carried before.
+# The completion and yards-per-target numbers carry 7/8 of the re-rating the
+# carry number does.
 RERATING: Mapping[Literal["dR", "dC", "dY"], float] = {
     "dR": 1.0,
     "dC": 0.875,
@@ -145,8 +145,8 @@ class Played:
     stood at kickoff."""
 
     fumble_history: Mapping[int, tuple[float, float]]
-    """By player, his touches and fumbles from 2022 to last season, playoffs
-    included."""
+    """By player, his touches and fumbles over the seasons before this one
+    that ESPN's fumble rate weighs, playoffs included."""
 
     last_intake: float
     last_rerating: float
@@ -758,8 +758,9 @@ def _fumble_change(
 def _fumble_rate(
     position: int, history: tuple[float, float], season: tuple[float, float]
 ) -> float:
-    """ESPN's fumbles per touch: a blend of the player's own since 2022, this
-    season's and his position's default, weighted by how many touches he has."""
+    """ESPN's fumbles per touch: a blend of the player's own over earlier
+    seasons, this season's and his position's default, weighted by how many
+    touches he has."""
     touches, fumbles = history[0] + season[0], history[1] + season[1]
     if touches < 50:
         own, this_season, default = 0.0, 0.0, 1.0

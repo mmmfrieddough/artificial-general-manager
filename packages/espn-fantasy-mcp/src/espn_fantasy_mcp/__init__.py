@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import sqlite3
 import sys
 import unicodedata
@@ -136,6 +137,7 @@ from .coming import (
     coming_projections,
     freshness_of,
     played_week,
+    settled,
 )
 from .estimates import (
     LINEUP_SLOTS,
@@ -170,6 +172,8 @@ from .writes import (
 )
 
 SERVICE = "espn-fantasy-mcp"
+
+_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -1511,7 +1515,10 @@ def build_server(
                 if read is None:
                     return None
                 held = held_coming.get(installation.season)
-                if held is not None and held[0] == read[1]:
+                if held is not None and (
+                    held[0] == read[1]
+                    or (held[1] is not None and settled(held[1], names.nfl, read[1]))
+                ):
                     return held[1]
                 if not public:
                     public.append(connect_public())
@@ -1524,6 +1531,11 @@ def build_server(
                     inversions=inversions,
                 )
         except (OSError, UnknownSchema, sqlite3.Error, EspnTransportError):
+            return None
+        except Exception:
+            # The arithmetic runs on whatever ESPN served, and a failure in it
+            # costs the freshness and the estimate, not the read beside them.
+            _logger.warning("coming projections failed", exc_info=True)
             return None
         held_coming[installation.season] = (read[1], coming)
         return coming

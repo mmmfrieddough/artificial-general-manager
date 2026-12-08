@@ -23,8 +23,8 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from math import floor
 from typing import Literal, NotRequired, Required, TypedDict, cast
 
-# Constants recovered from the 2026 lines. Plays per TD, the 2-point shares and
-# the kicker distance shares and make-rate offsets can change before any
+# Constants recovered from one season's lines. Plays per TD, the 2-point shares
+# and the kicker distance shares and make-rate offsets can change before any
 # season, and a later season's stats built on one that changed miss until it
 # is re-read.
 HOME = 0.13  # home term of the TD build, in units of the defence number

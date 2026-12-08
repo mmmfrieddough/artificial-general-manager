@@ -1211,6 +1211,47 @@ def test_the_coming_projections_are_figured_once_for_each_read_of_the_history(
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_settled_week_is_not_figured_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Every club of the week's one game has taken it in.
+    read_at(LAST_READ)
+    asked = expecting(
+        monkeypatch,
+        Coming(
+            week=GAME_WEEK, lines={}, pending={DETROIT: LANDED, KANSAS_CITY: LANDED}
+        ),
+    )
+    shared = server(serving(*week_players()), now=AFTER_THE_GAME)
+
+    projections(serving(), shared=shared)
+    read_at(LAST_READ + timedelta(minutes=5))
+    players = projections(serving(), shared=shared)
+
+    assert asked == [LAST_READ.timestamp()]
+    assert players[DETROIT_RECEIVER]["freshness"]["6"] == "settled"
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_failure_in_the_arithmetic_costs_only_the_freshness(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read_at(LAST_READ)
+
+    async def failing(*args: Any, **kwargs: Any) -> Coming | None:
+        raise ZeroDivisionError
+
+    monkeypatch.setattr(espn_fantasy_mcp, "coming_projections", failing)
+
+    players = projections(serving(*week_players()), estimate_pending=True)
+
+    detroit = players[DETROIT_RECEIVER]
+    assert detroit["projections"]["6"] == 10.0
+    assert detroit["freshness"]["6"] == "unchecked"
+    assert detroit["estimated"] == {}
+
+
+@pytest.mark.usefixtures("configured")
 def test_an_estimate_is_espns_coming_line_scored_by_this_leagues_rules(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

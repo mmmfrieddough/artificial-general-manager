@@ -42,7 +42,7 @@ def test_every_week_after_the_played_one_comes_back_moved_by_its_games() -> None
         asked.append(at)
         return lines
 
-    inversions: dict[float, Inversion | None] = {}
+    inversions: dict[tuple[int, float], Inversion | None] = {}
     coming = coming_lines(
         season,
         WEEK,
@@ -72,4 +72,4 @@ def test_every_week_after_the_played_one_comes_back_moved_by_its_games() -> None
     assert moved
     # The moment predicted from is inverted once and kept for the next call.
     assert asked == [now]
-    assert inversions[now] is not None
+    assert inversions[(WEEK, now)] is not None

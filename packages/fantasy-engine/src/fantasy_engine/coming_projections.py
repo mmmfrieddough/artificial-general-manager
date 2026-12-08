@@ -36,21 +36,22 @@ def coming_lines(
     results: Mapping[tuple[int, int], tuple[int, Stats]],
     pregame: Mapping[int, tuple[int, Stats]],
     fumble_history: Mapping[int, tuple[float, float]],
-    inversions: MutableMapping[float, Inversion | None],
+    inversions: MutableMapping[tuple[int, float], Inversion | None],
 ) -> Coming | None:
     """The lines once ESPN has taken in `week`'s games, from its lines at `now`
     and the history before, or nothing where those lines do not read back
     into the model. `state_at` gives every weekly line live at a time, and
-    `inversions` keeps each moment's inputs between calls."""
+    `inversions` keeps the inputs read back at each moment of each played week
+    between calls."""
     weeks = list(range(week + 1, season.last_week + 1))
 
     def inputs_at(at: float) -> Inversion | None:
-        if at not in inversions:
+        if (week, at) not in inversions:
             state = state_at(at)
-            inversions[at] = (
+            inversions[(week, at)] = (
                 None if state is None or not weeks else invert(season, state, weeks)
             )
-        return inversions[at]
+        return inversions[(week, at)]
 
     current = inputs_at(now)
     if current is None:
