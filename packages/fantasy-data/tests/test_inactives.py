@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 import inactive_fixtures as fixtures
+import pytest
 from fantasy_data import (
     InactiveReport,
     InactiveState,
@@ -52,6 +53,34 @@ def test_a_heading_naming_neither_club_ends_the_club_it_follows() -> None:
         "Amani Hooker",
         "Keith Taylor",
     ]
+
+
+@pytest.mark.parametrize(
+    "earlier",
+    ["panthers-at-buccaneers-2026-reg-12", "cowboys-at-giants-2026-reg-12"],
+)
+def test_an_earlier_games_address_in_the_header_does_not_hide_the_game(
+    earlier: str,
+) -> None:
+    report = read(fixtures.earlier_game_in_header(earlier))
+    assert report.state is InactiveState.PUBLISHED
+    assert [
+        (game.season, game.week, game.away, game.home) for game in report.games
+    ] == [(2026, 13, "DAL", "SEA")]
+    assert [(player.club, player.player_name) for player in report.players] == [
+        ("DAL", "KaVontae Turpin"),
+        ("DAL", "Jake Ferguson"),
+        ("SEA", "Jadarian Price"),
+    ]
+
+
+def test_a_player_listed_in_two_roles_is_kept() -> None:
+    players = read(
+        fixtures.earlier_game_in_header("panthers-at-buccaneers-2026-reg-12")
+    ).players
+    assert ("WR/KR", "KaVontae Turpin") in {
+        (player.position, player.player_name) for player in players
+    }
 
 
 def test_the_page_after_the_article_is_not_read_as_the_last_clubs_list() -> None:
