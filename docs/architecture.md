@@ -608,7 +608,10 @@ what re-enabling would require.
 This is the shared application boundary for approved current football data
 outside the ESPN Fantasy league API. The boundary follows the data product,
 not the provider's corporate identity: an ESPN-operated general NFL status
-feed still belongs here when it is not part of the Fantasy league API.
+feed still belongs here when it is not part of the Fantasy league API. The
+exception is the game summaries and scoreboards behind ESPN Fantasy MCP's
+estimate of ESPN's coming projections, which `espn-fantasy` reads through its
+own adapter so that they share its pacing and persistent cache.
 
 Responsibilities:
 

@@ -1499,36 +1499,18 @@ def build_server(
     server = Server(name="espn-fantasy", version=version("espn-fantasy-mcp"))
     espn = connect()
     public: list[EspnHttpClient] = []
-    inversions = Recent()
-    # The coming projections as of the history's latest read, by season, which
-    # every caller until the next read shares.
-    held_coming: dict[int, tuple[float, Coming | None]] = {}
+    kept = Recent()
+    # The coming projections as of a read of the history, by season, figured
+    # once for every caller until the next read.
+    figuring: dict[int, tuple[float, asyncio.Task[Coming | None]]] = {}
 
-    async def coming_for(
-        installation: Installation, names: _LeagueNames
-    ) -> Coming | None:
-        """What ESPN can be expected to publish once it has taken in every game
-        over, and nothing where the history or ESPN cannot say."""
+    async def figure(season: int, nfl: NflSeasonSchedule, now: float) -> Coming | None:
         try:
             with closing(open_history(readonly=True)) as history:
-                read = history.read_between(source=TEMPLATE, season=installation.season)
-                if read is None:
-                    return None
-                held = held_coming.get(installation.season)
-                if held is not None and (
-                    held[0] == read[1]
-                    or (held[1] is not None and settled(held[1], names.nfl, read[1]))
-                ):
-                    return held[1]
                 if not public:
                     public.append(connect_public())
-                coming = await coming_projections(
-                    public[0],
-                    history,
-                    season=installation.season,
-                    nfl=names.nfl,
-                    now=read[1],
-                    inversions=inversions,
+                return await coming_projections(
+                    public[0], history, season=season, nfl=nfl, now=now, kept=kept
                 )
         except (OSError, UnknownSchema, sqlite3.Error, EspnTransportError):
             return None
@@ -1537,26 +1519,44 @@ def build_server(
             # costs the freshness and the estimate, not the read beside them.
             _logger.warning("coming projections failed", exc_info=True)
             return None
-        held_coming[installation.season] = (read[1], coming)
-        return coming
+
+    async def coming_for(
+        installation: Installation, names: _LeagueNames
+    ) -> Coming | None:
+        """What ESPN can be expected to publish once it has taken in every game
+        over, and nothing where the history or ESPN cannot say. A caller that
+        arrives while they are being figured waits for that, and one that stops
+        waiting leaves it to finish for the next."""
+        try:
+            with closing(open_history(readonly=True)) as history:
+                read = history.read_between(source=TEMPLATE, season=installation.season)
+        except (OSError, UnknownSchema, sqlite3.Error):
+            return None
+        if read is None:
+            return None
+        held = figuring.get(installation.season)
+        if held is not None:
+            at, task = held
+            if at == read[1] or not task.done():
+                return await asyncio.shield(task)
+            coming = task.result()
+            if coming is not None and settled(coming, names.nfl, read[1]):
+                return coming
+        task = asyncio.create_task(figure(installation.season, names.nfl, read[1]))
+        figuring[installation.season] = (read[1], task)
+        return await asyncio.shield(task)
 
     async def freshness_for(
         installation: Installation, names: _LeagueNames, *, weeks: Iterable[int]
     ) -> Callable[[int], FreshnessOf]:
         """For each of `weeks`, whether a projection for it has taken in its
-        player's most recent game. A week's own projection is the one in force
-        before its games, so it waits on the week before, which settles first."""
-
-        def settled(team: int) -> Freshness:
-            return "settled"
-
+        player's most recent game, figuring the coming projections only where
+        one of them comes after the played week."""
         now = clock()
         played = played_week(names.nfl, now)
-        if played is None or all(week <= played for week in weeks):
-            return lambda week: settled
-        coming = await coming_for(installation, names)
-        later = freshness_of(coming, names.nfl, played, now)
-        return lambda week: later if week > played else settled
+        needed = played is not None and any(week > played for week in weeks)
+        coming = await coming_for(installation, names) if needed else None
+        return freshness_of(coming, names.nfl, now)
 
     held_pools: dict[int, tuple[int, datetime, _SeasonPool]] = {}
 
@@ -3142,10 +3142,9 @@ def build_server(
         # read is what shows whether ESPN knows them.
         current = names.current_scoring_period
         pooled = {period for period in periods if period > current}
-        (ahead, fresh), reads = await asyncio.gather(
+        (ahead, coming), reads = await asyncio.gather(
             asyncio.gather(
-                season_pool(installation, names),
-                freshness_for(installation, names, weeks=[*periods, final]),
+                season_pool(installation, names), coming_for(installation, names)
             ),
             asyncio.gather(
                 *(
@@ -3184,14 +3183,14 @@ def build_server(
                 )
             )
 
-        coming = await coming_for(installation, names) if estimate_pending else None
+        fresh = freshness_of(coming, names.nfl, clock())
         estimates: dict[int, dict[int, float]] = {}
-        if coming is not None:
+        if estimate_pending and coming is not None:
             league = await read_league(
                 espn, season=season, league_id=installation.league_id
             )
             rules = scoring(league.scoring_rules)
-            for (player_id, week), (stats, _) in coming.lines.items():
+            for (player_id, week), stats in coming.lines.items():
                 if player_id in known:
                     position_id = known[player_id].default_position_id
                     estimates.setdefault(player_id, {})[week] = score(

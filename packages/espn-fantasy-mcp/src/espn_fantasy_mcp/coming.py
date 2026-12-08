@@ -13,13 +13,13 @@ from collections.abc import (
     Mapping,
     MutableMapping,
 )
-from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Literal
 
 from espn_fantasy import (
+    NFL_SCHEDULE_MAX_AGE,
+    NflGame,
     NflSeasonSchedule,
-    StoredLine,
     TemplatePlayer,
     read_template_season,
 )
@@ -28,7 +28,7 @@ from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_engine.coming_projections import Coming, coming_lines
 from fantasy_engine.projection_model import (
     DST,
-    Inversion,
+    QB,
     K,
     Season,
     SeasonFile,
@@ -38,8 +38,9 @@ from fantasy_engine.projection_model import (
     kicker_points,
     skill_points,
 )
-from fantasy_engine.projection_steps import OVER, Change
-from fantasy_engine.projection_update import Game, Passing, Pending, Stats
+from fantasy_engine.projection_steps import OVER, Ratings
+from fantasy_engine.projection_update import Game, Passing, Stats
+from fantasy_engine.promoted_line import CARRIES, FUMBLES, RECEPTIONS
 from fantasy_state import SqliteHistory
 
 type Freshness = Literal[
@@ -66,35 +67,43 @@ def played_week(nfl: NflSeasonSchedule, now: datetime) -> int | None:
     )
 
 
-def to_come(steps: Pending) -> bool:
-    return steps.shares or steps.rates or steps.typed_level or steps.typed_defence
+def over(nfl: NflSeasonSchedule, now: float) -> list[tuple[NflGame, float]]:
+    """Each game over by `now`, once, with its kickoff."""
+    found: dict[int, tuple[NflGame, float]] = {}
+    for g in nfl.games.values():
+        if g.kickoff is not None and g.kickoff.timestamp() + OVER <= now:
+            found[g.game_id] = (g, g.kickoff.timestamp())
+    return list(found.values())
 
 
 def settled(coming: Coming, nfl: NflSeasonSchedule, now: float) -> bool:
     """Whether every club's update for the week `coming` takes in had landed
     once all its games were over, with no game ended since: until one ends,
     nothing it says can change."""
-    over = [
-        g
-        for g in nfl.games.values()
-        if g.kickoff is not None and g.kickoff.timestamp() + OVER <= now
-    ]
     return (
-        max((g.scoring_period for g in over), default=None) == coming.week
+        max((g.scoring_period for g, _ in over(nfl, now)), default=None) == coming.week
         and set(coming.pending)
         == {club for club, week in nfl.games if week == coming.week}
         and all(
-            steps is not None and not to_come(steps)
-            for steps in coming.pending.values()
+            steps is not None and not steps.to_come for steps in coming.pending.values()
         )
     )
 
 
+def _taken_in(team: int) -> Freshness:
+    return "settled"
+
+
 def freshness_of(
-    coming: Coming | None, nfl: NflSeasonSchedule, played: int, now: datetime
-) -> FreshnessOf:
-    """Each club's verdict on its game in the played week. A club without one
-    last played the week before, which settled first."""
+    coming: Coming | None, nfl: NflSeasonSchedule, now: datetime
+) -> Callable[[int], FreshnessOf]:
+    """For each week, whether a projection for it has taken in its player's
+    most recent game. A week's own projection is the one in force before its
+    games, so it waits on the week before, which settles first. After it, a
+    club without a game in the played week last played the week before."""
+    played = played_week(nfl, now)
+    if played is None:
+        return lambda week: _taken_in
 
     def of(team: int) -> Freshness:
         game = nfl.team_week(team, played).game
@@ -110,32 +119,35 @@ def freshness_of(
         steps = coming.pending.get(team) if coming.week == played else None
         if steps is None:
             return "unclear"
-        return "likely stale" if to_come(steps) else "settled"
+        return "likely stale" if steps.to_come else "settled"
 
-    return of
+    return lambda week: of if week > played else _taken_in
 
 
 type Moment = tuple[int, float]
 """A played week, and a time the lines after it were read back at."""
 
 
-class Recent(MutableMapping[Moment, Inversion | None]):
-    """The inputs read back at the latest moments asked about, the oldest let
-    go: the gate reads the same few passes over and over, and each read of the
-    history's latest lines is asked about once."""
+KEPT_MOMENTS = 48
+"""Moments whose ratings are kept, more than the passes of the days the gate
+reads back over."""
 
-    def __init__(self, capacity: int = 48) -> None:
-        self._held: OrderedDict[Moment, Inversion | None] = OrderedDict()
-        self._capacity = capacity
 
-    def __getitem__(self, at: Moment) -> Inversion | None:
+class Recent(MutableMapping[Moment, Ratings | None]):
+    """What the gate read of the latest moments asked about, the oldest let
+    go: it reads the same few passes over and over."""
+
+    def __init__(self) -> None:
+        self._held: OrderedDict[Moment, Ratings | None] = OrderedDict()
+
+    def __getitem__(self, at: Moment) -> Ratings | None:
         self._held.move_to_end(at)
         return self._held[at]
 
-    def __setitem__(self, at: Moment, inputs: Inversion | None) -> None:
-        self._held[at] = inputs
+    def __setitem__(self, at: Moment, ratings: Ratings | None) -> None:
+        self._held[at] = ratings
         self._held.move_to_end(at)
-        while len(self._held) > self._capacity:
+        while len(self._held) > KEPT_MOMENTS:
             self._held.popitem(last=False)
 
     def __delitem__(self, at: Moment) -> None:
@@ -161,7 +173,6 @@ REWRITES_SINCE = 10 * 86400.0
 """How far back the history is read for ESPN's passes: past the last one that
 re-rated the league before the played week's games."""
 
-SCHEDULE_MAX_AGE = 6 * 3600.0
 PLAYED_MAX_AGE = 900.0
 """A finished game's summary and the season's results move for a while after
 the final whistle, as ESPN revises its record."""
@@ -178,51 +189,40 @@ async def coming_projections(
     season: int,
     nfl: NflSeasonSchedule,
     now: float,
-    inversions: MutableMapping[tuple[int, float], Inversion | None],
+    kept: MutableMapping[Moment, Ratings | None],
 ) -> Coming | None:
     """What ESPN can be expected to publish once it has taken in every game
     over by `now`, the time of the history's latest read, or nothing before
     any game of the season is over or where its lines do not read back into
     the model."""
-    kicked = [
-        g
-        for g in nfl.games.values()
-        if g.kickoff is not None and g.kickoff.timestamp() + OVER <= now
-    ]
-    if not kicked:
+    ended = over(nfl, now)
+    if not ended:
         return None
-    week = max(g.scoring_period for g in kicked)
+    week = max(g.scoring_period for g, _ in ended)
     template, neutral = await asyncio.gather(
         read_template_season(http, season=season, max_age=PLAYED_MAX_AGE),
         _neutral_sites(http, season, sorted({w for _, w in nfl.games})),
     )
-    positions = {p: player.position_id or 0 for p, player in template.players.items()}
     model_season = Season(_season_file(season, nfl, template.players, neutral))
-    quarterbacks = {p for p, position in positions.items() if position == 1}
-    played = list({g.game_id: g for g in kicked}.values())
+    quarterbacks = {
+        p for p, player in template.players.items() if player.position_id == QB
+    }
     summaries = await asyncio.gather(
         *(
             _summary(http, g.game_id, quarterbacks, settled=g.scoring_period < week)
-            for g in played
+            for g, _ in ended
         )
     )
-    over = {
-        g.game_id: g.kickoff.timestamp() + OVER for g in kicked if g.kickoff is not None
-    }
-    week_of = {g.game_id: g.scoring_period for g in kicked}
     games: dict[int, dict[int, Game]] = {}
     passing: dict[tuple[int, int], Passing] = {}
-    unread: set[int] = set()
-    for g, summary in zip(played, summaries, strict=True):
+    for (g, kickoff), summary in zip(ended, summaries, strict=True):
         if summary is None:
-            unread.update((g.home_team_id, g.away_team_id))
             continue
-        played_week = week_of[summary.game_id]
         for club, side in summary.clubs.items():
-            games.setdefault(club, {})[played_week] = Game(
-                week=played_week,
+            games.setdefault(club, {})[g.scoring_period] = Game(
+                week=g.scoring_period,
                 opponent=side.opponent,
-                over_at=over[summary.game_id],
+                over_at=kickoff + OVER,
                 drives=side.drives,
                 passing_tds=side.passing_tds,
                 rushing_tds=side.rushing_tds,
@@ -237,7 +237,7 @@ async def coming_projections(
                 scrimmage_plays=side.scrimmage_plays,
             )
         for player, counts in summary.passers.items():
-            passing[(player, played_week)] = Passing(
+            passing[(player, g.scoring_period)] = Passing(
                 attempts=counts.attempts,
                 completions=counts.completions,
                 dropbacks=counts.dropbacks,
@@ -245,39 +245,33 @@ async def coming_projections(
                 targets=counts.targets,
             )
     results = {
-        key: _line(stored)
-        for key, stored in template.results.items()
-        if key[1] <= week and stored.pro_team_id
+        key: (line.pro_team_id, dict(line.components))
+        for key, line in template.results.items()
+        if key[1] <= week and line.pro_team_id
     }
     # Each player's projection for the played week as it stood at his club's
     # kickoff, which the history keeps: ESPN's stored projection for the week
     # is the one it last wrote, often after kickoff.
     kickoffs: dict[float, set[int]] = {}
-    for g in kicked:
-        if g.scoring_period == week and g.kickoff is not None:
-            kickoffs.setdefault(g.kickoff.timestamp(), set()).update(
-                (g.home_team_id, g.away_team_id)
-            )
+    for g, kickoff in ended:
+        if g.scoring_period == week:
+            kickoffs.setdefault(kickoff, set()).update((g.home_team_id, g.away_team_id))
     pregame: dict[int, tuple[int, Stats]] = {}
     for kickoff, clubs in kickoffs.items():
-        for (player, w), line in history.weekly_lines(
-            season=season, at=kickoff, after_week=week - 1
+        for (player, _), line in history.weekly_lines(
+            season=season, at=kickoff, weeks=range(week, week + 1)
         ).items():
-            if w == week and line.pro_team_id in clubs:
+            if line.pro_team_id in clubs:
                 pregame[player] = (
                     line.pro_team_id,
                     {s: float(v) for s, v in line.stats.items()},
                 )
     fumbles = await _fumble_history(http, season)
-    rewrites = [
-        Change(r.player_id, r.week, r.seen_at)
-        for r in history.weekly_rewrites(
-            season=season, since=now - REWRITES_SINCE, until=now
-        )
-    ]
 
     def state_at(at: float) -> State | None:
-        lines = history.weekly_lines(season=season, at=at, after_week=week)
+        lines = history.weekly_lines(
+            season=season, at=at, weeks=range(week + 1, model_season.last_week + 1)
+        )
         if not lines:
             return None
         state: State = {}
@@ -294,28 +288,18 @@ async def coming_projections(
             state[(player, w)] = (scorer(stats), line.pro_team_id, stats, line.seen_at)
         return state
 
-    coming = coming_lines(
+    return coming_lines(
         model_season,
         week,
         now,
-        rewrites,
+        history.weekly_rewrites(season=season, since=now - REWRITES_SINCE, until=now),
         state_at,
         games=games,
         passing=passing,
         results=results,
         pregame=pregame,
         fumble_history=fumbles,
-        inversions=inversions,
-    )
-    if coming is None or not unread:
-        return coming
-    # A club missing a game has steps the arithmetic cannot run.
-    return replace(
-        coming,
-        pending={
-            club: None if club in unread else steps
-            for club, steps in coming.pending.items()
-        },
+        kept=kept,
     )
 
 
@@ -336,12 +320,6 @@ async def _summary(
         )
     except EspnTransportError:
         return None
-
-
-def _line(stored: StoredLine) -> tuple[int, Stats]:
-    return int(stored.pro_team_id or 0), {
-        int(stat): float(value) for stat, value in stored.stats.items()
-    }
 
 
 def _season_file(
@@ -396,7 +374,11 @@ async def _neutral_sites(
     boards = await asyncio.gather(
         *(
             read_scoreboard(
-                http, season=season, season_type=2, week=w, max_age=SCHEDULE_MAX_AGE
+                http,
+                season=season,
+                season_type=2,
+                week=w,
+                max_age=NFL_SCHEDULE_MAX_AGE,
             )
             for w in weeks
         )
@@ -418,10 +400,10 @@ async def _fumble_history(
     for stored in seasons:
         for player, line in stored.totals.items():
             mine = counts.setdefault(player, [0.0, 0.0])
-            mine[0] += float(line.stats.get("23", 0.0)) + float(
-                line.stats.get("53", 0.0)
+            mine[0] += line.components.get(CARRIES, 0.0) + line.components.get(
+                RECEPTIONS, 0.0
             )
-            mine[1] += float(line.stats.get("68", 0.0))
+            mine[1] += line.components.get(FUMBLES, 0.0)
     boards = await asyncio.gather(
         *(
             read_scoreboard(
@@ -432,10 +414,12 @@ async def _fumble_history(
         )
     )
     finals = sorted({g.game_id for board in boards for g in board if g.final})
-    playoffs: list[GameSummary] = await asyncio.gather(
-        *(read_game_summary(http, game, (), max_age=SETTLED_MAX_AGE) for game in finals)
+    playoffs = await asyncio.gather(
+        *(_summary(http, game, (), settled=True) for game in finals)
     )
     for summary in playoffs:
+        if summary is None:
+            continue
         for player, touched in summary.touches.items():
             mine = counts.setdefault(player, [0.0, 0.0])
             mine[0] += touched.carries + touched.receptions

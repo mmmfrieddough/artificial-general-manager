@@ -11,8 +11,9 @@ when a pass moves the defences' numbers off their common rescaling.
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from typing import TypedDict
 
-from .projection_model import DST, Inputs, K, Season
+from .projection_model import DST, Defence, K, Season, Unit
 from .projection_update import Pending
 
 GAP = 600.0
@@ -33,6 +34,13 @@ the read that first saw it holds some of its rewrites already."""
 
 MOVED = 8
 """Defences whose number moves when a pass re-rates or re-types them all."""
+
+
+class Ratings(TypedDict):
+    """What the gate reads of a moment's inputs."""
+
+    units: dict[tuple[int, int], Unit]
+    defs: dict[int, Defence]
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +101,7 @@ def full_passes(changes: Iterable[Change], season: Season) -> list[Pass]:
     return passes
 
 
-def rerated(before: Inputs, after: Inputs) -> bool:
+def rerated(before: Ratings, after: Ratings) -> bool:
     """Whether the defences' yardage numbers were re-rated between the two."""
     moved = sum(
         abs(after["defs"][o]["dR"] - d["dR"]) > 1e-6
@@ -103,7 +111,7 @@ def rerated(before: Inputs, after: Inputs) -> bool:
     return moved >= MOVED
 
 
-def retyped(before: Inputs, after: Inputs, taken_in: Iterable[int]) -> bool:
+def retyped(before: Ratings, after: Ratings, taken_in: Iterable[int]) -> bool:
     """Whether ESPN reviewed typed club levels between the two: a level typed
     afresh for a club whose game the pass did not take in."""
     taken = set(taken_in)
@@ -114,7 +122,7 @@ def retyped(before: Inputs, after: Inputs, taken_in: Iterable[int]) -> bool:
     )
 
 
-def moved_defences(before: Inputs, after: Inputs) -> set[int]:
+def moved_defences(before: Ratings, after: Ratings) -> set[int]:
     """Defences whose touchdown number moved off the common rescaling that
     the most defences share."""
     shared = sorted(
@@ -125,8 +133,8 @@ def moved_defences(before: Inputs, after: Inputs) -> set[int]:
     x = [before["defs"][o]["D"] for o in shared]
     y = [after["defs"][o]["D"] for o in shared]
     unchanged = sum(abs(b - a) < 3e-7 for a, b in zip(x, y, strict=True))
-    best = (unchanged, 1.0, 0.0) if unchanged >= MOVED else (0, 1.0, 0.0)
-    if best[0] == 0:
+    best = (0, 1.0, 0.0)
+    if unchanged < MOVED:
         for i in range(len(shared)):
             for j in range(i + 1, len(shared)):
                 if abs(x[i] - x[j]) < 1e-3:
@@ -154,7 +162,7 @@ def steps(
     week: int,
     now: float,
     passes: list[Pass],
-    inputs_at: Callable[[float], Inputs | None],
+    inputs_at: Callable[[float], Ratings | None],
 ) -> Steps:
     """The steps still to come for each club whose game in `week` is over by
     `now`. `inputs_at` inverts the lines live at a time, or gives nothing
@@ -165,9 +173,9 @@ def steps(
         if w == week and kickoff + OVER <= now
     }
     done = [p for p in passes if p.end + SETTLED <= now]
-    states: dict[Pass, tuple[Inputs | None, Inputs | None]] = {}
+    states: dict[Pass, tuple[Ratings | None, Ratings | None]] = {}
 
-    def around(p: Pass) -> tuple[Inputs | None, Inputs | None]:
+    def around(p: Pass) -> tuple[Ratings | None, Ratings | None]:
         if p not in states:
             states[p] = (inputs_at(p.start - BEFORE), inputs_at(p.end + SETTLED))
         return states[p]
@@ -223,9 +231,9 @@ def steps(
                 continue
             old, new = _levels(base).get(club), _levels(current).get(club)
             level_moved = (
-                _typed(old)
-                and old is not None
+                old is not None
                 and new is not None
+                and _typed(old)
                 and abs(new - old) > 2e-6
             )
             pending[club] = Pending(
@@ -244,11 +252,11 @@ def steps(
     )
 
 
-def _typed(level: float | None) -> bool:
-    return level is not None and abs(level * 10 - round(level * 10)) < 2e-5
+def _typed(level: float) -> bool:
+    return abs(level * 10 - round(level * 10)) < 2e-5
 
 
-def _levels(inputs: Inputs) -> dict[int, float]:
+def _levels(inputs: Ratings) -> dict[int, float]:
     """Each club's touchdown level, from the unit that carries one."""
     levels: dict[int, float] = {}
     for (club, _), unit in inputs["units"].items():

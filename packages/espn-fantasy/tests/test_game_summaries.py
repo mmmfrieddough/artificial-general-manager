@@ -244,7 +244,7 @@ def test_counts_a_passer_as_espn_does() -> None:
     # back that is not his, and the receiver's trick pass on his snap that is.
     # The nullified pass and the two-point try count for nothing.
     assert summary.passers[PASSER] == PasserGame(
-        club=HOME, attempts=30, completions=20, dropbacks=32, scrambles=1, targets=28
+        attempts=30, completions=20, dropbacks=32, scrambles=1, targets=28
     )
     assert RECEIVER not in summary.passers
 
@@ -253,7 +253,6 @@ def test_counts_a_club_as_espn_does() -> None:
     summary = parse_game_summary(SUMMARY, quarterbacks={PASSER, OTHER_PASSER})
     assert summary.final
     assert summary.clubs[HOME] == ClubGame(
-        club=HOME,
         opponent=AWAY,
         drives=1,
         passing_tds=2,
@@ -263,7 +262,6 @@ def test_counts_a_club_as_espn_does() -> None:
         attempts=31,
         completions=21,
         carries=20,
-        sacks=2,
         passing_yards=270.0,
         rushing_yards=80.0,
         interceptions=1,

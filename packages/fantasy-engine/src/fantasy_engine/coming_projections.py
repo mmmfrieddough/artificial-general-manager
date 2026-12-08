@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable, Mapping, MutableMapping
 from dataclasses import dataclass
 
 from .projection_model import Inversion, K, Season, State, invert, project_week
-from .projection_steps import Change, full_passes, steps
+from .projection_steps import OVER, Change, Ratings, full_passes, steps
 from .projection_update import Game, Passing, Pending, Played, Stats, predicted_inputs
 
 
@@ -14,14 +14,15 @@ class Coming:
     week: int
     """The played week, whose games ESPN is expected to take in."""
 
-    lines: Mapping[tuple[int, int], tuple[Mapping[int, float], float]]
+    lines: Mapping[tuple[int, int], Stats]
     """By player and week after the played one, the stat line ESPN can be
-    expected to publish and its points under the PPR template. A kicker has
-    none, since the model does not carry the update to his own figures."""
+    expected to publish. A kicker has none, since the model does not carry the
+    update to his own figures."""
 
     pending: Mapping[int, Pending | None]
     """By club whose game in the played week is over, the steps still to come,
-    and nothing where the history cannot tell."""
+    and nothing where the history cannot tell or a game of the club's is
+    missing from `games`."""
 
 
 def coming_lines(
@@ -36,29 +37,44 @@ def coming_lines(
     results: Mapping[tuple[int, int], tuple[int, Stats]],
     pregame: Mapping[int, tuple[int, Stats]],
     fumble_history: Mapping[int, tuple[float, float]],
-    inversions: MutableMapping[tuple[int, float], Inversion | None],
+    kept: MutableMapping[tuple[int, float], Ratings | None],
 ) -> Coming | None:
     """The lines once ESPN has taken in `week`'s games, from its lines at `now`
     and the history before, or nothing where those lines do not read back
     into the model. `state_at` gives every weekly line live at a time, and
-    `inversions` keeps the inputs read back at each moment of each played week
-    between calls."""
+    `kept` holds what the gate read of each earlier moment of each played
+    week between calls."""
     weeks = list(range(week + 1, season.last_week + 1))
 
-    def inputs_at(at: float) -> Inversion | None:
-        if (week, at) not in inversions:
-            state = state_at(at)
-            inversions[(week, at)] = (
-                None if state is None or not weeks else invert(season, state, weeks)
-            )
-        return inversions[(week, at)]
+    def inverted(at: float) -> Inversion | None:
+        state = state_at(at)
+        return None if state is None or not weeks else invert(season, state, weeks)
 
-    current = inputs_at(now)
+    current = inverted(now)
     if current is None:
         return None
-    found = steps(season, week, now, full_passes(rewrites, season), inputs_at)
+
+    def ratings_at(at: float) -> Ratings | None:
+        if at == now:
+            return current
+        if (week, at) not in kept:
+            found = inverted(at)
+            kept[(week, at)] = (
+                None
+                if found is None
+                else Ratings(units=found["units"], defs=found["defs"])
+            )
+        return kept[(week, at)]
+
+    found = steps(season, week, now, full_passes(rewrites, season), ratings_at)
+    missing = {
+        club
+        for (club, w), (_, _, kickoff) in season.game.items()
+        if w <= week and kickoff + OVER <= now and w not in games.get(club, {})
+    }
     pending = {
-        club: to_come for club, to_come in found.pending.items() if to_come is not None
+        club: None if club in missing else to_come
+        for club, to_come in found.pending.items()
     }
     played = Played(
         week=week,
@@ -71,10 +87,16 @@ def coming_lines(
         last_rerating=now if found.last_rerating is None else found.last_rerating,
         now=now,
     )
-    predicted = predicted_inputs(current, season, played, pending, found.held)
-    lines: dict[tuple[int, int], tuple[Mapping[int, float], float]] = {}
+    predicted = predicted_inputs(
+        current,
+        season,
+        played,
+        {club: to_come for club, to_come in pending.items() if to_come is not None},
+        found.held,
+    )
+    lines: dict[tuple[int, int], Stats] = {}
     for later in weeks:
-        for player, line in project_week(season, predicted, later).items():
+        for player, (stats, _) in project_week(season, predicted, later).items():
             if season.pos(player) != K:
-                lines[(player, later)] = line
-    return Coming(week=week, lines=lines, pending=found.pending)
+                lines[(player, later)] = stats
+    return Coming(week=week, lines=lines, pending=pending)

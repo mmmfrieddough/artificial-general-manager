@@ -10,7 +10,6 @@ dependencies = [
     "fantasy-engine",
     "fantasy-state",
     "fantasy-telemetry",
-    "httpx>=0.28",
     "websockets>=15",
 ]
 

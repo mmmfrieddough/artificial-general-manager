@@ -10,7 +10,6 @@ from espn_fantasy import (
     SeasonState,
     SimulationOdds,
     SimulationRun,
-    StoredLine,
     TemplatePlayer,
     read_league_schedule,
     read_season_simulation,
@@ -151,6 +150,7 @@ async def test_the_template_season_files_each_line_by_source_and_split() -> None
             "statSplitTypeId": split,
             "scoringPeriodId": week,
             "proTeamId": 14,
+            "externalId": f"40177{week:04}",
             "stats": {"53": float(week)},
         }
 
@@ -188,12 +188,15 @@ async def test_the_template_season_files_each_line_by_source_and_split() -> None
 
     (request,) = seen
     assert request.url.path.endswith("/seasons/2026/segments/0/leaguedefaults/3")
-    assert read.results == {(1, 12): StoredLine(14, {"53": 12.0})}
-    assert read.projections == {
-        (1, 12): StoredLine(14, {"53": 12.0}),
-        (1, 13): StoredLine(14, {"53": 13.0}),
+    # The week's result alone: projections, another season's lines and an
+    # empty line are left out.
+    assert {
+        key: (line.pro_team_id, dict(line.components))
+        for key, line in read.results.items()
+    } == {(1, 12): (14, {53: 12.0})}
+    assert {player: dict(line.components) for player, line in read.totals.items()} == {
+        1: {53: 0.0}
     }
-    assert read.totals == {1: StoredLine(14, {"53": 0.0})}
     assert read.players[1].position_id == 3
 
 

@@ -22,7 +22,17 @@ from .matchups import (
     parse_league_schedule,
 )
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
-from .players import Player, parse_players, player_stat_filter
+from .players import (
+    _SOURCE_IDS,
+    _SPLIT_IDS,
+    Player,
+    StatHorizon,
+    StatKind,
+    StatLine,
+    _stat_line,
+    parse_players,
+    player_stat_filter,
+)
 from .rosters import Roster, parse_roster, parse_rosters
 from .teams import Team, parse_teams, simulation_odds
 from .transactions import (
@@ -507,34 +517,21 @@ def _lines(players: Iterable[Any], stat_id: str) -> dict[int, ProjectionLine]:
 
 
 @dataclass(frozen=True, slots=True)
-class StoredLine:
-    """A line ESPN keeps for a week or a season, and the club it filed it
-    under."""
-
-    pro_team_id: int | None
-    stats: Mapping[str, Any]
-
-
-@dataclass(frozen=True, slots=True)
 class TemplateSeason:
-    """Every line ESPN keeps for one season in its PPR league template."""
+    """Every result ESPN keeps for one season in its PPR league template."""
 
     players: Mapping[int, TemplatePlayer]
-    results: Mapping[tuple[int, int], StoredLine]
+    results: Mapping[tuple[int, int], StatLine]
     """By player and week, what each player did in each week played."""
 
-    projections: Mapping[tuple[int, int], StoredLine]
-    """By player and week, each week's projection as it last stood: for a week
-    played, as it stood at kickoff."""
-
-    totals: Mapping[int, StoredLine]
+    totals: Mapping[int, StatLine]
     """By player, his results summed over the season's weeks played."""
 
 
 async def read_template_season(
     http: EspnHttpClient, *, season: int, max_age: float
 ) -> TemplateSeason:
-    """Every player's stored lines for `season`, past seasons included: tens
+    """Every player's stored results for `season`, past seasons included: tens
     of megabytes for a season under way, since the template answers every
     week's results and projections at once. It needs no login."""
     answer = await http.get_json(
@@ -549,28 +546,26 @@ async def read_template_season(
 
     def parse(payload: Any) -> TemplateSeason:
         players: dict[int, TemplatePlayer] = {}
-        results: dict[tuple[int, int], StoredLine] = {}
-        projections: dict[tuple[int, int], StoredLine] = {}
-        totals: dict[int, StoredLine] = {}
+        results: dict[tuple[int, int], StatLine] = {}
+        totals: dict[int, StatLine] = {}
         for entry in payload["players"]:
             player = entry["player"]
             players[player["id"]] = _template_player(player)
             for record in player.get("stats") or ():
-                if record.get("seasonId") != season or not record.get("stats"):
+                if (
+                    record.get("seasonId") != season
+                    or not record.get("stats")
+                    or record.get("statSourceId") != _SOURCE_IDS[StatKind.ACTUAL]
+                    or record.get("statSplitTypeId") not in _SPLIT_IDS.values()
+                ):
                     continue
-                line = StoredLine(record.get("proTeamId"), record["stats"])
-                source, split = (
-                    record.get("statSourceId"),
-                    record.get("statSplitTypeId"),
-                )
-                week = record.get("scoringPeriodId")
-                if split == 1 and week:
-                    (results if source == 0 else projections)[(player["id"], week)] = (
-                        line
-                    )
-                elif split == 0 and source == 0:
+                line = _stat_line(record)
+                week = line.surface.scoring_period
+                if line.surface.horizon is StatHorizon.SEASON:
                     totals[player["id"]] = line
-        return TemplateSeason(players, results, projections, totals)
+                elif week:
+                    results[(player["id"], week)] = line
+        return TemplateSeason(players, results, totals)
 
     return _parsed(TEMPLATE_SEASON, answer.payload, parse)
 

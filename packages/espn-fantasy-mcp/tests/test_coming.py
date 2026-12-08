@@ -12,6 +12,7 @@ from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import PUBLIC_LIFETIME, PUBLIC_SOURCE
 from espn_fantasy_mcp.coming import PLAYED_MAX_AGE, _summary
 from fantasy_state import SqliteReadCache, connect
+from test_player_tools import Clock
 
 GAME = 401
 
@@ -36,14 +37,6 @@ def summary(*, final: bool) -> httpx.Response:
         "drives": {"previous": []},
     }
     return httpx.Response(200, json=body)
-
-
-class Clock:
-    def __init__(self) -> None:
-        self.now = 0.0
-
-    def __call__(self) -> float:
-        return self.now
 
 
 type Read = Callable[[bool], Awaitable[GameSummary | None]]

@@ -21,12 +21,23 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .projection_model import K_YD, L_TD, QB, RB, TE, WR, Inputs, Season, club_core
+from .promoted_line import (
+    ATTEMPTS,
+    CARRIES,
+    COMPLETIONS,
+    FUMBLES,
+    INTERCEPTIONS,
+    PASSING_TDS,
+    PASSING_YARDS,
+    RECEIVING_TDS,
+    RECEIVING_YARDS,
+    RECEPTIONS,
+    RUSHING_TDS,
+    RUSHING_YARDS,
+    TARGETS,
+)
 
 type Stats = Mapping[int, float]
-
-ATTEMPTS, COMPLETIONS, PASSING_YARDS, PASSING_TDS, INTERCEPTIONS = 0, 1, 3, 4, 20
-CARRIES, RUSHING_YARDS, RUSHING_TDS = 23, 24, 25
-RECEIVING_YARDS, RECEIVING_TDS, RECEPTIONS, TARGETS, FUMBLES = 42, 43, 53, 58, 68
 
 # Fitted on one season's moves by ESPN, each where no exact rule for the input
 # was recovered.
@@ -121,6 +132,10 @@ class Pending:
     typed_level: bool
     typed_defence: bool
 
+    @property
+    def to_come(self) -> bool:
+        return self.shares or self.rates or self.typed_level or self.typed_defence
+
 
 @dataclass(frozen=True, slots=True)
 class Played:
@@ -191,22 +206,36 @@ def predicted_inputs(
         return None if line is None else line[1]
 
     clubs = sorted(club for club in pending if week in played.games.get(club, {}))
+    histories = {
+        club: [played.games[club][w] for w in sorted(played.games[club]) if w <= week]
+        for club in clubs
+    }
+    units = {
+        club: [
+            u
+            for u in inputs["units"]
+            if u[0] == club and inputs["units"][u].get("weeks_fit")
+        ]
+        for club in clubs
+    }
+    surprises = {
+        club: played.games[club][week].passing_tds
+        + played.games[club][week].rushing_tds
+        - (projected[club][PASSING_TDS] + projected[club][RUSHING_TDS])
+        for club in clubs
+    }
     for club in clubs:
         steps = pending[club]
         game = played.games[club][week]
-        history = [
-            played.games[club][w] for w in sorted(played.games[club]) if w <= week
-        ]
+        history = histories[club]
         n = len(history)
         total = n * (n + 1) / 2.0
         tds = game.passing_tds + game.rushing_tds
         sums = projected[club]
-        surprise = tds - (sums[PASSING_TDS] + sums[RUSHING_TDS])
+        surprise = surprises[club]
         faced = game.opponent
         played_lines = lines[club]
-        for u in [
-            u for u in out["units"] if u[0] == club and out["units"][u].get("weeks_fit")
-        ]:
+        for u in units[club]:
             unit, base = out["units"][u], inputs["units"][u]
             m0, a0 = unit.get("m"), unit.get("a")
             if (
@@ -342,27 +371,22 @@ def predicted_inputs(
         if steps.shares:
             _shares(out, club, played_lines, game, sums, pos)
 
-    _carry_defences(inputs, out, played)
-    _rerate_defences(inputs, out, played, held)
-    league_try = _league_try(played)
     then = _league_drives(played, played.last_intake)
     now = _league_drives(played, played.now)
+    _carry_defences(inputs, out, played, then, now)
+    _rerate_defences(inputs, out, played, held)
+    league_try = _league_try(played)
     for club in clubs:
         steps = pending[club]
         game = played.games[club][week]
-        history = [
-            played.games[club][w] for w in sorted(played.games[club]) if w <= week
-        ]
-        units = [
-            u for u in out["units"] if u[0] == club and out["units"][u].get("weeks_fit")
-        ]
+        history = histories[club]
         if steps.rates:
-            for u in units:
-                _dropbacks(inputs, out, u, played, week, pos)
+            for u in units[club]:
+                _dropbacks(inputs, out, u, played, pos)
             tries = sum(g.two_point_tries for g in history)
             scored = sum(g.passing_tds + g.rushing_tds + g.other_tds for g in history)
             if league_try is not None and scored > 0:
-                for u in units:
+                for u in units[club]:
                     out["units"][u]["try"] = (
                         league_try[0] * (1 - league_try[1])
                         + league_try[1] * tries / scored
@@ -384,7 +408,7 @@ def predicted_inputs(
             plays = [g.scrimmage_plays + g.passing_tds + g.rushing_tds for g in history]
             if len(plays) >= 2:
                 change = _wmean(plays) - _wmean(plays[:-1])
-                for u in units:
+                for u in units[club]:
                     unit, base = out["units"][u], inputs["units"][u]
                     if "P" in unit and not _on_grid(base["P"] - PLAY_GRID, 0.5, 2e-6):
                         unit["P"] = base["P"] + PLAY_SLOPE * change
@@ -401,10 +425,7 @@ def predicted_inputs(
                 # and a review moves it by whole tenths.
                 typed = (before["D"] + then[1]) * then[0]
                 if _on_grid(typed, 0.1, 1e-5):
-                    projected_tds = (
-                        projected[club][PASSING_TDS] + projected[club][RUSHING_TDS]
-                    )
-                    surprise = game.passing_tds + game.rushing_tds - projected_tds
+                    surprise = surprises[club]
                     step = math.floor(TYPED_DEFENCE_STEP * surprise * 10 + 0.5) / 10
                     after["D"] = (round(typed, 1) + step) / now[0] - now[1]
     return out
@@ -426,10 +447,7 @@ def _typed_multiplier(value: float, earlier_drives: list[int]) -> bool:
         return False
     n = len(earlier_drives)
     one_drive = 0.1 * n / (n * (n + 1) / 2.0)
-    return (
-        abs(value - _wmean([float(d) for d in earlier_drives]) / 10.0)
-        > one_drive + 1e-6
-    )
+    return abs(value - _wmean(earlier_drives) / 10.0) > one_drive + 1e-6
 
 
 def _wmean(values: Sequence[float]) -> float:
@@ -563,7 +581,7 @@ def _shares(
         cw["pass_yards"] = cw["pass_yards"] + CLUB_YARDS * (
             game.passing_yards - sums[PASSING_YARDS]
         )
-        if sums[ATTEMPTS] > 0 and game.attempts > 0 and cw["att"] > 0:
+        if sums[ATTEMPTS] > 0 and game.attempts > 0:
             rate_gap = (
                 game.interceptions / game.attempts
                 - sums[INTERCEPTIONS] / sums[ATTEMPTS]
@@ -606,15 +624,17 @@ def _league_drives(played: Played, at: float) -> tuple[float, float] | None:
     return statistics.fmean(per_game), 10.0 * statistics.fmean(per_drive)
 
 
-def _carry_defences(inputs: Inputs, out: Inputs, played: Played) -> None:
+def _carry_defences(
+    inputs: Inputs,
+    out: Inputs,
+    played: Played,
+    then: tuple[float, float] | None,
+    now: tuple[float, float] | None,
+) -> None:
     """Every defence's TD number carried from the league's drives and TDs as of
-    the last pass that took games in to the games over now."""
+    the last pass that took games in, `then`, to the games over now."""
     if _league_games(played, played.last_intake) == _league_games(played, played.now):
         return
-    then, now = (
-        _league_drives(played, played.last_intake),
-        _league_drives(played, played.now),
-    )
     if then is None or now is None:
         return
     for defence, d in out["defs"].items():
@@ -699,12 +719,12 @@ def _dropbacks(
     out: Inputs,
     unit_key: tuple[int, int],
     played: Played,
-    week: int,
     pos: Callable[[int], int],
 ) -> None:
     """A quarterback's completion base, scramble rate and targets per attempt,
     each a blend of his prior and his season rate weighted by his dropbacks,
     and every receiver's catch base through his completions."""
+    week = played.week
     counts = played.passing.get((unit_key[1], week))
     if counts is None or counts.attempts <= 0:
         return

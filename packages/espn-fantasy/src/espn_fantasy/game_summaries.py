@@ -8,7 +8,8 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .transport import EspnHttpClient, EspnUnreadableError
+from .reads import _parsed
+from .transport import EspnHttpClient
 
 SITE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
 GAME_SUMMARY = "game_summary"
@@ -32,7 +33,6 @@ _SACK = frozenset({"Sack", "Sack Opp Fumble Recovery"})
 class ClubGame:
     """One club's side of a game."""
 
-    club: int
     opponent: int
     drives: int
     """Drives holding an offensive play or a field-goal try."""
@@ -46,7 +46,6 @@ class ClubGame:
     attempts: int
     completions: int
     carries: int
-    sacks: int
     passing_yards: float
     rushing_yards: float
     interceptions: int
@@ -58,7 +57,6 @@ class PasserGame:
     """A quarterback's counts from a game, with the plays another player
     snapped taken off and the trick passes thrown on his snaps put on."""
 
-    club: int
     attempts: int
     completions: int
     dropbacks: int
@@ -122,7 +120,7 @@ def _boxes(payload: Any) -> tuple[dict[int, _Box], dict[int, Touches]]:
                         for counter in (box.club, passer):
                             counter["attempts"] += int(attempts)
                             counter["completions"] += int(completions)
-                            counter["sacks"] += sacks
+                        passer["sacks"] += sacks
                         box.club["passing_yards"] += int(stats["YDS"])
                         box.club["interceptions"] += int(stats["INT"])
                         box.club["passing_tds"] += int(stats["TD"])
@@ -260,14 +258,13 @@ def parse_game_summary(payload: Any, quarterbacks: Collection[int]) -> GameSumma
                     credit["targets"] += named
 
     passer_games: dict[int, PasserGame] = {}
-    for club, box in boxes.items():
+    for box in boxes.values():
         for player, counts in box.passers.items():
             if player not in quarterbacks:
                 continue
             own = plays.get(player, Counter())
             attempts = counts["attempts"]
             passer_games[player] = PasserGame(
-                club=club,
                 attempts=attempts + own["attempts"],
                 completions=counts["completions"],
                 dropbacks=attempts
@@ -280,7 +277,6 @@ def parse_game_summary(payload: Any, quarterbacks: Collection[int]) -> GameSumma
             )
     clubs = {
         club: ClubGame(
-            club=club,
             opponent=opponent[club],
             drives=box.club["drives"],
             passing_tds=box.club["passing_tds"],
@@ -290,7 +286,6 @@ def parse_game_summary(payload: Any, quarterbacks: Collection[int]) -> GameSumma
             attempts=box.club["attempts"],
             completions=box.club["completions"],
             carries=box.club["carries"],
-            sacks=box.club["sacks"],
             passing_yards=float(box.club["passing_yards"]),
             rushing_yards=float(box.club["rushing_yards"]),
             interceptions=box.club["interceptions"],
@@ -333,12 +328,11 @@ async def read_game_summary(
         params={"event": str(game_id)},
         max_age=max_age,
     )
-    try:
-        return parse_game_summary(answer.payload, quarterbacks)
-    except (AttributeError, KeyError, TypeError, ValueError, StopIteration) as failure:
-        raise EspnUnreadableError(
-            GAME_SUMMARY, f"unusable body: {failure}"
-        ) from failure
+    return _parsed(
+        GAME_SUMMARY,
+        answer.payload,
+        lambda payload: parse_game_summary(payload, quarterbacks),
+    )
 
 
 async def read_scoreboard(
@@ -356,7 +350,4 @@ async def read_scoreboard(
         },
         max_age=max_age,
     )
-    try:
-        return parse_scoreboard(answer.payload)
-    except (AttributeError, KeyError, TypeError, ValueError) as failure:
-        raise EspnUnreadableError(SCOREBOARD, f"unusable body: {failure}") from failure
+    return _parsed(SCOREBOARD, answer.payload, parse_scoreboard)

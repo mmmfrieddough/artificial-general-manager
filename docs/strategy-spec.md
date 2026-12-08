@@ -388,11 +388,16 @@ next day or two, and a result can move them a long way. Every projection a read
 shows carries its freshness, which says whether it has taken in that game.
 
 - A settled game's result is in, and its players' projections are planned on.
+- `likely fresh` means the result has very probably landed, though ESPN has
+  sometimes added to it the next day. Plan on it, and recheck before a binding
+  deadline where a small move would change the answer.
 - `not played`, `stale`, `likely stale` and `unclear` mean the projection may
   not reflect the game yet. This procedure applies: treat the number as
   degraded comparison data, commit no decision that turns on it while waiting
   costs nothing, and where a deadline forces one, disclose that the projection
   predates the game.
+- A kicker's projection updates later than the rest of his game's, so it
+  carries its own verdict.
 
 The agent never estimates where a projection will land.
 

@@ -1135,7 +1135,7 @@ def test_a_club_the_history_cannot_place_is_unclear_and_gets_no_estimate(
         monkeypatch,
         Coming(
             week=GAME_WEEK,
-            lines={(DETROIT_RECEIVER, 6): ({53: 7.0, 42: 90.0}, 16.0)},
+            lines={(DETROIT_RECEIVER, 6): {53: 7.0, 42: 90.0}},
             pending={DETROIT: None},
         ),
     )
@@ -1211,6 +1211,44 @@ def test_the_coming_projections_are_figured_once_for_each_read_of_the_history(
 
 
 @pytest.mark.usefixtures("configured")
+def test_callers_while_they_are_figured_wait_even_after_one_gives_up(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The first projections an installation figures take most of a minute, and
+    # a call the runtime stops waiting for should leave them to the next.
+    read_at(LAST_READ)
+    asked: list[float] = []
+
+    async def slow(*args: Any, now: float, **kwargs: Any) -> Coming | None:
+        asked.append(now)
+        await anyio.sleep(0.1)
+        return Coming(week=GAME_WEEK, lines={}, pending={DETROIT: TO_COME})
+
+    monkeypatch.setattr(espn_fantasy_mcp, "coming_projections", slow)
+    shared = server(serving(*week_players()), now=AFTER_THE_GAME)
+    asking = {"player_ids": [DETROIT_RECEIVER], "weeks": [6]}
+    found: list[Any] = []
+
+    async def ask() -> None:
+        result = await shared.call_tool("espn_get_projections", asking)
+        assert isinstance(result, CallToolResult)
+        assert result.structured_content is not None
+        found.append(result.structured_content["result"][0]["freshness"])
+
+    async def run() -> None:
+        with anyio.move_on_after(0.02):
+            await ask()
+        async with anyio.create_task_group() as group:
+            group.start_soon(ask)
+            group.start_soon(ask)
+
+    anyio.run(run)
+
+    assert asked == [LAST_READ.timestamp()]
+    assert found == [{"6": "likely stale"}, {"6": "likely stale"}]
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_settled_week_is_not_figured_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1261,9 +1299,9 @@ def test_an_estimate_is_espns_coming_line_scored_by_this_leagues_rules(
         Coming(
             week=GAME_WEEK,
             lines={
-                (DETROIT_RECEIVER, 6): ({53: 7.0, 42: 90.0}, 99.0),
-                (DETROIT_RECEIVER, 7): ({53: 6.0, 42: 80.0}, 99.0),
-                (CHIEFS_RECEIVER, 7): ({53: 9.0, 42: 120.0}, 99.0),
+                (DETROIT_RECEIVER, 6): {53: 7.0, 42: 90.0},
+                (DETROIT_RECEIVER, 7): {53: 6.0, 42: 80.0},
+                (CHIEFS_RECEIVER, 7): {53: 9.0, 42: 120.0},
             },
             pending={DETROIT: TO_COME, KANSAS_CITY: LANDED},
         ),
@@ -1286,7 +1324,7 @@ def test_no_estimate_unasked(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch,
         Coming(
             week=GAME_WEEK,
-            lines={(DETROIT_RECEIVER, 6): ({53: 7.0, 42: 90.0}, 16.0)},
+            lines={(DETROIT_RECEIVER, 6): {53: 7.0, 42: 90.0}},
             pending={DETROIT: TO_COME},
         ),
     )

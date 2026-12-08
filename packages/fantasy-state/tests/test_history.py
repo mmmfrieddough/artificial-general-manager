@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fantasy_engine.projection_steps import Change
 from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
@@ -17,7 +18,6 @@ from fantasy_state import (
     Fact,
     PlayerChange,
     ProjectionChange,
-    Rewrite,
     Run,
     SimulationChange,
     SourceState,
@@ -178,15 +178,18 @@ def test_reads_the_weekly_lines_standing_at_a_moment(tmp_path: Path) -> None:
     read(log, 3.0, week(10, 4, '{"53":8}'))
 
     # Each line with the club as of the read that saw it; a withdrawn line and
-    # the weeks up to the one named are left out.
-    assert log.weekly_lines(season=2026, at=2.0, after_week=3) == {
+    # the weeks outside the ones named are left out.
+    assert log.weekly_lines(season=2026, at=2.0, weeks=range(4, 6)) == {
         (10, 4): WeeklyLine({53: 7}, 2.0, 8),
         (10, 5): WeeklyLine({53: 5}, 1.0, 3),
     }
+    assert log.weekly_lines(season=2026, at=2.0, weeks=range(3, 4)) == {
+        (12, 3): WeeklyLine({53: 1}, 1.0, None),
+    }
     assert log.weekly_rewrites(season=2026, since=1.5, until=3.0) == (
-        Rewrite(10, 4, 2.0),
-        Rewrite(11, 4, 2.0),
-        Rewrite(10, 4, 3.0),
+        Change(10, 4, 2.0),
+        Change(11, 4, 2.0),
+        Change(10, 4, 3.0),
     )
     assert log.weekly_rewrites(season=2026, since=0.0, until=1.0) == ()
 
