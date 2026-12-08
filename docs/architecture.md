@@ -686,10 +686,13 @@ Responsibilities:
 - ESPN's records in the engine's terms, such as a player's position and the
   game his lock is read from, so the reference and Fantasy Tools decide lineups
   from the same reading.
+- the season model's stages, from the league as read to the season the engine
+  plays out, so the reference's season odds and the agent's runs of the model
+  are one calculation.
 
-It does not fetch providers, expose model-facing schemas, choose prompt
-content, or perform fantasy calculations. SQLite is the initial deployment
-implementation; an internal network service is not.
+It does not expose model-facing schemas or choose prompt content, and the
+season model's stages call the engine for every calculation they make. SQLite is
+the initial deployment implementation; an internal network service is not.
 
 ### 3.15 `fantasy-telemetry` shared logging
 
@@ -771,7 +774,7 @@ fantasy-data-mcp ───imports──> fantasy-data + fantasy-state compositio
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-recorder ──imports──> espn-fantasy + fantasy-state
-fantasy-state ────imports──> espn-fantasy + fantasy-engine (its types)
+fantasy-state ────imports──> espn-fantasy + fantasy-engine
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine
 every service ─────imports──> fantasy-telemetry

@@ -27,9 +27,13 @@ from fantasy_reference import (
     Snapshot,
     SourceNote,
 )
-from fantasy_reference.assembly import PLAYER_FIGURES, RecentSurprises, Surprise
+from fantasy_reference.assembly import (
+    PLAYER_FIGURES,
+    RecentSurprises,
+    SeasonOutlook,
+    Surprise,
+)
 from fantasy_reference.render import render
-from fantasy_reference.season import SeasonOutlook
 from fantasy_reference.tape import CAP, material
 from sample_league import (
     RUN_AT,

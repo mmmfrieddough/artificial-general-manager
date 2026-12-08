@@ -53,6 +53,7 @@ from .players import (
 from .reads import (
     LAST_PROJECTED_WEEK,
     NFL_SCHEDULE_MAX_AGE,
+    WEEK_PROJECTIONS_MAX_AGE,
     ActivityStore,
     HeldFeed,
     PlayerRead,
@@ -82,6 +83,7 @@ from .reads import (
     read_template_players,
     read_template_projections,
     read_transactions,
+    read_week_projections,
 )
 from .rosters import Roster, RosterEntry
 from .stats import STAT_NAMES, stat_name
@@ -149,6 +151,7 @@ __all__ = [
     "POSITION_NAMES",
     "STAT_NAMES",
     "WAIVER_CLAIM",
+    "WEEK_PROJECTIONS_MAX_AGE",
     "AcquisitionRules",
     "AcquisitionWriteRefusal",
     "ActivityMessage",
@@ -252,6 +255,7 @@ __all__ = [
     "read_template_players",
     "read_template_projections",
     "read_transactions",
+    "read_week_projections",
     "replace_json",
     "resolutions",
     "simulation_odds",

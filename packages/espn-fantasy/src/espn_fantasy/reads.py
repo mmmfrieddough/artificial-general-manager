@@ -66,6 +66,10 @@ pro-team abbreviation, the bye week, and the game a team plays in a week. A
 flexed kickoff is the only one of the three that moves inside a season, and it
 moves days ahead of the game rather than hours."""
 
+WEEK_PROJECTIONS_MAX_AGE = 900.0
+"""Seconds a later week's projections are used for before they are asked for
+again, since ESPN moves those in batches rather than minute by minute."""
+
 DEFAULT_POOL_LIMIT = 50
 """A filter carrying no bound returns the entire pool, several megabytes of it."""
 
@@ -312,6 +316,28 @@ async def read_players(
         players=_parsed(PLAYERS, answer.payload, parse_players),
         scoring_period=scoring_period,
         age_seconds=answer.age,
+    )
+
+
+async def read_week_projections(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    week: int,
+    max_age: float = WEEK_PROJECTIONS_MAX_AGE,
+) -> PlayerRead:
+    """Every rostered player's projection for one week. Asked for by pool
+    status rather than by id, so a roster move elsewhere in the league leaves
+    the read where it was."""
+    return await read_players(
+        http,
+        season=season,
+        league_id=league_id,
+        scoring_period=week,
+        pool_statuses=("ONTEAM",),
+        limit=None,
+        max_age=max_age,
     )
 
 
