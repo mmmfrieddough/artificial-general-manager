@@ -25,14 +25,15 @@ tools, and the system is that suite. It is an agent so that its reasoning, not
 rules written in code, makes the judgment calls.
 
 - **Tools** show every state a manager might need, carry out every action a
-  manager can take, and do the work a program does better. Otherwise they are
+  manager can take, and do the work a program does better. By default they are
   plain. A tool over an ESPN request wraps it one to one, does no processing or
   gatekeeping the agent cannot drill beneath, and leaves refusing a bad input to
   ESPN. The suite exposes what ESPN offers rather than a tool for each task. A
-  tool holds no opinion or procedure, computes what it is asked even where that
-  looks useless and warns instead of refusing, and takes as an input anything
-  it would read from live state, defaulting to that state. Within the scope of
-  the fantasy game, nothing is limited artificially.
+  tool holds no opinion or procedure, never refuses a request it could answer
+  because it looks useless, warning at most, and takes as an input anything it
+  would read from live state, defaulting to that state. A tool departs from
+  these defaults only for a stated reason. Within the scope of the fantasy game,
+  nothing is limited artificially.
 - **Skills, the operating contract, and the strategy** are the agent.
   Procedure, opinion, and judgment live there, as prose the agent reasons with.
 - **The reference** is the agent's homepage and background, and everything it

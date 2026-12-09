@@ -19,22 +19,25 @@ would otherwise be brittle rules to write and maintain.
   the fantasy league to the NFL itself; they carry out every action a manager
   can take; and they do the work a program does better, such as repeating or
   looping an action, moving large data between tools, and searching.
-- **A tool is otherwise plain.** It offers the lowest level of access, even
+- **By default, a tool is plain.** It offers the lowest level of access, even
   where it also offers a higher one. One over an ESPN request wraps it one to
   one: it can filter and offer optional outputs, but it does no processing or
   gatekeeping the agent cannot drill beneath, and where ESPN would refuse a bad
   input it leaves the refusal to ESPN rather than spending a call to
   anticipate it. The suite exposes what ESPN offers rather than a tool for
-  each task.
-- **Within the fantasy game, nothing is limited artificially.** Asked for
-  something that looks useless or impossible, a tool computes it and attaches a
-  warning. Any input it would read from live state can also be passed in, and
+  each task. A tool can depart from this where there is a stated reason to;
+  what the default rules out is drifting into guards, or into a tool's own way
+  of doing what ESPN's API already does.
+- **Within the fantasy game, nothing is limited artificially.** A tool never
+  refuses a request it could answer because the request looks useless or
+  impossible. The most it does is warn, and most such requests need no warning
+  either. Any input it would read from live state can also be passed in, and
   is never required.
-- **Skills and the operating guidance are the agent.** A skill is the
-  checklist an expert runs through for one task, started by the owner, by the
-  agent, or by an event or a job. The operating contract and the strategy are
-  the rest of the agent's mind. Procedure, opinion, and judgment live here, as
-  prose the agent reasons with, never in a tool.
+- **Skills and the operating guidance are the agent.** A skill is know-how the
+  agent brings to a task, such as the checklist an expert runs through, started
+  by the owner, by the agent, or by an event or a job. The operating contract
+  and the strategy are the rest of the agent's mind. Procedure, opinion, and
+  judgment live here, as prose the agent reasons with, never in a tool.
 - **The reference sits between the two.** It is the homepage: headlines and
   summaries at a glance, with the detail one read away. It is also the
   background an expert carries without thinking about it, the state of the NFL
