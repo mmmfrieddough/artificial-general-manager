@@ -2,15 +2,24 @@
 rule that moves an input the wrong way."""
 
 import copy
+import math
+from collections.abc import Mapping
 
 import pytest
 from fantasy_engine.projection_model import Inputs, Season
 from fantasy_engine.projection_update import (
     CARRY_STEP,
     CATCH_SCALE,
+    FIELD_GOAL_VENUE,
+    KICK_VALUE,
+    KICK_WINDOW,
+    PRESEASON_FIELD_GOALS,
     QUARTERBACK_CATCH,
+    TYPED_FIELD_GOAL_BLEND,
+    TYPED_FIELD_GOALS,
     TYPED_LEVEL_STEP,
     Game,
+    Kick,
     Passing,
     Pending,
     Played,
@@ -19,6 +28,7 @@ from fantasy_engine.projection_update import (
 )
 from projection_league import (
     CLUBS,
+    KICKER,
     QB,
     RB1,
     RB2,
@@ -37,6 +47,7 @@ QUARTERBACK = player(CLUB, QB)
 NONE = Pending(shares=False, rates=False, typed_level=False, typed_defence=False)
 ALL = Pending(shares=True, rates=True, typed_level=True, typed_defence=True)
 DRIVES = 11
+FIELD_GOALS = 2
 # The club's week-3 lines: projected at kickoff, then what each player did.
 KICKOFF: dict[int, Stats] = {
     QB: {0: 33.0, 1: 21.0, 3: 230.0, 4: 1.5, 20: 0.8, 23: 3.0, 24: 15.0, 25: 0.2},
@@ -58,7 +69,14 @@ RESULT: dict[int, Stats] = {
 }
 
 
-def game(week: int, opponent: int, over_at: float, drives: int) -> Game:
+def game(
+    week: int,
+    opponent: int,
+    over_at: float,
+    drives: int,
+    field_goals: int,
+    kicks: tuple[Kick, ...],
+) -> Game:
     """Two passing TDs and one rushing on 34 attempts and 25 carries."""
     return Game(
         week=week,
@@ -76,10 +94,17 @@ def game(week: int, opponent: int, over_at: float, drives: int) -> Game:
         rushing_yards=105.0,
         interceptions=1,
         scrimmage_plays=63,
+        field_goal_attempts=field_goals,
+        field_goals=kicks,
     )
 
 
-def games(season: Season, drives: int) -> dict[int, dict[int, Game]]:
+def games(
+    season: Season,
+    drives: int,
+    field_goals: int,
+    kicks: Mapping[tuple[int, int], tuple[Kick, ...]],
+) -> dict[int, dict[int, Game]]:
     out: dict[int, dict[int, Game]] = {}
     for week, pairs in schedule().items():
         if week > WEEK:
@@ -87,16 +112,27 @@ def games(season: Season, drives: int) -> dict[int, dict[int, Game]]:
         for home, away in pairs:
             for club, opponent in ((home, away), (away, home)):
                 over = season.game[(club, week)][2] + 12600.0
-                own = drives if (club, week) == (CLUB, WEEK) else DRIVES
-                out.setdefault(club, {})[week] = game(week, opponent, over, own)
+                own = (
+                    (drives, field_goals)
+                    if (club, week) == (CLUB, WEEK)
+                    else (DRIVES, FIELD_GOALS)
+                )
+                out.setdefault(club, {})[week] = game(
+                    week, opponent, over, *own, kicks.get((club, week), ())
+                )
     return out
 
 
 def played(
-    season: Season, *, intake_pending: bool = False, drives: int = DRIVES
+    season: Season,
+    *,
+    intake_pending: bool = False,
+    drives: int = DRIVES,
+    field_goals: int = FIELD_GOALS,
+    kicks: Mapping[tuple[int, int], tuple[Kick, ...]] | None = None,
 ) -> Played:
     """The week-3 games over, every pass so far taken in unless the last game's
-    intake is pending."""
+    intake is pending. `kicks` are by club and week."""
     over = season.game[(CLUB, WEEK)][2] + 12600.0
     results: dict[tuple[int, int], tuple[int, Stats]] = {}
     for week in (1, 2):
@@ -109,13 +145,14 @@ def played(
     last = over - 3600.0 if intake_pending else over + 3600.0
     return Played(
         week=WEEK,
-        games=games(season, drives),
+        games=games(season, drives, field_goals, kicks or {}),
         passing=passing,
         results=results,
         pregame={player(CLUB, slot): (CLUB, line) for slot, line in KICKOFF.items()},
         fumble_history={player(CLUB, RB1): (600.0, 3.0)},
         last_intake=last,
         last_rerating=last,
+        last_kicker_rerating=last,
         now=over + 7200.0,
     )
 
@@ -267,3 +304,118 @@ def test_a_fumble_moves_a_running_back_through_his_fumbles_since_2022() -> None:
     assert out["phi"][back] > inputs["phi"][back]
     unchanged = player(CLUB, RB2)
     assert out["phi"][unchanged] == pytest.approx(inputs["phi"][unchanged])
+
+
+KICKER_ID = player(CLUB, KICKER)
+SHARES = Pending(shares=True, rates=False, typed_level=False, typed_defence=False)
+REVIEW = Pending(shares=False, rates=False, typed_level=True, typed_defence=False)
+# Two tries in 11 drives in each game before, five in 11 in the played one.
+RULE = 10.0 * (1 * 2 / 11 + 2 * 2 / 11 + 3 * 5 / 11) / 6
+
+
+def kicking(inputs: Inputs, level: float) -> Inputs:
+    """The club's kicker on a field-goal level, at his club's drive multiplier."""
+    out = copy.deepcopy(inputs)
+    m = next(u["m"] for (c, _), u in out["units"].items() if c == CLUB and u["m"])
+    assert m is not None
+    out["kickers"][(CLUB, KICKER_ID)] = {
+        "q": 0.85,
+        "home": m * (level + FIELD_GOAL_VENUE),
+        "away": m * (level - FIELD_GOAL_VENUE),
+    }
+    return out
+
+
+def field_goal_level(inputs: Inputs) -> float:
+    kin = inputs["kickers"][(CLUB, KICKER_ID)]
+    assert kin["home"] is not None and kin["away"] is not None
+    m = (kin["home"] - kin["away"]) / (2 * FIELD_GOAL_VENUE)
+    return (kin["home"] + kin["away"]) / (2 * m)
+
+
+def test_a_computed_field_goal_level_follows_its_games_and_a_typed_one_holds() -> None:
+    season, inputs = setup()
+    moved = played(season, field_goals=5)
+    computed = predicted_inputs(kicking(inputs, 1.7234), season, moved, {CLUB: SHARES})
+    typed = predicted_inputs(kicking(inputs, 1.8), season, moved, {CLUB: SHARES})
+    assert field_goal_level(computed) == pytest.approx(RULE)
+    assert field_goal_level(typed) == pytest.approx(1.8)
+
+
+def test_the_review_moves_a_field_goal_level_to_the_typed_regimes_expected_one() -> (
+    None
+):
+    season, inputs = setup()
+    odds = (
+        TYPED_FIELD_GOALS[0]
+        + TYPED_FIELD_GOALS[1]
+        + TYPED_FIELD_GOALS[2] * abs(RULE - PRESEASON_FIELD_GOALS)
+    )
+    kept = 1.0 / (1.0 + math.exp(-odds))
+    value = round(
+        TYPED_FIELD_GOAL_BLEND[0] * RULE
+        + TYPED_FIELD_GOAL_BLEND[1] * PRESEASON_FIELD_GOALS
+        + TYPED_FIELD_GOAL_BLEND[2] * 1.8,
+        1,
+    )
+    out = predicted_inputs(
+        kicking(inputs, 1.8), season, played(season, field_goals=5), {CLUB: REVIEW}
+    )
+    assert field_goal_level(out) == pytest.approx(kept * value + (1 - kept) * RULE)
+
+
+def value(kick: Kick) -> float:
+    return (
+        KICK_VALUE[0] * kick.made
+        + KICK_VALUE[1] * kick.distance
+        + KICK_VALUE[2] * kick.distance**2
+    )
+
+
+def test_every_kickers_skill_moves_with_the_kicks_since_its_last_rerating() -> None:
+    season, inputs = setup()
+    other = player(2, KICKER)
+    before = (Kick(KICKER_ID, 40, True), Kick(other, 50, False))
+    since = Kick(KICKER_ID, 30, True)
+    # Week 2's kicks are in the lines, the played week's are not.
+    moved = played(
+        season,
+        intake_pending=True,
+        kicks={(CLUB, 2): before[:1], (2, 2): before[1:], (CLUB, WEEK): (since,)},
+    )
+
+    out = predicted_inputs(inputs, season, moved, {})
+
+    then = (value(before[0]) + value(before[1])) / 2
+    now = (value(before[0]) + value(before[1]) + value(since)) / 3
+    own = (
+        (KICK_WINDOW - 2) * now
+        + value(before[0])
+        + value(since)
+        - (KICK_WINDOW - 1) * then
+        - value(before[0])
+    ) / KICK_WINDOW
+    theirs = (KICK_WINDOW - 1) * (now - then) / KICK_WINDOW
+    q = inputs["kickers"]
+    assert out["kickers"][(CLUB, KICKER_ID)]["q"] == pytest.approx(
+        q[(CLUB, KICKER_ID)]["q"] + own
+    )
+    assert out["kickers"][(2, other)]["q"] == pytest.approx(q[(2, other)]["q"] + theirs)
+
+
+def test_past_forty_tries_a_kickers_skill_weighs_only_his_own() -> None:
+    season, inputs = setup()
+    before = tuple(Kick(KICKER_ID, 30 + i % 20, i % 4 > 0) for i in range(40))
+    since = Kick(KICKER_ID, 55, False)
+    moved = played(
+        season,
+        intake_pending=True,
+        kicks={(CLUB, 1): before[:20], (CLUB, 2): before[20:], (CLUB, WEEK): (since,)},
+    )
+
+    out = predicted_inputs(inputs, season, moved, {})
+
+    own = sum(value(k) for k in before)
+    step = (KICK_WINDOW * (own + value(since)) / 41 - own) / KICK_WINDOW
+    q = inputs["kickers"][(CLUB, KICKER_ID)]["q"]
+    assert out["kickers"][(CLUB, KICKER_ID)]["q"] == pytest.approx(q + step)

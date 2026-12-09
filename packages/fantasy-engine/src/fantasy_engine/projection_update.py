@@ -4,9 +4,10 @@ model inputs read back from its current lines.
 
 A club's game reaches its later-week lines in the steps `Pending` names. The
 defences' yardage numbers are re-rated for the whole league at every rate
-pass, and their touchdown numbers carried to the league's scale at every pass
-that takes games in. A step already in the lines is never applied again:
-applying one twice misses by more than leaving every step out.
+pass, their touchdown numbers carried to the league's scale at every pass
+that takes games in, and every kicker's skill re-rated against the league's
+kicks. A step already in the lines is never applied again: applying one twice
+misses by more than leaving every step out.
 """
 
 import copy
@@ -58,6 +59,11 @@ CARRY_STEP = 0.3  # of the gap between a carry share and the game's
 RUSHING_TD_RATE = {QB: 0.05, RB: 0.1, WR: 0.05, TE: 0.0}
 RECEIVING_TD_RATE = {RB: 0.05, WR: 0.05, TE: 0.05}
 YARDS_PER_CARRY = {QB: 0.012, RB: 0.002129155557486948, WR: 0.0225, TE: 0.0325028}
+# Whether a review leaves a club's field-goal level typed: logistic odds on a
+# constant, its being typed before, and the rule's distance from the preseason
+# level. A typed value blends the rule, the preseason level and the old value.
+TYPED_FIELD_GOALS = (-2.633128350702413, 0.48385061682026675, 5.443837720403104)
+TYPED_FIELD_GOAL_BLEND = (0.5, 0.3, 0.2)
 
 # Recovered exactly, or clean, from ESPN's lines.
 TARGET_STEP, TARGET_SCALE, TARGET_SHRINK = 1.0 / 3.0, 30.0, 12.0
@@ -79,6 +85,10 @@ RERATING: Mapping[Literal["dR", "dC", "dY"], float] = {
 }
 FUMBLE_DEFAULT = {RB: 0.008596493, WR: 0.018296964, TE: 0.012168233}
 FUMBLE_CAP = 0.02
+FIELD_GOAL_VENUE = 0.03  # a kicker's home attempts sit this far over his club's level
+PRESEASON_FIELD_GOALS = 1.911635
+KICK_VALUE = (0.4, -0.002904901991, 9.141131395e-05)  # per make, yard, square yard
+KICK_WINDOW = 40  # own tries a kicker's skill weighs beside the league's mean
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +112,16 @@ class Game:
     rushing_yards: float
     interceptions: int
     scrimmage_plays: int
+    field_goal_attempts: int
+    field_goals: tuple["Kick", ...]
+    """Each try whose kicker and distance are known."""
+
+
+@dataclass(frozen=True, slots=True)
+class Kick:
+    kicker: int
+    distance: int
+    made: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,13 +141,14 @@ class Pending:
     """The steps of a club's game ESPN has still to run."""
 
     shares: bool
-    """Shares, volume, the club's free pass inputs and fumble rates."""
+    """Shares, volume, the club's free pass inputs, fumble rates and computed
+    field-goal level."""
 
     rates: bool
     """Rates, and the game's part of the league's re-rating."""
 
     typed_level: bool
-    """The club's touchdown level, where ESPN typed it."""
+    """The club's touchdown and field-goal levels, where ESPN typed them."""
 
     typed_defence: bool
     """The touchdown number of the defence the club faced."""
@@ -141,9 +162,10 @@ class Pending:
 class Played:
     """The league's games and results as of the moment predicted from.
 
-    `last_intake` and `last_rerating` are when the last pass that took games
-    in and the last one that re-rated the defences started: the league terms
-    in the lines were set as of them."""
+    `last_intake`, `last_rerating` and `last_kicker_rerating` are when the
+    last pass that took games in, the last one that re-rated the defences and
+    the last one that re-rated the kickers started: the league terms in the
+    lines were set as of them."""
 
     week: int
     games: Mapping[int, Mapping[int, Game]]
@@ -165,6 +187,7 @@ class Played:
 
     last_intake: float
     last_rerating: float
+    last_kicker_rerating: float
     now: float
 
 
@@ -370,7 +393,10 @@ def predicted_inputs(
                     )
         if steps.shares:
             _shares(out, club, played_lines, game, sums, pos)
+        if steps.shares or steps.typed_level:
+            _field_goals(inputs, out, club, history, units[club], steps)
 
+    _kicker_skill(inputs, out, played)
     then = _league_drives(played, played.last_intake)
     now = _league_drives(played, played.now)
     _carry_defences(inputs, out, played, then, now)
@@ -429,6 +455,91 @@ def predicted_inputs(
                     step = math.floor(TYPED_DEFENCE_STEP * surprise * 10 + 0.5) / 10
                     after["D"] = (round(typed, 1) + step) / now[0] - now[1]
     return out
+
+
+def _field_goals(
+    inputs: Inputs,
+    out: Inputs,
+    club: int,
+    history: Sequence[Game],
+    units: Sequence[tuple[int, int]],
+    steps: Pending,
+) -> None:
+    """A club's kickers' attempts once its game is in: a computed field-goal
+    level follows the rule over its games, a typed one holds, and at the
+    review the level takes its expected value over whether the review leaves
+    it typed."""
+    rule = 10.0 * _wmean([g.field_goal_attempts / g.drives for g in history])
+    multipliers = [m for u in units if (m := out["units"][u].get("m")) is not None]
+    for (owner, kicker), kin in out["kickers"].items():
+        base = inputs["kickers"][(owner, kicker)]
+        home, away = base["home"], base["away"]
+        if owner != club or home is None or away is None:
+            continue
+        multiplier = (home - away) / (2 * FIELD_GOAL_VENUE)
+        if multiplier <= 0:
+            continue
+        level = (home + away) / (2 * multiplier)
+        typed = _on_grid(level, 0.1, 2e-5) or abs(level - PRESEASON_FIELD_GOALS) < 2e-5
+        if steps.typed_level:
+            odds = (
+                TYPED_FIELD_GOALS[0]
+                + TYPED_FIELD_GOALS[1] * typed
+                + TYPED_FIELD_GOALS[2] * abs(rule - PRESEASON_FIELD_GOALS)
+            )
+            kept = 1.0 / (1.0 + math.exp(-odds))
+            value = round(
+                TYPED_FIELD_GOAL_BLEND[0] * rule
+                + TYPED_FIELD_GOAL_BLEND[1] * PRESEASON_FIELD_GOALS
+                + TYPED_FIELD_GOAL_BLEND[2] * level,
+                1,
+            )
+            level = kept * value + (1.0 - kept) * rule
+        elif not typed:
+            level = rule
+        multiplier = multipliers[0] if multipliers else multiplier
+        kin["home"] = multiplier * (level + FIELD_GOAL_VENUE)
+        kin["away"] = multiplier * (level - FIELD_GOAL_VENUE)
+
+
+def _kicker_skill(inputs: Inputs, out: Inputs, played: Played) -> None:
+    """Every kicker's skill, re-rated from the kicks in the lines to every kick
+    over by now. His skill times the window is the league's mean kick value for
+    each of the window's tries he has not kicked, plus his own kicks' values and
+    a constant of his own; past the window it weighs his own alone, an assumed
+    form."""
+    before = _kick_terms(played, played.last_kicker_rerating)
+    after = _kick_terms(played, played.now)
+    for (owner, kicker), kin in out["kickers"].items():
+        kin["q"] = (
+            inputs["kickers"][(owner, kicker)]["q"]
+            + (after(kicker) - before(kicker)) / KICK_WINDOW
+        )
+
+
+def _kick_terms(played: Played, at: float) -> Callable[[int], float]:
+    """A kicker's skill times the window, less his own constant, from the
+    kicks of games over by `at`."""
+    tries: defaultdict[int, list[float]] = defaultdict(list)
+    for club in played.games:
+        for game in _over(played, club, at):
+            for kick in game.field_goals:
+                tries[kick.kicker].append(
+                    KICK_VALUE[0] * kick.made
+                    + KICK_VALUE[1] * kick.distance
+                    + KICK_VALUE[2] * kick.distance**2
+                )
+    values = [v for own in tries.values() for v in own]
+    league = sum(values) / len(values) if values else 0.0
+
+    def terms(kicker: int) -> float:
+        own = tries.get(kicker, [])
+        n = len(own)
+        if n <= KICK_WINDOW:
+            return (KICK_WINDOW - n) * league + sum(own)
+        return KICK_WINDOW * sum(own) / n
+
+    return terms
 
 
 def _yards_base(inputs: Inputs, club: int, quarterback: int, player: int) -> float:

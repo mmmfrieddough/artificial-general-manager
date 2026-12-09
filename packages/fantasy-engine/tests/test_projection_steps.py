@@ -16,6 +16,7 @@ from fantasy_engine.projection_steps import (
     Change,
     Pass,
     full_passes,
+    kickers_rerated,
     moved_defences,
     rerated,
     retyped,
@@ -54,6 +55,7 @@ def inputs(
     d: dict[int, float],
     d_r: dict[int, float],
     d_c: float = 0.0,
+    q: float = 0.0,
 ) -> Inputs:
     units: dict[tuple[int, int], Unit] = {
         (c, 100 + c): {"weeks_fit": 3, "a": a, "m": 1.0} for c, a in levels.items()
@@ -70,7 +72,9 @@ def inputs(
         "phi": {},
         "kret": {},
         "pret": {},
-        "kickers": {},
+        "kickers": {
+            (c, c): {"q": 0.8 + c / 100 + q, "home": None, "away": None} for c in CLUBS
+        },
         "cw": {},
         "dst": {},
         "dst_line_rank": {},
@@ -124,6 +128,12 @@ def test_a_review_types_a_level_for_a_club_the_pass_did_not_take_in() -> None:
     assert not retyped(before, after, taken_in={5})
 
 
+def test_a_kicker_rerating_moves_most_kickers_skill() -> None:
+    before = inputs(LEVELS, ZERO, ZERO)
+    assert kickers_rerated(before, inputs(LEVELS, ZERO, ZERO, q=0.002))
+    assert not kickers_rerated(before, inputs(LEVELS, ZERO, ZERO, q=1e-9))
+
+
 def test_only_defences_off_the_common_rescaling_moved() -> None:
     d = {c: 0.1 * (c % 7) - 0.3 for c in CLUBS}
     # Every defence rescaled by 1.01 plus 0.02, and two moved besides.
@@ -142,9 +152,12 @@ def test_each_step_lands_with_the_pass_that_carries_it() -> None:
     d = {c: 0.1 * (c % 7) - 0.3 for c in CLUBS}
     moved_r = {c: 0.01 * c for c in CLUBS}
     base = inputs(LEVELS, d, ZERO)
-    after_rating = inputs(LEVELS, d, moved_r)
+    after_rating = inputs(LEVELS, d, moved_r, q=0.002)
     after_review = inputs(
-        {**LEVELS, 30: 2.4}, {c: v + 0.1 * (c % 2) for c, v in d.items()}, moved_r
+        {**LEVELS, 30: 2.4},
+        {c: v + 0.1 * (c % 2) for c, v in d.items()},
+        moved_r,
+        q=0.002,
     )
     states = {
         share_only.start - BEFORE: base,
@@ -169,6 +182,7 @@ def test_each_step_lands_with_the_pass_that_carries_it() -> None:
     assert after_all.pending[1] == Pending(False, False, False, False)
     assert after_rates.last_intake == rating.start
     assert after_rates.last_rerating == rating.start
+    assert after_all.last_kicker_rerating == rating.start
 
 
 def test_a_club_taken_in_after_the_weeks_review_is_reviewed_as_it_is_taken_in() -> None:

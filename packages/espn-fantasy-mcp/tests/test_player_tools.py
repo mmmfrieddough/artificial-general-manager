@@ -945,6 +945,7 @@ GREEN_BAY = 9
 DETROIT_RECEIVER = 801
 CHIEFS_RECEIVER = 1201
 CHICAGO_RECEIVER = 301
+DETROIT_KICKER = 805
 
 TO_COME = Pending(shares=True, rates=False, typed_level=False, typed_defence=False)
 LANDED = Pending(shares=False, rates=False, typed_level=False, typed_defence=False)
@@ -952,6 +953,8 @@ LANDED = Pending(shares=False, rates=False, typed_level=False, typed_defence=Fal
 PPR_ITEMS = [
     {"statId": 53, "points": 1.0, "isReverseItem": False, "pointsOverrides": {}},
     {"statId": 42, "points": 0.1, "isReverseItem": False, "pointsOverrides": {}},
+    {"statId": 80, "points": 3.0, "isReverseItem": False, "pointsOverrides": {}},
+    {"statId": 86, "points": 1.0, "isReverseItem": False, "pointsOverrides": {}},
 ]
 
 
@@ -975,7 +978,8 @@ def week_players() -> list[dict[str, Any]]:
 
 
 def in_ppr(handler: MockHandler) -> MockHandler:
-    """The same reads, in a league paying a point a catch and a tenth a yard."""
+    """The same reads, in a league paying a point a catch and a tenth a yard,
+    three points a short field goal and one an extra point."""
     league = league_body(
         scoring_period=CURRENT_WEEK,
         current_matchup=CURRENT_WEEK,
@@ -1062,17 +1066,14 @@ def projections(
     weeks: Sequence[int] = (CURRENT_WEEK, 6),
     shared: MCPServer | None = None,
     now: datetime = AFTER_THE_GAME,
+    players: Sequence[int] = (DETROIT_RECEIVER, CHIEFS_RECEIVER, CHICAGO_RECEIVER),
     **asked: Any,
 ) -> dict[int, Any]:
-    """Every receiver's projections, by id."""
+    """Each player's projections, by id, every receiver's unless named."""
     result = anyio.run(
         (shared or server(handler, now=now)).call_tool,
         "espn_get_projections",
-        {
-            "player_ids": [DETROIT_RECEIVER, CHIEFS_RECEIVER, CHICAGO_RECEIVER],
-            "weeks": list(weeks),
-            **asked,
-        },
+        {"player_ids": list(players), "weeks": list(weeks), **asked},
     )
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
@@ -1369,3 +1370,33 @@ def test_the_estimate_is_espns_figure_or_its_coming_line_in_this_leagues_scoring
     chicago = players[CHICAGO_RECEIVER]
     assert chicago["estimated"] == {"6": 10.0}
     assert chicago["estimated_per_game"] == chicago["rest_of_season"]["per_game"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_kickers_stale_week_gets_his_coming_line_too(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read_at(LAST_READ)
+    expecting(
+        monkeypatch,
+        Coming(
+            week=GAME_WEEK,
+            lines={(DETROIT_KICKER, 6): {80: 2.0, 86: 3.0}},
+            pending={DETROIT: TO_COME, KANSAS_CITY: TO_COME},
+        ),
+    )
+    kicker = entry(
+        DETROIT_KICKER,
+        "Kicker 805",
+        *(week_projection(week, 8.0) for week in (CURRENT_WEEK, 6, 7)),
+        position=5,
+        slots=(17, 20, 21),
+    )
+
+    players = projections(in_ppr(serving(kicker)), players=[DETROIT_KICKER])
+
+    # Two short field goals and three extra points in the stale week.
+    assert players[DETROIT_KICKER]["estimated"] == {
+        str(CURRENT_WEEK): 8.0,
+        "6": pytest.approx(9.0),
+    }

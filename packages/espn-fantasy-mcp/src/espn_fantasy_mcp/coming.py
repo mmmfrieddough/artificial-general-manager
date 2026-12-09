@@ -39,7 +39,7 @@ from fantasy_engine.projection_model import (
     skill_points,
 )
 from fantasy_engine.projection_steps import OVER, Ratings
-from fantasy_engine.projection_update import Game, Passing, Stats
+from fantasy_engine.projection_update import Game, Kick, Passing, Stats
 from fantasy_engine.promoted_line import CARRIES, FUMBLES, RECEPTIONS
 from fantasy_state import SqliteHistory
 
@@ -274,7 +274,8 @@ async def coming_projections(
     games: dict[int, dict[int, Game]] = {}
     passing: dict[tuple[int, int], Passing] = {}
     for (g, kickoff), summary in zip(ended, summaries, strict=True):
-        if summary is None:
+        # A side with no drives leaves the summary short of a whole game.
+        if summary is None or any(side.drives <= 0 for side in summary.clubs.values()):
             continue
         for club, side in summary.clubs.items():
             games.setdefault(club, {})[g.scoring_period] = Game(
@@ -293,6 +294,10 @@ async def coming_projections(
                 rushing_yards=side.rushing_yards,
                 interceptions=side.interceptions,
                 scrimmage_plays=side.scrimmage_plays,
+                field_goal_attempts=side.field_goal_attempts,
+                field_goals=tuple(
+                    Kick(k.kicker, k.distance, k.made) for k in side.field_goals
+                ),
             )
         for player, counts in summary.passers.items():
             passing[(player, g.scoring_period)] = Passing(

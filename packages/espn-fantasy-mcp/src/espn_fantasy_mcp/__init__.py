@@ -3112,8 +3112,8 @@ def build_server(
         `estimated` maps each week to where its figure is expected to stand
         once ESPN has taken in every game played: ESPN's own for a `fresh`
         week, this system's prediction of ESPN's coming figure for a `stale`
-        one, and nothing for an `unknown` week, a game in play or a kicker's
-        stale week. `estimated_per_game` is `rest_of_season`'s per-game figure
+        one, and nothing for an `unknown` week or while a game is in play.
+        `estimated_per_game` is `rest_of_season`'s per-game figure
         over them. `rest_of_season` and `rest_of_season_freshness` read as
         `espn_find_players` describes them; `if_out` comes when asked.
         """

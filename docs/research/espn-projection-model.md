@@ -542,6 +542,27 @@ after the week's review as reviewed by the pass that takes it in, as the
 Monday-night game's clubs are on Tuesday (§4). The scores above start no later
 than that pass, so they never reach this state.
 
+**Derived, December 8.** The kicker rules ship with ADR 0120: the field-goal
+level, the typed field-goal regime with the value blending the rule, 1.911635
+and the old level 0.5, 0.3 and 0.2 and its coefficients fitted on every recorded
+week (-2.633, 0.484 and 5.444 on a constant, typed before and the rule's
+distance from 1.911635), and kicker skill with the window held at 40 past 40 own
+tries. Each try's distance and result come from ESPN's play text, which matches
+the public play-by-play in all 324 kicker-weeks of weeks 1 to 12. Most full
+passes re-rate kicker skill, not only step C's rate passes (week 8's
+Sunday-night pass moved it and no defence), so the reading of the history finds
+its last re-rating on its own: eight or more kickers' skill moving by more than
+1e-6 marks every pass of weeks 5 to 13 that moved it. From every club group's
+update base in weeks 6 to 12, with update5f's earlier-week coefficients, the
+engine's kicker skill and field-goal level agree with update5f's within 3e-14;
+attempts differ only where the drive multiplier does. The Sunday zero-attempt
+entry needs no rule in a live estimate, which reads that state from the history
+once the pass has run. Held out by week through the shipped gate, each week's
+coefficients from earlier weeks, kickers miss by 0.365 post-game against 0.649
+for no change (T1 -0.193, 7 of 8 weeks) and by 0.424 to kickoff against 0.694
+(T1 -0.175, 6 of 7); D/ST, whose points allowed include the opposing kicker's,
+by 0.306 post-game against 0.311 without the kicker rules.
+
 ## 10. The backup promotion rebuilt on the model
 
 **Method.** `espn-backup-promotion.md` estimates, with fitted points

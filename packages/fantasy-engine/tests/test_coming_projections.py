@@ -34,6 +34,8 @@ def played_games(season: Season) -> dict[int, dict[int, Game]]:
                         rushing_yards=105.0,
                         interceptions=1,
                         scrimmage_plays=63,
+                        field_goal_attempts=2,
+                        field_goals=(),
                     )
     return games
 
@@ -85,8 +87,7 @@ def test_every_week_after_the_played_one_comes_back_moved_by_its_games() -> None
     assert found.week == WEEK
     assert found.pending == {club: Pending(True, True, True, True) for club in CLUBS}
     assert {week for _, week in found.lines} == {4, 5, 6}
-    assert any(season.pos(player) == K for player, _ in lines)
-    assert all(season.pos(player) != K for player, _ in found.lines)
+    assert any(season.pos(player) == K for player, _ in found.lines)
     # 14 drives in the played game against 11 before move the club levels.
     assert any(
         differs(dict(stats), lines[key][2])

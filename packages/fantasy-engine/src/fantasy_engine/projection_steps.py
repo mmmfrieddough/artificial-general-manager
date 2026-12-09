@@ -8,14 +8,15 @@ the first pass that re-rates the league's defences, its typed level when a
 pass re-types club levels, and the touchdown number of the defence it faced
 when a pass moves the defences' numbers off their common rescaling. A club
 taken in after the week's review, as the Monday-night game's are on Tuesday,
-is reviewed by the pass that takes it in.
+is reviewed by the pass that takes it in. Most full passes re-rate every
+kicker's skill against the league's kicks, and the history shows which did.
 """
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TypedDict
 
-from .projection_model import DST, Defence, K, Season, Unit
+from .projection_model import DST, Defence, K, Kicker, Season, Unit
 from .projection_update import Pending
 
 GAP = 600.0
@@ -35,8 +36,8 @@ BEFORE = 1.0
 the read that first saw it holds some of its rewrites already."""
 
 MOVED = 8
-"""The fewest defences whose number moves when a pass re-rates or re-types
-them all."""
+"""The fewest defences, or kickers, whose numbers move when a pass re-rates or
+re-types them all."""
 
 
 class Ratings(TypedDict):
@@ -44,6 +45,7 @@ class Ratings(TypedDict):
 
     units: dict[tuple[int, int], Unit]
     defs: dict[int, Defence]
+    kickers: dict[tuple[int, int], Kicker]
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +82,9 @@ class Steps:
     last_rerating: float | None
     """When the last pass that re-rated the defences started."""
 
+    last_kicker_rerating: float | None
+    """When the last pass that re-rated the kickers' skill started."""
+
 
 def full_passes(changes: Iterable[Change], season: Season) -> list[Pass]:
     """Every full pass among the rewrites, oldest first. Only rewrites of the
@@ -110,6 +115,16 @@ def rerated(before: Ratings, after: Ratings) -> bool:
         abs(after["defs"][o]["dR"] - d["dR"]) > 1e-6
         for o, d in before["defs"].items()
         if "dR" in d and "dR" in after["defs"].get(o, {})
+    )
+    return moved >= MOVED
+
+
+def kickers_rerated(before: Ratings, after: Ratings) -> bool:
+    """Whether the kickers' skill was re-rated between the two."""
+    moved = sum(
+        abs(after["kickers"][k]["q"] - kin["q"]) > 1e-6
+        for k, kin in before["kickers"].items()
+        if k in after["kickers"]
     )
     return moved >= MOVED
 
@@ -183,11 +198,15 @@ def steps(
             states[p] = (inputs_at(p.start - BEFORE), inputs_at(p.end + SETTLED))
         return states[p]
 
-    def is_rerating(p: Pass) -> bool:
-        before, after = around(p)
-        return before is not None and after is not None and rerated(before, after)
+    def last_moving(moved: Callable[[Ratings, Ratings], bool]) -> Pass | None:
+        for p in reversed(done):
+            before, after = around(p)
+            if before is not None and after is not None and moved(before, after):
+                return p
+        return None
 
-    last_rerating = next((p for p in reversed(done) if is_rerating(p)), None)
+    last_rerating = last_moving(rerated)
+    last_kicker_rerating = last_moving(kickers_rerated)
     held: frozenset[int] = frozenset()
     if last_rerating is not None:
         before, after = around(last_rerating)
@@ -237,6 +256,9 @@ def steps(
         held=held,
         last_intake=done[-1].start if done else None,
         last_rerating=None if last_rerating is None else last_rerating.start,
+        last_kicker_rerating=(
+            None if last_kicker_rerating is None else last_kicker_rerating.start
+        ),
     )
 
 
