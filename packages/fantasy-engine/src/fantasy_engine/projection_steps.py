@@ -6,7 +6,9 @@ a run of rewrites to the weeks still to come that touches most kickers and
 D/ST lines. That pass moves the club's shares and volume. Its rates move at
 the first pass that re-rates the league's defences, its typed level when a
 pass re-types club levels, and the touchdown number of the defence it faced
-when a pass moves the defences' numbers off their common rescaling.
+when a pass moves the defences' numbers off their common rescaling. A club
+taken in after the week's review, as the Monday-night game's are on Tuesday,
+is reviewed by the pass that takes it in.
 """
 
 from collections.abc import Callable, Iterable
@@ -215,36 +217,21 @@ def steps(
                 reviews.append(p)
             if len(moved_defences(before, after)) >= MOVED:
                 defence_reviews.append(p)
-        current = inputs_at(now)
+        unread = any(None in around(p) for p in since)
         for club, first in intake.items():
             if first is None:
                 pending[club] = Pending(
                     shares=True, rates=True, typed_level=True, typed_defence=True
                 )
-                continue
-            base = around(first)[0]
-            if (
-                base is None
-                or current is None
-                or any(None in around(p) for p in since if p.start >= first.start)
-            ):
+            elif unread:
                 pending[club] = None
-                continue
-            old, new = _levels(base).get(club), _levels(current).get(club)
-            level_moved = (
-                old is not None
-                and new is not None
-                and _typed(old)
-                and abs(new - old) > 2e-6
-            )
-            pending[club] = Pending(
-                shares=False,
-                rates=not any(p.start >= first.start for p in rates),
-                typed_level=not (
-                    level_moved or any(p.start >= first.start for p in reviews)
-                ),
-                typed_defence=not any(p.start >= first.start for p in defence_reviews),
-            )
+            else:
+                pending[club] = Pending(
+                    shares=False,
+                    rates=not any(p.start >= first.start for p in rates),
+                    typed_level=not reviews,
+                    typed_defence=not defence_reviews,
+                )
     return Steps(
         pending=pending,
         held=held,

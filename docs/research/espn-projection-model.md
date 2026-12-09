@@ -204,7 +204,11 @@ did not change over the log; only game edits (§4) leave the TD form.
   and E.
 - The **sitting**, the pass where typed club values are reviewed, is usually the
   Monday pass. It reviews every typed club, including clubs on a bye or in the
-  middle of a game.
+  middle of a game. The Tuesday pass that takes in the Monday-night game reviews
+  those two clubs again: in each of weeks 5 to 13 it retyped, untyped or newly
+  typed one of their levels, in eight it moved one or both of the defences they
+  faced off the common rescaling, and it typed no other club's level afresh and
+  moved no other defence.
 
 **Observed.** First changes of the main passes. P1 is the first pass touching
 200 or more players at least six hours after Sunday's main kickoff, P2 the next
@@ -532,6 +536,11 @@ week it misses by 0.628 post-game and 0.853 to kickoff for skill players and by
 game and its settled line, and running only the steps the history shows still
 to come, it beats no change by 0.055 per skill row once step A has landed (se
 0.015, 5 of 5 weeks), where running every step again would cost 0.30.
+
+**Derived, December 8.** The reading of the history counts a club taken in
+after the week's review as reviewed by the pass that takes it in, as the
+Monday-night game's clubs are on Tuesday (§4). The scores above start no later
+than that pass, so they never reach this state.
 
 ## 10. The backup promotion rebuilt on the model
 

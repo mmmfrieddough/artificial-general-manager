@@ -12,6 +12,7 @@ from fantasy_engine.projection_model import (
 from fantasy_engine.projection_steps import (
     BEFORE,
     OVER,
+    SETTLED,
     Change,
     Pass,
     full_passes,
@@ -27,18 +28,19 @@ WEEK = 1
 CLUBS = range(1, 33)
 
 
-def season() -> Season:
+def season(late: tuple[int, ...] = ()) -> Season:
     """Thirty-two clubs, each with a kicker (its id) and a D/ST, playing in
-    weeks 1 and 2, all at once each week."""
+    weeks 1 and 2, all at once each week but the `late` clubs, a day later."""
     teams: dict[str, Team] = {}
     for club in CLUBS:
         opponent = club + 1 if club % 2 else club - 1
         home, away = (club, opponent) if club % 2 else (opponent, club)
+        start = KICKOFF + (86400.0 if club in late else 0.0)
         teams[str(club)] = {
             "abbrev": f"C{club}",
             "games": {
                 str(week): [
-                    ((KICKOFF + (week - 1) * 604800.0) * 1000.0, home, away, False)
+                    ((start + (week - 1) * 604800.0) * 1000.0, home, away, False)
                 ]
                 for week in (1, 2)
             },
@@ -146,11 +148,11 @@ def test_each_step_lands_with_the_pass_that_carries_it() -> None:
     )
     states = {
         share_only.start - BEFORE: base,
-        share_only.end + 90.0: base,
+        share_only.end + SETTLED: base,
         rating.start - BEFORE: base,
-        rating.end + 90.0: after_rating,
+        rating.end + SETTLED: after_rating,
         review.start - BEFORE: after_rating,
-        review.end + 90.0: after_review,
+        review.end + SETTLED: after_review,
     }
 
     def at(t: float) -> Inputs | None:
@@ -167,6 +169,47 @@ def test_each_step_lands_with_the_pass_that_carries_it() -> None:
     assert after_all.pending[1] == Pending(False, False, False, False)
     assert after_rates.last_intake == rating.start
     assert after_rates.last_rerating == rating.start
+
+
+def test_a_club_taken_in_after_the_weeks_review_is_reviewed_as_it_is_taken_in() -> None:
+    over = KICKOFF + OVER
+    intake = Pass(over + 3600.0, over + 3700.0)
+    review = Pass(over + 50000.0, over + 50100.0)
+    tuesday = Pass(over + 90000.0, over + 90100.0)
+    d = {c: 0.1 * (c % 7) - 0.3 for c in CLUBS}
+    reviewed = {c: v + 0.1 * (c % 2) for c, v in d.items()}
+    rated = {c: 0.01 * c for c in CLUBS}
+    after_intake = inputs(LEVELS, d, rated)
+    after_review = inputs({**LEVELS, 5: 2.4}, reviewed, rated)
+    # The late game's pass moves only its own clubs' numbers, re-rating aside.
+    after_tuesday = inputs(
+        {**LEVELS, 5: 2.4, 31: 2.2345},
+        {**reviewed, 31: reviewed[31] + 0.05, 32: reviewed[32] - 0.03},
+        {c: 0.02 * c for c in CLUBS},
+    )
+    states = {
+        intake.start - BEFORE: inputs(LEVELS, d, ZERO),
+        intake.end + SETTLED: after_intake,
+        review.start - BEFORE: after_intake,
+        review.end + SETTLED: after_review,
+        tuesday.start - BEFORE: after_review,
+    }
+
+    def at(t: float) -> Inputs | None:
+        return states.get(t, after_tuesday)
+
+    def review_unread(t: float) -> Inputs | None:
+        return None if t == review.end + SETTLED else at(t)
+
+    late = season(late=(31, 32))
+    later = tuesday.end + 600.0
+    found = steps(late, WEEK, later, [intake, review, tuesday], at)
+    unreviewed = steps(late, WEEK, later, [intake, tuesday], at)
+    unread = steps(late, WEEK, later, [intake, review, tuesday], review_unread)
+    assert found.pending[1] == Pending(False, False, False, False)
+    assert found.pending[31] == Pending(False, False, False, False)
+    assert unreviewed.pending[31] == Pending(False, False, True, True)
+    assert unread.pending[31] is None
 
 
 def test_a_gap_in_the_history_leaves_the_steps_unknown() -> None:

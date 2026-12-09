@@ -55,8 +55,6 @@ def coming_lines(
         return None
 
     def ratings_at(at: float) -> Ratings | None:
-        if at == now:
-            return current
         if (week, at) not in kept:
             found = inverted(at)
             kept[(week, at)] = (
