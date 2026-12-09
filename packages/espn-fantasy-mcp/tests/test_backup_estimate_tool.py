@@ -45,11 +45,11 @@ from test_player_tools import (
     MockHandler,
     entry,
     find,
-    freshness_read,
     player_filter,
     recorded,
     refusal,
     server,
+    template_read,
     unprojected_week,
     week_projection,
     weekly_result,
@@ -245,7 +245,7 @@ def past_reads(asked: list[httpx.Request]) -> list[httpx.Request]:
         one
         for one in asked
         if one.url.params["view"] == "kona_player_info"
-        and not freshness_read(one)
+        and not template_read(one)
         and int(one.url.params["scoringPeriodId"]) < WEEK
     ]
 
@@ -821,15 +821,13 @@ def test_a_backup_quarterbacks_last_start_is_read_as_his_history() -> None:
     )
     assert out["estimate"] == pytest.approx(rebuilt_passer(own))
     seasons = [
-        one
-        for one in asked
-        if freshness_read(one) and "filterIds" in player_filter(one)
+        one for one in asked if template_read(one) and "filterIds" in player_filter(one)
     ]
     assert player_filter(seasons[0])["filterIds"] == {"value": [UNDESIGNATED]}
     week_two = [
         one
         for one in asked
-        if freshness_read(one) and one.url.params.get("scoringPeriodId") == "2"
+        if template_read(one) and one.url.params.get("scoringPeriodId") == "2"
     ]
     (template,) = week_two
     named = player_filter(template)["filterStatsForTopScoringPeriodIds"][
@@ -888,7 +886,7 @@ def test_an_unreadable_history_leaves_the_quarterback_without_one() -> None:
     handler = answering(quarterbacks(), scoring_items=PASSING)
 
     def unreadable_seasons(request: httpx.Request) -> httpx.Response:
-        if freshness_read(request) and "filterIds" in player_filter(request):
+        if template_read(request) and "filterIds" in player_filter(request):
             return httpx.Response(200, json={"unexpected": True})
         return handler(request)
 

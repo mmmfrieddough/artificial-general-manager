@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from fantasy_engine.projection_steps import Change
+
 from .store import open_database
 
 POLL_INTERVAL = 300
@@ -164,6 +166,15 @@ class ProjectionChange:
 
 
 @dataclass(frozen=True, slots=True)
+class WeeklyLine:
+    stats: Mapping[int, float]
+    seen_at: float
+    pro_team_id: int | None
+    """The club kept with the player as of the read that saw the line, or the
+    first one kept for him where none was kept yet."""
+
+
+@dataclass(frozen=True, slots=True)
 class PlayerChange:
     player_id: int
     attempt_id: int
@@ -296,6 +307,57 @@ class SqliteHistory:
                     " ORDER BY p.attempt_id, p.rowid",
                     (season, *wanted),
                 )
+            )
+        )
+
+    def weekly_lines(
+        self, *, season: int, at: float, weeks: range
+    ) -> dict[tuple[int, int], WeeklyLine]:
+        """Every player's weekly projection for `weeks` as it stood at `at`, by
+        player and week, leaving out the ones ESPN had withdrawn by then."""
+        lines: dict[tuple[int, int], WeeklyLine] = {}
+        for player_id, week, stats, seen_at, club in self._connection.execute(
+            "SELECT p.player_id, p.week, p.stats, a.finished_at,"
+            " COALESCE("
+            "  (SELECT pl.pro_team_id FROM players pl WHERE pl.season = p.season"
+            "   AND pl.player_id = p.player_id AND pl.attempt_id <= p.attempt_id"
+            "   ORDER BY pl.attempt_id DESC LIMIT 1),"
+            "  (SELECT pl.pro_team_id FROM players pl WHERE pl.season = p.season"
+            "   AND pl.player_id = p.player_id ORDER BY pl.attempt_id LIMIT 1))"
+            " FROM projections p JOIN attempts a ON a.id = p.attempt_id"
+            " JOIN (SELECT q.player_id, q.week, MAX(q.attempt_id) AS kept"
+            "  FROM projections q JOIN attempts b ON b.id = q.attempt_id"
+            "  WHERE q.season = ? AND q.split = ? AND q.week >= ? AND q.week < ?"
+            "  AND b.finished_at <= ?"
+            "  GROUP BY q.player_id, q.week) latest"
+            " ON latest.player_id = p.player_id AND latest.week = p.week"
+            " AND latest.kept = p.attempt_id"
+            " WHERE p.season = ? AND p.split = ?",
+            (season, WEEK, weeks.start, weeks.stop, at, season, WEEK),
+        ):
+            if stats is not None:
+                line = {int(stat): value for stat, value in json.loads(stats).items()}
+                lines[(player_id, week)] = WeeklyLine(line, seen_at, club)
+        return lines
+
+    def weekly_rewrites(
+        self, *, season: int, since: float, until: float
+    ) -> tuple[Change, ...]:
+        """Each change to a weekly projection first seen from `since` to
+        `until`, oldest first, leaving out a player's first projection for a
+        week, which changes nothing."""
+        return tuple(
+            Change(*row)
+            for row in self._connection.execute(
+                "SELECT p.player_id, p.week, a.finished_at"
+                " FROM projections p JOIN attempts a ON a.id = p.attempt_id"
+                " WHERE p.season = ? AND p.split = ? AND a.finished_at >= ?"
+                " AND a.finished_at <= ? AND EXISTS (SELECT 1 FROM projections e"
+                "  WHERE e.season = p.season AND e.player_id = p.player_id"
+                "  AND e.split = p.split AND e.week = p.week"
+                "  AND e.attempt_id < p.attempt_id)"
+                " ORDER BY p.attempt_id, p.rowid",
+                (season, WEEK, since, until),
             )
         )
 

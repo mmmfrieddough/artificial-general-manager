@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fantasy_engine.projection_steps import Change
 from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
@@ -21,6 +22,7 @@ from fantasy_state import (
     SimulationChange,
     SourceState,
     SqliteHistory,
+    WeeklyLine,
     open_history_store,
 )
 from fantasy_state.store import UnknownSchema
@@ -157,6 +159,39 @@ def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> No
     read(log, 900.0, week(10, 4, None))
     assert log.gaps(source=TEMPLATE, season=2026, longer_than=600.0) == ((2.0, 900.0),)
     assert log.gaps(source=TEMPLATE, season=2026, longer_than=1000.0) == ()
+
+
+def test_reads_the_weekly_lines_standing_at_a_moment(tmp_path: Path) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+    read(
+        log,
+        1.0,
+        week(10, 4, '{"53":6}'),
+        week(10, 5, '{"53":5}'),
+        week(11, 4, '{"53":4}'),
+        week(12, 3, '{"53":1}'),
+        details(10, None, team=3),
+    )
+    read(
+        log, 2.0, week(10, 4, '{"53":7}'), week(11, 4, None), details(10, None, team=8)
+    )
+    read(log, 3.0, week(10, 4, '{"53":8}'))
+
+    # Each line with the club as of the read that saw it; a withdrawn line and
+    # the weeks outside the ones named are left out.
+    assert log.weekly_lines(season=2026, at=2.0, weeks=range(4, 6)) == {
+        (10, 4): WeeklyLine({53: 7}, 2.0, 8),
+        (10, 5): WeeklyLine({53: 5}, 1.0, 3),
+    }
+    assert log.weekly_lines(season=2026, at=2.0, weeks=range(3, 4)) == {
+        (12, 3): WeeklyLine({53: 1}, 1.0, None),
+    }
+    assert log.weekly_rewrites(season=2026, since=1.5, until=3.0) == (
+        Change(10, 4, 2.0),
+        Change(11, 4, 2.0),
+        Change(10, 4, 3.0),
+    )
+    assert log.weekly_rewrites(season=2026, since=0.0, until=1.0) == ()
 
 
 def test_keeps_each_run_of_a_teams_simulation_once(tmp_path: Path) -> None:

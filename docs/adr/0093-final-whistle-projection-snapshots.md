@@ -1,6 +1,7 @@
 # ADR 0093: The events service snapshots projections at each final whistle
 
-**Status:** Accepted
+**Status:** Superseded by [ADR 0119](0119-post-game-estimate-from-the-steps-still-to-come.md), which reads whether a game is
+in from the projection history
 **Date:** October 14, 2026
 **Amends:** [ADR 0023](0023-conservative-browser-compatible-espn-client.md),
 for ESPN's Site host

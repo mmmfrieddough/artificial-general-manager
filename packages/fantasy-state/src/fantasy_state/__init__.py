@@ -39,6 +39,7 @@ from .history import (
     SourceState,
     Split,
     SqliteHistory,
+    WeeklyLine,
     open_history_store,
 )
 from .installation import (
@@ -63,7 +64,6 @@ from .installation import (
     open_espn_cache,
     open_history,
     open_projections,
-    open_snapshots,
     profile_path,
     read_credentials,
     read_installation,
@@ -93,12 +93,6 @@ from .season_model import (
     season_stages,
     season_weeks,
     unsupported,
-)
-from .snapshots import (
-    ProjectionSnapshot,
-    SnapshotPlayer,
-    SqliteProjectionSnapshots,
-    open_projection_snapshots,
 )
 from .store import UnknownSchema
 
@@ -142,13 +136,11 @@ __all__ = [
     "PlayerWeek",
     "PracticeParticipation",
     "ProjectionChange",
-    "ProjectionSnapshot",
     "Run",
     "SeasonReads",
     "SeasonStages",
     "SimulationChange",
     "Sits",
-    "SnapshotPlayer",
     "SourceAttribution",
     "SourceState",
     "Split",
@@ -156,11 +148,11 @@ __all__ = [
     "SqliteEventCheckpoints",
     "SqliteHistory",
     "SqliteProjectionObservations",
-    "SqliteProjectionSnapshots",
     "SqliteReadCache",
     "TeamWeek",
     "UnknownSchema",
     "WeeklyInjuryReport",
+    "WeeklyLine",
     "bind_league",
     "bound_league",
     "connect",
@@ -181,10 +173,8 @@ __all__ = [
     "open_history_store",
     "open_observations",
     "open_projection_observations",
-    "open_projection_snapshots",
     "open_projections",
     "open_read_cache",
-    "open_snapshots",
     "played_out_weeks",
     "player_game",
     "profile_path",

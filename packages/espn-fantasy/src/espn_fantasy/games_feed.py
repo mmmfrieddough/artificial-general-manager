@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -11,13 +11,10 @@ from .nfl_games import NflGame
 from .transport import EspnUnavailableError, EspnUnreadableError
 
 GAMES_FEED = "https://site.api.espn.com/apis/fantasy/v2/games/ffl/games"
-GAME_STAGES = "game_stages"
 GAMES_PLAYED = "games_played"
 
 FEED_DATES = ZoneInfo("America/New_York")
 """The zone the feed files a game's date in."""
-
-type GameStage = Literal["pre", "in", "post"]
 
 
 def open_site_client() -> httpx.AsyncClient:
@@ -26,21 +23,9 @@ def open_site_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0))
 
 
-def parse_game_stages(payload: Any) -> dict[int, GameStage]:
-    """Each game's stage by its ESPN event id, which is the id the fantasy
-    schedule gives the same game. A game in a stage outside the three, such as
-    a postponement, is left out."""
-    stages: dict[int, GameStage] = {}
-    for event in payload["events"]:
-        stage = event["status"]
-        if stage == "pre" or stage == "in" or stage == "post":
-            stages[int(event["id"])] = stage
-    return stages
-
-
 def parse_games_played(payload: Any) -> dict[int, float]:
     """How much of each game has been played, from 0 to 1, by its ESPN event
-    id. A game in a stage outside the three is left out."""
+    id. A game in a stage other than `pre`, `in` or `post` is left out."""
     played: dict[int, float] = {}
     for event in payload["events"]:
         stage = event["status"]
@@ -76,14 +61,6 @@ async def _feed[T](
         return parse(response.json())
     except (KeyError, TypeError, ValueError) as failure:
         raise EspnUnreadableError(operation, f"unusable body: {failure}") from failure
-
-
-async def read_game_stages(
-    client: httpx.AsyncClient, *, first: date, last: date
-) -> Mapping[int, GameStage]:
-    """The stage of every game played from `first` to `last`, US Eastern
-    dates, as the feed files them. A game listed on neither day is absent."""
-    return await _feed(client, GAME_STAGES, parse_game_stages, first=first, last=last)
 
 
 async def read_games_played(

@@ -68,12 +68,14 @@ After a week's games, ESPN updates later weeks' projections in batches over the
 next day or two: a Sunday-night batch taking in every game then over, a pass
 the next day taking in the Sunday-night game and moving kickers, and the
 Monday-night game the next morning. Until its batch, a game's players'
-projections for later weeks predate it [PROJ-C12 · observed]. When a batch
-takes a game in, it moves each projected stat for every later week by a steady
-share of how far the player's result beat or missed it: about a fifth to a
-quarter for carries and targets, a tenth for yards and a few hundredths for
-touchdowns, so in points about a tenth of the surprise per week. A kicker's and
-a defence's projections barely move with their own stats
+projections for later weeks predate it [PROJ-C12 · observed]. Taking a game
+in moves the inputs behind the lines rather than the lines one by one, in steps
+that can land in different passes: the club's volume and each player's share
+of it at the first full pass after the game ends, his rates and the league's
+re-rating of every defence at the first rate pass at or after that, and a
+review of typed club and defence values, usually in Monday's pass and on
+Tuesday for the Monday-night game. In points the steps move each later week by
+about a tenth of how far the player's result beat or missed his projection
 [PROJ-C13 · observed].
 
 ## Interactions
@@ -140,4 +142,4 @@ describes any rest-of-season surface [PROJ-C08 · unresolved].
 | PROJ-C10 | observed | SRC-OBS-SEASONPROJ-20260930 | ESPN's rest-of-season record is built the same way but has gone weeks without updating. |
 | PROJ-C11 | observed | SRC-OBS-SEASONPROJ-20260930 | A weekly projection is published ahead of time for every week through 18. |
 | PROJ-C12 | observed | SRC-OBS-PROJBATCH-20261013 | A played game reaches later weeks' projections in batches over the next day or two, each taking in every game then over. |
-| PROJ-C13 | observed | SRC-OBS-PROJMOVE-20261014 | A batch moves each later week's projected stats by a steady share of the result's surprise: most for carries and targets, least for touchdowns. |
+| PROJ-C13 | observed | SRC-OBS-PROJMODEL-20261204, SRC-OBS-PROJMOVE-20261014 | Taking a game in moves the inputs behind the lines in steps that can land in different passes; in points, about a tenth of the result's surprise per later week. |

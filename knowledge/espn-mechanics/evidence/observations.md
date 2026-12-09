@@ -699,3 +699,20 @@ text and the writes. Both settings read off, the ladder on and no team locked,
 in all six format templates and every league read, and both were written and
 read back in two leagues set up for the playoffs (§5). What either does once
 the playoffs are played is not yet seen (SCHD-C36): #637 reads it.
+
+---
+
+## O-32: A played game moves the inputs behind the lines, in steps
+
+**Related claims:** `PROJ-C13` · **Source:** SRC-OBS-PROJMODEL-20261204
+
+`docs/research/espn-projection-model.md` §4 dates the steps. The recorded
+weekly lines regenerate from a few inputs per club, defence and player, and
+taking a game in moves those inputs: the club's volume and each player's share
+of it at the first full pass starting after the game ends, in 224 of 230
+club-games; rates and the league's re-rating of every defence at the first
+rate pass at or after that, the same pass in 134 club-games and a later one in
+88; and typed club and defence values reviewed by hand, usually in Monday's
+pass and on Tuesday for the Monday-night game. In points the steps add up to
+0.082 to 0.118 of a player's own surprise per later week from week 5 to week
+12, the response O-16 measured (PROJ-C13).

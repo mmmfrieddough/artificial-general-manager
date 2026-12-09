@@ -742,6 +742,24 @@ sources:
       same weeks they describe, though each was also tested on a week held
       out of its fit.
 
+  - id: SRC-OBS-PROJMODEL-20261204
+    title: "The model behind ESPN's weekly projections, and the steps that take a game in"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-04
+    revalidate: RM-01
+    retrieval: >-
+      Every change to every weekly projection's stat components, read from
+      `leaguedefaults/3` with no login every five minutes from September 27 to
+      December 3, 2026, as an installation's projection history keeps it;
+      ESPN's stored weekly lines for 2018 to 2026; and ESPN's public game
+      feed. `docs/research/espn-projection-model.md` §4 carries the steps and
+      how they were dated. Read-only throughout.
+    limitations: >-
+      One season's log, the update dated over weeks 5 to 12. Which clubs a
+      review retypes, and by how much, is ESPN's judgement and was seen only
+      as it landed.
+
   - id: SRC-OBS-WAIVERS-20261014
     title: "A contested waiver run staged in the project's private ESPN test league"
     type: espn-api-observation

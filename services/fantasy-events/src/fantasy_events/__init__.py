@@ -18,7 +18,6 @@ from collections.abc import (
 )
 from datetime import UTC, datetime
 
-import httpx
 from espn_fantasy import (
     NFL_SCHEDULE_MAX_AGE,
     ActivityTopic,
@@ -35,7 +34,6 @@ from espn_fantasy import (
     read_teams,
     read_transactions,
 )
-from espn_fantasy.games_feed import open_site_client
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnStatusError,
@@ -55,7 +53,6 @@ from fantasy_state import (
     UnknownSchema,
     open_checkpoints,
     open_espn_cache,
-    open_snapshots,
     read_credentials,
     read_installation,
 )
@@ -96,7 +93,6 @@ from .events import (
     watched_in,
 )
 from .gateway import SERVICE, DeliveryFailed, configured_delivery
-from .snapshots import Snapshots
 
 POLL_INTERVAL = 300.0
 """Seconds between polls. ESPN stamps a waiver run to the millisecond, so this
@@ -133,7 +129,6 @@ async def serve(
     deliver: Deliver,
     polls: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-    site: Callable[[], httpx.AsyncClient] = open_site_client,
     pages: Callable[[], PageClient] = open_shared_client,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> None:
@@ -142,7 +137,6 @@ async def serve(
     http: EspnHttpClient | None = None
     football: PageClient | None = None
     checkpoints: SqliteEventCheckpoints | None = None
-    snapshots: Snapshots | None = None
     attempts = 0
     try:
         while True:
@@ -169,21 +163,6 @@ async def serve(
                 # systemd stops restarting a unit that keeps failing, so a
                 # poll lost to one of these must not take the process with it.
                 _logger.warning("poll failed", extra={"detail": str(failure)})
-            if http is not None:
-                # Apart from the league's poll, so that neither costs the other.
-                try:
-                    if snapshots is None:
-                        snapshots = Snapshots(open_snapshots(), site(), now=now)
-                    await snapshots.poll(http, season=read_installation().season)
-                except NotConfigured:
-                    pass
-                except (
-                    EspnTransportError,
-                    OSError,
-                    UnknownSchema,
-                    sqlite3.Error,
-                ) as failure:
-                    _logger.warning("snapshot failed", extra={"detail": str(failure)})
             attempts += 1
             if polls is not None and attempts >= polls:
                 return
@@ -195,8 +174,6 @@ async def serve(
             await football.aclose()
         if checkpoints is not None:
             checkpoints.close()
-        if snapshots is not None:
-            await snapshots.aclose()
 
 
 def checkpoint_source(kind: str, installation: Installation) -> str:

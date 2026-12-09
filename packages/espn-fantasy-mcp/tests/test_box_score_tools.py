@@ -325,7 +325,7 @@ def test_a_past_week_carries_each_player_projection_beside_what_he_scored() -> N
         "position": "QB",
         "pro_team": "DET",
         "projected_points": 20.0,
-        "freshness": "settled",
+        "freshness": "fresh",
         "points": 25.5,
     }
     # The bench player's figures are his own, not added to the side's.

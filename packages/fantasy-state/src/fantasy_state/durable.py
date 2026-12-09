@@ -70,6 +70,7 @@ MIGRATIONS = (
         ) WITHOUT ROWID
         """,
     ),
+    ("DROP TABLE projection_snapshots",),
 )
 
 

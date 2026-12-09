@@ -6,28 +6,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 from espn_fantasy import NflGame
-from espn_fantasy.games_feed import (
-    parse_game_stages,
-    parse_games_played,
-    read_games_played,
-)
-
-
-def test_each_game_is_keyed_by_its_event_id_and_odd_stages_are_left_out() -> None:
-    payload = {
-        "events": [
-            {"id": "401872981", "status": "post"},
-            {"id": "401872990", "status": "in"},
-            {"id": "401872992", "status": "pre"},
-            {"id": "401872993", "status": "postponed"},
-        ]
-    }
-
-    assert parse_game_stages(payload) == {
-        401872981: "post",
-        401872990: "in",
-        401872992: "pre",
-    }
+from espn_fantasy.games_feed import parse_games_played, read_games_played
 
 
 def test_a_game_in_progress_is_played_as_far_as_its_percent_complete() -> None:

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import sqlite3
 import sys
 import unicodedata
@@ -70,7 +71,6 @@ from espn_fantasy import (
     read_roster,
     read_rosters,
     read_teams,
-    read_template_players,
     read_transactions,
     simulation_odds,
     slot_name,
@@ -84,7 +84,7 @@ from espn_fantasy.activity import (
     settings_changes,
 )
 from espn_fantasy.league_activity import Activity, activities
-from espn_fantasy.transport import EspnHttpClient, EspnTransportError
+from espn_fantasy.transport import EspnHttpClient, EspnTransportError, TransportPolicy
 from espn_fantasy.writes import LINEUP_ITEM
 from fantasy_engine import (
     UNPROJECTED,
@@ -95,6 +95,7 @@ from fantasy_engine import (
     season_value,
     starter_lines,
 )
+from fantasy_engine.coming_projections import Coming
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_engine.scoring import score
 from fantasy_mcp import NamedPlayer, Server
@@ -110,9 +111,7 @@ from fantasy_state import (
     NotConfigured,
     PlayerChange,
     ProjectionChange,
-    ProjectionSnapshot,
     SimulationChange,
-    SqliteProjectionSnapshots,
     UnknownSchema,
     bind_league,
     bound_league,
@@ -122,14 +121,26 @@ from fantasy_state import (
     open_activity_topics,
     open_espn_cache,
     open_history,
-    open_snapshots,
+    open_read_cache,
     read_credentials,
     read_installation,
+    state_path,
 )
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
+from .coming import (
+    Freshness,
+    FreshnessOf,
+    Recent,
+    coming_projections,
+    freshness_of,
+    over_weeks,
+    played_week,
+    predicted_whole,
+    taken_in,
+)
 from .estimates import (
     LINEUP_SLOTS,
     OFFENCE,
@@ -140,15 +151,7 @@ from .estimates import (
     replacement,
     scoring,
     was_projected,
-    weekly_move,
     withheld,
-)
-from .freshness import (
-    COMING_WEEKS,
-    Freshness,
-    FreshnessOf,
-    assess,
-    played_week,
 )
 from .passer_history import passer_history
 from .writes import (
@@ -171,6 +174,8 @@ from .writes import (
 )
 
 SERVICE = "espn-fantasy-mcp"
+
+_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -405,11 +410,6 @@ class PlayerProjections(NamedPlayer):
     if_out_withheld: str | None
 
 
-PENDING: frozenset[Freshness] = frozenset(("likely stale", "unclear"))
-"""Where a projection may still lack a game whose result is known, which is
-where an estimate of what it will become applies."""
-
-
 @dataclass(frozen=True)
 class PlayerHistory:
     player_id: int
@@ -606,6 +606,9 @@ class _SeasonPool:
 
     projections: Mapping[int, Mapping[int, float]]
     values: Mapping[int, SeasonValue]
+    weeks: Mapping[int, tuple[Position, Sequence[ProjectedWeek]]]
+    """By player id, his position and the weeks his value is figured over."""
+
     clubs: Mapping[tuple[int, int], Sequence[Player]]
     """The current week's players by NFL team and position."""
 
@@ -727,7 +730,7 @@ def _roster_slot(
         eligible=_eligible(player, names),
         locks=_locks(player),
         projected_points=None if entry.projection is None else entry.projection.points,
-        freshness=freshness(player.pro_team_id, player.default_position_id),
+        freshness=freshness(player.pro_team_id),
         current_period_points=None if entry.result is None else entry.result.points,
     )
 
@@ -800,11 +803,9 @@ def _listed_player(
         projected_points=_points(
             player.pregame_projection(season=season, scoring_period=week)
         ),
-        freshness=freshness(player.pro_team_id, player.default_position_id),
+        freshness=freshness(player.pro_team_id),
         rest_of_season=value,
-        rest_of_season_freshness=season_freshness(
-            player.pro_team_id, player.default_position_id
-        ),
+        rest_of_season_freshness=season_freshness(player.pro_team_id),
         percent_owned=player.percent_owned,
         if_starter_out=if_starter_out,
     )
@@ -836,15 +837,13 @@ def _player_card(
         projected_points=_points(
             player.pregame_projection(season=season, scoring_period=current)
         ),
-        freshness=freshness(player.pro_team_id, player.default_position_id),
+        freshness=freshness(player.pro_team_id),
         current_period_points=_points(
             player.weekly_result(season=season, scoring_period=current)
         ),
         season_points=_points(player.season_result(season=season)),
         rest_of_season=value,
-        rest_of_season_freshness=season_freshness(
-            player.pro_team_id, player.default_position_id
-        ),
+        rest_of_season_freshness=season_freshness(player.pro_team_id),
         weeks=tuple(
             SeasonWeek(
                 scoring_period=period,
@@ -1207,7 +1206,7 @@ def _lineup_row(
         position=_position(entry.default_position_id),
         pro_team=_abbrev(names, entry.pro_team_id),
         projected_points=_points(entry.projection),
-        freshness=freshness(entry.pro_team_id, entry.default_position_id),
+        freshness=freshness(entry.pro_team_id),
         points=_points(entry.result),
     )
 
@@ -1421,6 +1420,33 @@ def open_connection() -> EspnHttpClient:
     return EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
 
 
+PUBLIC_POLICY = TransportPolicy(
+    max_concurrency=6, sustained_requests_per_minute=300.0, burst_requests=60
+)
+"""ESPN's Site host serves its public pages, and the coming projections read a
+season's game summaries from it at once the first time."""
+
+
+PUBLIC_SOURCE = "espn-public"
+
+PUBLIC_LIFETIME = 200 * 86400.0
+"""Seconds a document read without a login is kept: a season, since most of
+what is read that way is finished games and earlier seasons, which ESPN has
+stopped revising and which take most of a minute to read again."""
+
+
+def open_public_connection() -> EspnHttpClient:
+    """A client for what ESPN serves without a login, sending no credentials,
+    on a cache of its own in the installation's shared file."""
+    return EspnHttpClient(
+        credentials=None,
+        policy=PUBLIC_POLICY,
+        cache=open_read_cache(
+            state_path(), source=PUBLIC_SOURCE, lifetime=PUBLIC_LIFETIME
+        ),
+    )
+
+
 def open_probe(credentials: EspnCredentials) -> EspnHttpClient:
     """A client for one pair, reaching no shared cache: a check has to be
     answered by ESPN under the pair being checked."""
@@ -1461,11 +1487,6 @@ async def set_credentials(
     return _status(checked)
 
 
-FRESHNESS_MAX_AGE = 300.0
-"""Seconds the whole pool's read behind a freshness check is reused for. ESPN
-publishes the batches that change the answer a few times a day."""
-
-
 SEASON_MAX_AGE = 300.0
 """Seconds each week's whole pool, read for the rest of the season's figures,
 is reused for. A later week's projections move when ESPN takes in a game, in
@@ -1475,78 +1496,69 @@ batches a few times a day."""
 def build_server(
     connect: Callable[[], EspnHttpClient] = open_connection,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    connect_public: Callable[[], EspnHttpClient] = open_public_connection,
 ) -> MCPServer:
     server = Server(name="espn-fantasy", version=version("espn-fantasy-mcp"))
     espn = connect()
-    # A settled week stays settled, so it is not read again.
-    settled_weeks: set[int] = set()
-    snapshots: list[SqliteProjectionSnapshots] = []
+    public: list[EspnHttpClient] = []
+    kept = Recent()
+    # The coming projections as of a read of the history, by season, figured
+    # once for every caller until the next read.
+    figuring: dict[int, tuple[float, asyncio.Task[Coming | None]]] = {}
 
-    def taken(
-        season: int, week: int, nfl: NflSeasonSchedule
-    ) -> Mapping[int, ProjectionSnapshot]:
-        """The week's games' final-whistle snapshots, which the events service
-        takes, and none where it has taken none or its file cannot be read."""
+    async def figure(season: int, nfl: NflSeasonSchedule, now: float) -> Coming | None:
         try:
-            if not snapshots:
-                snapshots.append(open_snapshots())
+            with closing(open_history(readonly=True)) as history:
+                if not public:
+                    public.append(connect_public())
+                return await coming_projections(
+                    public[0], history, season=season, nfl=nfl, now=now, kept=kept
+                )
+        except (OSError, UnknownSchema, sqlite3.Error, EspnTransportError):
+            return None
+        except Exception:
+            # The arithmetic runs on whatever ESPN served, and a failure in it
+            # costs the freshness and the estimate, not the read beside them.
+            _logger.warning("coming projections failed", exc_info=True)
+            return None
+
+    async def coming_for(
+        installation: Installation, names: _LeagueNames
+    ) -> Coming | None:
+        """What ESPN can be expected to publish once it has taken in every game
+        over, and nothing where the history or ESPN cannot say. A caller that
+        arrives while they are being figured waits for that, and one that stops
+        waiting leaves it to finish for the next."""
+        try:
+            with closing(open_history(readonly=True)) as history:
+                read = history.read_between(source=TEMPLATE, season=installation.season)
         except (OSError, UnknownSchema, sqlite3.Error):
-            return {}
-        return snapshots[0].read(
-            season=season,
-            game_ids=set(nfl.game_ids(week)),
-        )
+            return None
+        if read is None:
+            return None
+        held = figuring.get(installation.season)
+        if held is not None:
+            at, task = held
+            if at == read[1] or not task.done():
+                return await asyncio.shield(task)
+            coming = task.result()
+            if coming is not None and taken_in(coming, names.nfl, read[1]):
+                return coming
+        task = asyncio.create_task(figure(installation.season, names.nfl, read[1]))
+        figuring[installation.season] = (read[1], task)
+        return await asyncio.shield(task)
 
     async def freshness_for(
         installation: Installation, names: _LeagueNames, *, weeks: Iterable[int]
     ) -> Callable[[int], FreshnessOf]:
-        """For each of `weeks`, whether a projection for it has taken in its
-        player's most recent game, from one read at most. A week's own
-        projection is the one in force before its games, so it waits on the
-        week before, which settles first."""
-
-        def settled(team: int, position: int) -> Freshness:
-            return "settled"
-
-        def unchecked(team: int, position: int) -> Freshness:
-            return "unchecked"
-
+        """For each of `weeks`, `freshness_of` a projection for it, figuring the
+        coming projections only where one of them comes after the played
+        week."""
         now = clock()
         played = played_week(names.nfl, now)
-        if (
-            played is None
-            or played in settled_weeks
-            or all(week <= played for week in weeks)
-        ):
-            return lambda week: settled
-        later: FreshnessOf = unchecked
-        try:
-            read = await read_template_players(
-                espn,
-                season=installation.season,
-                scoring_period=played,
-                also_projected=range(
-                    played + 1, min(played + COMING_WEEKS, LAST_PROJECTED_WEEK) + 1
-                ),
-                recent_results=FEWEST_RECENT_RESULTS,
-                max_age=FRESHNESS_MAX_AGE,
-            )
-        except EspnTransportError:
-            pass
-        else:
-            assessment = assess(
-                read.players,
-                names.nfl,
-                season=installation.season,
-                week=played,
-                now=now,
-                snapshots=taken(installation.season, played, names.nfl),
-            )
-            if assessment is not None:
-                if assessment.settled:
-                    settled_weeks.add(played)
-                later = assessment.of
-        return lambda week: later if week > played else settled
+        needed = played is not None and any(week > played for week in weeks)
+        coming = await coming_for(installation, names) if needed else None
+        return freshness_of(coming, names.nfl, now)
 
     held_pools: dict[int, tuple[int, datetime, _SeasonPool]] = {}
 
@@ -1624,6 +1636,7 @@ def build_server(
                 player_id: season_value(position, played, lines=lines)
                 for player_id, (position, played) in weeks.items()
             },
+            weeks=weeks,
             clubs=clubs,
         )
         held_pools[installation.league_id] = (names.current_scoring_period, now, pool)
@@ -2140,8 +2153,8 @@ def build_server(
         not play.
 
         `freshness` is this system's judgement, not ESPN's, of whether the
-        projection has taken in his latest game, null on an empty seat;
-        `unchecked` means the check could not run.
+        projection has taken in every game played that it depends on, null on
+        an empty seat; `unknown` means that cannot be told.
         """
         installation = read_installation()
         names = await league_names(installation, holders=False)
@@ -2584,8 +2597,8 @@ def build_server(
         every other figure from `espn_get_player`.
 
         `freshness` is this system's judgement, not ESPN's, of whether the
-        projection has taken in his latest game; `unchecked` means the check
-        could not run.
+        projection has taken in every game played that it depends on; `unknown`
+        means that cannot be told.
         """
         installation = read_installation()
         names = await league_names(installation)
@@ -2824,8 +2837,8 @@ def build_server(
         `age_seconds` above zero a figure ESPN has not confirmed now.
 
         `freshness` is this system's judgement, not ESPN's, of whether
-        `projected_points` has taken in his latest game, and a kicker has his
-        own; `unchecked` means the check could not run.
+        `projected_points` has taken in every game played that it depends on;
+        `unknown` means that cannot be told.
         `rest_of_season_freshness` is the same for the weeks after it.
         """
         installation = read_installation()
@@ -2939,7 +2952,9 @@ def build_server(
                             season=season,
                             week=wanted,
                             freshness=fresh(wanted),
-                            season_freshness=fresh(final),
+                            season_freshness=over_weeks(
+                                fresh, ahead.projections.keys()
+                            ),
                             value=ahead.value(player.player_id),
                             if_starter_out=promotions.get(player.player_id),
                         )
@@ -3016,7 +3031,7 @@ def build_server(
             season=installation.season,
             age_seconds=read.age_seconds,
             freshness=fresh(current),
-            season_freshness=fresh(final),
+            season_freshness=over_weeks(fresh, ahead.projections.keys()),
             value=ahead.value(player.player_id),
         )
 
@@ -3036,23 +3051,6 @@ def build_server(
                 ),
             ),
         ],
-        estimate_pending: Annotated[
-            bool,
-            Field(
-                description=(
-                    "Fills `estimated` for each week whose projection is `likely"
-                    " stale` or `unclear`, and `estimated_per_game` where"
-                    " `rest_of_season_freshness` is: what ESPN can be expected to"
-                    " move it to once it takes in the player's last game. ESPN"
-                    " has moved each projected stat by a share of how far the"
-                    " result beat or missed it, chasing carries and targets about"
-                    " twice as far as yards and touchdowns hardly at all, so a big"
-                    " game moves a projection a point or two, not ten. A kicker, a"
-                    " defence, and a projection that already holds the game get"
-                    " none."
-                ),
-            ),
-        ] = False,
         estimate_if_out: Annotated[
             bool,
             Field(
@@ -3107,13 +3105,17 @@ def build_server(
         projection for, usually one it expects him to miss, and counts as zero.
 
         `freshness` maps each week to this system's judgement, not ESPN's, of
-        whether that projection has taken in his latest game; `unchecked`
-        means the check could not run. `rest_of_season` and
-        `rest_of_season_freshness` read as `espn_find_players` describes them.
+        whether that projection has taken in every game already played that it
+        depends on: `stale` while ESPN still owes it part of its update,
+        `unknown` where that cannot be told.
 
-        `estimated`, `estimated_per_game` and `if_out` are filled only when
-        asked. Each is this system's estimate of ESPN's coming figure, never
-        ESPN's figure, and ESPN's replaces it when it lands.
+        `estimated` maps each week to where its figure is expected to stand
+        once ESPN has taken in every game played: ESPN's own for a `fresh`
+        week, this system's prediction of ESPN's coming figure for a `stale`
+        one, and nothing for an `unknown` week, a game in play or a kicker's
+        stale week. `estimated_per_game` is `rest_of_season`'s per-game figure
+        over them. `rest_of_season` and `rest_of_season_freshness` read as
+        `espn_find_players` describes them; `if_out` comes when asked.
         """
         installation = read_installation()
         season = installation.season
@@ -3121,16 +3123,14 @@ def build_server(
         _refuse_outside_season(names, weeks)
         ids = list(dict.fromkeys(player_ids))
         periods = sorted(set(weeks))
-        final = names.season_periods[-1]
         # The pool holds the current week too, but that week is read afresh for
         # these players whatever the pool's age: a lineup is set on it, and its
         # read is what shows whether ESPN knows them.
         current = names.current_scoring_period
         pooled = {period for period in periods if period > current}
-        (ahead, fresh), reads = await asyncio.gather(
+        (ahead, coming), reads = await asyncio.gather(
             asyncio.gather(
-                season_pool(installation, names),
-                freshness_for(installation, names, weeks=[*periods, final]),
+                season_pool(installation, names), coming_for(installation, names)
             ),
             asyncio.gather(
                 *(
@@ -3169,32 +3169,34 @@ def build_server(
                 )
             )
 
-        played = played_week(names.nfl, clock())
-        moves: dict[int, float] = {}
-        if estimate_pending and played is not None:
-            last = await read_players(
-                espn,
-                season=season,
-                league_id=installation.league_id,
-                scoring_period=played,
-                player_ids=ids,
-                recent_results=FEWEST_RECENT_RESULTS,
-            )
+        now = clock()
+        fresh = freshness_of(coming, names.nfl, now)
+        whole = predicted_whole(coming, names.nfl, now)
+        predicted: dict[tuple[int, int], float] = {}
+        if coming is not None:
             league = await read_league(
                 espn, season=season, league_id=installation.league_id
             )
             rules = scoring(league.scoring_rules)
-            for player in last.players:
-                move = weekly_move(
-                    position_id=player.default_position_id,
-                    projected=player.pregame_projection(
-                        season=season, scoring_period=played
-                    ),
-                    result=player.weekly_result(season=season, scoring_period=played),
-                    rules=rules,
-                )
-                if move is not None:
-                    moves[player.player_id] = move
+            for (player_id, week), stats in coming.lines.items():
+                if player_id in known:
+                    position_id = known[player_id].default_position_id
+                    predicted[(player_id, week)] = score(
+                        stats,
+                        rules,
+                        position_ids=(
+                            position_id,
+                            LINEUP_SLOTS.get(position_id, position_id),
+                        ),
+                    )
+
+        def expected(player: Player, week: int, figure: float) -> float | None:
+            status = fresh(week)(player.pro_team_id)
+            if status == "fresh":
+                return figure
+            if status == "stale" and whole(week)(player.pro_team_id):
+                return predicted.get((player.player_id, week))
+            return None
 
         backups: tuple[Mapping[int, tuple[OutEstimate, ...]], Mapping[int, str]] = (
             {},
@@ -3207,37 +3209,40 @@ def build_server(
         out_estimates, out_withheld = backups
 
         def estimated(player: Player) -> dict[int, float]:
-            move = moves.get(player.player_id)
-            out: dict[int, float] = {}
+            found: dict[int, float] = {}
             for period in periods:
                 figure = projected(player, period)
-                status = fresh(period)(player.pro_team_id, player.default_position_id)
-                if move is not None and isinstance(figure, float) and status in PENDING:
-                    out[period] = figure + move
-            return out
+                if isinstance(figure, float):
+                    guess = expected(player, period, figure)
+                    if guess is not None:
+                        found[period] = guess
+            return found
 
         def estimated_per_game(player: Player) -> float | None:
-            move = moves.get(player.player_id)
-            per_game = ahead.value(player.player_id).per_game
-            status = fresh(final)(player.pro_team_id, player.default_position_id)
-            if move is None or per_game is None or status not in PENDING:
+            held = ahead.weeks.get(player.player_id)
+            if held is None:
                 return None
-            # ESPN moves every week still to come by the same amount.
-            return per_game + move
+            position, weeks_ahead = held
+            planned = []
+            for week in weeks_ahead:
+                guess = expected(player, week.scoring_period, week.points)
+                if guess is None:
+                    return None
+                planned.append(
+                    ProjectedWeek(scoring_period=week.scoring_period, points=guess)
+                )
+            return season_value(position, planned, lines={}).per_game
 
         return tuple(
             PlayerProjections(
                 **vars(_named_player(player, names)),
                 rest_of_season=ahead.value(player.player_id),
-                rest_of_season_freshness=fresh(final)(
-                    player.pro_team_id, player.default_position_id
+                rest_of_season_freshness=over_weeks(fresh, ahead.projections.keys())(
+                    player.pro_team_id
                 ),
                 projections={period: projected(player, period) for period in periods},
                 freshness={
-                    period: fresh(period)(
-                        player.pro_team_id, player.default_position_id
-                    )
-                    for period in periods
+                    period: fresh(period)(player.pro_team_id) for period in periods
                 },
                 estimated=estimated(player),
                 estimated_per_game=estimated_per_game(player),
