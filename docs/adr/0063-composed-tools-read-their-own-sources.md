@@ -5,7 +5,9 @@
 **Amends:** The Fantasy Tools MCP clause of
 [ADR 0024](0024-three-mcp-shared-source-state.md)  
 **Amended by:** [ADR 0091](0091-projections-say-whether-their-game-is-in.md),
-for whether a projection holds its player's last game
+for whether a projection holds its player's last game;
+[ADR 0120](0120-the-agent-and-its-suite.md), for also taking from the agent
+the inputs it reads for itself
 
 ## Context
 

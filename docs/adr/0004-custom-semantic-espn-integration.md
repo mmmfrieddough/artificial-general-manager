@@ -1,6 +1,7 @@
 # ADR 0004: Build a custom semantic ESPN integration and hide wire details
 
-**Status:** Accepted; fixture form amended by ADR 0044  
+**Status:** Accepted; fixture form amended by ADR 0044; narrow operations
+amended by ADR 0120  
 **Date:** July 21, 2026
 
 ## Context

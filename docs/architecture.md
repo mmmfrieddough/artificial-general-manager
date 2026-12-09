@@ -184,7 +184,7 @@ retire it after idle time or runtime cleanup.
 
 Responsibilities:
 
-- expose narrow, typed, semantic `espn_*` tools to the agent;
+- expose typed, semantic `espn_*` tools to the agent;
 - convert tool requests into `espn-fantasy` library calls;
 - expose connection status, initial single-league setup, and later credential
   replacement without exposing submitted values;
@@ -296,12 +296,12 @@ separate from ESPN tools but follows the same OpenClaw-owned lifecycle.
 
 Responsibilities:
 
-- expose narrow, typed, bounded `fantasy_*` calculation tools;
+- expose typed `fantasy_*` calculation tools;
 - adapt model-facing schemas to `fantasy-engine` calls;
 - return quantitative results, constraints, provenance, and source fingerprints;
 - prevent combinatorial tools from returning unbounded result sets; and
-- perform no source reads, hold no source credentials, and require the agent
-  to pass every data input explicitly.
+- read its own sources, and will take any of those inputs from the agent
+  instead when it passes one.
 
 It is a separate process from both data MCPs. Separate Unix users remain
 optional pending actual privilege needs.
@@ -650,8 +650,7 @@ the other MCP adapters.
 
 Responsibilities:
 
-- expose narrow, typed, bounded semantic reads for released non-ESPN-Fantasy
-  current data;
+- expose typed reads of non-ESPN-Fantasy current data;
 - expose explicit refresh operations only where a workflow needs provider
   state newer than the canonical cache;
 - shape attributed model-visible results with authority, freshness, coverage,
@@ -661,8 +660,7 @@ Responsibilities:
 - exclude raw provider requests, broad search, secrets, and unbounded prose.
 
 The server imports `fantasy-data`; Events and reference preparation do not call
-it. It is enabled only when at least one approved source and consuming
-capability are released.
+it.
 
 ### 3.14 `fantasy-state` shared repository
 

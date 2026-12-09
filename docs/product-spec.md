@@ -28,7 +28,7 @@ The owner should experience ordinary chat, scheduled work, event notifications, 
 
 ### G-02 — Complete ESPN league management
 
-The assistant should ultimately read all league state needed for management and perform supported lineup, roster, waiver, FAAB, and trade actions through narrow semantic tools.
+The assistant should ultimately read all league state needed for management and perform every lineup, roster, waiver, FAAB, and trade action a manager can take, through tools that wrap what ESPN offers.
 
 ### G-03 — High-quality reasoning
 
@@ -972,8 +972,7 @@ The target current fantasy reference includes:
 Workflow-specific data such as trade history, draft/acquisition history,
 manager negotiation evidence, keeper assets, legal alternative lineups,
 replacement value, roster surplus, and playoff probabilities computed here
-rather than served by ESPN are loaded only by their explicit workflow. It is
-not a miscellaneous on-demand category.
+rather than served by ESPN are loaded only by their explicit workflow.
 
 ##### Availability and projection-conflict semantics
 
@@ -1736,7 +1735,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   exception is an explicit owner-initiated private-chat ESPN initialization or
   rotation message containing `SWID` and `espn_s2`. The transcript stores it
   with the cookies masked, and the agent and tools must not repeat those values.
-- The model must receive only narrow semantic tools and
+- The model must receive only the project's purpose-built tools and
   bounded read-only access to installed repository references. Generic web
   search and browser access are disabled; generic shell and elevated access
   must be disabled in normal fantasy operation.
@@ -2158,12 +2157,10 @@ The initial system will not:
 - add usage, efficiency, NFL matchup, weather, betting, public-market,
   kicker-specific, or D/ST-analysis feeds without a new approved product
   decision;
-- expose a broad tool or skill catalog and rely on failed calls, approvals, or
-  instructions to constrain it;
+- expose an unsupported tool or skill and rely on failed calls, approvals, or
+  instructions to keep it from being used;
 - let the deployed agent discover, install, author, or enable new tools,
   skills, plugins, hooks, or configuration;
-- use an unspecified “on demand” category to retain data without a concrete
-  consuming workflow;
 - store the replaceable fantasy reference in transcript memory or compaction;
 - give the deployed fantasy agent generic web-search or browser access;
 - treat scraped ESPN pages as a coherent runtime rulebook;
@@ -2175,14 +2172,11 @@ The initial system will not:
 - blend FAB, waiver priority, continuous-waiver timing, and immediate free
   agency into one hybrid acquisition policy, or blend the two waiver order
   models with each other;
-- read league chat or message boards, attach negotiation text to a trade
-  offer, or otherwise communicate with another manager. The agent proposes an
-  exact package and the owner conducts every human conversation around it;
 - detect or assert collusion. The agent may report that a package sits
   materially outside the range it would construct between two rosters, which is
   a claim about a package. Whether a trade is collusive is a claim about a
   person's intent, made publicly and irreversibly, and the evidence that would
-  establish it is precisely what this product excludes;
+  establish it is precisely what this product does not read;
 - enumerate permitted tactics, ship per-tactic conduct rationale, or let the
   agent classify an unenumerated tactic as questionable on its own judgment;
 - create an agent-authored reflective decision journal or let the deployed

@@ -14,6 +14,29 @@ the project's:
 `uv`, Node, and `just` are the toolchain, and
 [CONTRIBUTING.md](CONTRIBUTING.md) covers them.
 
+## The agent and its suite
+
+The agent is a fantasy football expert who is also a power user, and everything
+else this repository builds is the suite of tools it works through. The
+baseline is a person on ESPN's fantasy site and app who watches the games and
+reads the news, and the suite gives that person far more to see and do. Its
+owner talks to it as an assistant, a collaborator, a sounding board, or a
+plain-language way to work the system, and it often stands in for them: it
+makes the moves they would make, keeps the team on course while they are away,
+tells them about every event that matters, reminds them of what is coming, and
+asks before anything risky.
+
+The tools are meant to be plain instruments that show every state a manager
+might need and take every action a manager can, with no opinions or
+procedures. Those belong to the agent, in its skills and operating guidance,
+because putting a model's reasoning where brittle hard-coded rules would
+otherwise go is the reason to build an agent. Before every turn it is also
+given what a manager would see on a homepage and carry in their head, and
+anything there is meant to be retrievable in full.
+
+The project is unfinished: much of this is not built yet, and parts built
+before it was written down do not all follow it.
+
 ## Running an installation
 
 An installation needs a Telegram bot of its own, the numeric Telegram user id of
