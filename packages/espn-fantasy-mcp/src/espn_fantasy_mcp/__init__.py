@@ -97,7 +97,6 @@ from fantasy_engine import (
 )
 from fantasy_engine.coming_projections import Coming
 from fantasy_engine.scoring import ScoringRule as Rule
-from fantasy_engine.scoring import score
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
     DRAFT_DAY,
@@ -111,6 +110,7 @@ from fantasy_state import (
     NotConfigured,
     PlayerChange,
     ProjectionChange,
+    PulledWeek,
     SimulationChange,
     UnknownSchema,
     bind_league,
@@ -118,12 +118,16 @@ from fantasy_state import (
     history_path,
     install_credentials,
     is_bound,
+    league_points,
     open_activity_topics,
     open_espn_cache,
     open_history,
     open_read_cache,
+    pulled,
+    pulled_weeks,
     read_credentials,
     read_installation,
+    scoring,
     state_path,
 )
 from fantasy_telemetry import configure, log_file
@@ -142,14 +146,12 @@ from .coming import (
     taken_in,
 )
 from .estimates import (
-    LINEUP_SLOTS,
     OFFENCE,
     POSITIONS,
     OutEstimate,
     backup_estimate,
     last_game,
     replacement,
-    scoring,
     was_projected,
     withheld,
 )
@@ -399,6 +401,12 @@ class PlayerCard(NamedPlayer):
 
 
 @dataclass(frozen=True)
+class IfPlays:
+    points: float
+    pulled_at: datetime
+
+
+@dataclass(frozen=True)
 class PlayerProjections(NamedPlayer):
     rest_of_season: SeasonValue
     rest_of_season_freshness: Freshness
@@ -406,6 +414,7 @@ class PlayerProjections(NamedPlayer):
     freshness: Mapping[int, Freshness]
     estimated: Mapping[int, float]
     estimated_per_game: float | None
+    if_plays: Mapping[int, IfPlays]
     if_out: tuple[OutEstimate, ...]
     if_out_withheld: str | None
 
@@ -502,17 +511,13 @@ def _player_history(
         (detail.position_id for detail in mine if detail.position_id is not None), None
     )
 
-    def position_ids(attempt_id: int) -> tuple[int, ...]:
+    def position(attempt_id: int) -> int | None:
         # The position the record held for him when the projection was seen,
         # or else the first it held, for the league's rules that score a
         # position apart. The search needs `details` oldest first.
         then = bisect_right(mine, attempt_id, key=lambda detail: detail.attempt_id)
         position_id = mine[then - 1].position_id if then else None
-        if position_id is None:
-            position_id = first_position
-        if position_id is None:
-            return ()
-        return (position_id, LINEUP_SLOTS.get(position_id, position_id))
+        return first_position if position_id is None else position_id
 
     by_split: dict[tuple[str, int | None], list[tuple[float, float | None]]] = {}
     for change in changes:
@@ -520,11 +525,7 @@ def _player_history(
             points = (
                 None
                 if change.stats is None
-                else score(
-                    change.stats,
-                    rules,
-                    position_ids=position_ids(change.attempt_id),
-                )
+                else league_points(change.stats, rules, position(change.attempt_id))
             )
             by_split.setdefault((change.split, change.week), []).append(
                 (change.seen_at, points)
@@ -3093,26 +3094,25 @@ def build_server(
             ),
         ] = False,
     ) -> tuple[PlayerProjections, ...]:
-        """ESPN's weekly projections for named players over named weeks, to
-        compare players across weeks or to look ahead.
+        """ESPN's weekly projections for named players over named weeks. A week
+        outside the season or an id ESPN does not know is refused.
 
-        A week outside this league's season is refused, and so is an id ESPN
-        does not know.
-
-        `projections` maps each week to ESPN's pregame projection under this
-        league's scoring, or to `bye` in his NFL team's bye week, a defence's
-        included although ESPN projects one. Null is a week ESPN holds no
-        projection for, usually one it expects him to miss, and counts as zero.
+        `projections` maps each week to ESPN's pregame projection in this
+        league's scoring, or `bye` in his NFL team's bye week, a defence's
+        too. Null is a week ESPN holds no projection for, usually one it expects
+        him to miss, and counts as zero. `if_plays` maps each week ESPN pulled
+        or cut to a token to what it projected before and when it pulled it:
+        his points if he plays after all, not a figure ESPN holds.
 
         `freshness` maps each week to this system's judgement, not ESPN's, of
-        whether that projection has taken in every game already played that it
-        depends on: `stale` while ESPN still owes it part of its update,
-        `unknown` where that cannot be told.
+        whether that projection holds every game played it depends on:
+        `stale` while ESPN owes it part of its update, `unknown` where
+        that cannot be told.
 
-        `estimated` maps each week to where its figure is expected to stand
-        once ESPN has taken in every game played: ESPN's own for a `fresh`
-        week, this system's prediction of ESPN's coming figure for a `stale`
-        one, and nothing for an `unknown` week or while a game is in play.
+        `estimated` maps each week to where its figure should stand once ESPN
+        has taken in every game: ESPN's own for a `fresh` week, this
+        system's prediction of ESPN's coming figure for a `stale` one, and
+        nothing for an `unknown` week or while a game is in play.
         `estimated_per_game` is `rest_of_season`'s per-game figure
         over them. `rest_of_season` and `rest_of_season_freshness` read as
         `espn_find_players` describes them; `if_out` comes when asked.
@@ -3172,23 +3172,45 @@ def build_server(
         now = clock()
         fresh = freshness_of(coming, names.nfl, now)
         whole = predicted_whole(coming, names.nfl, now)
-        predicted: dict[tuple[int, int], float] = {}
-        if coming is not None:
-            league = await read_league(
-                espn, season=season, league_id=installation.league_id
-            )
-            rules = scoring(league.scoring_rules)
-            for (player_id, week), stats in coming.lines.items():
-                if player_id in known:
-                    position_id = known[player_id].default_position_id
-                    predicted[(player_id, week)] = score(
-                        stats,
-                        rules,
-                        position_ids=(
-                            position_id,
-                            LINEUP_SLOTS.get(position_id, position_id),
-                        ),
+        league = await read_league(
+            espn, season=season, league_id=installation.league_id
+        )
+        rules = scoring(league.scoring_rules)
+        positions = {
+            player_id: known[player_id].default_position_id for player_id in ids
+        }
+        predicted = (
+            {}
+            if coming is None
+            else {
+                key: league_points(stats, rules, positions[key[0]])
+                for key, stats in coming.lines.items()
+                if key[0] in positions
+            }
+        )
+        found: dict[tuple[int, int], PulledWeek] = {}
+        try:
+            with closing(open_history(readonly=True)) as history:
+                found = pulled_weeks(
+                    history,
+                    season=season,
+                    positions=positions,
+                    weeks=[period for period in periods if period >= current],
+                    rules=rules,
+                )
+        except (OSError, UnknownSchema, sqlite3.Error):
+            pass
+
+        def if_plays(player: Player) -> dict[int, IfPlays]:
+            shown: dict[int, IfPlays] = {}
+            for period in periods:
+                week = found.get((player.player_id, period))
+                figure = projected(player, period)
+                if week is not None and figure != "bye" and pulled(figure, week.points):
+                    shown[period] = IfPlays(
+                        points=week.points, pulled_at=_polled(week.pulled_at)
                     )
+            return shown
 
         def expected(player: Player, week: int, figure: float) -> float | None:
             status = fresh(week)(player.pro_team_id)
@@ -3246,6 +3268,7 @@ def build_server(
                 },
                 estimated=estimated(player),
                 estimated_per_game=estimated_per_game(player),
+                if_plays=if_plays(player),
                 if_out=out_estimates.get(player.player_id, ()),
                 if_out_withheld=out_withheld.get(player.player_id),
             )

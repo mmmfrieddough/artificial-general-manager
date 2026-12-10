@@ -20,6 +20,8 @@ from fantasy_engine.coming_projections import Coming
 from fantasy_engine.projection_update import Pending
 from fantasy_state import (
     TEMPLATE,
+    WEEK,
+    Fact,
     SqliteReadCache,
     connect,
     open_history,
@@ -1035,7 +1037,7 @@ def with_games(
     return answer
 
 
-def read_at(moment: datetime) -> None:
+def read_at(moment: datetime, *facts: Fact) -> None:
     """A read of ESPN's lines kept in the projection history at `moment`."""
     history = open_history()
     history.record_attempt(
@@ -1044,6 +1046,7 @@ def read_at(moment: datetime) -> None:
         finished_at=moment.timestamp(),
         outcome="read",
         season=SEASON,
+        facts=facts,
     )
     history.close()
 
@@ -1399,4 +1402,44 @@ def test_a_kickers_stale_week_gets_his_coming_line_too(
     assert players[DETROIT_KICKER]["estimated"] == {
         str(CURRENT_WEEK): 8.0,
         "6": pytest.approx(9.0),
+    }
+
+
+def projection(week: int, line: dict[int, float] | None) -> Fact:
+    """The Detroit receiver's projection for a week, or none where ESPN
+    withdrew it."""
+    return Fact(
+        "projections",
+        (SEASON, DETROIT_RECEIVER, WEEK, week),
+        (None if line is None else json.dumps(line),),
+    )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_week_espn_pulled_shows_what_it_projected_before(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expecting(monkeypatch, None)
+    pulled_at = AFTER_THE_GAME - timedelta(days=2, seconds=0.25)
+    line = {53: 8.0, 42: 70.0}
+    read_at(pulled_at - timedelta(days=3), projection(6, line), projection(7, line))
+    read_at(pulled_at, projection(6, None))
+    # ESPN still lists week 7, so only week 6 is pulled.
+    receiver = entry(
+        DETROIT_RECEIVER,
+        "Receiver 801",
+        week_projection(CURRENT_WEEK, 10.0),
+        week_projection(7, 15.0),
+        position=RECEIVER,
+    )
+
+    players = projections(
+        in_ppr(serving(receiver)), weeks=(6, 7), players=[DETROIT_RECEIVER]
+    )
+
+    # A point a catch and a tenth a yard on the line ESPN published before,
+    # reported at the whole second, as every poll is.
+    assert players[DETROIT_RECEIVER]["projections"] == {"6": None, "7": 15.0}
+    assert players[DETROIT_RECEIVER]["if_plays"] == {
+        "6": {"points": 15.0, "pulled_at": "2026-10-09T21:59:59Z"}
     }

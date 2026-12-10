@@ -22,6 +22,7 @@ from fantasy_state import (
     SimulationChange,
     SourceState,
     SqliteHistory,
+    WeeklyChange,
     WeeklyLine,
     open_history_store,
 )
@@ -159,6 +160,25 @@ def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> No
     read(log, 900.0, week(10, 4, None))
     assert log.gaps(source=TEMPLATE, season=2026, longer_than=600.0) == ((2.0, 900.0),)
     assert log.gaps(source=TEMPLATE, season=2026, longer_than=1000.0) == ()
+
+
+def test_reads_these_players_changes_for_these_weeks(tmp_path: Path) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+    read(
+        log,
+        1.0,
+        week(10, 4, '{"53":6}'),
+        week(10, 5, '{"53":5}'),
+        week(11, 4, '{"53":3}'),
+    )
+    read(log, 2.0, week(11, 4, None), week(10, 4, '{"53":7}'))
+
+    assert log.weekly_changes(season=2026, player_ids=[11, 10], weeks=[4]) == (
+        WeeklyChange(10, 4, 1.0, {53: 6}),
+        WeeklyChange(10, 4, 2.0, {53: 7}),
+        WeeklyChange(11, 4, 1.0, {53: 3}),
+        WeeklyChange(11, 4, 2.0, None),
+    )
 
 
 def test_reads_the_weekly_lines_standing_at_a_moment(tmp_path: Path) -> None:
