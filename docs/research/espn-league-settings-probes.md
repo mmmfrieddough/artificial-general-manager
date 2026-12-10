@@ -1,29 +1,33 @@
 # ESPN League Settings in Season, Probed
 
-**Research date:** December 2 to 4, 2026
+**Research date:** December 2 to 8, 2026
 **Status:** Dated observation. Not a specification, and it authorizes no
 feature.
-**Related:** #580, which §1 to §3 answer; `TRAD-C08`, `TRAD-C13`, `TRAD-C16`,
-`TRAD-C24`, `TRAD-C27`, `TRAD-C28`, `ROST-C20` and `LINE-C11` in
-`knowledge/espn-mechanics/`.
+**Related:** #580, which §1 to §3 answer, and #581, which §5 and §6 answer;
+`TRAD-C08`, `TRAD-C13`, `TRAD-C16`, `TRAD-C24`, `TRAD-C27`, `TRAD-C28`,
+`ROST-C20`, `LINE-C11` and `WAIV-C31` in `knowledge/espn-mechanics/`.
 **Method:** Settings and transactions POSTed to the ESPN Fantasy write host
 from the three test accounts. §1 to §4 were written by scripts running
 unattended on an always-on host, each request and answer timed to the
 millisecond and kept, with every account's transaction history read every five
-minutes; §5 by short scripts run by hand, whose printed output is the record.
+minutes; §6 and §5's played week by scripts on the same host that kept whole
+every read those sections report; the rest of §5 by short scripts run by hand,
+whose printed output is the record.
 §1 ran in three test
 leagues at once: `AGM Test League 6` (league `2074324012`, 10 teams, a 24-hour
 review, its veto threshold set to 1 for this), `AGM Test League 3` (league
 `1218995542`, four teams, a 1-hour review) and `AGM Test League 1` (league
 `2078126874`, four teams, a 24-hour review). §2 and §4 ran in League 3 that
 evening; §3 in League 1 after noon and in League 3 that evening; §5 in League 1
-and in two throwaway undrafted leagues the commissioner created and deleted. Every league had ESPN's default deadline, 12:00 PM Eastern
+and in two throwaway undrafted leagues the commissioner created and deleted;
+§6 in League 6 from December 3 to 5. Every league had ESPN's default deadline, 12:00 PM Eastern
 on Wednesday December 2. All times are Eastern.
 
 **Scope:** what ESPN does at the trade deadline and to everything in flight
 across it; what an offer's expiry is; what moving the deadline does; what a
-numeric trade limit counts; and what bounds a lineup's slot counts. §6 names
-what this leaves open.
+numeric trade limit counts; what bounds a lineup's slot counts and what a game
+start limit does; and who can read a budget bid before its run. §7 names what
+this leaves open.
 
 ## 1. ESPN's default deadline is a hard cutoff for every trade write
 
@@ -236,18 +240,103 @@ raised; so for those slots the position limit is the binding cap, and the
 kicker's has no fixed one at least that far. Running back, receiver, flex and
 bench counts were not tried. In a drafted league, raising kicker and tight end
 slots was refused; bench and IR counts, which ESPN says can grow in season,
-were not tried. The game start limit test cannot tell whether a limit refuses
-lineup moves, since nothing had counted against it; what it does needs a played
-week (§6).
+were not tried.
 
-## 6. What this did not settle
+**Observed: a game start limit is counted per slot, and reaching it removed no
+points.** From 8:04 PM on December 2 to 6:30 AM on December 8, League 1, whose
+regular-season matchups are a week each, carried limits of 1 on its quarterback
+slot against stat 0, its running back slots against stat 33 and its receiver
+slots against stat 210. Every matchup's scores and the week 12 and week 13 box scores were
+kept before the limits were set, three minutes after, after week 13 was played,
+and three minutes after the limits were cleared.
 
-- **What a game start limit does to scoring (`LINE-C11`).** Three slots in
-  League 1 carry limits of 1 against stats 0, 33 and 210 through week 13, and
-  the week's scores are read before and after. #581 records it.
+- Three minutes after the limits were set, each team's `cumulativeScore` in
+  every week already played, 1 to 12, carried a `statBySlot` entry for each
+  limited slot whose starters had recorded the stat; week 13's carried them
+  once it was played. One team's in week 13:
+
+  ```json
+  {"0": {"statId": 0, "value": 34.0, "limitExceeded": true, "exceededOnScoringPeriod": 13},
+   "2": {"statId": 33, "value": 3.0, "limitExceeded": true, "exceededOnScoringPeriod": 13},
+   "4": {"statId": 210, "value": 2.0, "limitExceeded": true, "exceededOnScoringPeriod": 13}}
+  ```
+
+- `value` counted the slot's starters in that week alone: one team's
+  quarterback slot read 19 in week 12 and 46 in week 13. A slot whose starters
+  recorded none of the stat had no entry, and every entry read
+  `limitExceeded: true`, the two whose value equalled the limit included. With
+  limits of 1, every slot that recorded the stat had reached its limit, so
+  whether a count below a limit is flagged was not seen.
+- Each team's `scoreByStat` gained the three stats. Clearing the limits removed
+  them and `statBySlot` alike.
+- No total changed: no team's total for weeks 1 to 12 differed between the
+  reads, and at every read, in weeks 12 and 13, each team's points equalled the
+  sum of its starters' points, the flagged slots' included:
+
+| Week 13 | Flagged slots and `value` | Those slots' points | Team total |
+|---|---|---|---|
+| Team 1 | QB 31 | 21.68 | 36.78 |
+| Team 2 | QB 46, RB 6, WR 1 | 10.24; 15.2, 24.8; 22.8, 0 | 115.34 |
+| Team 3 | RB 5, WR 2 | 10.4, 11.7; 12.1, 40.9 | 79.1 |
+| Team 4 | QB 34, RB 3, WR 2 | 29.32; 10.7, 0; 1.9, 4.7 | 101.92 |
+
+**Derived.** ESPN counts a game start limit's stat over the slot's starters
+within each matchup, here a single week, and records the scoring period in
+which the slot reached the limit, whether the limit was set before that week or
+after it. Reaching it in a matchup's only scoring period removed none of that
+period's points.
+
+## 6. A budget bid is read only by its own team until its run
+
+**Observed.** At 9:00 AM on December 3 League 6 was switched to a free agent
+budget of 100 with a minimum bid of 1, and four teams of the three accounts bid
+on two players on waivers. Each account's transaction history, pending
+transactions and teams, and both players' entries, were read straight after
+the bids and again after the runs that decided them:
+
+| Team | Bid | Result |
+|---|---|---|
+| 1, the league manager's account | 7 on player P | `FAILED_INVALIDPLAYERSOURCE` |
+| 7, a second account | 12 on P | `FAILED_INVALIDPLAYERSOURCE` |
+| 2, a third account | 12 on P | `EXECUTED`, decided at 3:38:28 AM on December 4 |
+| 3, the third account | 0 on player Q | `409 TRAN_ACQUISITION_BUDGET_MINIMUM`, "Transaction bid of 0 is less than the minimum of 1." |
+| 3 | 1 on Q | `EXECUTED`, decided at 4:09:07 AM on December 5 |
+
+- **Before the runs**, each account read its own teams' bids, amounts included,
+  in all three of its reads, and no other team's: the league manager's account
+  read its bid of 7 and nothing else. Neither player's entry named a bid.
+- **After the runs**, every account read every bid's result, the `PROCESS`
+  record naming the claim, with its amount, the losers' as well as the
+  winners'. Each claim's own record, still `PENDING`, stayed readable only by
+  its team's account.
+- Of the two bids of 12 on P, team 2's won. Team 2 was first in the waiver
+  order and P was its only claim; team 7 was ninth, and its 12 was its second
+  claim, behind its own claim on P with a bid of 0. So either the waiver order
+  or each team's own claim order decided the tie.
+- Team 7's first claim was the one it filed on P on December 2 with a bid of 0,
+  before the budget was on (§1). Switching the budget on neither refused nor
+  voided it: it was decided in the same run as the bids and failed the same
+  way.
+- Teams 2 and 3 were charged 12 and 1, every other team nothing, and the order
+  afterwards had the two winners at its foot.
+
+**Derived.** Under a budget no team reads another's bid before the run in any
+of these reads, the league manager included; after it every bid's amount is
+readable by every team. Only winning bids were charged. With a tie at the top
+and a lone bid at the minimum, the amounts cannot tell a first-price charge
+from a second-price one; the league's setting read first price
+(`isUsingVickreyRules: false`).
+
+## 7. What this did not settle
+
+- **What a reached game start limit does in a matchup of two or more scoring
+  periods**: whether the slot's later points stop counting. League 1's second
+  playoff round is one, weeks 16 and 17.
+- **Whether a lineup move into a slot that has reached its limit is refused.**
+  None was tried, in any matchup.
+- **How ESPN breaks a tie between equal budget bids**: by the waiver order or by
+  each team's own claim order.
 - **Whether a team at its trade limit can accept an offer sent to it, and what
   the league manager can do under a limit of 0.**
 - **Whether ESPN's trade task executes a trade before its review ends**, or only
   writes the record early.
-- **Who can see a free agent budget bid before the run (`WAIV-C31`).** It runs
-  in League 6 on December 3 and 4; #581 records it.

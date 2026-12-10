@@ -716,3 +716,33 @@ rate pass at or after that, the same pass in 134 club-games and a later one in
 pass and on Tuesday for the Monday-night game. In points the steps add up to
 0.082 to 0.118 of a player's own surprise per later week from week 5 to week
 12, the response O-16 measured (PROJ-C13).
+
+---
+
+## O-33: A game start limit flags a slot and removes nothing in a one-week matchup
+
+**Related claims:** `LINE-C11` · **Source:** SRC-OBS-GAMESTART-20261208
+
+`docs/research/espn-league-settings-probes.md` §5 carries the reads. With
+limits of 1 on three slots of a four-team test league from December 2 to 8,
+ESPN counted each limit's stat over the slot's starters in every matchup, the
+twelve already played as soon as the limits were set and week 13 once it was
+played, and flagged every slot whose starters recorded the stat with the week
+it reached the limit in; clearing the limits removed the flags. No team's total
+in any week changed, and in weeks 12 and 13 each equalled the sum of its
+starters' points (LINE-C11).
+
+---
+
+## O-34: Budget bids, before and after their run
+
+**Related claims:** `WAIV-C31` · **Source:** SRC-OBS-BIDS-20261205
+
+`docs/research/espn-league-settings-probes.md` §6 carries the bids and reads.
+With a budget switched on in a ten-team test league, four teams of three
+accounts bid on two players. Before the runs each account read only its own
+teams' bids, the LM's included; after them every account read every bid's
+result and amount. Of two bids of 12, the one from the team ahead in the
+order won, though the other was its team's second claim on the player; only
+the winners were charged, and a bid of 0 under a minimum of 1 was refused when
+filed (WAIV-C31).
