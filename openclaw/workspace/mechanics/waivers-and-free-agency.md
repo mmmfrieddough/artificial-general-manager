@@ -45,6 +45,13 @@ demotion stands after the run and into the rest of the week. The weekly-reset se
 ET as each new fantasy week opens, so a win costs position only for the rest of
 that week's runs; under move-to-last nothing rebuilds it.
 
+**Under a budget, a bid is private until its run.** Before the run the
+transaction history, pending transactions, team and player reads show each team
+its own pending bids and their amounts and no other team's, the LM's included.
+After it every team reads every bid's result with its amount, losing bids too,
+so what rivals bid can be read once each run is over. Only winning bids were
+charged, and a bid under the league's minimum is refused when it is filed.
+
 Once a run completes, everyone unclaimed becomes a free agent on a
 first-come, first-served basis **under Standard Waivers and FAB**. In season the run that opens a new week is the exception: it puts
 every unrostered player, free agents included, on waivers until the next
