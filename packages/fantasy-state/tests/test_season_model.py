@@ -162,6 +162,16 @@ def test_a_player_set_to_play_is_no_longer_ruled_out_by_his_designation() -> Non
     assert playing.season.scores[(3, 1)] == qb(20.0)
 
 
+def test_a_player_set_to_play_in_a_week_espn_pulled_scores_its_earlier_figure() -> None:
+    weekly = {**figures(), 4: projected(4, backup=12.0, other=15.0)}
+    pulled = replace(reads(weekly=weekly), if_plays={(STARTER.player_id, 4): 18.0})
+
+    # The pulled week counts as nothing until he is set to play it.
+    assert season_stages(pulled, None).season.scores[(4, 1)] == qb(12.0)
+    playing = season_stages(pulled, Overrides(plays={(STARTER.player_id, 4): True}))
+    assert playing.season.scores[(4, 1)] == qb(18.0)
+
+
 def test_an_override_for_a_player_on_no_roster_is_refused() -> None:
     with pytest.raises(ValueError, match="player 999 is on no roster in week 4"):
         staged(Overrides(projections={(999, 4): 10.0}))

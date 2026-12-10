@@ -126,7 +126,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0110](0110-reference-at-the-end-of-the-system-prompt.md) | The current fantasy reference sits at the end of the system prompt | Accepted; amends ADR 0012 and ADR 0075 |
 | [0111](0111-lineup-for-this-weeks-win-chance.md) | This week's lineup is also chosen for the chance of winning the matchup | Accepted |
 | [0112](0112-trade-jobs-bounded-by-the-deadline.md) | The trade deadline bounds the trade search and gets a search of its own | Accepted; amends ADR 0082 |
-| [0113](0113-a-projection-espn-does-not-publish-is-zero.md) | A projection ESPN does not publish is zero | Accepted; amends ADR 0011 |
+| [0113](0113-a-projection-espn-does-not-publish-is-zero.md) | A projection ESPN does not publish is zero | Accepted; amends ADR 0011; amended by ADR 0122 |
 | [0114](0114-projection-recorder-in-every-installation.md) | The recorder runs in every installation, and the agent may read its history | Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117 |
 | [0115](0115-backup-estimate-on-espns-arithmetic.md) | A ruled-out starter's replacement is estimated on ESPN's projection arithmetic | Accepted; amends ADR 0106 |
 | [0116](0116-tool-descriptions-within-the-runtimes-limit.md) | A tool's description fits what the runtime passes to the model | Accepted |
@@ -135,5 +135,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0119](0119-post-game-estimate-from-the-steps-still-to-come.md) | The post-game estimate runs the update steps the history shows still to come | Accepted; supersedes ADR 0093 and amends ADR 0091, ADR 0097 and ADR 0106; amended by ADR 0121 |
 | [0120](0120-the-agent-and-its-suite.md) | The agent is a power user, and the system is its suite | Accepted; amends ADR 0004, ADR 0020, ADR 0045, ADR 0062, ADR 0063, and ADR 0096 |
 | [0121](0121-kickers-get-the-post-game-estimate.md) | Kickers get the post-game estimate | Accepted; amends ADR 0119 |
+| [0122](0122-a-pulled-week-shows-espns-earlier-figure.md) | A week ESPN pulled shows what ESPN projected before | Accepted; amends ADR 0113 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -166,6 +166,15 @@ class ProjectionChange:
 
 
 @dataclass(frozen=True, slots=True)
+class WeeklyChange:
+    player_id: int
+    week: int
+    seen_at: float
+    stats: Mapping[int, float] | None
+    """Nothing where ESPN published no projection."""
+
+
+@dataclass(frozen=True, slots=True)
 class WeeklyLine:
     stats: Mapping[int, float]
     seen_at: float
@@ -307,6 +316,32 @@ class SqliteHistory:
                     " ORDER BY p.attempt_id, p.rowid",
                     (season, *wanted),
                 )
+            )
+        )
+
+    def weekly_changes(
+        self, *, season: int, player_ids: Iterable[int], weeks: Iterable[int]
+    ) -> tuple[WeeklyChange, ...]:
+        """Each change kept for these players' projections for these weeks,
+        each player's week oldest first."""
+        wanted, named = sorted(set(player_ids)), sorted(set(weeks))
+        players, weeks_named = ", ".join("?" * len(wanted)), ", ".join("?" * len(named))
+        return tuple(
+            WeeklyChange(
+                player_id,
+                week,
+                seen_at,
+                None
+                if stats is None
+                else {int(stat): value for stat, value in json.loads(stats).items()},
+            )
+            for player_id, week, seen_at, stats in self._connection.execute(
+                "SELECT p.player_id, p.week, a.finished_at, p.stats"
+                " FROM projections p JOIN attempts a ON a.id = p.attempt_id"
+                f" WHERE p.season = ? AND p.split = ? AND p.player_id IN ({players})"
+                f" AND p.week IN ({weeks_named})"
+                " ORDER BY p.player_id, p.week, p.attempt_id, p.rowid",
+                (season, WEEK, *wanted, *named),
             )
         )
 

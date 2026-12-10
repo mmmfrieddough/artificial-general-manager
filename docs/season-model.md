@@ -58,8 +58,8 @@ yet, so a statement here says what the model is to do, not what it does now.
 - A player whose availability is still uncertain is two branches, plays or sits,
   whether ESPN projects him or has withdrawn the figure (it does so for some
   doubtful players). The plays branch uses ESPN's projection, or where ESPN
-  withdrew it, an estimate of ESPN's figure. The chance he plays comes from his
-  designation and the injury report.
+  withdrew it, ESPN's figure from before it did. The chance he plays comes from
+  his designation and the injury report.
 - The output lists every player valued at 0 for lack of a projection and every
   player being branched.
 - ADR 0113 records that a projection ESPN does not publish is zero, here and

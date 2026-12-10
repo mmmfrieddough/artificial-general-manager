@@ -42,6 +42,7 @@ from fantasy_engine import (
 
 from .availability import Participation, espn_availability, espn_participation
 from .engine_terms import POSITIONS, player_game
+from .pulled import pulled
 
 SEASON_RUNS = 2_000
 """Sized so the calculation adds about half a second to a turn on a small
@@ -93,6 +94,9 @@ class SeasonReads:
 
     nfl: NflSeasonSchedule
     now: datetime
+    if_plays: Mapping[tuple[int, int], float] = field(default_factory=dict)
+    """By player id and week, for a week ESPN pulled, the points it projected
+    before: what a player set to play scores."""
 
 
 @dataclass(frozen=True)
@@ -129,7 +133,8 @@ class PlayerWeek:
 
     projection: float
     """Points if he plays: ESPN's figure unless one was set, a missing one
-    counting as zero."""
+    counting as zero, or for a player set to play in a week ESPN pulled, what
+    it projected before."""
 
     projection_set: bool
     sits: Sits | None
@@ -256,6 +261,10 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
                     sits = "ruled out"
                 fixture = nfl.team_week(player.pro_team_id, week).game
                 projection = overrides.projections.get(key)
+                figure = figures.get(player.player_id, 0.0)
+                before = reads.if_plays.get(key)
+                if plays and before is not None and pulled(figure, before):
+                    figure = before
                 players.append(
                     PlayerWeek(
                         player=player,
@@ -267,9 +276,7 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
                         facing=None
                         if fixture is None
                         else fixture.opponent_of(player.pro_team_id),
-                        projection=figures.get(player.player_id, 0.0)
-                        if projection is None
-                        else projection,
+                        projection=figure if projection is None else projection,
                         projection_set=projection is not None,
                         sits=sits,
                     )

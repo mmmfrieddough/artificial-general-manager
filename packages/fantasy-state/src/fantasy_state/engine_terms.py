@@ -1,9 +1,17 @@
-"""ESPN's records in the terms the engine decides lineups in."""
+"""ESPN's records in the terms the engine decides lineups and scores in."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
-from espn_fantasy import POSITION_NAMES, NflSeasonSchedule, Player, TeamWeekKind
+from espn_fantasy import (
+    POSITION_NAMES,
+    NflSeasonSchedule,
+    Player,
+    ScoringRule,
+    TeamWeekKind,
+)
 from fantasy_engine import PlayerGame, Position
+from fantasy_engine.scoring import ScoringRule as Rule
+from fantasy_engine.scoring import score
 
 POSITIONS: Mapping[int, Position] = {
     position_id: Position(name.replace("/", ""))
@@ -35,4 +43,33 @@ def player_game(
     return PlayerGame(
         kickoff=None if week.game is None else week.game.kickoff,
         reported_locked=locked,
+    )
+
+
+LINEUP_SLOTS: Mapping[int, int] = {1: 0, 2: 2, 3: 4, 4: 6, 5: 17, 16: 16}
+"""Each position's own lineup slot. ESPN keys a scoring override for a defence
+by 16, which is the same in both spaces, and no league seen has keyed one for
+another position, so either id may be the one it uses."""
+
+
+def scoring(rules: Sequence[ScoringRule]) -> dict[int, Rule]:
+    """A league's points-per-unit rules, leaving out any settled by ranking."""
+    return {
+        rule.stat_id: Rule(points=rule.points, overrides=rule.points_overrides)
+        for rule in rules
+        if not rule.is_reverse
+    }
+
+
+def league_points(
+    stats: Mapping[int, float], rules: Mapping[int, Rule], position_id: int | None
+) -> float:
+    """A stat line's points under a league's rules, for a player at a position,
+    or at none where his position is unknown."""
+    return score(
+        stats,
+        rules,
+        position_ids=()
+        if position_id is None
+        else (position_id, LINEUP_SLOTS.get(position_id, position_id)),
     )

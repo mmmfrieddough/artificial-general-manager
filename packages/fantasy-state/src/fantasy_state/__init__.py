@@ -20,7 +20,7 @@ from .availability import (
     espn_status,
     resolve_game_participation,
 )
-from .engine_terms import POSITIONS, player_game
+from .engine_terms import POSITIONS, league_points, player_game, scoring
 from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
 from .history import (
     CURRENT,
@@ -39,6 +39,7 @@ from .history import (
     SourceState,
     Split,
     SqliteHistory,
+    WeeklyChange,
     WeeklyLine,
     open_history_store,
 )
@@ -72,6 +73,7 @@ from .installation import (
 from .logged_reads import LoggingReadCache
 from .observations import open_observations
 from .projections import SqliteProjectionObservations, open_projection_observations
+from .pulled import PULLED, PulledWeek, pulled, pulled_weeks
 from .read_cache import (
     CACHE_LIFETIME,
     REFRESH_LEASE,
@@ -106,6 +108,7 @@ __all__ = [
     "POLL_INTERVAL",
     "POSITIONS",
     "PROFILE_PATH_VARIABLE",
+    "PULLED",
     "REFRESH_LEASE",
     "REST_OF_SEASON",
     "SEASON",
@@ -136,6 +139,7 @@ __all__ = [
     "PlayerWeek",
     "PracticeParticipation",
     "ProjectionChange",
+    "PulledWeek",
     "Run",
     "SeasonReads",
     "SeasonStages",
@@ -151,6 +155,7 @@ __all__ = [
     "SqliteReadCache",
     "TeamWeek",
     "UnknownSchema",
+    "WeeklyChange",
     "WeeklyInjuryReport",
     "WeeklyLine",
     "bind_league",
@@ -164,6 +169,7 @@ __all__ = [
     "install_credentials",
     "install_profile",
     "is_bound",
+    "league_points",
     "observations_path",
     "open_activity_topics",
     "open_checkpoints",
@@ -178,9 +184,12 @@ __all__ = [
     "played_out_weeks",
     "player_game",
     "profile_path",
+    "pulled",
+    "pulled_weeks",
     "read_credentials",
     "read_installation",
     "resolve_game_participation",
+    "scoring",
     "season_stages",
     "season_weeks",
     "state_path",
