@@ -523,6 +523,15 @@ dropped `week` would leave an override applying to every week."""
 
 
 @dataclass(frozen=True)
+class SetRoster:
+    __pydantic_config__ = FORBID_EXTRA
+
+    player_id: int
+    team_id: int | None
+    weeks: Weeks | None = None
+
+
+@dataclass(frozen=True)
 class SetProjection:
     __pydantic_config__ = FORBID_EXTRA
 
@@ -1937,7 +1946,7 @@ def _bids(
 
 LEFT_OUT = (
     "Every team starts its highest-projected lineup in every week.",
-    "Rosters stay as they are: no pickups, drops or trades.",
+    "Rosters change only where set: no team picks up, drops or trades on its own.",
     "No injury beyond what ESPN's projections already carry.",
     "Each team's score is independent of every other team's.",
 )
@@ -3622,6 +3631,18 @@ def build_server(
 
     @server.tool()
     async def fantasy_run_season_model(
+        rosters: Annotated[
+            Sequence[SetRoster] | None,
+            Field(
+                description=(
+                    "The team a player is on in place of the rosters as read, in"
+                    " the `weeks` named or every week still to be played: a"
+                    " trade, a pickup, or a drop where `team_id` is null. A"
+                    " player who changes team starts on its bench, where a game"
+                    " already locked keeps him."
+                ),
+            ),
+        ] = None,
         projections: Annotated[
             Sequence[SetProjection] | None,
             Field(
@@ -3733,14 +3754,15 @@ def build_server(
         scores so far instead.
 
         A set value replaces only what it names, and every later stage follows
-        from it: projections and who plays decide each team's lineup, lineups
-        decide its score, scores decide each matchup's chance, and matchups
-        decide the season.
+        from it: rosters, projections and who plays decide each team's lineup,
+        lineups decide its score, scores decide each matchup's chance, and
+        matchups decide the season.
 
         Each chance carries `error`, its sampling error from the run count
         alone. `left_out` is what the model does not simulate; say so where it
-        bears on an answer. A player on no roster, a week not still to be
-        played, or a matchup its team cannot still play is refused.
+        bears on an answer. A projection, status or drop for a player on no
+        roster that week, a week not still to be played, or a matchup its team
+        cannot still play is refused.
         """
         installation = read_installation()
         league = await league_of(installation)
@@ -3751,12 +3773,24 @@ def build_server(
         current = league.current_scoring_period
         schedule = await read_league_schedule(espn, **where)
         teams = await read_teams(espn, **where)
-        rosters = await read_rosters(espn, **where, scoring_period=current)
+        held = await read_rosters(espn, **where, scoring_period=current)
         nfl = await read_nfl_season_schedule(espn, season=installation.season)
         later = season_weeks(schedule, current_week=current)
         weekly = await asyncio.gather(
             *(read_week_projections(espn, **where, week=week) for week in later)
         )
+        every_week = played_out_weeks(schedule)
+        rostered = {
+            entry.player.player_id for roster in held for entry in roster.entries
+        }
+        joining = sorted(
+            {one.player_id for one in rosters or () if one.team_id is not None}
+            - rostered
+        )
+        unrostered: dict[int, PlayerRead] = {}
+        if joining:
+            joined = await weekly_projections(installation, every_week, joining)
+            unrostered = dict(zip(every_week, joined, strict=True))
         selected = set(team_ids or (installation.team_id,))
         known = {team.team_id for team in teams}
         if unknown := sorted(selected - known):
@@ -3772,7 +3806,6 @@ def build_server(
                 f"matchup period {playoff[0]} is in the playoffs, which are played"
                 " only when `through` is `season`"
             )
-        every_week = played_out_weeks(schedule)
         if outside := [week for week in weeks or () if week not in every_week]:
             raise ValueError(f"week {outside[0]} is not one the model plays out")
         shown_weeks = set(weeks or every_week[:1])
@@ -3785,12 +3818,21 @@ def build_server(
                 league=league,
                 schedule=schedule,
                 teams=teams,
-                rosters=rosters,
+                rosters=held,
                 figures=dict(zip(later, weekly, strict=True)),
                 nfl=nfl,
                 now=datetime.now(UTC),
+                unrostered=unrostered,
             ),
             Overrides(
+                rosters=_once(
+                    (
+                        ((one.player_id, week), one.team_id)
+                        for one in rosters or ()
+                        for week in weeks_of(one.weeks)
+                    ),
+                    "a team for player and week",
+                ),
                 projections=_once(
                     (
                         ((one.player_id, week), one.points)

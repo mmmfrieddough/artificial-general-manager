@@ -152,6 +152,7 @@ DEFENCE_ON_BYE = player(
     position_id=16,
 )
 OTHER = player(21, "Other Quarterback")
+FREE = replace(player(31, "Free Quarterback"), pool_status="FREEAGENT", on_team_id=0)
 
 
 def projection(week: int, points: float) -> StatLine:
@@ -253,7 +254,7 @@ def rosters(starter: Player = STARTER) -> tuple[Roster, ...]:
 
 def projected(week: int, **points: float) -> PlayerRead:
     by_name = {"starter": STARTER, "backup": BACKUP, "defence": DEFENCE_ON_BYE}
-    by_name["other"] = OTHER
+    by_name["other"], by_name["free"] = OTHER, FREE
     return PlayerRead(
         players=tuple(
             replace(by_name[name], stats=(projection(week, value),))
@@ -276,6 +277,7 @@ def reads(
     on: LeagueSchedule | None = None,
     weekly: dict[int, PlayerRead] | None = None,
     held: tuple[Roster, ...] | None = None,
+    unrostered: dict[int, PlayerRead] | None = None,
     now: datetime = RUN_AT,
 ) -> SeasonReads:
     return SeasonReads(
@@ -286,4 +288,5 @@ def reads(
         figures=figures(on) if weekly is None else weekly,
         nfl=nfl(),
         now=now,
+        unrostered=unrostered or {},
     )
