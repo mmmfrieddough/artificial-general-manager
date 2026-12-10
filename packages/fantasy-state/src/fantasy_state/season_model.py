@@ -380,6 +380,7 @@ def _lineups(reads: SeasonReads, players: Sequence[PlayerWeek]) -> tuple[TeamWee
     for week in played_out_weeks(reads.schedule):
         for team in reads.teams:
             roster = held.get((team.team_id, week), [])
+            # The optimizer refuses a roster with nobody on it.
             if not roster:
                 lineups.append(TeamWeek(team.team_id, week, ()))
                 continue
