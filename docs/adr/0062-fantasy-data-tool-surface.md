@@ -1,6 +1,6 @@
 # ADR 0062: The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time
 
-**Status:** Accepted; ADR 0096 makes parity one-way and admits the listed-depth and NFL transaction reads; ADR 0120 withdraws the required scope and the fixed season
+**Status:** Accepted; ADR 0096 makes parity one-way and admits the listed-depth and NFL transaction reads; ADR 0120 withdraws the required scope and the fixed season; ADR 0123 has the recorder keep the weekly injury report's versions
 
 **Date:** September 6, 2026
 

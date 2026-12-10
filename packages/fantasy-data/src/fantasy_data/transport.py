@@ -145,7 +145,6 @@ def open_client(cache: ReadCache | None = None) -> PageClient:
 
 
 def open_shared_client() -> PageClient:
-    """The installation's shared cache, with no observation record beneath it:
-    this provider is read on terms that do not cover keeping a history of what
-    it published."""
+    """The installation's shared cache, with no observation record beneath it,
+    so each page is kept only as its latest copy."""
     return open_client(open_read_cache(state_path(), source=CACHE_SOURCE))

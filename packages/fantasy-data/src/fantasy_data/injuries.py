@@ -13,7 +13,7 @@ current week's page, so the week is read off the page rather than trusted from
 the address.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
@@ -116,6 +116,23 @@ class InjuryReport:
     can compare it with another source's vocabulary."""
 
 
+type PrintedRow = tuple[str, str, str, str, str]
+"""A player's name, position, injury, practice participation and game status,
+as the page prints them."""
+
+
+@dataclass(frozen=True, slots=True)
+class WeeklyFilings:
+    """One week's page word for word, for a reader keeping every version."""
+
+    state: ReportState
+    clubs: Mapping[str, Mapping[str, PrintedRow] | None]
+    """Each club on a page carrying the week, under the abbreviation its
+    matchup strip gives it: its rows by the player's profile slug, or by his
+    name where no profile is linked, and nothing where its heading rendered
+    with no table under it. A page carrying another week has no club."""
+
+
 class _ReportParser(HTMLParser):
     """Walks the page, keeping each club's rows under the heading above them.
 
@@ -137,6 +154,8 @@ class _ReportParser(HTMLParser):
         # served, which is not the one asked for when it redirected.
         self.selected: set[str] = set()
         self.saw_filing = False
+        self.headings: list[str] = []
+        self.filed: list[str] = []
         self.teams_awaited: list[str] = []
         self.rows: list[tuple[str, list[str], str | None]] = []
         self.abbreviations: dict[str, str] = {}
@@ -175,6 +194,7 @@ class _ReportParser(HTMLParser):
                 self._club = self._team
                 self._club_depth = self._depth
                 self.saw_filing = True
+                self.filed.append(self._team)
                 self._team = None
         elif tag == "tr" and self._filing():
             self._cells = []
@@ -189,6 +209,8 @@ class _ReportParser(HTMLParser):
             return
         if self._heading is not None and tag == "div":
             self._team = self._club_named(_text(self._heading))
+            if self._team is not None:
+                self.headings.append(self._team)
             self._heading = None
         elif self._abbreviation is not None and tag == "span":
             self._strip_club = _text(self._abbreviation) or None
@@ -266,11 +288,11 @@ def _slug(href: str | None) -> str | None:
     return href.split("/players/", 1)[1].strip("/") or None
 
 
-def parse_weekly_report(
-    document: str, *, season: int, week: int, observed_at: datetime, age: float = 0.0
-) -> InjuryReport:
-    """The report on this page for the season and week asked for, which is
-    not published while the page carries any other."""
+def _parsed(
+    document: str, *, season: int, week: int
+) -> tuple[_ReportParser, ReportState | None]:
+    """The page parsed, and why it carries no report for the week asked for
+    where it carries none."""
     parser = _ReportParser()
     # Most of the page is chrome the parser discards a tag at a time, and this
     # runs on the event loop of an MCP child mid tool call, so parsing starts at
@@ -286,11 +308,18 @@ def parse_weekly_report(
     parser.close()
 
     if not parser.found_wrapper or not parser.selected:
-        absent = ReportState.UNREADABLE
-    elif _PATH.format(season=season, week=week).lower() not in parser.selected:
-        absent = ReportState.NOT_PUBLISHED
-    else:
-        absent = None
+        return parser, ReportState.UNREADABLE
+    if _PATH.format(season=season, week=week).lower() not in parser.selected:
+        return parser, ReportState.NOT_PUBLISHED
+    return parser, None
+
+
+def parse_weekly_report(
+    document: str, *, season: int, week: int, observed_at: datetime, age: float = 0.0
+) -> InjuryReport:
+    """The report on this page for the season and week asked for, which is
+    not published while the page carries any other."""
+    parser, absent = _parsed(document, season=season, week=week)
     if absent is not None:
         return InjuryReport(
             season=season,
@@ -359,6 +388,34 @@ async def read_weekly_report(
     return parse_weekly_report(
         page.text, season=season, week=week, observed_at=observed_at, age=page.age
     )
+
+
+def parse_weekly_filings(document: str, *, season: int, week: int) -> WeeklyFilings:
+    """Each club's filing on this page for the season and week asked for."""
+    parser, absent = _parsed(document, season=season, week=week)
+    if absent is not None:
+        return WeeklyFilings(absent, {})
+    filed: dict[str, dict[str, PrintedRow]] = {club: {} for club in parser.filed}
+    for club, cells, slug in parser.rows:
+        name, position, injury, practice, game = cells
+        filed[club][slug or name] = (name, position, injury, practice, game)
+    return WeeklyFilings(
+        ReportState.PUBLISHED if parser.saw_filing else ReportState.NOT_PUBLISHED,
+        {club: filed.get(club) for club in parser.headings},
+    )
+
+
+async def read_weekly_filings(
+    client: PageClient, *, season: int, week: int
+) -> WeeklyFilings:
+    """Each club's filing for one week of one season, asked for afresh."""
+    page = await client.get_page(
+        operation="read_weekly_filings",
+        dataset=WEEKLY_REPORT,
+        url=_URL.format(season=season, week=week),
+        max_age=0.0,
+    )
+    return parse_weekly_filings(page.text, season=season, week=week)
 
 
 @dataclass(frozen=True, slots=True)

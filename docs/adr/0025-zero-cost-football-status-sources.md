@@ -1,6 +1,6 @@
 # ADR 0025: Use ESPN Fantasy, NFL.com weekly injury reports, and optional ESPN NFL enrichment
 
-**Status:** Accepted
+**Status:** Accepted; amended by ADR 0123
 
 **Date:** July 29, 2026
 

@@ -25,6 +25,7 @@ from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
 from .history import (
     CURRENT,
     DRAFT_DAY,
+    INJURY_REPORT,
     POLL_INTERVAL,
     REST_OF_SEASON,
     SEASON,
@@ -104,6 +105,7 @@ __all__ = [
     "CURRENT",
     "DRAFT_DAY",
     "HISTORY_PATH_VARIABLE",
+    "INJURY_REPORT",
     "OBSERVATIONS_PATH_VARIABLE",
     "POLL_INTERVAL",
     "POSITIONS",

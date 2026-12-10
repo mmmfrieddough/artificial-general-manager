@@ -10,6 +10,7 @@ from fantasy_engine.projection_steps import Change
 from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
+    INJURY_REPORT,
     REST_OF_SEASON,
     SEASON,
     SIMULATION,
@@ -26,6 +27,7 @@ from fantasy_state import (
     WeeklyLine,
     open_history_store,
 )
+from fantasy_state.history import Outcome
 from fantasy_state.store import UnknownSchema
 
 
@@ -253,7 +255,7 @@ def test_keeps_each_run_of_a_teams_simulation_once(tmp_path: Path) -> None:
     assert log.simulation_changes(season=2025, league_id=7, team_ids=[1]) == ()
 
 
-def test_each_source_says_when_it_was_first_tried_and_last_read(
+def test_each_source_says_when_it_was_last_tried_and_read_and_since_when_it_is_due(
     tmp_path: Path,
 ) -> None:
     log = open_history_store(tmp_path / "history.sqlite3")
@@ -261,7 +263,7 @@ def test_each_source_says_when_it_was_first_tried_and_last_read(
     log.record_attempt(
         source=TEMPLATE, started_at=1.0, finished_at=1.0, outcome="failed"
     )
-    assert log.sources() == (SourceState(TEMPLATE, 1.0, 1.0, None),)
+    assert log.sources() == (SourceState(TEMPLATE, 1.0, None, 1.0),)
 
     read(log, 2.0)
     log.record_attempt(source="other", started_at=2.5, finished_at=2.5, outcome="read")
@@ -270,8 +272,29 @@ def test_each_source_says_when_it_was_first_tried_and_last_read(
     )
     assert log.sources() == (
         SourceState("other", 2.5, 2.5, 2.5),
-        SourceState(TEMPLATE, 1.0, 3.0, 2.0),
+        SourceState(TEMPLATE, 3.0, 2.0, 1.0),
     )
+
+
+def test_a_source_is_due_again_from_its_first_attempt_after_one_not_due(
+    tmp_path: Path,
+) -> None:
+    """Otherwise a source idle all off-season would be stale from its first
+    failed read of the next season, and none would show while it is idle."""
+    log = open_history_store(tmp_path / "history.sqlite3")
+
+    def attempt(at: float, outcome: Outcome) -> None:
+        log.record_attempt(
+            source=INJURY_REPORT, started_at=at, finished_at=at, outcome=outcome
+        )
+
+    attempt(1.0, "read")
+    attempt(2.0, "not_due")
+    assert log.sources() == (SourceState(INJURY_REPORT, 2.0, 1.0, None),)
+
+    attempt(3.0, "failed")
+    attempt(4.0, "failed")
+    assert log.sources() == (SourceState(INJURY_REPORT, 4.0, 1.0, 3.0),)
 
 
 def test_a_reader_opens_the_file_without_changing_it(tmp_path: Path) -> None:
