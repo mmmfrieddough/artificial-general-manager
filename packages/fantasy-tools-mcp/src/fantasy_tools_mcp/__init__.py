@@ -143,6 +143,7 @@ from fantasy_state import (
     espn_availability,
     espn_participation,
     open_espn_cache,
+    pickups,
     played_out_weeks,
     player_game,
     read_credentials,
@@ -3639,7 +3640,8 @@ def build_server(
                     " the `weeks` named or every week still to be played: a"
                     " trade, a pickup, or a drop where `team_id` is null. A week"
                     " in which his game has already locked keeps him where he"
-                    " was, as ESPN would."
+                    " was, so name a trade's weeks from when ESPN would process"
+                    " it."
                 ),
             ),
         ] = None,
@@ -3778,25 +3780,6 @@ def build_server(
         weekly = await asyncio.gather(
             *(read_week_projections(espn, **where, week=week) for week in later)
         )
-        every_week = played_out_weeks(schedule)
-
-        def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
-            return every_week if named is None else named
-
-        rostered = {
-            entry.player.player_id for roster in held for entry in roster.entries
-        }
-        joining = [
-            one
-            for one in rosters or ()
-            if one.team_id is not None and one.player_id not in rostered
-        ]
-        joining_weeks = sorted(
-            {week for one in joining for week in weeks_of(one.weeks)} & {*every_week}
-        )
-        joined = await weekly_projections(
-            installation, joining_weeks, sorted({one.player_id for one in joining})
-        )
         selected = set(team_ids or (installation.team_id,))
         known = {team.team_id for team in teams}
         if unknown := sorted(selected - known):
@@ -3812,9 +3795,52 @@ def build_server(
                 f"matchup period {playoff[0]} is in the playoffs, which are played"
                 " only when `through` is `season`"
             )
+        every_week = played_out_weeks(schedule)
         if outside := [week for week in weeks or () if week not in every_week]:
             raise ValueError(f"week {outside[0]} is not one the model plays out")
         shown_weeks = set(weeks or every_week[:1])
+
+        def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
+            return every_week if named is None else named
+
+        overrides = Overrides(
+            rosters=_once(
+                (
+                    ((one.player_id, week), one.team_id)
+                    for one in rosters or ()
+                    for week in weeks_of(one.weeks)
+                ),
+                "a team for player and week",
+            ),
+            projections=_once(
+                (
+                    ((one.player_id, week), one.points)
+                    for one in projections or ()
+                    for week in weeks_of(one.weeks)
+                ),
+                "a projection for player and week",
+            ),
+            plays=_once(
+                (
+                    ((one.player_id, week), one.plays)
+                    for one in statuses or ()
+                    for week in weeks_of(one.weeks)
+                ),
+                "whether a player plays, for player and week",
+            ),
+            chances=_once(
+                (
+                    ((one.matchup_period, one.team_id), one.win_chance)
+                    for one in matchups or ()
+                ),
+                "a win chance for matchup period and team",
+            ),
+        )
+        joining = pickups(held, overrides.rosters)
+        joining_weeks = sorted({week for _, week in joining} & {*every_week})
+        joined = await weekly_projections(
+            installation, joining_weeks, sorted({player_id for player_id, _ in joining})
+        )
         stages = season_stages(
             SeasonReads(
                 league=league,
@@ -3826,39 +3852,7 @@ def build_server(
                 now=datetime.now(UTC),
                 unrostered=dict(zip(joining_weeks, joined, strict=True)),
             ),
-            Overrides(
-                rosters=_once(
-                    (
-                        ((one.player_id, week), one.team_id)
-                        for one in rosters or ()
-                        for week in weeks_of(one.weeks)
-                    ),
-                    "a team for player and week",
-                ),
-                projections=_once(
-                    (
-                        ((one.player_id, week), one.points)
-                        for one in projections or ()
-                        for week in weeks_of(one.weeks)
-                    ),
-                    "a projection for player and week",
-                ),
-                plays=_once(
-                    (
-                        ((one.player_id, week), one.plays)
-                        for one in statuses or ()
-                        for week in weeks_of(one.weeks)
-                    ),
-                    "whether a player plays, for player and week",
-                ),
-                chances=_once(
-                    (
-                        ((one.matchup_period, one.team_id), one.win_chance)
-                        for one in matchups or ()
-                    ),
-                    "a win chance for matchup period and team",
-                ),
-            ),
+            overrides,
         )
         wanted = set(detail)
         players = None

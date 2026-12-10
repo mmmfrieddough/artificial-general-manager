@@ -97,8 +97,7 @@ class SeasonReads:
     nfl: NflSeasonSchedule
     now: datetime
     unrostered: Mapping[int, PlayerRead] = field(default_factory=dict)
-    """The players a set roster takes onto a team from none, one read for each
-    week he is set for."""
+    """A read of the players `pickups` names, for each week it names them in."""
 
 
 @dataclass(frozen=True)
@@ -225,6 +224,21 @@ def _roster_projections(rosters: Iterable[Roster]) -> dict[int, float]:
     }
 
 
+def pickups(
+    rosters: Iterable[Roster], moves: Mapping[tuple[int, int], int | None]
+) -> dict[tuple[int, int], int]:
+    """The players `moves` puts on a team from no roster, by player id and
+    week, with the team."""
+    rostered = {
+        entry.player.player_id for roster in rosters for entry in roster.entries
+    }
+    return {
+        key: team_id
+        for key, team_id in moves.items()
+        if team_id is not None and key[0] not in rostered
+    }
+
+
 def _check(reads: SeasonReads, overrides: Overrides) -> None:
     """Refuses a value set for a week the model does not play out, a team the
     league does not have, or a player on no roster as read or as set. One set
@@ -234,9 +248,7 @@ def _check(reads: SeasonReads, overrides: Overrides) -> None:
         entry.player.player_id for roster in reads.rosters for entry in roster.entries
     }
     known.update(
-        player_id
-        for (player_id, _), team_id in overrides.rosters.items()
-        if team_id is not None
+        player_id for player_id, _ in pickups(reads.rosters, overrides.rosters)
     )
     for player_id, week in (
         *overrides.rosters,
@@ -281,19 +293,16 @@ def _rosters(
         held[week] = []
         for player_id, (team_id, entry) in as_read.items():
             on = overrides.rosters.get((player_id, week), team_id)
-            if on != team_id and _move_waits(reads, entry.player, week):
-                on = team_id
-            if on is not None:
-                slot = entry.lineup_slot_id if on == team_id else BENCH_SLOT
-                held[week].append((entry.player, on, slot))
+            if on == team_id or _move_waits(reads, entry.player, week):
+                held[week].append((entry.player, team_id, entry.lineup_slot_id))
+            elif on is not None:
+                held[week].append((entry.player, on, BENCH_SLOT))
     unrostered = {
         (player.player_id, week): player
         for week, read in reads.unrostered.items()
         for player in read.players
     }
-    for (player_id, week), on in overrides.rosters.items():
-        if on is None or player_id in as_read:
-            continue
+    for (player_id, week), on in pickups(reads.rosters, overrides.rosters).items():
         joining = unrostered.get((player_id, week))
         if joining is None:
             raise ValueError(f"ESPN returned no player {player_id} for week {week}")
