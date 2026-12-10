@@ -1023,3 +1023,41 @@ sources:
       sixteen are one project's summaries rather than ESPN's payloads, and
       carry no final ranks. None had the consolation ladder off, reseeding
       on, or a playoff field of seven or eight teams.
+
+  - id: SRC-OBS-GAMESTART-20261208
+    title: "Game start limits over a played week, in the project's private ESPN test leagues"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-08
+    revalidate: RM-01
+    retrieval: >-
+      Game start limits of 1 POSTed on three lineup slots of a four-team test
+      league on December 2, 2026 and cleared on December 8, with every
+      matchup's scores and the week 12 and week 13 box scores read before
+      setting them, three minutes after, after week 13 was played and three
+      minutes after clearing them.
+      `docs/research/espn-league-settings-probes.md` §5 holds them.
+    limitations: >-
+      One league, read in two regular-season matchups of a week each, and
+      three stat ids, each with a limit of 1. A matchup of two or more weeks, a
+      count below its limit, and a lineup move into a slot that had reached
+      its limit were not tried.
+
+  - id: SRC-OBS-BIDS-20261205
+    title: "Free agent budget bids and who can read them, in the project's private ESPN test leagues"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-05
+    revalidate: RM-01
+    retrieval: >-
+      A free agent budget switched on in a ten-team test league on December 3,
+      2026, bids POSTed by four teams of the three test accounts, and each
+      account's transaction history, pending transactions, teams and the two
+      players' entries read after the bids and after the runs of December 4
+      and 5 that decided them.
+      `docs/research/espn-league-settings-probes.md` §6 holds them.
+    limitations: >-
+      Every account had a bid in play. The one tie had the losing bid second in
+      its team's claims, so it does not show how ties are broken. The league
+      did not use Vickrey rules, and the amounts charged cannot tell first from
+      second price. Read through ESPN's API, not its web or app screens.

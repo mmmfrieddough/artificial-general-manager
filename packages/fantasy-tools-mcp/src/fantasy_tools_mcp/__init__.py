@@ -9,9 +9,11 @@ than one tool result and a kickoff no read publishes are both reachable.
 import asyncio
 import json
 import logging
+import sqlite3
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
@@ -140,14 +142,18 @@ from fantasy_state import (
     Participation,
     SeasonReads,
     Sits,
+    UnknownSchema,
     espn_availability,
     espn_participation,
     open_espn_cache,
+    open_history,
     pickups,
     played_out_weeks,
     player_game,
+    pulled_weeks,
     read_credentials,
     read_installation,
+    scoring,
     season_stages,
     season_weeks,
     unsupported,
@@ -3663,8 +3669,9 @@ def build_server(
                     " every week still to be played. Sitting scores him nothing"
                     " and, before his game locks, frees his seat. Playing"
                     " overrides a designation that rules him out, but gives no"
-                    " game to a club without one, and a player whose projection"
-                    " ESPN withdrew still scores nothing."
+                    " game to a club without one. In a week ESPN pulled from him"
+                    " he scores what it projected before, or nothing where no"
+                    " figure from before was kept."
                 ),
             ),
         ] = None,
@@ -3841,6 +3848,33 @@ def build_server(
         joined = await weekly_projections(
             installation, joining_weeks, sorted({player_id for player_id, _ in joining})
         )
+        now = datetime.now(UTC)
+        # Only a player set to play scores a week ESPN pulled from him.
+        playing = {
+            player.player_id: player.default_position_id
+            for player in (
+                *(entry.player for roster in held for entry in roster.entries),
+                *(player for read in joined for player in read.players),
+            )
+            if any(
+                one.plays and one.player_id == player.player_id
+                for one in statuses or ()
+            )
+        }
+        if_plays: dict[tuple[int, int], float] = {}
+        if playing:
+            try:
+                with closing(open_history(readonly=True)) as history:
+                    found = pulled_weeks(
+                        history,
+                        season=installation.season,
+                        positions=playing,
+                        weeks=every_week,
+                        rules=scoring(league.scoring_rules),
+                    )
+                if_plays = {key: week.points for key, week in found.items()}
+            except (OSError, UnknownSchema, sqlite3.Error):
+                pass
         stages = season_stages(
             SeasonReads(
                 league=league,
@@ -3849,7 +3883,8 @@ def build_server(
                 rosters=held,
                 figures=dict(zip(later, weekly, strict=True)),
                 nfl=nfl,
-                now=datetime.now(UTC),
+                now=now,
+                if_plays=if_plays,
                 unrostered=dict(zip(joining_weeks, joined, strict=True)),
             ),
             overrides,

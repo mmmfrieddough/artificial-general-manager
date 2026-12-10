@@ -18,6 +18,7 @@ evidence:
   - SRC-HC-360035123032
   - SRC-HC-4407164936980
   - SRC-HC-47186990340372
+  - SRC-OBS-BIDS-20261205
   - SRC-OBS-CLIENTBRACKET-20261206
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRSWAP-20261124
@@ -78,6 +79,14 @@ demotion stands after the run and into the rest of the week
 ET as each new fantasy week opens, so a win costs position only for the rest of
 that week's runs [WAIV-C33 · observed]; under move-to-last nothing rebuilds it
 [WAIV-C35].
+
+**Under a budget, a bid is private until its run.** Before the run the
+transaction history, pending transactions, team and player reads show each team
+its own pending bids and their amounts and no other team's, the LM's included.
+After it every team reads every bid's result with its amount, losing bids too,
+so what rivals bid can be read once each run is over. Only winning bids were
+charged, and a bid under the league's minimum is refused when it is filed
+[WAIV-C31 · observed].
 
 Once a run completes, everyone unclaimed becomes a free agent on a
 first-come, first-served basis **under Standard Waivers and FAB**
@@ -265,6 +274,10 @@ found the game lock [WAIV-C33 · observed] [WAIV-C12 · observed]
 [WAIV-C37 · observed]; see O-21. Whether anything is also rebuilt at 3:00 a.m.
 on Monday, the time ESPN's help gives, is not observed.
 
+No source says who can see a budget bid. Bids staged in a test league on
+December 3, 2026 settled it [WAIV-C31 · observed]; see
+`evidence/observations.md` O-34.
+
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | WAIV-C01 | documented | SRC-HC-360000041152, SRC-HC-360012409752 | Four systems. ESPN also states the setting locks at draft start, which WAIV-C32 found it does not. |
@@ -297,7 +310,7 @@ on Monday, the time ESPN's help gives, is not observed.
 | WAIV-C28 | documented | SRC-HC-115003863672 | Watch list is a private marker only. |
 | WAIV-C29 | observed | SRC-OBS-WAIVERS-20261014 | Front of the order takes its best available claim; a win demotes before the next claim; a claim on a taken player costs nothing. |
 | WAIV-C30 | observed | SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | A run processes by about 4:15 a.m. ET and decides every claim at once. |
-| WAIV-C31 | unresolved | — | Bid visibility before FAB processing is unaddressed by any source. |
+| WAIV-C31 | observed | SRC-OBS-BIDS-20261205 | Before the run a team read only its own bids in the history, pending, team and player reads, the LM's included; after it every team read every bid's result and amount. Only winners were charged, and a bid under the minimum was refused when filed. |
 | WAIV-C32 | observed | SRC-HC-360000041152, SRC-HC-360012531592, SRC-HC-360012409752, SRC-OBS-RULES-20261016 | The acquisition system and the Waiver Period are separate settings and both change in season. Resolves C-10. |
 | WAIV-C33 | observed | SRC-HC-4407164936980, SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | The weekly reset is the playoff seeding reversed. |
 | WAIV-C34 | observed | SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | The run opening a week puts the whole pool on waivers until the next night. |

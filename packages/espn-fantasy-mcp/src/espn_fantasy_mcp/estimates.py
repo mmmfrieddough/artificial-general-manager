@@ -12,7 +12,6 @@ from espn_fantasy import (
     NflGame,
     NflSeasonSchedule,
     Player,
-    ScoringRule,
     StatLine,
     stat_name,
 )
@@ -39,8 +38,8 @@ from fantasy_engine.promoted_passer import (
     promoted_passer,
 )
 from fantasy_engine.scoring import ScoringRule as Rule
-from fantasy_engine.scoring import score
 from fantasy_mcp import NamedPlayer
+from fantasy_state import league_points
 
 POSITIONS: Mapping[int, Position] = {
     1: Position.QB,
@@ -58,21 +57,6 @@ from: quarterbacks, running backs, receivers and tight ends."""
 POINTS_ALLOWED = 120
 """The stat a defence's projection carries the points it is expected to allow
 in."""
-
-LINEUP_SLOTS: Mapping[int, int] = {1: 0, 2: 2, 3: 4, 4: 6, 5: 17, 16: 16}
-"""Each position's own lineup slot. ESPN keys a scoring override for a defence
-by 16, which is the same in both spaces, and no league seen has keyed one for
-another position, so either id may be the one it uses."""
-
-
-def scoring(rules: Sequence[ScoringRule]) -> dict[int, Rule]:
-    """A league's points-per-unit rules, leaving out any settled by ranking."""
-    return {
-        rule.stat_id: Rule(points=rule.points, overrides=rule.points_overrides)
-        for rule in rules
-        if not rule.is_reverse
-    }
-
 
 Basis = Literal["rebuilt", "already promoted"]
 """`rebuilt`: his line rebuilt on ESPN's arithmetic before it promotes him.
@@ -354,8 +338,7 @@ def backup_estimate(
     played = _box_score(then_club, season=season, game=game)
 
     def points(player: Player) -> Callable[[Mapping[int, float]], float]:
-        ids = (player.default_position_id, LINEUP_SLOTS[player.default_position_id])
-        return lambda stats: score(stats, rules, position_ids=ids)
+        return lambda stats: league_points(stats, rules, player.default_position_id)
 
     def scored(player: Player, line: Mapping[int, float]) -> float | str:
         """The rebuilt line in this league's scoring, or why it cannot stand
