@@ -3637,9 +3637,9 @@ def build_server(
                 description=(
                     "The team a player is on in place of the rosters as read, in"
                     " the `weeks` named or every week still to be played: a"
-                    " trade, a pickup, or a drop where `team_id` is null. A"
-                    " player who changes team starts on its bench, where a game"
-                    " already locked keeps him."
+                    " trade, a pickup, or a drop where `team_id` is null. A week"
+                    " in which his game has already locked keeps him where he"
+                    " was, as ESPN would."
                 ),
             ),
         ] = None,
@@ -3760,9 +3760,8 @@ def build_server(
 
         Each chance carries `error`, its sampling error from the run count
         alone. `left_out` is what the model does not simulate; say so where it
-        bears on an answer. A projection, status or drop for a player on no
-        roster that week, a week not still to be played, or a matchup its team
-        cannot still play is refused.
+        bears on an answer. A player on no roster as read or as set, a week not
+        still to be played, or a matchup its team cannot still play is refused.
         """
         installation = read_installation()
         league = await league_of(installation)
@@ -3780,17 +3779,24 @@ def build_server(
             *(read_week_projections(espn, **where, week=week) for week in later)
         )
         every_week = played_out_weeks(schedule)
+
+        def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
+            return every_week if named is None else named
+
         rostered = {
             entry.player.player_id for roster in held for entry in roster.entries
         }
-        joining = sorted(
-            {one.player_id for one in rosters or () if one.team_id is not None}
-            - rostered
+        joining = [
+            one
+            for one in rosters or ()
+            if one.team_id is not None and one.player_id not in rostered
+        ]
+        joining_weeks = sorted(
+            {week for one in joining for week in weeks_of(one.weeks)} & {*every_week}
         )
-        unrostered: dict[int, PlayerRead] = {}
-        if joining:
-            joined = await weekly_projections(installation, every_week, joining)
-            unrostered = dict(zip(every_week, joined, strict=True))
+        joined = await weekly_projections(
+            installation, joining_weeks, sorted({one.player_id for one in joining})
+        )
         selected = set(team_ids or (installation.team_id,))
         known = {team.team_id for team in teams}
         if unknown := sorted(selected - known):
@@ -3809,10 +3815,6 @@ def build_server(
         if outside := [week for week in weeks or () if week not in every_week]:
             raise ValueError(f"week {outside[0]} is not one the model plays out")
         shown_weeks = set(weeks or every_week[:1])
-
-        def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
-            return every_week if named is None else named
-
         stages = season_stages(
             SeasonReads(
                 league=league,
@@ -3822,7 +3824,7 @@ def build_server(
                 figures=dict(zip(later, weekly, strict=True)),
                 nfl=nfl,
                 now=datetime.now(UTC),
-                unrostered=unrostered,
+                unrostered=dict(zip(joining_weeks, joined, strict=True)),
             ),
             Overrides(
                 rosters=_once(

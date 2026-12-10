@@ -28,6 +28,7 @@ from espn_fantasy import (
 from fantasy_engine import (
     Fixture,
     LineupCandidate,
+    LockState,
     PlayerGame,
     Position,
     Result,
@@ -38,6 +39,7 @@ from fantasy_engine import (
     lineup_score,
     matchup_chance,
     optimize_current_lineup,
+    player_locks,
     set_chance,
 )
 
@@ -223,31 +225,64 @@ def _roster_projections(rosters: Iterable[Roster]) -> dict[int, float]:
     }
 
 
+def _check(reads: SeasonReads, overrides: Overrides) -> None:
+    """Refuses a value set for a week the model does not play out, a team the
+    league does not have, or a player on no roster as read or as set. One set
+    for a week he spends on no roster bears on nothing, and stands."""
+    weeks = played_out_weeks(reads.schedule)
+    known = {
+        entry.player.player_id for roster in reads.rosters for entry in roster.entries
+    }
+    known.update(
+        player_id
+        for (player_id, _), team_id in overrides.rosters.items()
+        if team_id is not None
+    )
+    for player_id, week in (
+        *overrides.rosters,
+        *overrides.projections,
+        *overrides.plays,
+    ):
+        if week not in weeks:
+            raise ValueError(f"week {week} is not one the model plays out")
+        if player_id not in known:
+            raise ValueError(f"player {player_id} is on no roster, as read or as set")
+    in_league = {team.team_id for team in reads.teams}
+    for team_id in overrides.rosters.values():
+        if team_id is not None and team_id not in in_league:
+            raise ValueError(f"team {team_id} is not in this league")
+
+
+def _move_waits(reads: SeasonReads, player: Player, week: int) -> bool:
+    """Whether his game that week has locked, which holds a move of his until
+    a later one."""
+    game = player_game(
+        reads.nfl,
+        player,
+        scoring_period=week,
+        locked=week == reads.league.current_scoring_period and player.roster_locked,
+    )
+    lock = player_locks({player.player_id: game}, now=reads.now)[player.player_id]
+    return lock.state is LockState.LOCKED
+
+
 def _rosters(
     reads: SeasonReads, overrides: Overrides
 ) -> dict[int, list[tuple[Player, int, int]]]:
     """Each week's players, with the team each is on and the lineup slot he
-    holds there. A player who changes team starts on its bench, where a game
-    already locked keeps him."""
-    weeks = played_out_weeks(reads.schedule)
+    holds there. A player who changes team starts on its bench."""
     as_read = {
         entry.player.player_id: (roster.team_id, entry)
         for roster in reads.rosters
         for entry in roster.entries
     }
-    in_league = {team.team_id for team in reads.teams}
-    for (player_id, week), team_id in overrides.rosters.items():
-        if week not in weeks:
-            raise ValueError(f"week {week} is not one the model plays out")
-        if team_id is None and player_id not in as_read:
-            raise ValueError(f"player {player_id} is on no roster in week {week}")
-        if team_id is not None and team_id not in in_league:
-            raise ValueError(f"team {team_id} is not in this league")
     held: dict[int, list[tuple[Player, int, int]]] = {}
-    for week in weeks:
+    for week in played_out_weeks(reads.schedule):
         held[week] = []
         for player_id, (team_id, entry) in as_read.items():
             on = overrides.rosters.get((player_id, week), team_id)
+            if on != team_id and _move_waits(reads, entry.player, week):
+                on = team_id
             if on is not None:
                 slot = entry.lineup_slot_id if on == team_id else BENCH_SLOT
                 held[week].append((entry.player, on, slot))
@@ -256,13 +291,14 @@ def _rosters(
         for week, read in reads.unrostered.items()
         for player in read.players
     }
-    for (player_id, week), team_id in overrides.rosters.items():
-        if team_id is None or player_id in as_read:
+    for (player_id, week), on in overrides.rosters.items():
+        if on is None or player_id in as_read:
             continue
         joining = unrostered.get((player_id, week))
         if joining is None:
             raise ValueError(f"ESPN returned no player {player_id} for week {week}")
-        held[week].append((joining, team_id, BENCH_SLOT))
+        if not _move_waits(reads, joining, week):
+            held[week].append((joining, on, BENCH_SLOT))
     return held
 
 
@@ -323,14 +359,6 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
                     sits=sits,
                 )
             )
-    held = {(player.player.player_id, player.week) for player in players}
-    for key in (*overrides.projections, *overrides.plays):
-        if key not in held:
-            player_id, week = key
-            raise ValueError(
-                f"player {player_id} is on no roster in week {week}, or week"
-                f" {week} is not one the model plays out"
-            )
     return tuple(players)
 
 
@@ -343,6 +371,9 @@ def _lineups(reads: SeasonReads, players: Sequence[PlayerWeek]) -> tuple[TeamWee
     for week in played_out_weeks(reads.schedule):
         for team in reads.teams:
             roster = held.get((team.team_id, week), [])
+            if not roster:
+                lineups.append(TeamWeek(team.team_id, week, ()))
+                continue
             best = optimize_current_lineup(
                 [
                     LineupCandidate(
@@ -394,6 +425,7 @@ def season_stages(
     unread = [team.team_id for team in reads.teams if team.team_id not in held]
     if unread:
         raise ValueError(f"no roster was read for team {unread[0]}")
+    _check(reads, given)
     players = _players(reads, given)
     lineups = _lineups(reads, players)
     scores = _scores(reads, lineups)

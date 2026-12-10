@@ -612,9 +612,18 @@ def handler(league: dict[str, Any] | None = None) -> Any:
             return httpx.Response(200, json=nfl_body())
         if "kona_player_info" in views:
             period = int(request.url.params["scoringPeriodId"])
+            named = json.loads(request.headers["x-fantasy-filter"])["players"].get(
+                "filterIds"
+            )
             return httpx.Response(
                 200,
-                json={"players": [projected_in(e, period) for e in EVERY_ENTRY]},
+                json={
+                    "players": [
+                        projected_in(e, period)
+                        for e in EVERY_ENTRY
+                        if named is None or e["id"] in named["value"]
+                    ]
+                },
             )
         if "mRoster" in views:
             own = re.search(r"/teams/(\d+)$", request.url.path)
