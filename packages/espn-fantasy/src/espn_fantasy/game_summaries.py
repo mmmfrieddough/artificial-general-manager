@@ -25,8 +25,15 @@ _NAMED_TARGET = re.compile(
 )
 _SPECIAL_TEAMS = re.compile(r"\((?:Punt|Field Goal) formation\)")
 _TWO_POINT = re.compile(r"TWO-POINT CONVERSION ATTEMPT", re.IGNORECASE)
-_FIELD_GOAL = frozenset({"Field Goal Good", "Field Goal Missed", "Blocked Field Goal"})
+_KICK = re.compile(_NAME + r" (\d+) yard (?:fair catch free kick )?field goal")
 _SACK = frozenset({"Sack", "Sack Opp Fumble Recovery"})
+
+
+@dataclass(frozen=True, slots=True)
+class FieldGoalTry:
+    kicker: int
+    distance: int
+    made: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +57,9 @@ class ClubGame:
     rushing_yards: float
     interceptions: int
     scrimmage_plays: int
+    field_goal_attempts: int
+    field_goals: tuple[FieldGoalTry, ...]
+    """Each try whose kicker and distance the play text names."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +152,11 @@ def _boxes(payload: Any) -> tuple[dict[int, _Box], dict[int, Touches]]:
     return boxes, touches
 
 
+def _play_type(play: Mapping[str, Any]) -> str:
+    """A play's type, which ESPN leaves off some plays."""
+    return str((play.get("type") or {}).get("text", ""))
+
+
 def _athlete(name: str, names: Mapping[int, tuple[str, str]]) -> int | None:
     """The athlete a play-text name ('J.Allen', 'Mi.Wilson') names among a
     club's box-score athletes, where exactly one fits."""
@@ -188,10 +203,12 @@ def parse_game_summary(payload: Any, quarterbacks: Collection[int]) -> GameSumma
 
     plays: dict[int, Counter[str]] = {}
     seen: set[tuple[int, str, str, int]] = set()
+    field_goals: dict[int, list[FieldGoalTry]] = {club: [] for club in boxes}
+    tries: Counter[int] = Counter()
     for drive in payload["drives"]["previous"]:
         club = int(drive["team"]["id"])
         if drive.get("offensivePlays", 0) > 0 or any(
-            p["type"]["text"] in _FIELD_GOAL for p in drive["plays"]
+            "Field Goal" in _play_type(p) for p in drive["plays"]
         ):
             boxes[club].club["drives"] += 1
         on_field: int | None = None
@@ -208,12 +225,23 @@ def parse_game_summary(payload: Any, quarterbacks: Collection[int]) -> GameSumma
             # quarterback.
             if "No Play" in text or _SPECIAL_TEAMS.search(text):
                 continue
-            action = _ACTION.search(text)
             names = boxes[offence].names if offence in boxes else {}
+            play_type = _play_type(play)
+            if "Field Goal" in play_type:
+                tries[offence] += 1
+                kick = _KICK.search(text)
+                kicker = None if kick is None else _athlete(kick.group(1), names)
+                if kick is not None and kicker is not None:
+                    made = play_type == "Field Goal Good"
+                    field_goals[offence].append(
+                        FieldGoalTry(kicker, int(kick.group(2)), made)
+                    )
+                continue
+            action = _ACTION.search(text)
             thrower = None if action is None else _athlete(action.group(1), names)
             if action is None or thrower is None:
                 continue
-            kind, play_type = action.group(2).strip(), play["type"]["text"]
+            kind = action.group(2).strip()
             # ESPN sometimes keeps a revised play beside the original.
             key = (
                 play["period"]["number"],
@@ -290,6 +318,8 @@ def parse_game_summary(payload: Any, quarterbacks: Collection[int]) -> GameSumma
             rushing_yards=float(box.club["rushing_yards"]),
             interceptions=box.club["interceptions"],
             scrimmage_plays=box.club["scrimmage_plays"],
+            field_goal_attempts=tries[club],
+            field_goals=tuple(field_goals[club]),
         )
         for club, box in boxes.items()
     }

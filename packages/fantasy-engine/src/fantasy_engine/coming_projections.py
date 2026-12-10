@@ -4,7 +4,7 @@ has run every update step the played week's games still owe them."""
 from collections.abc import Callable, Iterable, Mapping, MutableMapping
 from dataclasses import dataclass
 
-from .projection_model import Inversion, K, Season, State, invert, project_week
+from .projection_model import Inversion, Season, State, invert, project_week
 from .projection_steps import OVER, Change, Ratings, full_passes, steps
 from .projection_update import Game, Passing, Pending, Played, Stats, predicted_inputs
 
@@ -16,8 +16,7 @@ class Coming:
 
     lines: Mapping[tuple[int, int], Stats]
     """By player and week after the played one, the stat line ESPN can be
-    expected to publish. A kicker has none, since the model does not carry the
-    update to his own figures."""
+    expected to publish."""
 
     pending: Mapping[int, Pending | None]
     """By club whose game in the played week is over, the steps still to come,
@@ -60,7 +59,9 @@ def coming_lines(
             kept[(week, at)] = (
                 None
                 if found is None
-                else Ratings(units=found["units"], defs=found["defs"])
+                else Ratings(
+                    units=found["units"], defs=found["defs"], kickers=found["kickers"]
+                )
             )
         return kept[(week, at)]
 
@@ -83,6 +84,9 @@ def coming_lines(
         fumble_history=fumble_history,
         last_intake=now if found.last_intake is None else found.last_intake,
         last_rerating=now if found.last_rerating is None else found.last_rerating,
+        last_kicker_rerating=(
+            now if found.last_kicker_rerating is None else found.last_kicker_rerating
+        ),
         now=now,
     )
     predicted = predicted_inputs(
@@ -92,9 +96,9 @@ def coming_lines(
         {club: to_come for club, to_come in pending.items() if to_come is not None},
         found.held,
     )
-    lines: dict[tuple[int, int], Stats] = {}
-    for later in weeks:
-        for player, (stats, _) in project_week(season, predicted, later).items():
-            if season.pos(player) != K:
-                lines[(player, later)] = stats
+    lines = {
+        (player, later): stats
+        for later in weeks
+        for player, (stats, _) in project_week(season, predicted, later).items()
+    }
     return Coming(week=week, lines=lines, pending=pending)

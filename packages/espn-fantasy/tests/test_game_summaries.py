@@ -8,6 +8,7 @@ import pytest
 from conftest import FakeClock, build_client
 from espn_fantasy.game_summaries import (
     ClubGame,
+    FieldGoalTry,
     PasserGame,
     ScoreboardGame,
     Touches,
@@ -18,6 +19,7 @@ from espn_fantasy.game_summaries import (
 
 HOME, AWAY = 1, 2
 PASSER, BACK, RECEIVER, OTHER_PASSER = 11, 12, 13, 21
+HOME_KICKER, AWAY_KICKER = 14, 22
 
 
 def athlete(player: int, first: str, last: str, stats: list[str]) -> dict[str, Any]:
@@ -28,7 +30,7 @@ def athlete(player: int, first: str, last: str, stats: list[str]) -> dict[str, A
 
 
 def play(
-    text: str, kind: str, clock: str, *, after: str | None = None
+    text: str, kind: str, clock: str, *, after: str | None = None, team: int = HOME
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
         "id": f"{clock}-{kind}",
@@ -36,7 +38,7 @@ def play(
         "type": {"text": kind},
         "period": {"number": 1},
         "clock": {"displayValue": clock},
-        "start": {"team": {"id": str(HOME)}},
+        "start": {"team": {"id": str(team)}},
     }
     if after is not None:
         out["pointAfterAttempt"] = {"text": after}
@@ -112,6 +114,18 @@ SUMMARY: dict[str, Any] = {
                         "labels": ["FUM", "LOST", "REC"],
                         "athletes": [athlete(BACK, "Ray", "Back", ["1", "1", "0"])],
                     },
+                    {
+                        "name": "kicking",
+                        "labels": ["FG", "PCT", "LONG", "XP", "PTS"],
+                        "athletes": [
+                            athlete(
+                                HOME_KICKER,
+                                "Hal",
+                                "Boot",
+                                ["1/1", "100.0", "22", "3/3", "6"],
+                            )
+                        ],
+                    },
                 ],
             },
             {
@@ -137,7 +151,19 @@ SUMMARY: dict[str, Any] = {
                                 ["15/25", "180", "7.2", "0", "1", "1-6", "40", "70"],
                             )
                         ],
-                    }
+                    },
+                    {
+                        "name": "kicking",
+                        "labels": ["FG", "PCT", "LONG", "XP", "PTS"],
+                        "athletes": [
+                            athlete(
+                                AWAY_KICKER,
+                                "Al",
+                                "Kicker",
+                                ["0/1", "0.0", "0", "0/0", "0"],
+                            )
+                        ],
+                    },
                 ],
             },
         ],
@@ -203,6 +229,24 @@ SUMMARY: dict[str, Any] = {
                     ),
                     play("J.Alpha sacked at HOM 30 for -7 yards.", "Sack", "10:50"),
                     play(
+                        "B.Big reported in as eligible.  H.Boot 22 yard field goal is GOOD,"
+                        " Center-C.Snap, Holder-H.Hold.",
+                        "Field Goal Good",
+                        "10:45",
+                    ),
+                    play(
+                        "Z.Nobody 48 yard field goal is BLOCKED (A.Rush), RECOVERED by"
+                        " AWY-A.Rush at AWY 40. A.Rush for 60 yards, TOUCHDOWN.",
+                        "Blocked Field Goal Touchdown",
+                        "10:40",
+                    ),
+                    {
+                        "id": "untyped",
+                        "text": "A.Rush Defensive PAT Conversion",
+                        "period": {"number": 1},
+                        "clock": {"displayValue": "10:39"},
+                    },
+                    play(
                         "J.Alpha pass short left to M.Wide for 9 yards. PENALTY on HOM, Holding, 10 yards - No Play.",
                         "Penalty",
                         "10:20",
@@ -228,6 +272,7 @@ SUMMARY: dict[str, Any] = {
                         "A.Kicker 61 yard fair catch free kick field goal is No Good.",
                         "Field Goal Missed",
                         "0:02",
+                        team=AWAY,
                     )
                 ],
             },
@@ -266,9 +311,15 @@ def test_counts_a_club_as_espn_does() -> None:
         rushing_yards=80.0,
         interceptions=1,
         scrimmage_plays=64,
+        # The blocked try counts though no box-score kicker fits its name.
+        field_goal_attempts=2,
+        field_goals=(FieldGoalTry(HOME_KICKER, 22, made=True),),
     )
     # A drive with no offensive play counts only if it holds a field-goal try.
     assert summary.clubs[AWAY].drives == 1
+    assert summary.clubs[AWAY].field_goals == (
+        FieldGoalTry(AWAY_KICKER, 61, made=False),
+    )
     assert summary.touches[BACK] == Touches(carries=20, receptions=0, fumbles=1)
 
 
