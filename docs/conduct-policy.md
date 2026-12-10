@@ -169,7 +169,7 @@ between those two rosters, with the bilateral evaluation attached. That is a
 claim about a package. Whether the trade is collusive is a claim about a
 person's intent, made publicly and irreversibly, and the evidence that would
 establish it — league chat, outside contact, social context — is precisely what
-this product excludes. The owner draws that conclusion, not the agent.
+this product does not read. The owner draws that conclusion, not the agent.
 
 An enforcement concern is **not** a fallback for the absence of a tactical one.
 The two fire independently. Where no tactical case exists and no concern is

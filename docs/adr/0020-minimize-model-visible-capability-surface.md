@@ -2,7 +2,8 @@
 
 **Status:** Accepted; amended by ADR 0049 for the workspace-scoped memory
 write path; the skill allowlist extended and the memory retrieval tools removed
-by ADR 0059; one repository-shipped plugin admitted by ADR 0064  
+by ADR 0059; one repository-shipped plugin admitted by ADR 0064; the minimal
+catalog confined to what lies outside the fantasy game by ADR 0120  
 **Date:** July 27, 2026  
 **Amended:** August 24, 2026. Scoped the instruction consequence to what this
 project writes. The decision is unchanged.

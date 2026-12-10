@@ -542,7 +542,7 @@ after the week's review as reviewed by the pass that takes it in, as the
 Monday-night game's clubs are on Tuesday (§4). The scores above start no later
 than that pass, so they never reach this state.
 
-**Derived, December 8.** The kicker rules ship with ADR 0120: the field-goal
+**Derived, December 8.** The kicker rules ship with ADR 0121: the field-goal
 level, the typed field-goal regime with the value blending the rule, 1.911635
 and the old level 0.5, 0.3 and 0.2 and its coefficients fitted on every recorded
 week (-2.633, 0.484 and 5.444 on a constant, typed before and the rule's

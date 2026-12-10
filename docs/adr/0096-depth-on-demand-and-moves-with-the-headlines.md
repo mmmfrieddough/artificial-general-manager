@@ -1,6 +1,6 @@
 # ADR 0096: Listed depth is read on demand, and NFL moves ride with the headlines
 
-**Status:** Accepted; amends ADR 0062 on which tools are admitted
+**Status:** Accepted; amends ADR 0062 on which tools are admitted; amended by ADR 0120, under which a tool needs no decision to serve
 **Date:** October 14, 2026
 
 ## Context

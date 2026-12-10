@@ -1,5 +1,53 @@
 # Agent Guide
 
+## The agent and its suite
+
+The deployed agent is a fantasy football expert who is also a power user, and
+everything else this repository builds is the suite it works through. The
+baseline is a person on ESPN's fantasy site and app who watches the games and
+reads the news, and the suite gives that person far more to see and do. The
+owner uses the agent as an assistant, a collaborator, a sounding board, or a
+way to work the system in plain language. Often it stands in for them: it makes
+the moves they would make, keeps the team on course while they are away, tells
+them about every event that matters, reminds them of what is coming, and asks
+before anything risky.
+
+It is built as an agent because its reasoning makes the judgment calls that
+would otherwise be brittle rules to write and maintain.
+
+- **Tools are the suite.** They show every state a manager might need, from
+  the fantasy league to the NFL itself; they carry out every action a manager
+  can take; and they do the work a program does better, such as repeating or
+  looping an action, moving large data between tools, and searching.
+- **By default, a tool is plain.** It offers the lowest level of access, even
+  where it also offers a higher one. One over an ESPN request wraps it one to
+  one: it can filter and offer optional outputs, but it does no processing or
+  gatekeeping the agent cannot drill beneath, and where ESPN would refuse a bad
+  input it leaves the refusal to ESPN rather than spending a call to
+  anticipate it. The suite exposes what ESPN offers rather than a tool for
+  each task. A tool can depart from this where there is a stated reason to;
+  what the default rules out is drifting into guards, or into a tool's own way
+  of doing what ESPN's API already does.
+- **Within the fantasy game, nothing is limited artificially.** A tool never
+  refuses a request it could answer because the request looks useless or
+  impossible. The most it does is warn, and most such requests need no warning
+  either. Any input it would read from live state can also be passed in, and
+  is never required.
+- **Skills and the operating guidance are the agent.** A skill is know-how the
+  agent brings to a task, such as the checklist an expert runs through, started
+  by the owner, by the agent, or by an event or a job. The operating contract
+  and the strategy are the rest of the agent's mind. Procedure, opinion, and
+  judgment live here, as prose the agent reasons with, never in a tool.
+- **The reference sits between the two.** It is the homepage: headlines and
+  summaries at a glance, with the detail one read away. It is also the
+  background an expert carries without thinking about it, the state of the NFL
+  and of the league and the recent results, which a model's training cannot
+  supply live. Everything it shows can also be read on demand.
+
+Parts of the project were built before this was written down, and not all of
+them follow it. One that does not is neither an example to follow nor an excuse
+to keep deviating: build new work to this. ADR 0120 records the decision.
+
 ## Commands
 
 ```console agent-commands
@@ -129,10 +177,9 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   (ADR 0011). Do not invent, substitute, blend, or import a replacement. A
   projection ESPN does not publish is zero (ADR 0113).
 
-- **The agent's capability surface is deliberately minimal.** No
-  generic web search or browser (ADR 0015), and absence from the model-visible
-  catalog is the primary control for anything unsupported (ADR 0020). Widening
-  that surface needs the argument written down in the same pull request.
+- **What the agent must not do is absent, not refused.** Absence from the
+  model-visible catalog is the primary control for anything unsupported
+  (ADR 0020), and generic web search and browsing are unsupported (ADR 0015).
 
 - **A running gateway keeps the adapter code it started with.** The release
   caches each MCP server's runtime, so editing anything under `packages/` and
