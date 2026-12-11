@@ -77,6 +77,7 @@ from .transport import (
     PageClient,
     SourceError,
     SourceUnavailableError,
+    SourceUnreadableError,
     open_client,
     open_shared_client,
 )
@@ -123,6 +124,7 @@ __all__ = [
     "Selection",
     "SourceError",
     "SourceUnavailableError",
+    "SourceUnreadableError",
     "TaggedAthlete",
     "Venue",
     "WeeklyFilings",

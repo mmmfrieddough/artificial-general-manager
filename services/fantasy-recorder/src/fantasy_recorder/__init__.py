@@ -39,7 +39,8 @@ from fantasy_data import (
     ModelRun,
     PageClient,
     ReportState,
-    SourceUnavailableError,
+    SourceError,
+    SourceUnreadableError,
     open_client,
     read_forecast,
     read_run,
@@ -79,6 +80,9 @@ class Reading:
     scope: Mapping[str, Any]
     entries: int
     facts: tuple[Fact, ...]
+    on_kept: Callable[[], None] | None = None
+    """What the source learns from the read once it is kept, and not before,
+    since a read whose attempt went unkept taught the history nothing."""
 
 
 class NotDue(Exception):
@@ -92,13 +96,21 @@ class Unreadable(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class ForecastRead:
+    initialised_at: float
+    """When the run the forecast came from began."""
+
+    kickoff: datetime
+    venue_id: int
+
+
+@dataclass(frozen=True, slots=True)
 class Clients:
     anonymous: EspnHttpClient
     logged_in: EspnHttpClient
     pages: PageClient
-    forecasts_read: dict[int, tuple[float, datetime]] = field(default_factory=dict)
-    """Each game's latest forecast read, as the run it came from and the
-    kickoff it was read for, so that a forecast is read once a run."""
+    forecasts_read: dict[int, ForecastRead] = field(default_factory=dict)
+    """Each game's latest forecast kept, so that a forecast is read once a run."""
 
 
 def _anonymous() -> EspnHttpClient:
@@ -210,6 +222,9 @@ async def _attempt(
         _logger.warning(
             "attempt unkept", extra={"source": source, "detail": repr(failure)}
         )
+    else:
+        if reading is not None and reading.on_kept is not None:
+            reading.on_kept()
     if reading is not None:
         _logger.info(
             "read",
@@ -224,9 +239,9 @@ async def _attempt(
 
 
 def _failure(failure: Exception) -> str:
-    if isinstance(failure, EspnUnreadableError | Unreadable):
+    if isinstance(failure, EspnUnreadableError | SourceUnreadableError | Unreadable):
         return "unreadable"
-    if isinstance(failure, EspnTransportError | SourceUnavailableError):
+    if isinstance(failure, EspnTransportError | SourceError):
         return "transport"
     return "error"
 
@@ -359,9 +374,10 @@ REGULAR_SEASON = 2
 
 
 async def _read_weather(clients: Clients) -> Reading:
-    """The forecast for each open-air game with a kickoff within
-    `FORECAST_AHEAD`, read again once its model has run since or the kickoff
-    has moved. A site missing from the venue table is named rather than read."""
+    """The forecast for each open-air regular-season game with a kickoff
+    within `FORECAST_AHEAD`, read again once its model has run since or its
+    kickoff or site has moved. Every other game ahead is kept with no
+    forecast, and an open-air site missing from the venue table is named."""
     state = await read_season_state(clients.anonymous)
     season = state.season
     schedule = await read_nfl_season_schedule(clients.anonymous, season=season)
@@ -374,8 +390,7 @@ async def _read_weather(clients: Clients) -> Reading:
     }
     if not ahead:
         raise NotDue
-    venues: dict[int, int | None] = {}
-    indoor: set[int] = set()
+    sites = {}
     for week in sorted({week for week, _ in ahead.values()}):
         for site in await read_scoreboard(
             clients.anonymous,
@@ -384,54 +399,62 @@ async def _read_weather(clients: Clients) -> Reading:
             week=week,
             max_age=0.0,
         ):
-            venues[site.game_id] = site.venue_id
-            if site.indoor or site.venue_id in COVERED:
-                indoor.add(site.game_id)
-    if missing := ahead.keys() - venues.keys():
-        raise Unreadable(f"games {sorted(missing)} not on the scoreboard")
-    open_air = sorted(
-        (kickoff, game_id)
-        for game_id, (_, kickoff) in ahead.items()
-        if game_id not in indoor
-    )
-    if not open_air:
-        raise NotDue
+            sites[site.game_id] = site
+    if missing := sorted(ahead.keys() - sites.keys()):
+        raise Unreadable(f"games {missing} not on the scoreboard")
+    venue_ids = {
+        game_id: venue_id
+        for game_id in ahead
+        if (venue_id := sites[game_id].venue_id) is not None
+    }
+    if placeless := sorted(ahead.keys() - venue_ids.keys()):
+        raise Unreadable(f"games {placeless} with no venue")
     runs: dict[str, ModelRun] = {}
-    unknown: set[int | None] = set()
+    unknown: set[int] = set()
+    reads: dict[int, ForecastRead] = {}
     facts: list[Fact] = []
-    for kickoff, game_id in open_air:
-        venue_id = venues[game_id]
-        venue = None if venue_id is None else VENUES.get(venue_id)
+    for kickoff, game_id in sorted(
+        (kickoff, game) for game, (_, kickoff) in ahead.items()
+    ):
+        venue_id = venue_ids[game_id]
+        covered = bool(sites[game_id].indoor) or venue_id in COVERED
+        venue = None if covered else VENUES.get(venue_id)
         if venue is None:
-            unknown.add(venue_id)
+            if not covered:
+                unknown.add(venue_id)
+            facts.append(Fact("forecasts", (season, game_id), (venue_id, None, None)))
             continue
         if venue.model not in runs:
             runs[venue.model] = await read_run(clients.pages, venue.model)
         run = runs[venue.model]
-        read_from = (run.initialised_at, kickoff)
-        if (
-            now < run.available_at + SETTLED
-            or clients.forecasts_read.get(game_id) == read_from
+        kept = clients.forecasts_read.get(game_id)
+        if now < run.available_at + SETTLED or (
+            kept is not None
+            and (kept.kickoff, kept.venue_id) == (kickoff, venue_id)
+            and kept.initialised_at >= run.initialised_at
         ):
             continue
         forecast = await read_forecast(clients.pages, venue, kickoff)
-        clients.forecasts_read[game_id] = read_from
+        reads[game_id] = ForecastRead(run.initialised_at, kickoff, venue_id)
         facts.append(
-            Fact("forecasts", (season, game_id), (venue.model, _spelled(forecast)))
+            Fact(
+                "forecasts",
+                (season, game_id),
+                (venue_id, venue.model, _spelled(forecast)),
+            )
         )
     if unknown:
-        _logger.warning(
-            "venue without coordinates", extra={"venues": sorted(map(str, unknown))}
-        )
+        _logger.warning("venue without coordinates", extra={"venues": sorted(unknown)})
     return Reading(
         season=season,
         scope={
-            "games": len(open_air),
+            "games": len(ahead),
             "runs": {model: run.initialised_at for model, run in runs.items()},
-            "unknown_venues": sorted(unknown, key=str),
+            "unknown_venues": sorted(unknown),
         },
-        entries=len(facts),
+        entries=len(reads),
         facts=tuple(facts),
+        on_kept=partial(clients.forecasts_read.update, reads),
     )
 
 

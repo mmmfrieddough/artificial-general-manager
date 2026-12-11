@@ -755,10 +755,10 @@ Responsibilities:
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
   has one (ADR 0123);
-- with no login, read Open-Meteo's forecast for each open-air game kicking off
-  in the next seven days, again each time its model has run, keeping each
-  game's hour-by-hour forecast, and keep the attempt as not due when no
-  open-air game is ahead (ADR 0125); and
+- with no login, read Open-Meteo's forecast for each open-air regular-season
+  game kicking off in the next seven days, again each time its model has run,
+  keeping each game's hour-by-hour forecast with its site, a game under a roof
+  with none, and the attempt as not due when no game is ahead (ADR 0125); and
 - read ESPN through the shared HTTP adapter, and NFL.com and Open-Meteo
   through `fantasy-data`'s page client, none with a read cache, so every read
   asks its source and nothing it reads reaches `observations` (§6.3).

@@ -101,7 +101,7 @@ class ScoreboardGame:
     venue_id: int | None
     indoor: bool | None
     """ESPN's own flag: true for a dome and for a retractable roof whether or
-    not it opens, false for SoFi Stadium, whose fixed roof covers the field."""
+    not it opens."""
 
 
 @dataclass(slots=True)

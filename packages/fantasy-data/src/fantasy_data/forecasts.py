@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode
 
-from .transport import PageClient
+from .transport import PageClient, SourceUnreadableError
 
 API = "https://api.open-meteo.com"
 
@@ -114,12 +114,15 @@ async def read_run(client: PageClient, model: str) -> ModelRun:
         url=f"{API}/data/{model}/static/meta.json",
         max_age=0.0,
     )
-    meta = json.loads(page.text)
-    return ModelRun(
-        model,
-        float(meta["last_run_initialisation_time"]),
-        float(meta["last_run_availability_time"]),
-    )
+    try:
+        meta = json.loads(page.text)
+        return ModelRun(
+            model,
+            float(meta["last_run_initialisation_time"]),
+            float(meta["last_run_availability_time"]),
+        )
+    except (KeyError, TypeError, ValueError):
+        raise SourceUnreadableError("read_run", "no run in the answer") from None
 
 
 async def read_forecast(
@@ -146,5 +149,10 @@ async def read_forecast(
         url=f"{API}/v1/forecast?{query}",
         max_age=0.0,
     )
-    answer = json.loads(page.text)
-    return {"hourly": answer["hourly"], "hourly_units": answer["hourly_units"]}
+    try:
+        answer = json.loads(page.text)
+        return {"hourly": answer["hourly"], "hourly_units": answer["hourly_units"]}
+    except (KeyError, TypeError, ValueError):
+        raise SourceUnreadableError(
+            "read_forecast", "no forecast in the answer"
+        ) from None

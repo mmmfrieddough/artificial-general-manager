@@ -24,7 +24,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0008](0008-conversational-approval-and-autonomy.md) | Conversational approval plus a committed autonomous-write allowlist | Accepted |
 | [0009](0009-openclaw-scheduling.md) | OpenClaw cron for assistant work; long-running service for monitoring | Superseded by ADR 0016 |
 | [0010](0010-configurable-flagship-model.md) | Configurable flagship model through OpenClaw | Superseded by ADR 0017 |
-| [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted; amended by ADR 0097, ADR 0106, ADR 0113, and ADR 0114 |
+| [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted; amended by ADR 0097, ADR 0106, ADR 0113, ADR 0114, and ADR 0125 |
 | [0012](0012-replaceable-current-fantasy-reference.md) | Replaceable lower-trust current fantasy reference on every outer turn | Accepted; amended by ADR 0075, ADR 0110, and ADR 0114 |
 | [0013](0013-curated-mechanics-context.md) | Curated modular mechanics handbook with full-first context inclusion and bounded file fallback | Accepted |
 | [0014](0014-portable-baseline-and-installation-state.md) | Portable repository baseline separated from mutable owner/league installation state | Accepted |
@@ -138,6 +138,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0122](0122-a-pulled-week-shows-espns-earlier-figure.md) | A week ESPN pulled shows what ESPN projected before | Accepted; amends ADR 0113 |
 | [0123](0123-the-recorder-keeps-the-weekly-injury-report.md) | The recorder keeps NFL.com's weekly injury report | Accepted; amends ADR 0025, ADR 0026, ADR 0062, ADR 0114 and ADR 0117 |
 | [0124](0124-the-season-model-judges-a-decision.md) | A decision is judged by the change it makes to the season model's title odds, beside a simple method, and the agent explains it | Accepted; amends ADR 0099, ADR 0107, and ADR 0111 |
-| [0125](0125-the-recorder-keeps-weather-forecasts.md) | The recorder keeps weather forecasts for open-air games, from Open-Meteo | Accepted; amends ADR 0025 and ADR 0114 |
+| [0125](0125-the-recorder-keeps-weather-forecasts.md) | The recorder keeps weather forecasts for open-air games, from Open-Meteo | Accepted; amends ADR 0011, ADR 0025 and ADR 0114 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -37,7 +37,7 @@ club's filing, word for word."""
 
 WEATHER = "weather"
 """The source reading Open-Meteo's forecasts, with no login: each open-air
-game's, hour by hour across its window."""
+game's, hour by hour across its window, and nothing for a game under a roof."""
 
 type Run = Literal["current", "draft_day"]
 CURRENT: Run = "current"
@@ -147,6 +147,7 @@ MIGRATIONS = (
             attempt_id INTEGER NOT NULL,
             season     INTEGER NOT NULL,
             game_id    INTEGER NOT NULL,
+            venue_id   INTEGER,
             model      TEXT,
             forecast   TEXT
         )
@@ -171,7 +172,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "ownership": (("season", "player_id"), ("ownership",)),
     "simulations": (("season", "league_id", "team_id", "run"), ("run_at", "results")),
     "injury_reports": (("season", "week", "club"), ("filing",)),
-    "forecasts": (("season", "game_id"), ("model", "forecast")),
+    "forecasts": (("season", "game_id"), ("venue_id", "model", "forecast")),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
