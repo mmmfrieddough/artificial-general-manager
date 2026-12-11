@@ -6,6 +6,7 @@ import itertools
 import math
 from dataclasses import replace
 from statistics import NormalDist
+from time import monotonic
 
 import pytest
 from fantasy_engine import (
@@ -17,6 +18,7 @@ from fantasy_engine import (
     TeamOdds,
     TeamScore,
     Winner,
+    compare_seasons,
     lineup_score,
     season_odds,
 )
@@ -483,3 +485,119 @@ def test_a_season_that_cannot_be_played_as_given_is_refused_when_built(
 ) -> None:
     with pytest.raises(ValueError, match=said):
         four_teams(**changes)
+
+
+def test_a_season_compared_with_itself_changes_nothing_and_errs_nothing() -> None:
+    compared = compare_seasons(
+        four_teams(), four_teams(), runs=500, seed=3, detail=True
+    )
+
+    alone = season_odds(four_teams(), runs=500, seed=3, detail=True)
+    assert compared.first == compared.second == alone.teams
+    for errors in compared.errors:
+        assert (errors.playoffs, errors.bye, errors.title, errors.points_for) == (
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        )
+        assert set(errors.finish) | set(errors.advanced) == {0.0}
+        assert {error for _, error in errors.wins} == {0.0}
+        assert {
+            error
+            for opponents in errors.opponents
+            for opponent in opponents
+            for error in (opponent.met, opponent.beaten)
+        } <= {0.0}
+
+
+def test_each_side_of_a_comparison_plays_out_as_it_would_alone() -> None:
+    changed = four_teams(chances={(LAST_WEEK, 2): 1.0})
+
+    compared = compare_seasons(four_teams(), changed, runs=500, seed=3)
+
+    assert compared.first == season_odds(four_teams(), runs=500, seed=3).teams
+    assert compared.second == season_odds(changed, runs=500, seed=3).teams
+
+
+def test_a_change_every_run_makes_the_same_way_carries_no_error() -> None:
+    """The top seed always has the bye, so it plays every final."""
+    compared = compare_seasons(
+        four_teams(chances={(FINAL, 1): 1.0}),
+        four_teams(chances={(FINAL, 1): 0.0}),
+        runs=500,
+        seed=3,
+    )
+
+    top = (compared.first[0], compared.second[0], compared.errors[0])
+    assert [odds.title for odds in top] == [1.0, 0.0, 0.0]
+
+
+def test_a_change_s_error_comes_from_the_runs_it_changes() -> None:
+    """The top seed wins every final in the first season and about half in the
+    second, so the change is 1 in the runs it loses there and 0 elsewhere."""
+    compared = compare_seasons(
+        four_teams(chances={(FINAL, 1): 1.0}),
+        four_teams(chances={(FINAL, 1): 0.5}),
+        runs=2_000,
+        seed=3,
+    )
+
+    lost = 1.0 - compared.second[0].title
+    assert compared.errors[0].title == pytest.approx(
+        math.sqrt(lost * (1.0 - lost) / 2_000)
+    )
+
+
+def test_a_small_change_is_measured_more_finely_than_either_side() -> None:
+    """A point more for team 2 in the final flips only the finals it decides,
+    so the change's error is far below what either title chance carries."""
+    nudged = scores()
+    nudged[(FINAL, 2)] = TeamScore(MEANS[(FINAL, 2)] + 1.0, SPREAD)
+
+    compared = compare_seasons(
+        four_teams(scores=nudged), four_teams(), runs=4_000, seed=3
+    )
+
+    title = compared.first[1].title
+    assert compared.errors[1].title < math.sqrt(title * (1 - title) / 4_000) / 3
+    assert compared.first[1].title > compared.second[1].title
+
+
+def test_both_sides_and_their_errors_are_laid_out_alike() -> None:
+    """Team 2 can finish on two or three wins unless it is set to win."""
+    compared = compare_seasons(
+        four_teams(),
+        four_teams(chances={(LAST_WEEK, 2): 1.0}),
+        runs=500,
+        seed=3,
+        detail=True,
+    )
+
+    sides = [side[1] for side in (compared.first, compared.second, compared.errors)]
+    assert {tuple(total for total, _ in odds.wins) for odds in sides} == {(2.0, 3.0)}
+    assert dict(compared.second[1].wins)[2.0] == 0.0
+    assert (
+        len(
+            {
+                tuple(tuple(one.team_id for one in round_) for round_ in odds.opponents)
+                for odds in sides
+            }
+        )
+        == 1
+    )
+
+
+def test_no_run_starts_after_the_deadline_but_the_first() -> None:
+    passed = monotonic() - 1.0
+
+    assert season_odds(four_teams(), runs=500, seed=3, deadline=passed).runs == 1
+    compared = compare_seasons(
+        four_teams(), four_teams(), runs=500, seed=3, deadline=passed
+    )
+    assert compared.runs == 1
+
+
+def test_seasons_played_by_different_teams_are_not_compared() -> None:
+    with pytest.raises(ValueError, match="not played by the same teams and periods"):
+        compare_seasons(four_teams(), finished([won(13, 1, 2)]), runs=10, seed=1)

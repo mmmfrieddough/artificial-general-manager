@@ -51,6 +51,7 @@
       "fantasy-tools": {
         "enabled": true,
         "command": "fantasy-tools-mcp",
+        "requestTimeoutMs": 60000,
         "toolFilter": {
           "include": [
             "fantasy_build_draft_board",

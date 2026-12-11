@@ -30,4 +30,4 @@ Tiebreakers, divisions, seeds, byes, reseeding, and the bracket follow the leagu
 
 ## Its numbers
 
-A chance carries sampling error from how many seasons were played out. Two runs of the model on the same seed and number of seasons share their luck, so most of the gap between them is the change rather than chance; the gap's own error is not given.
+A chance carries sampling error from how many seasons were played out. Two runs of the model on the same seed share their luck season by season, so most of the gap between them is the change rather than chance. A run compared against another plays both on the same seasons and gives each gap its own error, counted from the seasons the change turns out differently, which is far smaller than either chance's where the two agree in most seasons. A larger number of seasons keeps the ones a smaller number played and adds to them. A run that would outlast its call stops early and says how many seasons it played.
