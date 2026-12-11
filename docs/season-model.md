@@ -23,7 +23,9 @@ yet, so a statement here says what the model is to do, not what it does now.
 - Simulate as realistically as changes the answers. A decision made inside the
   simulation, by any team in any later week, uses a fast rule rather than the
   model itself, since asking the model would recurse; only the decision being
-  made now is judged by comparing title odds. A rule also stands in where
+  made now is judged by comparing title odds. Where it can be, a fast rule is
+  also the simple method the agent reads beside the model, and proposes the
+  candidates the model compares. A rule also stands in where
   simulating a detail exactly costs more time than its effect on the answers is
   worth. Each shortcut is checked: the run with nothing fixed should match the
   best fixed run, and a fuller run shows what a cost shortcut changes.
@@ -68,7 +70,8 @@ yet, so a statement here says what the model is to do, not what it does now.
 ## Behavior
 
 Behavior is a setting on one engine, and both outputs are shown and compared.
-Our own team is always optimal.
+The realistic one is the main one, for decisions and predictions alike. Our own
+team is always optimal.
 
 - **Optimal:** every team plays by our projections. Best projected legal lineup,
   injured and bye-week starters replaced from the bench, waivers claimed under
@@ -133,6 +136,31 @@ matchup late in the week (`docs/research/espn-projection-accuracy.md`).
 - Each player-week projection carries its source: ESPN, an estimate of ESPN's
   pending update, an estimate of a promotion, or an override. Estimates are a
   setting, on by default, and the output lists which players are estimated.
+
+## What the agent is told
+
+The agent reads a short description of the model every turn, beside the
+strategy: `knowledge/season-model.md`. It is kept by hand, and a change to
+anything it describes changes it in the same pull request.
+
+- It has an entry for each decision a manager makes in a season (the lineup;
+  claims, adds and drops; injured reserve moves; trades, votes included),
+  saying how the model's managers make it in each behavior setting and what
+  they take into account, and one for each thing nobody decides: each player's
+  projection and how it moves, whether he plays, how a week scores, games in
+  progress included, and how the standings, seeds and bracket settle. Beside
+  those it says what the model starts from and what its numbers mean. Fantasy
+  football fixes both lists, so a feature edits an entry, and a line is added
+  only for something no entry mentions yet.
+- A line says what the model does where the agent would otherwise assume
+  something else. Something the model does not do is named only where it is
+  big, such as the pickups and trades nobody makes. How a rule is computed, its
+  constants and the evidence for it stay here and in the code, and a manager's
+  measured habits reach the agent in the model's output.
+- It describes the model as it is on `main`, in the present tense and with
+  nothing planned, one line per paragraph and citing nothing.
+- It stays under about 4,000 characters. A change that would take it past
+  that rewrites the entries it touches rather than raising the figure.
 
 ## Open
 

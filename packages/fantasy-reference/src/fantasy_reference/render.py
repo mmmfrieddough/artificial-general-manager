@@ -777,12 +777,7 @@ def _season_block(
     lines.append(
         "Simulated here, independently of ESPN: the rest of the season, playoffs"
         f" included, played out {odds.runs:,} times. ESPN's playoff chance in"
-        " STANDINGS is ESPN's own simulation, of the regular season only. Rosters"
-        " stay as they are, with no trades, pickups or injuries, and every team"
-        " starts its highest-projected lineup each week and scores around ESPN's"
-        " projection for it; a player ESPN projects nothing for scores nothing. A"
-        " matchup counts once ESPN settles it, and until then is played from"
-        " pregame projections, whatever has been scored in it so far. Formula"
+        " STANDINGS is ESPN's own simulation, of the regular season only. Formula"
         f" {SEASON_ODDS_FORMULA_VERSION}, seed {odds.seed}."
     )
     # Every simulated season hands out every bye the bracket has.

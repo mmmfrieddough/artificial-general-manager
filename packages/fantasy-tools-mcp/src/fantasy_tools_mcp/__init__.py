@@ -660,7 +660,6 @@ class SeasonModelReport:
     runs: int | None
     seed: int | None
     teams: tuple[TeamOddsRow, ...]
-    left_out: tuple[str, ...]
     players: tuple[PlayerWeekRow, ...] | None
     lineups: tuple[LineupRow, ...] | None
     games: tuple[GameRow, ...] | None
@@ -1960,14 +1959,6 @@ def _bids(
         )[:BID_CAP]
     )
 
-
-LEFT_OUT = (
-    "Every team starts its highest-projected lineup in every week none is set.",
-    "Rosters change only where set: no team picks up, drops or trades on its own.",
-    "No injury beyond what ESPN's projections already carry.",
-    "Each team's score is independent of every other team's.",
-)
-"""What the season model does not simulate."""
 
 MAX_RESULT_CHARACTERS = 60_000
 """The longest season model result one call returns, as indented JSON, which is
@@ -3794,10 +3785,9 @@ def build_server(
         matchup's chance, and matchups decide the season.
 
         Each chance carries `error`, its sampling error from the run count
-        alone. `left_out` is what the model does not simulate; say so where it
-        bears on an answer. A player on no roster as read or as set, a starter
-        never on the team that sets him, a week not still to be played, or a
-        matchup its team cannot still play is refused.
+        alone. A player on no roster as read or as set, a starter never on the
+        team that sets him, a week not still to be played, or a matchup its team
+        cannot still play is refused.
         """
         installation = read_installation()
         league = await league_of(installation)
@@ -4056,7 +4046,6 @@ def build_server(
                 for team in sorted(teams, key=lambda team: team.team_id)
                 for odd in [by_id.get(team.team_id)]
             ),
-            left_out=LEFT_OUT,
             players=players,
             lineups=lineup_rows,
             games=games,

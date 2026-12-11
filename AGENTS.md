@@ -43,10 +43,18 @@ would otherwise be brittle rules to write and maintain.
   background an expert carries without thinking about it, the state of the NFL
   and of the league and the recent results, which a model's training cannot
   supply live. Everything it shows can also be read on demand.
+- **The season model is how a decision in season is judged.** A move is worth
+  the change it makes to the title odds. The agent sets that beside a simple
+  method, where it can be the same rule the model's managers follow, and gives
+  its own explanation and view. It reads the model's stages to say why; where
+  it cannot, it says so, invents no reason, and still goes with the model
+  unless the result looks plainly wrong. It is not limited to the model's
+  valuation of players.
 
 Parts of the project were built before this was written down, and not all of
 them follow it. One that does not is neither an example to follow nor an excuse
-to keep deviating: build new work to this. ADR 0120 records the decision.
+to keep deviating: build new work to this. ADR 0120 and ADR 0124 record these
+decisions.
 
 ## Commands
 
@@ -95,6 +103,7 @@ them as a set is not the intended entry point.
 | the change touches what reaches the agent's prompt | `docs/context-plan.md` |
 | the change touches verification or what an installation lets a write do | `docs/testing-strategy.md`: §1 is what decides whether a check over text is worth adding, §3.2 is the test leagues |
 | the change touches fantasy strategy | `knowledge/strategy.md`, which reaches the agent exactly as written |
+| the change touches the season model | `docs/season-model.md`, and `knowledge/season-model.md`, the agent's description of the model, which changes in the same pull request; the first one's "What the agent is told" section says what goes in it |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
 | you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one, and a wire fact you learn while implementing is appended to the document that owns it |
@@ -197,12 +206,12 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   the record it supplies evidence for. `check-doc-references` enforces it.
 
 - **Prose the agent reads verbatim is one line per paragraph and per
-  list item**: `openclaw/workspace/`, `openclaw/memory-seed/`, and
-  `knowledge/strategy.md`. The agent is its only reader, and wrapping turns a
-  one-word edit into a repainted paragraph. Do not reflow it to 80 columns to
-  match the rest of the repository, and do not take `knowledge/espn-mechanics/`
-  as the pattern for a new one: those files are authored for the maintainer and
-  cut down before they ship.
+  list item**: `openclaw/workspace/`, `openclaw/memory-seed/`,
+  `knowledge/strategy.md`, and `knowledge/season-model.md`. The agent is its
+  only reader, and wrapping turns a one-word edit into a repainted paragraph.
+  Do not reflow it to 80 columns to match the rest of the repository, and do
+  not take `knowledge/espn-mechanics/` as the pattern for a new one: those
+  files are authored for the maintainer and cut down before they ship.
 
 ## Working here
 
