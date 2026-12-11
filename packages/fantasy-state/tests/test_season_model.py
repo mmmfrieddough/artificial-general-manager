@@ -289,8 +289,6 @@ def test_a_starter_set_who_is_off_the_team_that_week_does_not_start() -> None:
 
 
 def test_a_starter_set_cannot_take_a_seat_a_locked_player_holds() -> None:
-    """ESPN reports the backup locked in the quarterback seat before kickoff."""
-
     stages = staged(
         Overrides(lineups={(1, WEEK): frozenset({STARTER.player_id})}),
         held=backup_locked(),

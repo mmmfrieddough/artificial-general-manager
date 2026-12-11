@@ -253,8 +253,8 @@ def pickups(
 def _check(reads: SeasonReads, overrides: Overrides) -> None:
     """Refuses a value set for a week the model does not play out, a team the
     league does not have, a player on no roster as read or as set, or a starter
-    never on his team. One set for a week he spends on no roster, or off that
-    team, bears on nothing, and stands."""
+    never on the team that names him. One set for a week he spends on no
+    roster, or off that team, bears on nothing, and stands."""
     weeks = played_out_weeks(reads.schedule)
     known = {
         entry.player.player_id for roster in reads.rosters for entry in roster.entries
