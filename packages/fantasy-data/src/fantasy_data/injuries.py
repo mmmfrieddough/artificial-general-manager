@@ -13,11 +13,13 @@ current week's page, so the week is read off the page rather than trusted from
 the address.
 """
 
-from collections.abc import Sequence
+import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from html.parser import HTMLParser
+from urllib.parse import urlsplit
 
 from fantasy_engine import Corroborated, Identity, join_identity
 from fantasy_state import (
@@ -28,7 +30,7 @@ from fantasy_state import (
     WeeklyInjuryReport,
 )
 
-from .transport import PageClient
+from .transport import PageClient, Redirected
 
 PROVIDER = "nfl.com"
 
@@ -51,6 +53,8 @@ WEEKLY_REPORT = "weekly-injury-report"
 
 _PATH = "/injuries/league/{season}/REG{week}"
 _URL = "https://www.nfl.com" + _PATH
+_WEEK_ADDRESS = re.compile(r"/injuries/league/\d+/[a-z]+\d+")
+"""Any week's address as the page's selector gives it, postseason included."""
 
 FIRST_WEEK = 1
 FINAL_WEEK = 18
@@ -116,6 +120,23 @@ class InjuryReport:
     can compare it with another source's vocabulary."""
 
 
+type PrintedRow = tuple[str, str, str, str, str]
+"""A player's name, position, injury, practice participation and game status,
+as the page prints them."""
+
+
+@dataclass(frozen=True, slots=True)
+class WeeklyFilings:
+    """One week's page word for word."""
+
+    state: ReportState
+    clubs: Mapping[str, Mapping[str, PrintedRow] | None]
+    """Each club on a page carrying the week, under the abbreviation its
+    matchup strip gives it: its rows by the player's profile slug, or by his
+    name where no profile is linked, and nothing where its heading rendered
+    with no table under it. A page carrying another week has no club."""
+
+
 class _ReportParser(HTMLParser):
     """Walks the page, keeping each club's rows under the heading above them.
 
@@ -136,9 +157,11 @@ class _ReportParser(HTMLParser):
         # The season and week selectors mark the address of the page actually
         # served, which is not the one asked for when it redirected.
         self.selected: set[str] = set()
-        self.saw_filing = False
+        self.headings: list[str] = []
+        self.filed: list[str] = []
         self.teams_awaited: list[str] = []
         self.rows: list[tuple[str, list[str], str | None]] = []
+        self.misshapen = 0
         self.abbreviations: dict[str, str] = {}
         self._abbreviation: list[str] | None = None
         self._fullname: list[str] | None = None
@@ -174,7 +197,7 @@ class _ReportParser(HTMLParser):
             if self._team is not None:
                 self._club = self._team
                 self._club_depth = self._depth
-                self.saw_filing = True
+                self.filed.append(self._team)
                 self._team = None
         elif tag == "tr" and self._filing():
             self._cells = []
@@ -189,6 +212,8 @@ class _ReportParser(HTMLParser):
             return
         if self._heading is not None and tag == "div":
             self._team = self._club_named(_text(self._heading))
+            if self._team is not None:
+                self.headings.append(self._team)
             self._heading = None
         elif self._abbreviation is not None and tag == "span":
             self._strip_club = _text(self._abbreviation) or None
@@ -210,6 +235,8 @@ class _ReportParser(HTMLParser):
         elif tag == "tr" and self._cells is not None and self._filing():
             if self._club is not None and len(self._cells) == 5:
                 self.rows.append((self._club, self._cells, self._slug))
+            elif self._cells:
+                self.misshapen += 1
             self._cells = None
             self._slug = None
 
@@ -266,11 +293,14 @@ def _slug(href: str | None) -> str | None:
     return href.split("/players/", 1)[1].strip("/") or None
 
 
-def parse_weekly_report(
-    document: str, *, season: int, week: int, observed_at: datetime, age: float = 0.0
-) -> InjuryReport:
-    """The report on this page for the season and week asked for, which is
-    not published while the page carries any other."""
+def _parsed(
+    document: str, *, season: int, week: int
+) -> tuple[_ReportParser, ReportState | None]:
+    """The page parsed, and why it carries no report for the week asked for
+    where it carries none. A page that names no week, or that carries this
+    one with no club headings or with a row of another width, is not the page
+    this parser was written against, and is unreadable rather than a week
+    nobody filed or a club that filed nobody."""
     parser = _ReportParser()
     # Most of the page is chrome the parser discards a tag at a time, and this
     # runs on the event loop of an MCP child mid tool call, so parsing starts at
@@ -285,12 +315,23 @@ def parse_weekly_report(
     parser.feed(document if start < 0 else document[start:])
     parser.close()
 
-    if not parser.found_wrapper or not parser.selected:
-        absent = ReportState.UNREADABLE
-    elif _PATH.format(season=season, week=week).lower() not in parser.selected:
-        absent = ReportState.NOT_PUBLISHED
-    else:
-        absent = None
+    if not parser.found_wrapper or not any(
+        _WEEK_ADDRESS.fullmatch(value) for value in parser.selected
+    ):
+        return parser, ReportState.UNREADABLE
+    if _PATH.format(season=season, week=week).lower() not in parser.selected:
+        return parser, ReportState.NOT_PUBLISHED
+    if not parser.headings or parser.misshapen:
+        return parser, ReportState.UNREADABLE
+    return parser, None
+
+
+def parse_weekly_report(
+    document: str, *, season: int, week: int, observed_at: datetime, age: float = 0.0
+) -> InjuryReport:
+    """The report on this page for the season and week asked for, which is
+    not published while the page carries any other."""
+    parser, absent = _parsed(document, season=season, week=week)
     if absent is not None:
         return InjuryReport(
             season=season,
@@ -332,7 +373,7 @@ def parse_weekly_report(
     return InjuryReport(
         season=season,
         week=week,
-        state=ReportState.PUBLISHED if parser.saw_filing else ReportState.NOT_PUBLISHED,
+        state=ReportState.PUBLISHED if parser.filed else ReportState.NOT_PUBLISHED,
         observed_at=observed_at,
         age=age,
         rows=rows,
@@ -359,6 +400,52 @@ async def read_weekly_report(
     return parse_weekly_report(
         page.text, season=season, week=week, observed_at=observed_at, age=page.age
     )
+
+
+def parse_weekly_filings(document: str, *, season: int, week: int) -> WeeklyFilings:
+    """Each club's filing on this page for the season and week asked for. A
+    heading no matchup strip pairs with an abbreviation makes the page
+    unreadable: kept under its nickname, the club's filings would split between
+    two names whenever the pairing came and went."""
+    parser, absent = _parsed(document, season=season, week=week)
+    if absent is not None:
+        return WeeklyFilings(absent, {})
+    if not set(parser.headings) <= set(parser.abbreviations.values()):
+        return WeeklyFilings(ReportState.UNREADABLE, {})
+    filed: dict[str, dict[str, PrintedRow]] = {club: {} for club in parser.filed}
+    for club, cells, slug in parser.rows:
+        name, position, injury, practice, game = cells
+        filed[club][slug or name] = (name, position, injury, practice, game)
+    return WeeklyFilings(
+        ReportState.PUBLISHED if parser.filed else ReportState.NOT_PUBLISHED,
+        {club: filed.get(club) for club in parser.headings},
+    )
+
+
+async def read_weekly_filings(
+    client: PageClient, *, season: int, week: int
+) -> WeeklyFilings:
+    """Each club's filing for one week of one season, asked for afresh. A
+    client that does not follow redirects learns from the redirect alone that
+    NFL.com has not reached the week, which sends its address to another
+    week's page."""
+    try:
+        page = await client.get_page(
+            operation="read_weekly_filings",
+            dataset=WEEKLY_REPORT,
+            url=_URL.format(season=season, week=week),
+            max_age=0.0,
+        )
+    except Redirected as redirect:
+        target = urlsplit(redirect.location).path.lower()
+        elsewhere = (
+            _WEEK_ADDRESS.fullmatch(target)
+            and target != _PATH.format(season=season, week=week).lower()
+        )
+        return WeeklyFilings(
+            ReportState.NOT_PUBLISHED if elsewhere else ReportState.UNREADABLE, {}
+        )
+    return parse_weekly_filings(page.text, season=season, week=week)
 
 
 @dataclass(frozen=True, slots=True)
