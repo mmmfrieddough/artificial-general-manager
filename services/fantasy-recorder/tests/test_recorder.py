@@ -141,9 +141,9 @@ class Espn:
 
     Each template read takes the next of `templates`, and each league read the
     next of `simulations`, a body or a status. The schedule has no game ahead
-    unless one is given, and the scoreboard puts each of its games at its
-    venue in `venues`, as ESPN's venue id and indoor flag, under a dome where
-    none is given, and leaves out one given nothing.
+    unless one is given. The scoreboard puts each of its games at its venue in
+    `venues`, as ESPN's venue id and indoor flag, or under a dome where
+    `venues` has no entry for it, and leaves out a game whose entry is `None`.
     """
 
     def __init__(
@@ -308,8 +308,8 @@ async def run(
     meteo: Meteo | None = None,
     between: Callable[[int], None] = lambda poll: None,
 ) -> list[float]:
-    """Serve `polls` polls, calling `between` with each poll's number once it
-    has run, and returning each wait between them."""
+    """Serve `polls` polls, calling `between` with each poll's number before
+    the next, and returning each wait between them."""
     waited: list[float] = []
 
     async def sleep(seconds: float) -> None:

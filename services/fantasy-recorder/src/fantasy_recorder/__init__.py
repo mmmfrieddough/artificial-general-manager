@@ -109,7 +109,8 @@ class Clients:
     pages: PageClient
     forecasts_read: dict[int, ForecastRead] = field(default_factory=dict)
     """Each game's latest forecast read, given to the history again every poll
-    so that a forecast is read once a run and kept whichever attempt keeps it."""
+    so that a forecast is read once a run and still kept if the attempt that
+    read it fails."""
 
 
 def _anonymous() -> EspnHttpClient:
@@ -403,6 +404,7 @@ async def _read_weather(clients: Clients) -> Reading:
         (kickoff, game) for game, (_, kickoff) in ahead.items()
     ):
         venue_id, indoor = places[game_id]
+        # A retractable roof counts as covered: it opens only in fair weather.
         covered = indoor or venue_id in COVERED
         venue = None if covered else VENUES.get(venue_id)
         if venue is None:
