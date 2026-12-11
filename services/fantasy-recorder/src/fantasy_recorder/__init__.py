@@ -13,7 +13,8 @@ import signal
 import sqlite3
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from functools import partial
 from typing import Any
 
@@ -25,16 +26,23 @@ from espn_fantasy import (
     read_season_state,
     read_template_projections,
 )
+from espn_fantasy.game_summaries import read_scoreboard
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
     EspnUnreadableError,
 )
 from fantasy_data import (
+    COVERED,
+    SETTLED,
+    VENUES,
+    ModelRun,
     PageClient,
     ReportState,
     SourceUnavailableError,
     open_client,
+    read_forecast,
+    read_run,
     read_weekly_filings,
 )
 from fantasy_state import (
@@ -46,6 +54,7 @@ from fantasy_state import (
     SEASON,
     SIMULATION,
     TEMPLATE,
+    WEATHER,
     WEEK,
     Fact,
     NotConfigured,
@@ -78,8 +87,8 @@ class NotDue(Exception):
 
 
 class Unreadable(Exception):
-    """A page that did not carry the report, which is what a changed page would
-    look like."""
+    """An answer that did not carry what the source reads, which is what a
+    changed answer would look like."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +96,9 @@ class Clients:
     anonymous: EspnHttpClient
     logged_in: EspnHttpClient
     pages: PageClient
+    forecasts_read: dict[int, tuple[float, datetime]] = field(default_factory=dict)
+    """Each game's latest forecast read, as the run it came from and the
+    kickoff it was read for, so that a forecast is read once a run."""
 
 
 def _anonymous() -> EspnHttpClient:
@@ -339,6 +351,90 @@ async def _read_injury_report(clients: Clients) -> Reading:
     )
 
 
+FORECAST_AHEAD = 7 * 86400
+"""Seconds before a kickoff its game's forecast is first read: past a week a
+forecast says little more than the time of year."""
+
+REGULAR_SEASON = 2
+
+
+async def _read_weather(clients: Clients) -> Reading:
+    """The forecast for each open-air game with a kickoff within
+    `FORECAST_AHEAD`, read again once its model has run since or the kickoff
+    has moved. A site missing from the venue table is named rather than read."""
+    state = await read_season_state(clients.anonymous)
+    season = state.season
+    schedule = await read_nfl_season_schedule(clients.anonymous, season=season)
+    now = time.time()
+    ahead = {
+        game.game_id: (game.scoring_period, kickoff)
+        for game in schedule.games.values()
+        if (kickoff := game.kickoff) is not None
+        and 0 < kickoff.timestamp() - now <= FORECAST_AHEAD
+    }
+    if not ahead:
+        raise NotDue
+    venues: dict[int, int | None] = {}
+    indoor: set[int] = set()
+    for week in sorted({week for week, _ in ahead.values()}):
+        for site in await read_scoreboard(
+            clients.anonymous,
+            season=season,
+            season_type=REGULAR_SEASON,
+            week=week,
+            max_age=0.0,
+        ):
+            venues[site.game_id] = site.venue_id
+            if site.indoor or site.venue_id in COVERED:
+                indoor.add(site.game_id)
+    if missing := ahead.keys() - venues.keys():
+        raise Unreadable(f"games {sorted(missing)} not on the scoreboard")
+    open_air = sorted(
+        (kickoff, game_id)
+        for game_id, (_, kickoff) in ahead.items()
+        if game_id not in indoor
+    )
+    if not open_air:
+        raise NotDue
+    runs: dict[str, ModelRun] = {}
+    unknown: set[int | None] = set()
+    facts: list[Fact] = []
+    for kickoff, game_id in open_air:
+        venue_id = venues[game_id]
+        venue = None if venue_id is None else VENUES.get(venue_id)
+        if venue is None:
+            unknown.add(venue_id)
+            continue
+        if venue.model not in runs:
+            runs[venue.model] = await read_run(clients.pages, venue.model)
+        run = runs[venue.model]
+        read_from = (run.initialised_at, kickoff)
+        if (
+            now < run.available_at + SETTLED
+            or clients.forecasts_read.get(game_id) == read_from
+        ):
+            continue
+        forecast = await read_forecast(clients.pages, venue, kickoff)
+        clients.forecasts_read[game_id] = read_from
+        facts.append(
+            Fact("forecasts", (season, game_id), (venue.model, _spelled(forecast)))
+        )
+    if unknown:
+        _logger.warning(
+            "venue without coordinates", extra={"venues": sorted(map(str, unknown))}
+        )
+    return Reading(
+        season=season,
+        scope={
+            "games": len(open_air),
+            "runs": {model: run.initialised_at for model, run in runs.items()},
+            "unknown_venues": sorted(unknown, key=str),
+        },
+        entries=len(facts),
+        facts=tuple(facts),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Source:
     read: Callable[[Clients], Awaitable[Reading]]
@@ -356,6 +452,7 @@ SOURCES: Mapping[str, Source] = {
     TEMPLATE: Source(_read_template, every=POLL_INTERVAL),
     SIMULATION: Source(_read_simulation, every=SIMULATION_EVERY),
     INJURY_REPORT: Source(_read_injury_report, every=POLL_INTERVAL),
+    WEATHER: Source(_read_weather, every=POLL_INTERVAL),
 }
 """Every source the recorder reads."""
 

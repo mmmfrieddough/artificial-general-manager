@@ -1547,9 +1547,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
     afternoon checks in game weeks;
   - ESPN refusing the stored credentials, and accepting them again.
 - Lineup changes, trade offers between two other teams, game-day
-  inactives, player news, editorial content and in-game plays wake nothing.
-  Weather, betting, independent projection, social reporting, Sleeper, and
-  nflverse feeds are not planned runtime inputs.
+  inactives, player news, editorial content and in-game plays wake nothing,
+  and neither does weather, whose forecasts the recorder keeps (ADR 0125).
+  Betting, independent projection, social reporting, Sleeper, and nflverse
+  feeds are not planned runtime inputs.
 - Comparing watched state must emit no event when nothing it watches has changed.
 - Activity entries should be processed oldest-unseen-first using a stable source ID when available or a stable normalized hash otherwise.
 - An event is labelled text in the reference's format, naming what changed

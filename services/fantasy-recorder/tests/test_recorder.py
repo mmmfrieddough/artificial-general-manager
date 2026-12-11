@@ -10,8 +10,9 @@ import signal
 import sqlite3
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,7 @@ from fantasy_state import (
     SIMULATION,
     STATE_DIR_VARIABLE,
     TEMPLATE,
+    WEATHER,
     WEEK,
     Installation,
     history_path,
@@ -55,6 +57,10 @@ LEAGUE = 9998887
 SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
 GAME_PATH = "/apis/v3/games/ffl"
 SCHEDULE_PATH = f"{GAME_PATH}/seasons/{YEAR}"
+SCOREBOARD_PATH = "/apis/site/v2/sports/football/nfl/scoreboard"
+FORD_FIELD = 3727
+LAMBEAU_FIELD = 3798
+SOFI_STADIUM = 7065
 TEMPLATE_PATH = f"{GAME_PATH}/seasons/{YEAR}/segments/0/leaguedefaults/3"
 LEAGUE_PATH = f"{GAME_PATH}/seasons/{YEAR}/segments/0/leagues/{LEAGUE}"
 OWNED = {"percentOwned": 99.6, "percentStarted": 97.1, "percentChange": 0.02}
@@ -97,10 +103,24 @@ def player(
     return {"player": fields}
 
 
-def schedule(*games: tuple[int, float]) -> dict[str, Any]:
-    """ESPN's NFL season schedule with a game in each week named, kicking off
-    that many seconds from now."""
+def schedule(*games: tuple[int, float] | tuple[int, float, int]) -> dict[str, Any]:
+    """ESPN's NFL season schedule with each game named by its week and how
+    many seconds from now it kicks off, under the id given or 401000 plus its
+    week, each between clubs of its own."""
     now = time.time()
+    weeks: dict[str, list[dict[str, Any]]] = {}
+    for index, (week, ahead, *named) in enumerate(games):
+        weeks.setdefault(str(week), []).append(
+            {
+                "id": named[0] if named else 401_000 + week,
+                "scoringPeriodId": week,
+                "homeProTeamId": 100 + index,
+                "awayProTeamId": 200 + index,
+                "date": int((now + ahead) * 1000),
+                "startTimeTBD": False,
+                "validForLocking": True,
+            }
+        )
     return {
         "settings": {
             "proTeams": [
@@ -108,20 +128,7 @@ def schedule(*games: tuple[int, float]) -> dict[str, Any]:
                     "id": 6,
                     "abbrev": "Dal",
                     "byeWeek": 10,
-                    "proGamesByScoringPeriod": {
-                        str(week): [
-                            {
-                                "id": 401_000 + week,
-                                "scoringPeriodId": week,
-                                "homeProTeamId": 21,
-                                "awayProTeamId": 6,
-                                "date": int((now + ahead) * 1000),
-                                "startTimeTBD": False,
-                                "validForLocking": True,
-                            }
-                        ]
-                        for week, ahead in games
-                    },
+                    "proGamesByScoringPeriod": weeks,
                 }
             ]
         }
@@ -129,11 +136,14 @@ def schedule(*games: tuple[int, float]) -> dict[str, Any]:
 
 
 class Espn:
-    """The game endpoint, the NFL schedule, the league template and the league.
+    """The game endpoint, the NFL schedule and scoreboard, the league template
+    and the league.
 
     Each template read takes the next of `templates`, and each league read the
     next of `simulations`, a body or a status. The schedule has no game ahead
-    unless one is given.
+    unless one is given, and the scoreboard puts each of its games at its
+    venue in `venues`, as ESPN's venue id and indoor flag, under a dome where
+    none is given, and leaves out one given nothing.
     """
 
     def __init__(
@@ -143,12 +153,32 @@ class Espn:
         templates: list[dict[str, Any] | int],
         simulations: list[dict[str, Any] | int] | None = None,
         games: dict[str, Any] | None = None,
+        venues: Mapping[int, tuple[int, bool] | None] | None = None,
     ) -> None:
         self.week = week
         self.templates = templates
         self.simulations = simulations or []
         self.games = games or schedule()
+        self.venues = venues or {}
         self.requests: list[httpx.Request] = []
+
+    def scoreboard(self, week: int) -> dict[str, Any]:
+        events = []
+        for team in self.games["settings"]["proTeams"]:
+            for game in team["proGamesByScoringPeriod"].get(str(week), []):
+                venue = self.venues.get(game["id"], (FORD_FIELD, True))
+                if venue is None:
+                    continue
+                events.append(
+                    {
+                        "id": str(game["id"]),
+                        "status": {"type": {"completed": False}},
+                        "competitions": [
+                            {"venue": {"id": str(venue[0]), "indoor": venue[1]}}
+                        ],
+                    }
+                )
+        return {"events": events}
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -165,6 +195,9 @@ class Espn:
             )
         if path == SCHEDULE_PATH:
             return httpx.Response(200, json=self.games)
+        if path == SCOREBOARD_PATH:
+            week = int(request.url.params["week"])
+            return httpx.Response(200, json=self.scoreboard(week))
         queued = {TEMPLATE_PATH: self.templates, LEAGUE_PATH: self.simulations}
         if path in queued:
             body = queued[path].pop(0)
@@ -213,11 +246,51 @@ class Nfl:
         return [request.url.path for request in self.requests]
 
 
-def pages(nfl: Nfl) -> Callable[[], PageClient]:
-    return lambda: PageClient(httpx.AsyncClient(transport=httpx.MockTransport(nfl)))
+class Meteo:
+    """Open-Meteo: each read of a model's runs takes the next of `runs`, as
+    when the run began and when it was available, and each forecast read the
+    next of `forecasts`."""
+
+    def __init__(
+        self,
+        *,
+        runs: list[tuple[float, float]] | None = None,
+        forecasts: list[dict[str, Any]] | None = None,
+    ) -> None:
+        self.runs = runs or []
+        self.forecasts = forecasts or []
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if request.url.path.endswith("/static/meta.json"):
+            initialised, available = self.runs.pop(0)
+            return httpx.Response(
+                200,
+                json={
+                    "last_run_initialisation_time": initialised,
+                    "last_run_availability_time": available,
+                    "update_interval_seconds": 3600,
+                },
+            )
+        return httpx.Response(200, json=self.forecasts.pop(0))
+
+    def forecast_requests(self) -> list[httpx.Request]:
+        return [r for r in self.requests if r.url.path == "/v1/forecast"]
 
 
-async def run(espn: Espn, *, polls: int = 1, nfl: Nfl | None = None) -> list[float]:
+def pages(nfl: Nfl, meteo: Meteo | None = None) -> Callable[[], PageClient]:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "api.open-meteo.com":
+            return (meteo or Meteo())(request)
+        return nfl(request)
+
+    return lambda: PageClient(httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+
+
+async def run(
+    espn: Espn, *, polls: int = 1, nfl: Nfl | None = None, meteo: Meteo | None = None
+) -> list[float]:
     """Serve `polls` polls, returning each wait between them."""
     waited: list[float] = []
 
@@ -227,7 +300,7 @@ async def run(espn: Espn, *, polls: int = 1, nfl: Nfl | None = None) -> list[flo
     await serve(
         anonymous=connect(espn),
         logged_in=connect(espn, read_credentials),
-        pages=pages(nfl or Nfl()),
+        pages=pages(nfl or Nfl(), meteo),
         polls=polls,
         sleep=sleep,
     )
@@ -697,3 +770,144 @@ async def test_a_page_that_fails_or_is_not_the_report_fails_the_read(
         ("read failed", INJURY_REPORT),
     ]
     assert rows("injury_reports", "week") == []
+
+
+def forecast(temperature: float) -> dict[str, Any]:
+    """A forecast as Open-Meteo answers it, with the time it took to build."""
+    return {
+        "latitude": 44.5,
+        "longitude": -88.06,
+        "generationtime_ms": 0.31,
+        "hourly_units": {"time": "iso8601", "temperature_2m": "°C"},
+        "hourly": {"time": ["2026-12-20T18:00"], "temperature_2m": [temperature]},
+    }
+
+
+def kept(temperature: float) -> str:
+    """The same forecast as the history keeps it."""
+    return json.dumps(
+        {
+            "hourly": {"temperature_2m": [temperature], "time": ["2026-12-20T18:00"]},
+            "hourly_units": {"temperature_2m": "°C", "time": "iso8601"},
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+async def test_an_open_air_game_s_forecast_is_read_once_a_run() -> None:
+    """Read every poll, sixteen games would cost Open-Meteo's free allowance
+    most of its daily calls for forecasts that change once an hour."""
+    now = time.time()
+    games = schedule((15, 2 * DAY, 501), (15, 2 * DAY, 502), (15, 2 * DAY, 503))
+    espn = Espn(
+        week=15,
+        templates=[{"players": []}] * 3,
+        games=games,
+        venues={
+            501: (LAMBEAU_FIELD, False),
+            502: (FORD_FIELD, True),
+            # ESPN does not call it indoor, but its fixed roof covers the field.
+            503: (SOFI_STADIUM, False),
+        },
+    )
+    earlier, later = (now - 7200, now - 3600), (now - 3600, now - 1800)
+    meteo = Meteo(
+        runs=[earlier, earlier, later], forecasts=[forecast(1.5), forecast(2.0)]
+    )
+    await run(espn, polls=3, meteo=meteo)
+    first, _, third = attempt_ids(WEATHER)
+
+    assert rows("forecasts", "attempt_id, season, game_id, model, forecast") == [
+        (first, YEAR, 501, "ncep_nbm_conus", kept(1.5)),
+        (third, YEAR, 501, "ncep_nbm_conus", kept(2.0)),
+    ]
+    first_read, _ = meteo.forecast_requests()
+    kickoff = datetime.fromtimestamp(
+        games["settings"]["proTeams"][0]["proGamesByScoringPeriod"]["15"][0]["date"]
+        / 1000,
+        UTC,
+    ).replace(minute=0, second=0, microsecond=0)
+    assert dict(first_read.url.params) == {
+        "latitude": "44.50139",
+        "longitude": "-88.06222",
+        "models": "ncep_nbm_conus",
+        "hourly": "temperature_2m,precipitation_probability,precipitation,snowfall,"
+        "wind_speed_10m,wind_gusts_10m,wind_direction_10m",
+        "start_hour": kickoff.strftime("%Y-%m-%dT%H:%M"),
+        "end_hour": (kickoff + timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M"),
+    }
+    scopes = [json.loads(scope) for _, _, _, scope, *_ in attempts(WEATHER)]
+    assert scopes == [
+        {"games": 1, "runs": {"ncep_nbm_conus": earlier[0]}, "unknown_venues": []},
+        {"games": 1, "runs": {"ncep_nbm_conus": earlier[0]}, "unknown_venues": []},
+        {"games": 1, "runs": {"ncep_nbm_conus": later[0]}, "unknown_venues": []},
+    ]
+
+
+async def test_a_run_is_read_only_once_open_meteo_has_settled_it() -> None:
+    """Read at once, a server still serving the run before would have its
+    forecast kept as the new run's, and the new one missed for an hour."""
+    now = time.time()
+    espn = Espn(
+        week=15,
+        templates=[{"players": []}],
+        games=schedule((15, DAY, 501)),
+        venues={501: (LAMBEAU_FIELD, False)},
+    )
+    meteo = Meteo(runs=[(now - 3600, now - 120)])
+    await run(espn, meteo=meteo)
+
+    assert meteo.forecast_requests() == []
+    [(outcome, _, _, scope, entries, changed)] = attempts(WEATHER)
+    assert (outcome, entries, changed) == ("read", 0, 0)
+    assert json.loads(scope)["runs"] == {"ncep_nbm_conus": now - 3600}
+
+
+async def test_a_site_missing_from_the_venue_table_is_named_rather_than_read(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    espn = Espn(
+        week=15,
+        templates=[{"players": []}],
+        games=schedule((15, DAY, 501)),
+        venues={501: (99999, False)},
+    )
+    meteo = Meteo()
+    await run(espn, meteo=meteo)
+
+    assert meteo.requests == []
+    [(outcome, _, _, scope, *_)] = attempts(WEATHER)
+    assert outcome == "read"
+    assert json.loads(scope)["unknown_venues"] == [99999]
+    assert ("venue without coordinates", None) in warnings(caplog)
+
+
+async def test_with_only_covered_games_ahead_the_weather_is_not_due() -> None:
+    espn = Espn(
+        week=15,
+        templates=[{"players": []}],
+        games=schedule((15, DAY, 501), (15, DAY, 502)),
+        venues={501: (FORD_FIELD, True), 502: (SOFI_STADIUM, False)},
+    )
+    meteo = Meteo()
+    await run(espn, meteo=meteo)
+
+    assert meteo.requests == []
+    assert attempts(WEATHER) == [("not_due", None, None, None, None, 0)]
+
+
+async def test_a_game_ahead_missing_from_the_scoreboard_fails_the_read() -> None:
+    """Skipped, a scoreboard that stopped matching the schedule would read as
+    every game being indoor, and the weather as never due."""
+    espn = Espn(
+        week=15,
+        templates=[{"players": []}],
+        games=schedule((15, DAY, 501)),
+        venues={501: None},
+    )
+    await run(espn)
+
+    assert [(outcome, failure) for outcome, failure, *_ in attempts(WEATHER)] == [
+        ("failed", "unreadable")
+    ]

@@ -98,6 +98,10 @@ class ScoreboardGame:
     game_id: int
     final: bool
     neutral_site: bool
+    venue_id: int | None
+    indoor: bool | None
+    """ESPN's own flag: true for a dome and for a retractable roof whether or
+    not it opens, false for SoFi Stadium, whose fixed roof covers the field."""
 
 
 @dataclass(slots=True)
@@ -337,11 +341,14 @@ def parse_scoreboard(payload: Any) -> tuple[ScoreboardGame, ...]:
     games = []
     for event in payload["events"]:
         competition = event["competitions"][0]
+        venue = competition.get("venue") or {}
         games.append(
             ScoreboardGame(
                 game_id=int(event["id"]),
                 final=bool(event["status"]["type"]["completed"]),
                 neutral_site=bool(competition.get("neutralSite")),
+                venue_id=int(venue["id"]) if "id" in venue else None,
+                indoor=venue.get("indoor"),
             )
         )
     return tuple(games)

@@ -126,9 +126,10 @@ matchup late in the week (`docs/research/espn-projection-accuracy.md`).
   needs no credentials.
   League data (rosters, each player's availability in the league, lineups,
   waiver order, offers to us, transactions, standings, schedule, settings, and
-  ESPN's own season simulation) does. The injury report is the evidence for
-  whether a questionable player plays; ESPN's simulation is an independent
-  check on our odds.
+  ESPN's own season simulation) does. Each open-air game's weather forecast
+  needs none. The injury report is the evidence for whether a questionable
+  player plays, and the forecast for what a game's weather does to its
+  scoring; ESPN's simulation is an independent check on our odds.
 - The recorder keeps every attempt each source makes and each value a source
   gives where it changed, exactly as given, in one history for every source,
   with no derived figures such as points. Each source reads on its own and
