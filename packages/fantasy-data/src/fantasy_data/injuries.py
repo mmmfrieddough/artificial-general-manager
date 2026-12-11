@@ -437,7 +437,10 @@ async def read_weekly_filings(
             max_age=0.0,
         )
     except Redirected as redirect:
-        target = urlsplit(redirect.location).path.lower()
+        try:
+            target = urlsplit(redirect.location).path.lower()
+        except ValueError:
+            target = ""
         elsewhere = (
             _WEEK_ADDRESS.fullmatch(target)
             and target != _PATH.format(season=season, week=week).lower()

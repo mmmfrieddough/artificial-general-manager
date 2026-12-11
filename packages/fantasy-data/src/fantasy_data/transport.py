@@ -49,6 +49,10 @@ class SourceUnavailableError(SourceError):
     """The provider gave no usable answer."""
 
 
+class SourceUnreadableError(SourceUnavailableError):
+    """The provider answered with something other than what was asked for."""
+
+
 class Redirected(SourceError):
     """The provider answered with a redirect, which only a client that does
     not follow them sees."""

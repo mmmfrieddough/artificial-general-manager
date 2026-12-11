@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .headlines import TaggedAthlete
-from .transport import SITE, PageClient, SourceUnavailableError
+from .transport import SITE, PageClient, SourceUnreadableError
 
 DEPTH_CHARTS = "nfl-depth-charts"
 """The cache dataset a club's chart is held under."""
@@ -59,7 +59,7 @@ def parse_depth_chart(document: str) -> tuple[DepthSlot, ...]:
     except (ValueError, AttributeError):
         charts = None
     if not isinstance(charts, list):
-        raise SourceUnavailableError(
+        raise SourceUnreadableError(
             "read_depth_chart", "the provider's answer was not a depth chart"
         )
     positions: dict[str, Any] = {}
@@ -77,7 +77,7 @@ def parse_depth_chart(document: str) -> tuple[DepthSlot, ...]:
         )
         slots.append(DepthSlot(slot=key.upper(), players=listed))
     if not slots:
-        raise SourceUnavailableError(
+        raise SourceUnreadableError(
             "read_depth_chart", "the provider's chart listed no fantasy slot"
         )
     return tuple(slots)

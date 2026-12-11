@@ -754,15 +754,21 @@ Responsibilities:
 - every five minutes, with no login, read NFL.com's weekly injury report for
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
-  has one (ADR 0123); and
-- read ESPN through the shared HTTP adapter and NFL.com through
-  `fantasy-data`'s page client, neither with a read cache, so every read asks
-  its source and nothing it reads reaches `observations` (§6.3).
+  has one (ADR 0123);
+- with no login, read Open-Meteo's forecast for each open-air regular-season
+  game kicking off in the next seven days, again each time its model has run,
+  keeping each game's hour-by-hour forecast with its site, a game under a roof
+  with none, and the attempt as not due when no game is ahead (ADR 0125); and
+- read ESPN through the shared HTTP adapter, and NFL.com and Open-Meteo
+  through `fantasy-data`'s page client, none with a read cache, so every read
+  asks its source and nothing it reads reaches `observations` (§6.3).
 
 It polls from the moment an installation starts, bound or not, since the
 template needs no league, and the simulation waits for one. A failed read is
 kept as a failed attempt and logged, and the source is read again at its next
-turn. It pings no check of its own: the health collector reads each source's
+turn. A source that reads several things, a week's page or a game's forecast,
+keeps what the others gave when one fails, in an attempt still kept as failed
+(ADR 0125). It pings no check of its own: the health collector reads each source's
 attempts from the history (§10.4), and ESPN Fantasy MCP reads the same history
 for the agent.
 
@@ -1298,8 +1304,8 @@ question about a week that has passed are not. The logical model includes:
 - the history: every attempt each of Fantasy Recorder's sources made, and
   each value a source gave where it changed: a player's projected stat lines,
   his details and his ownership, each team's results from ESPN's season
-  simulation, and each club's filing on NFL.com's weekly injury report
-  (§3.17).
+  simulation, each club's filing on NFL.com's weekly injury report, and each
+  open-air game's weather forecast (§3.17).
   It is a file of its own, written only by the recorder and read by ESPN
   Fantasy MCP and the health collector. It belongs with the durable half and is
   not capped: it grows all season, about 200 MB in a season's first 67 days,
@@ -1643,10 +1649,11 @@ Official facts and provisional attributed claims remain different record
 classes so a later stable zero-cost source can be added without changing
 authority semantics. Raw social feeds never enter the ambient reference.
 
-Independent projections, rankings, usage/efficiency feeds, weather, odds,
+Independent projections, rankings, usage/efficiency feeds, odds,
 public-market signals, kicker/D/ST analysis, long-form articles, and rumor
 feeds are not planned integrations. Reconsidering one requires a new product
-decision rather than treating it as generic external data.
+decision rather than treating it as generic external data. Weather had one:
+the recorder keeps forecasts for open-air games (ADR 0125, §3.17).
 
 ### 7.5 OpenClaw Gateway and MCP
 

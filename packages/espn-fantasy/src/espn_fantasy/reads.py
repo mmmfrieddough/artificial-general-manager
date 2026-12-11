@@ -122,7 +122,7 @@ def _parsed[T](operation: str, payload: Any, parse: Callable[[Any], T]) -> T:
     """Every parse fails the same way, so callers only ever see a transport error."""
     try:
         return parse(payload)
-    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+    except (AttributeError, LookupError, TypeError, ValueError) as exc:
         raise EspnUnreadableError(operation, f"unusable body: {exc}") from exc
 
 
