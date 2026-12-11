@@ -147,6 +147,7 @@ from fantasy_state import (
     espn_participation,
     open_espn_cache,
     open_history,
+    pickups,
     played_out_weeks,
     player_game,
     pulled_weeks,
@@ -526,6 +527,15 @@ Weeks = Annotated[tuple[int, ...], Field(min_length=1)]
 FORBID_EXTRA = ConfigDict(extra="forbid")
 """A key the schema does not name is refused rather than dropped, since a
 dropped `week` would leave an override applying to every week."""
+
+
+@dataclass(frozen=True)
+class SetRoster:
+    __pydantic_config__ = FORBID_EXTRA
+
+    player_id: int
+    team_id: int | None
+    weeks: Weeks | None = None
 
 
 @dataclass(frozen=True)
@@ -1943,7 +1953,7 @@ def _bids(
 
 LEFT_OUT = (
     "Every team starts its highest-projected lineup in every week.",
-    "Rosters stay as they are: no pickups, drops or trades.",
+    "Rosters change only where set: no team picks up, drops or trades on its own.",
     "No injury beyond what ESPN's projections already carry.",
     "Each team's score is independent of every other team's.",
 )
@@ -3628,6 +3638,19 @@ def build_server(
 
     @server.tool()
     async def fantasy_run_season_model(
+        rosters: Annotated[
+            Sequence[SetRoster] | None,
+            Field(
+                description=(
+                    "The team a player is on in place of the rosters as read, in"
+                    " the `weeks` named or every week still to be played: a"
+                    " trade, a pickup, or a drop where `team_id` is null. A week"
+                    " in which his game has already locked keeps him where he"
+                    " was, so name a trade's weeks from when ESPN would process"
+                    " it."
+                ),
+            ),
+        ] = None,
         projections: Annotated[
             Sequence[SetProjection] | None,
             Field(
@@ -3740,14 +3763,14 @@ def build_server(
         scores so far instead.
 
         A set value replaces only what it names, and every later stage follows
-        from it: projections and who plays decide each team's lineup, lineups
-        decide its score, scores decide each matchup's chance, and matchups
-        decide the season.
+        from it: rosters, projections and who plays decide each team's lineup,
+        lineups decide its score, scores decide each matchup's chance, and
+        matchups decide the season.
 
         Each chance carries `error`, its sampling error from the run count
         alone. `left_out` is what the model does not simulate; say so where it
-        bears on an answer. A player on no roster, a week not still to be
-        played, or a matchup its team cannot still play is refused.
+        bears on an answer. A player on no roster as read or as set, a week not
+        still to be played, or a matchup its team cannot still play is refused.
         """
         installation = read_installation()
         league = await league_of(installation)
@@ -3758,7 +3781,7 @@ def build_server(
         current = league.current_scoring_period
         schedule = await read_league_schedule(espn, **where)
         teams = await read_teams(espn, **where)
-        rosters = await read_rosters(espn, **where, scoring_period=current)
+        held = await read_rosters(espn, **where, scoring_period=current)
         nfl = await read_nfl_season_schedule(espn, season=installation.season)
         later = season_weeks(schedule, current_week=current)
         weekly = await asyncio.gather(
@@ -3787,14 +3810,54 @@ def build_server(
         def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
             return every_week if named is None else named
 
+        overrides = Overrides(
+            rosters=_once(
+                (
+                    ((one.player_id, week), one.team_id)
+                    for one in rosters or ()
+                    for week in weeks_of(one.weeks)
+                ),
+                "a team for player and week",
+            ),
+            projections=_once(
+                (
+                    ((one.player_id, week), one.points)
+                    for one in projections or ()
+                    for week in weeks_of(one.weeks)
+                ),
+                "a projection for player and week",
+            ),
+            plays=_once(
+                (
+                    ((one.player_id, week), one.plays)
+                    for one in statuses or ()
+                    for week in weeks_of(one.weeks)
+                ),
+                "whether a player plays, for player and week",
+            ),
+            chances=_once(
+                (
+                    ((one.matchup_period, one.team_id), one.win_chance)
+                    for one in matchups or ()
+                ),
+                "a win chance for matchup period and team",
+            ),
+        )
+        joining = pickups(held, overrides.rosters)
+        joining_weeks = sorted({week for _, week in joining} & {*every_week})
+        joined = await weekly_projections(
+            installation, joining_weeks, sorted({player_id for player_id, _ in joining})
+        )
         now = datetime.now(UTC)
         # Only a player set to play scores a week ESPN pulled from him.
         playing = {
-            entry.player.player_id: entry.player.default_position_id
-            for roster in rosters
-            for entry in roster.entries
+            player.player_id: player.default_position_id
+            for player in (
+                *(entry.player for roster in held for entry in roster.entries),
+                *(player for read in joined for player in read.players),
+            )
             if any(
-                one.plays and one.player_id == entry.player.player_id
+                one.plays and one.player_id == player.player_id
                 for one in statuses or ()
             )
         }
@@ -3817,37 +3880,14 @@ def build_server(
                 league=league,
                 schedule=schedule,
                 teams=teams,
-                rosters=rosters,
+                rosters=held,
                 figures=dict(zip(later, weekly, strict=True)),
                 nfl=nfl,
                 now=now,
                 if_plays=if_plays,
+                unrostered=dict(zip(joining_weeks, joined, strict=True)),
             ),
-            Overrides(
-                projections=_once(
-                    (
-                        ((one.player_id, week), one.points)
-                        for one in projections or ()
-                        for week in weeks_of(one.weeks)
-                    ),
-                    "a projection for player and week",
-                ),
-                plays=_once(
-                    (
-                        ((one.player_id, week), one.plays)
-                        for one in statuses or ()
-                        for week in weeks_of(one.weeks)
-                    ),
-                    "whether a player plays, for player and week",
-                ),
-                chances=_once(
-                    (
-                        ((one.matchup_period, one.team_id), one.win_chance)
-                        for one in matchups or ()
-                    ),
-                    "a win chance for matchup period and team",
-                ),
-            ),
+            overrides,
         )
         wanted = set(detail)
         players = None

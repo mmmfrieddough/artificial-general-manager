@@ -153,6 +153,26 @@ def test_a_player_set_to_sit_gives_up_his_seat_and_a_bye_scores_nothing() -> Non
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_player_dropped_and_one_picked_up_change_the_lineup_from_that_week() -> None:
+    report = call(
+        rosters=[
+            {"player_id": 101, "team_id": None, "weeks": [5]},
+            {"player_id": 300, "team_id": TEAM_ID, "weeks": [5]},
+        ],
+        detail=["players", "lineups"],
+        weeks=[4, 5],
+    )
+
+    rows = {(row["player_id"], row["week"]): row for row in report["players"]}
+    assert rows[(101, 4)]["started"]
+    assert (101, 5) not in rows and (300, 4) not in rows
+    assert (rows[(300, 5)]["team_id"], rows[(300, 5)]["started"]) == (TEAM_ID, True)
+    assert rows[(300, 5)]["projection"] == pytest.approx(weekly(60.0))
+    lineups = {row["week"]: row for row in report["lineups"]}
+    assert 300 in lineups[5]["starters"]
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_team_s_path_is_who_it_meets_in_each_playoff_round() -> None:
     report = call(detail=["paths"])
 
@@ -178,6 +198,8 @@ def test_one_seed_and_run_count_give_the_same_answer() -> None:
         ({"projections": [{"player_id": 999, "points": 9.0}]}, "player 999 is on no"),
         ({"detail": ["players"], "weeks": [3]}, "week 3 is not one the model"),
         ({"team_ids": [7]}, "team 7 is not in this league"),
+        ({"rosters": [{"player_id": 300, "team_id": 7}]}, "team 7 is not in this"),
+        ({"rosters": [{"player_id": 101}]}, "Field required"),
         (
             {"matchups": [{"team_id": TEAM_ID, "matchup_period": 9, "win_chance": 1}]},
             "no matchup still to be played",

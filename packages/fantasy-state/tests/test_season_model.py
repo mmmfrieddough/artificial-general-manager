@@ -17,7 +17,9 @@ from fantasy_state import (
 )
 from season_league import (
     BACKUP,
+    FREE,
     KICKOFF,
+    OTHER,
     RUN_AT,
     STARTER,
     WEEK,
@@ -41,9 +43,13 @@ def staged(
     on: LeagueSchedule | None = None,
     weekly: dict[int, PlayerRead] | None = None,
     held: tuple[Roster, ...] | None = None,
+    unrostered: dict[int, PlayerRead] | None = None,
     now: datetime = RUN_AT,
 ) -> SeasonStages:
-    return season_stages(reads(on=on, weekly=weekly, held=held, now=now), overrides)
+    return season_stages(
+        reads(on=on, weekly=weekly, held=held, unrostered=unrostered, now=now),
+        overrides,
+    )
 
 
 def settled(*after: Matchup) -> LeagueSchedule:
@@ -172,9 +178,94 @@ def test_a_player_set_to_play_in_a_week_espn_pulled_scores_its_earlier_figure() 
     assert playing.season.scores[(4, 1)] == qb(18.0)
 
 
-def test_an_override_for_a_player_on_no_roster_is_refused() -> None:
-    with pytest.raises(ValueError, match="player 999 is on no roster in week 4"):
-        staged(Overrides(projections={(999, 4): 10.0}))
+def test_a_player_traded_scores_for_his_new_team_from_the_week_set() -> None:
+    scores = staged(
+        Overrides(rosters={(STARTER.player_id, week): 2 for week in (4, 5)})
+    ).season.scores
+
+    assert scores[(WEEK, 1)] == qb(20.0)
+    assert scores[(4, 1)] == qb(12.0)
+    assert scores[(4, 2)] == qb(20.0)
+
+
+def test_a_player_dropped_gives_up_his_seat_to_the_rest_of_the_roster() -> None:
+    stages = staged(Overrides(rosters={(STARTER.player_id, 4): None}))
+
+    assert stages.season.scores[(4, 1)] == qb(12.0)
+    assert (STARTER.player_id, 4) not in {
+        (player.player.player_id, player.week) for player in stages.players
+    }
+
+
+def test_a_player_picked_up_is_projected_from_his_own_read() -> None:
+    weeks = (WEEK, 4, 5)
+
+    scores = staged(
+        Overrides(rosters={(FREE.player_id, week): 2 for week in weeks}),
+        unrostered={week: projected(week, free=30.0) for week in weeks},
+    ).season.scores
+
+    assert scores[(WEEK, 2)] == qb(30.0)
+    assert scores[(4, 2)] == qb(30.0)
+
+
+def test_a_move_waits_out_a_week_whose_game_has_locked() -> None:
+    """Every quarterback's game has kicked off, the backup's with him in team
+    1's seat."""
+    weeks = (WEEK, 4)
+    moves = {(BACKUP.player_id, week): 2 for week in weeks}
+    moves |= {(FREE.player_id, week): 1 for week in weeks}
+
+    stages = staged(
+        Overrides(rosters=moves),
+        unrostered={week: projected(week, free=30.0) for week in weeks},
+        now=KICKOFF + timedelta(hours=4),
+    )
+
+    assert stages.season.scores[(WEEK, 1)] == qb(12.0)
+    assert {
+        (player.player.player_id, player.week, player.team_id)
+        for player in stages.players
+        if player.player.player_id in (BACKUP.player_id, FREE.player_id)
+        and player.week in weeks
+    } == {(BACKUP.player_id, WEEK, 1), (BACKUP.player_id, 4, 2), (FREE.player_id, 4, 1)}
+
+
+def test_a_team_left_with_nobody_scores_nothing() -> None:
+    scores = staged(Overrides(rosters={(OTHER.player_id, 4): 1})).season.scores
+
+    assert scores[(4, 2)] == TeamScore(0.0, 0.0)
+
+
+def test_a_value_set_for_a_week_he_spends_on_no_roster_stands() -> None:
+    stages = staged(
+        Overrides(
+            rosters={(FREE.player_id, 4): 2, (FREE.player_id, 5): None},
+            projections={(FREE.player_id, week): 25.0 for week in (WEEK, 4, 5)},
+        ),
+        unrostered={4: projected(4, free=30.0)},
+    )
+
+    assert stages.season.scores[(4, 2)] == qb(25.0)
+    assert stages.season.scores[(5, 2)] == qb(15.0)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "said"),
+    [
+        (Overrides(rosters={(STARTER.player_id, 2): 2}), "week 2 is not one"),
+        (Overrides(plays={(STARTER.player_id, 2): False}), "week 2 is not one"),
+        (Overrides(rosters={(STARTER.player_id, 4): 9}), "team 9 is not in this"),
+        (Overrides(rosters={(999, 4): None}), "player 999 is on no roster, as read"),
+        (Overrides(projections={(999, 4): 10.0}), "player 999 is on no roster"),
+        (Overrides(rosters={(999, 4): 2}), "ESPN returned no player 999 for week 4"),
+    ],
+)
+def test_a_set_value_that_matches_nothing_is_refused(
+    overrides: Overrides, said: str
+) -> None:
+    with pytest.raises(ValueError, match=said):
+        staged(overrides)
 
 
 def test_a_game_s_chance_comes_from_both_teams_scores() -> None:
