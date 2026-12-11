@@ -49,6 +49,15 @@ class SourceUnavailableError(SourceError):
     """The provider gave no usable answer."""
 
 
+class Redirected(SourceError):
+    """The provider answered with a redirect, which only a client that does
+    not follow them sees."""
+
+    def __init__(self, operation: str, location: str) -> None:
+        super().__init__(operation, "the provider redirected")
+        self.location = location
+
+
 @dataclass(frozen=True, slots=True)
 class Document:
     text: str
@@ -127,6 +136,8 @@ class PageClient:
             raise SourceUnavailableError(
                 operation, "the provider could not be reached"
             ) from None
+        if response.has_redirect_location:
+            raise Redirected(operation, response.headers["location"])
         if response.status_code != httpx.codes.OK:
             raise SourceUnavailableError(
                 operation, f"the provider returned HTTP {response.status_code}"
@@ -137,15 +148,18 @@ class PageClient:
 SITE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
 
 
-def open_client(cache: ReadCache | None = None) -> PageClient:
+def open_client(
+    cache: ReadCache | None = None, *, follow_redirects: bool = True
+) -> PageClient:
     return PageClient(
-        httpx.AsyncClient(timeout=httpx.Timeout(READ_TIMEOUT), follow_redirects=True),
+        httpx.AsyncClient(
+            timeout=httpx.Timeout(READ_TIMEOUT), follow_redirects=follow_redirects
+        ),
         cache,
     )
 
 
 def open_shared_client() -> PageClient:
-    """The installation's shared cache, with no observation record beneath it:
-    this provider is read on terms that do not cover keeping a history of what
-    it published."""
+    """The installation's shared cache, with no observation record beneath it,
+    so each page is kept only as its latest copy."""
     return open_client(open_read_cache(state_path(), source=CACHE_SOURCE))

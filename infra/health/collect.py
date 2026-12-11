@@ -616,7 +616,7 @@ def failures(facts: Facts) -> list[str]:
 
 def recorder_failures(facts: Facts) -> list[str]:
     """Whether the recorder is still recording, and each of its sources being
-    read."""
+    read while it is due."""
     recorder = facts.recorder
     if recorder.unreadable is not None:
         return [
@@ -638,7 +638,9 @@ def recorder_failures(facts: Facts) -> list[str]:
         return [f"no attempt has been recorded in {_duration(age)}: {remedy}"]
     reasons = []
     for source in recorder.sources:
-        age = facts.collected_at - (source.last_read or source.first)
+        if source.due_since is None:
+            continue
+        age = facts.collected_at - max(source.due_since, source.last_read or 0.0)
         if age <= MISSED_READS * RECORDER_SOURCES[source.source].every:
             continue
         reasons.append(
@@ -906,7 +908,9 @@ def _recorder_line(facts: Facts) -> str:
     if not recorder.sources:
         return "recorder: no attempt recorded yet"
     return "recorder: " + ", ".join(
-        f"{source.source} never read"
+        f"{source.source} not due"
+        if source.due_since is None
+        else f"{source.source} never read"
         if source.last_read is None
         else f"{source.source} read"
         f" {_duration(facts.collected_at - source.last_read)} ago"

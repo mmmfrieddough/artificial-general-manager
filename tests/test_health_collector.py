@@ -18,6 +18,7 @@ from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import CacheKey
 from fantasy_recorder import SOURCES
 from fantasy_state import (
+    INJURY_REPORT,
     SIMULATION,
     TEMPLATE,
     Installation,
@@ -699,6 +700,57 @@ def test_a_source_never_read_goes_stale_from_its_first_attempt(
             "no template read has succeeded in 3h 1m: read fantasy-recorder's log"
             f" on the host at {log_file('fantasy-recorder')} for why, then restart"
             " it or redeploy"
+        )
+    ]
+
+
+def test_a_source_not_due_is_quiet_however_long_since_it_last_read(
+    collect: ModuleType, home: None
+) -> None:
+    """The injury report has nothing to read from one season's last game to the
+    next season's first week, which would otherwise alarm all off-season."""
+    _history(
+        (INJURY_REPORT, "read", NOW - 120 * 86400),
+        (TEMPLATE, "read", NOW - 60),
+        (INJURY_REPORT, "not_due", NOW - 60),
+        written_at=NOW - 60,
+    )
+    facts = _facts(collect)
+
+    reasons = collect.failures(facts)
+
+    assert reasons == []
+    assert "recorder: injury_report not due, template read 1m ago" in (
+        collect.render(facts, reasons)
+    )
+
+
+def test_a_source_due_again_goes_stale_from_its_first_attempt_since(
+    collect: ModuleType, home: None
+) -> None:
+    """Measured from its last read, months back, the first failed read of a
+    season would alarm at once."""
+    _history(
+        (INJURY_REPORT, "read", NOW - 120 * 86400),
+        (INJURY_REPORT, "not_due", NOW - 600),
+        (INJURY_REPORT, "failed", NOW - 300),
+        (TEMPLATE, "read", NOW - 60),
+        (INJURY_REPORT, "failed", NOW - 60),
+        written_at=NOW - 60,
+    )
+    assert collect.failures(_facts(collect)) == []
+
+    later = NOW + 3 * 3600
+    _history(
+        (TEMPLATE, "read", later - 60),
+        (INJURY_REPORT, "failed", later - 60),
+        written_at=later - 60,
+    )
+    assert collect.failures(_facts(collect, collected_at=later)) == [
+        (
+            "no injury_report read has succeeded in 3h 5m: read fantasy-recorder's"
+            f" log on the host at {log_file('fantasy-recorder')} for why, then"
+            " restart it or redeploy"
         )
     ]
 

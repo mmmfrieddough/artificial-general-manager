@@ -1,6 +1,6 @@
 # ADR 0026: Add current official game-day inactives and defer social reporting feeds
 
-**Status:** Accepted
+**Status:** Accepted; amended by ADR 0123
 
 **Date:** July 29, 2026
 

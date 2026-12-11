@@ -20,6 +20,7 @@ from typing import Any
 from espn_fantasy import (
     ProjectionLine,
     SimulationRun,
+    read_nfl_season_schedule,
     read_season_simulation,
     read_season_state,
     read_template_projections,
@@ -29,9 +30,17 @@ from espn_fantasy.transport import (
     EspnTransportError,
     EspnUnreadableError,
 )
+from fantasy_data import (
+    PageClient,
+    ReportState,
+    SourceUnavailableError,
+    open_client,
+    read_weekly_filings,
+)
 from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
+    INJURY_REPORT,
     POLL_INTERVAL,
     REST_OF_SEASON,
     SEASON,
@@ -63,6 +72,23 @@ class Reading:
     facts: tuple[Fact, ...]
 
 
+class NotDue(Exception):
+    """The source has nothing to read now, such as the injury report out of
+    season."""
+
+
+class Unreadable(Exception):
+    """A page that did not carry the report, which is what a changed page would
+    look like."""
+
+
+@dataclass(frozen=True, slots=True)
+class Clients:
+    anonymous: EspnHttpClient
+    logged_in: EspnHttpClient
+    pages: PageClient
+
+
 def _anonymous() -> EspnHttpClient:
     # Not through the installation's cache, whose record beneath it would keep
     # a copy of each template read, megabytes every poll.
@@ -74,16 +100,24 @@ def _logged_in() -> EspnHttpClient:
     return EspnHttpClient(credentials=read_credentials)
 
 
+def _pages() -> PageClient:
+    # Not through the shared page cache either: every read here asks afresh.
+    # A redirect says on its own that NFL.com has not reached a week, so the
+    # page it leads to, read at its own address, is not downloaded again.
+    return open_client(follow_redirects=False)
+
+
 async def serve(
     *,
     anonymous: Callable[[], EspnHttpClient] = _anonymous,
     logged_in: Callable[[], EspnHttpClient] = _logged_in,
+    pages: Callable[[], PageClient] = _pages,
     polls: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Poll until the process is stopped, or `polls` times where a caller is
     checking."""
-    anonymous_reads, member_reads = anonymous(), logged_in()
+    clients = Clients(anonymous(), logged_in(), pages())
     history: SqliteHistory | None = None
     # Polls since each source's last attempt, taken from the history once it
     # opens so that a restart keeps each source's pace.
@@ -107,8 +141,7 @@ async def serve(
                 for name, source in SOURCES.items():
                     if since_attempt[name] * POLL_INTERVAL < source.every:
                         continue
-                    reads = member_reads if source.logged_in else anonymous_reads
-                    if await _attempt(history, name, partial(source.read, reads)):
+                    if await _attempt(history, name, partial(source.read, clients)):
                         since_attempt[name] = 0
             attempts += 1
             if polls is not None and attempts >= polls:
@@ -117,8 +150,9 @@ async def serve(
                 since_attempt[name] += 1
             await sleep(POLL_INTERVAL)
     finally:
-        await anonymous_reads.aclose()
-        await member_reads.aclose()
+        await clients.anonymous.aclose()
+        await clients.logged_in.aclose()
+        await clients.pages.aclose()
         if history is not None:
             history.close()
 
@@ -136,14 +170,17 @@ async def _attempt(
         reading = await read()
     except NotConfigured:
         return False
+    except NotDue:
+        outcome = {"outcome": "not_due"}
     except Exception as failure:
         # Whatever it is, so that a failed read never stops the polling.
+        kind = _failure(failure)
         _logger.warning(
             "read failed",
-            exc_info=not isinstance(failure, EspnTransportError),
+            exc_info=kind == "error",
             extra={"source": source, "detail": repr(failure)},
         )
-        outcome = {"outcome": "failed", "failure": _failure(failure)}
+        outcome = {"outcome": "failed", "failure": kind}
     else:
         outcome = {
             "outcome": "read",
@@ -175,14 +212,15 @@ async def _attempt(
 
 
 def _failure(failure: Exception) -> str:
-    if isinstance(failure, EspnUnreadableError):
+    if isinstance(failure, EspnUnreadableError | Unreadable):
         return "unreadable"
-    if isinstance(failure, EspnTransportError):
+    if isinstance(failure, EspnTransportError | SourceUnavailableError):
         return "transport"
     return "error"
 
 
-async def _read_template(reads: EspnHttpClient) -> Reading:
+async def _read_template(clients: Clients) -> Reading:
+    reads = clients.anonymous
     state = await read_season_state(reads)
     season = state.season
     template = await read_template_projections(
@@ -230,10 +268,12 @@ async def _read_template(reads: EspnHttpClient) -> Reading:
     )
 
 
-async def _read_simulation(reads: EspnHttpClient) -> Reading:
+async def _read_simulation(clients: Clients) -> Reading:
     installation = read_installation()
     season, league_id = installation.season, installation.league_id
-    simulation = await read_season_simulation(reads, season=season, league_id=league_id)
+    simulation = await read_season_simulation(
+        clients.logged_in, season=season, league_id=league_id
+    )
     runs: dict[Run, SimulationRun] = {
         run: simulated
         for run, simulated in (
@@ -259,14 +299,52 @@ async def _read_simulation(reads: EspnHttpClient) -> Reading:
     )
 
 
+REPORT_AHEAD = 7 * 86400
+"""Seconds before a kickoff its week's injury report is read from: past any
+club's first filing for the game."""
+
+
+async def _read_injury_report(clients: Clients) -> Reading:
+    """Each club's filing for every week with a game still to kick off within
+    `REPORT_AHEAD`. A week NFL.com has not reached yet keeps nothing."""
+    state = await read_season_state(clients.anonymous)
+    season = state.season
+    schedule = await read_nfl_season_schedule(clients.anonymous, season=season)
+    now = time.time()
+    weeks = sorted(
+        {
+            game.scoring_period
+            for game in schedule.games.values()
+            if game.kickoff is not None
+            and 0 < game.kickoff.timestamp() - now <= REPORT_AHEAD
+        }
+    )
+    if not weeks:
+        raise NotDue
+    pages: dict[int, str] = {}
+    facts: list[Fact] = []
+    entries = 0
+    for week in weeks:
+        filings = await read_weekly_filings(clients.pages, season=season, week=week)
+        if filings.state is ReportState.UNREADABLE:
+            raise Unreadable(f"week {week}")
+        pages[week] = filings.state.value
+        for club, rows in filings.clubs.items():
+            facts.append(
+                Fact("injury_reports", (season, week, club), (_spelled(rows),))
+            )
+            entries += len(rows or ())
+    return Reading(
+        season=season, scope={"weeks": pages}, entries=entries, facts=tuple(facts)
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Source:
-    read: Callable[[EspnHttpClient], Awaitable[Reading]]
+    read: Callable[[Clients], Awaitable[Reading]]
     every: int
     """Seconds between its attempts, a whole number of polls, whatever came of
     the last."""
-
-    logged_in: bool = False
 
 
 SIMULATION_EVERY = 3 * 3600
@@ -276,7 +354,8 @@ three hours."""
 
 SOURCES: Mapping[str, Source] = {
     TEMPLATE: Source(_read_template, every=POLL_INTERVAL),
-    SIMULATION: Source(_read_simulation, every=SIMULATION_EVERY, logged_in=True),
+    SIMULATION: Source(_read_simulation, every=SIMULATION_EVERY),
+    INJURY_REPORT: Source(_read_injury_report, every=POLL_INTERVAL),
 }
 """Every source the recorder reads."""
 
