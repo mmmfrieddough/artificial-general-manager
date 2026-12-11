@@ -1,13 +1,13 @@
 # The season model
 
-The season model plays the rest of the season out many times and counts how often each team makes the playoffs, gets a bye and wins the title. The season odds in your reference and `fantasy_run_season_model` both come from it.
+The season model plays the rest of the season out many times and counts how often each team makes the playoffs, gets a bye, and wins the title. The season odds in your reference and `fantasy_run_season_model` both come from it.
 
 ## What it starts from
 
 - Every roster as it stands now.
 - Each player's ESPN projection for each week left, as published now. Projections never move inside the model.
 - A week ESPN does not project counts as zero, and so does a bye.
-- This week only, a player ESPN designates out, on injured reserve or suspended scores nothing. Everyone else counts as playing, questionable or not.
+- This week only, a player ESPN designates out, on injured reserve, or suspended scores nothing. Everyone else counts as playing, questionable or not.
 - Nobody gets hurt inside the model, so a later week holds only the absences ESPN's projection for it already expects.
 
 ## How its managers decide
@@ -16,7 +16,7 @@ Every team, yours included, is run the same way.
 
 - Lineups: the highest-projected legal lineup each week. A player whose game has started stays where he is.
 - Injured reserve: no team moves anyone into or out of the slot. A player in it is available to start in any week ESPN projects him, with nobody dropped to make room.
-- Waiver claims, free agents and drops: no team makes any on its own.
+- Waiver claims, free agents, and drops: no team makes any on its own.
 - Trades: no team makes any on its own, and none is voted on.
 
 ## How a matchup is played
@@ -26,7 +26,7 @@ Every team, yours included, is run the same way.
 
 ## How the season is settled
 
-Tiebreakers, divisions, seeds, byes, reseeding and the bracket follow the league's own settings. Whatever ESPN has settled is taken as it stands.
+Tiebreakers, divisions, seeds, byes, reseeding, and the bracket follow the league's own settings. Whatever ESPN has settled is taken as it stands.
 
 ## Its numbers
 
