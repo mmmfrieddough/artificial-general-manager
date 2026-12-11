@@ -1,9 +1,15 @@
+<p align="center">
+  <img src="tools/telegram-identity/photo.svg" alt="Artificial General Manager" width="160">
+</p>
+
 # Artificial General Manager
 
 A self-hosted AI agent that manages your ESPN fantasy football team with you, over Telegram.
 
 [![checks](https://github.com/mmmfrieddough/artificial-general-manager/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/mmmfrieddough/artificial-general-manager/actions/workflows/checks.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.14](https://img.shields.io/badge/python-3.14-blue.svg)](https://www.python.org/downloads/)
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 
 Artificial General Manager (AGM) runs on your own machine or a small server, and you talk to it in a private chat with a Telegram bot you create. It reads your league and the NFL's injury news, works out lineups, waiver claims, trades, and playoff odds with dedicated calculation tools, and makes moves on ESPN once you approve them. Between your messages it keeps watch on the league, schedules its own checks around kickoffs and waiver runs, and messages you only when something deserves your attention.
 
@@ -107,6 +113,24 @@ ESPN has no public API for fantasy leagues, so AGM uses two cookies from your ow
 
 The two cookies are a full ESPN session for your account. They travel through Telegram and, for the turn that carries them, to the model, and AGM keeps them only on the machine it runs on. Its stored conversation holds a note in place of `espn_s2`. When ESPN stops accepting the pair, the agent tells you and asks for a fresh one.
 
+## Usage
+
+Most of the time you just talk to it: ask whether to start one player over another, what a trade offer is worth, who to pick up, or where your team stands. The bot's command menu also runs its main routines:
+
+| Command | What it does |
+| --- | --- |
+| `/audit_lineup` | Check your lineup against ESPN's projections, say what the best legal one is worth, and what to watch before kickoff. |
+| `/weekly_roster` | Go through the roster for the week: the lineup you need, the bench to hold, and the waiver claims that get there. |
+| `/week_targets` | Who you need on the roster for this week's best lineup, who to fall back on for each one you cannot get, and the kicker and defense. |
+| `/bench_review` | Review the bench against everyone you could get, and put injured reserve right. |
+| `/acquisition` | Claim, add, or drop players: build the waiver claims and file them once you approve. |
+| `/waiver_results` | What the last waiver run did with your claims, and the follow-ups you approved for after it. |
+| `/draft_prep` | Build your draft board and put it on ESPN as your draft list, or get the tier sheet before the draft. |
+| `/draft_recap` | Review the finished draft: final rosters and how the league compares. |
+| `/owner_setup` | Connect it to your ESPN league, or hand it fresh cookies once the old ones stop working. |
+
+It also keeps what you tell it to remember: standing instructions, such as always asking before it drops anyone, and approvals for later, such as "if he's ruled out Sunday morning, start Z", which expire on their own.
+
 ## Letting it make moves
 
 Until you allow it, AGM only reads and recommends. `AGM_ESPN_WRITE_MODE` in `secrets.env` sets how far a move gets, and AGM reads it when it starts:
@@ -154,12 +178,16 @@ Planned work is tracked in [issues](https://github.com/mmmfrieddough/artificial-
 
 ## Development
 
+Developing AGM needs git, uv, Node.js, and [just](https://just.systems/):
+
 ```console
+git clone https://github.com/mmmfrieddough/artificial-general-manager.git
+cd artificial-general-manager
 just install   # the workspace, its tools, and the commit hooks
 just check     # everything CI runs
 ```
 
-Neither needs an account, only uv, Node.js, and [just](https://just.systems/). [CONTRIBUTING.md](CONTRIBUTING.md) covers running the agent from a checkout against test accounts, and everything else about contributing.
+Neither needs an account, since the checks run against fixtures. [CONTRIBUTING.md](CONTRIBUTING.md) covers running the agent from a checkout against test accounts, and everything else about contributing.
 
 ## Security
 
