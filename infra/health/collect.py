@@ -643,9 +643,12 @@ def recorder_failures(facts: Facts) -> list[str]:
         age = facts.collected_at - max(source.due_since, source.last_read or 0.0)
         if age <= MISSED_READS * RECORDER_SOURCES[source.source].every:
             continue
-        reasons.append(
-            f"no {source.source} read has succeeded in {_duration(age)}: {remedy}"
+        since = (
+            f"since it fell due {_duration(age)} ago"
+            if source.last_read is not None and source.due_since > source.last_read
+            else f"in {_duration(age)}"
         )
+        reasons.append(f"no {source.source} read has succeeded {since}: {remedy}")
     return reasons
 
 

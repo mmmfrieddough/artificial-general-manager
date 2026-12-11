@@ -39,7 +39,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0023](0023-conservative-browser-compatible-espn-client.md) | Conservative browser-compatible ESPN HTTP client | Accepted; amended by ADR 0093, ADR 0104, and ADR 0109 |
 | [0024](0024-three-mcp-shared-source-state.md) | Three agent-facing stdio MCP domains over shared source state | Accepted |
 | [0025](0025-zero-cost-football-status-sources.md) | ESPN Fantasy plus NFL.com weekly reports and optional ESPN NFL enrichment | Accepted; amended by ADR 0123 |
-| [0026](0026-official-game-day-inactives.md) | Current official game-day inactives; social reporting feeds deferred | Accepted |
+| [0026](0026-official-game-day-inactives.md) | Current official game-day inactives; social reporting feeds deferred | Accepted; amended by ADR 0123 |
 | [0027](0027-two-layer-agent-editable-memory.md) | Two-layer agent-editable memory split by directive versus observation | Accepted |
 | [0028](0028-owner-setup-skill.md) | One resumable owner-setup skill covering connection and a minimal knowledge pass | Accepted |
 | [0029](0029-declared-reconciliation-tick.md) | One declared reconciliation tick owns schedule correctness | Accepted |
@@ -130,12 +130,12 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0114](0114-projection-recorder-in-every-installation.md) | The recorder runs in every installation, and the agent may read its history | Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117 and ADR 0123 |
 | [0115](0115-backup-estimate-on-espns-arithmetic.md) | A ruled-out starter's replacement is estimated on ESPN's projection arithmetic | Accepted; amends ADR 0106 |
 | [0116](0116-tool-descriptions-within-the-runtimes-limit.md) | A tool's description fits what the runtime passes to the model | Accepted |
-| [0117](0117-recorder-reads-espns-season-simulation.md) | The recorder reads ESPN's season simulation, and the agent may read what it kept | Accepted; amends ADR 0114 |
+| [0117](0117-recorder-reads-espns-season-simulation.md) | The recorder reads ESPN's season simulation, and the agent may read what it kept | Accepted; amends ADR 0114; amended by ADR 0123 |
 | [0118](0118-plugin-failures-page-on-a-run.md) | A context plugin failure pages on a run of three, from the plugin's own record | Accepted; amends ADR 0039 |
 | [0119](0119-post-game-estimate-from-the-steps-still-to-come.md) | The post-game estimate runs the update steps the history shows still to come | Accepted; supersedes ADR 0093 and amends ADR 0091, ADR 0097 and ADR 0106; amended by ADR 0121 |
 | [0120](0120-the-agent-and-its-suite.md) | The agent is a power user, and the system is its suite | Accepted; amends ADR 0004, ADR 0020, ADR 0045, ADR 0062, ADR 0063, and ADR 0096 |
 | [0121](0121-kickers-get-the-post-game-estimate.md) | Kickers get the post-game estimate | Accepted; amends ADR 0119 |
 | [0122](0122-a-pulled-week-shows-espns-earlier-figure.md) | A week ESPN pulled shows what ESPN projected before | Accepted; amends ADR 0113 |
-| [0123](0123-the-recorder-keeps-the-weekly-injury-report.md) | The recorder keeps NFL.com's weekly injury report | Accepted; amends ADR 0025, ADR 0062 and ADR 0114 |
+| [0123](0123-the-recorder-keeps-the-weekly-injury-report.md) | The recorder keeps NFL.com's weekly injury report | Accepted; amends ADR 0025, ADR 0026, ADR 0062, ADR 0114 and ADR 0117 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

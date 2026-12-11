@@ -13,11 +13,13 @@ current week's page, so the week is read off the page rather than trusted from
 the address.
 """
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from html.parser import HTMLParser
+from urllib.parse import urlsplit
 
 from fantasy_engine import Corroborated, Identity, join_identity
 from fantasy_state import (
@@ -28,7 +30,7 @@ from fantasy_state import (
     WeeklyInjuryReport,
 )
 
-from .transport import PageClient
+from .transport import PageClient, Redirected
 
 PROVIDER = "nfl.com"
 
@@ -51,6 +53,8 @@ WEEKLY_REPORT = "weekly-injury-report"
 
 _PATH = "/injuries/league/{season}/REG{week}"
 _URL = "https://www.nfl.com" + _PATH
+_WEEK_ADDRESS = re.compile(r"/injuries/league/\d+/[a-z]+\d+")
+"""Any week's address as the page's selector gives it, postseason included."""
 
 FIRST_WEEK = 1
 FINAL_WEEK = 18
@@ -123,7 +127,7 @@ as the page prints them."""
 
 @dataclass(frozen=True, slots=True)
 class WeeklyFilings:
-    """One week's page word for word, for a reader keeping every version."""
+    """One week's page word for word."""
 
     state: ReportState
     clubs: Mapping[str, Mapping[str, PrintedRow] | None]
@@ -158,6 +162,7 @@ class _ReportParser(HTMLParser):
         self.filed: list[str] = []
         self.teams_awaited: list[str] = []
         self.rows: list[tuple[str, list[str], str | None]] = []
+        self.misshapen = 0
         self.abbreviations: dict[str, str] = {}
         self._abbreviation: list[str] | None = None
         self._fullname: list[str] | None = None
@@ -232,6 +237,8 @@ class _ReportParser(HTMLParser):
         elif tag == "tr" and self._cells is not None and self._filing():
             if self._club is not None and len(self._cells) == 5:
                 self.rows.append((self._club, self._cells, self._slug))
+            elif self._cells:
+                self.misshapen += 1
             self._cells = None
             self._slug = None
 
@@ -292,7 +299,10 @@ def _parsed(
     document: str, *, season: int, week: int
 ) -> tuple[_ReportParser, ReportState | None]:
     """The page parsed, and why it carries no report for the week asked for
-    where it carries none."""
+    where it carries none. A page that names no week, or that carries this
+    one with no club headings or with a row of another width, is not the page
+    this parser was written against, and is unreadable rather than a week
+    nobody filed."""
     parser = _ReportParser()
     # Most of the page is chrome the parser discards a tag at a time, and this
     # runs on the event loop of an MCP child mid tool call, so parsing starts at
@@ -307,10 +317,14 @@ def _parsed(
     parser.feed(document if start < 0 else document[start:])
     parser.close()
 
-    if not parser.found_wrapper or not parser.selected:
+    if not parser.found_wrapper or not any(
+        _WEEK_ADDRESS.fullmatch(value) for value in parser.selected
+    ):
         return parser, ReportState.UNREADABLE
     if _PATH.format(season=season, week=week).lower() not in parser.selected:
         return parser, ReportState.NOT_PUBLISHED
+    if not parser.headings or parser.misshapen:
+        return parser, ReportState.UNREADABLE
     return parser, None
 
 
@@ -391,10 +405,14 @@ async def read_weekly_report(
 
 
 def parse_weekly_filings(document: str, *, season: int, week: int) -> WeeklyFilings:
-    """Each club's filing on this page for the season and week asked for."""
+    """Each club's filing on this page for the season and week asked for. A
+    heading no matchup strip pairs with an abbreviation makes the page
+    unreadable, since its club could not be kept under the same name twice."""
     parser, absent = _parsed(document, season=season, week=week)
     if absent is not None:
         return WeeklyFilings(absent, {})
+    if not set(parser.headings) <= set(parser.abbreviations.values()):
+        return WeeklyFilings(ReportState.UNREADABLE, {})
     filed: dict[str, dict[str, PrintedRow]] = {club: {} for club in parser.filed}
     for club, cells, slug in parser.rows:
         name, position, injury, practice, game = cells
@@ -408,13 +426,26 @@ def parse_weekly_filings(document: str, *, season: int, week: int) -> WeeklyFili
 async def read_weekly_filings(
     client: PageClient, *, season: int, week: int
 ) -> WeeklyFilings:
-    """Each club's filing for one week of one season, asked for afresh."""
-    page = await client.get_page(
-        operation="read_weekly_filings",
-        dataset=WEEKLY_REPORT,
-        url=_URL.format(season=season, week=week),
-        max_age=0.0,
-    )
+    """Each club's filing for one week of one season, asked for afresh. A
+    client that does not follow redirects learns from the redirect alone that
+    NFL.com has not reached the week, which sends its address to another
+    week's page."""
+    try:
+        page = await client.get_page(
+            operation="read_weekly_filings",
+            dataset=WEEKLY_REPORT,
+            url=_URL.format(season=season, week=week),
+            max_age=0.0,
+        )
+    except Redirected as redirect:
+        target = urlsplit(redirect.location).path.lower()
+        elsewhere = (
+            _WEEK_ADDRESS.fullmatch(target)
+            and target != _PATH.format(season=season, week=week).lower()
+        )
+        return WeeklyFilings(
+            ReportState.NOT_PUBLISHED if elsewhere else ReportState.UNREADABLE, {}
+        )
     return parse_weekly_filings(page.text, season=season, week=week)
 
 

@@ -729,7 +729,8 @@ def test_a_source_due_again_goes_stale_from_its_first_attempt_since(
     collect: ModuleType, home: None
 ) -> None:
     """Measured from its last read, months back, the first failed read of a
-    season would alarm at once."""
+    season would alarm at once, and the alarm says how long since it fell due
+    rather than implying a read that recent."""
     _history(
         (INJURY_REPORT, "read", NOW - 120 * 86400),
         (INJURY_REPORT, "not_due", NOW - 600),
@@ -748,9 +749,9 @@ def test_a_source_due_again_goes_stale_from_its_first_attempt_since(
     )
     assert collect.failures(_facts(collect, collected_at=later)) == [
         (
-            "no injury_report read has succeeded in 3h 5m: read fantasy-recorder's"
-            f" log on the host at {log_file('fantasy-recorder')} for why, then"
-            " restart it or redeploy"
+            "no injury_report read has succeeded since it fell due 3h 5m ago: read"
+            f" fantasy-recorder's log on the host at {log_file('fantasy-recorder')}"
+            " for why, then restart it or redeploy"
         )
     ]
 

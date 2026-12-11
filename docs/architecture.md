@@ -1553,8 +1553,11 @@ part of the ESPN Fantasy league API.
 
 During active game weeks, the compact weekly NFL.com page is fetched on demand
 and at fixed checks hourly from 3:15 p.m. to 9:15 p.m. Eastern. Each watched
-player's row is compared with the last one read. The runtime does not encode
+player's row is compared with the last one read. The checks do not encode
 every practice-report day/deadline permutation for this small request count.
+The recorder reads the page every five minutes as well, for each week with a
+game in the next seven days, and keeps each club's filing where it changed
+(§3.17).
 
 The current inactive publication is read when a turn's reference is assembled
 or a tool asks for it, and wakes nothing (ADR 0103). Shared refresh

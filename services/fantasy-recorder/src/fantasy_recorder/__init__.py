@@ -102,7 +102,9 @@ def _logged_in() -> EspnHttpClient:
 
 def _pages() -> PageClient:
     # Not through the shared page cache either: every read here asks afresh.
-    return open_client()
+    # A redirect says on its own that NFL.com has not reached a week, so the
+    # page it leads to, read at its own address, is not downloaded again.
+    return open_client(follow_redirects=False)
 
 
 async def serve(
@@ -175,7 +177,7 @@ async def _attempt(
         _logger.warning(
             "read failed",
             exc_info=not isinstance(
-                failure, EspnTransportError | SourceUnavailableError
+                failure, EspnTransportError | SourceUnavailableError | Unreadable
             ),
             extra={"source": source, "detail": repr(failure)},
         )
@@ -305,8 +307,7 @@ club's first filing for the game."""
 
 async def _read_injury_report(clients: Clients) -> Reading:
     """Each club's filing for every week with a game still to kick off within
-    `REPORT_AHEAD`. A week NFL.com has not reached yet is served the current
-    week's page, which keeps nothing for it."""
+    `REPORT_AHEAD`. A week NFL.com has not reached yet keeps nothing."""
     state = await read_season_state(clients.anonymous)
     season = state.season
     schedule = await read_nfl_season_schedule(clients.anonymous, season=season)

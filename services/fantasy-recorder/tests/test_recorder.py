@@ -210,7 +210,7 @@ class Nfl:
 
 def pages(nfl: Nfl) -> Callable[[], PageClient]:
     return lambda: PageClient(
-        httpx.AsyncClient(transport=httpx.MockTransport(nfl), follow_redirects=True)
+        httpx.AsyncClient(transport=httpx.MockTransport(nfl), follow_redirects=False)
     )
 
 
@@ -507,6 +507,8 @@ async def test_a_bound_league_s_simulation_is_read_with_the_login_every_few_hour
     )
     await run(espn, polls=every + 1)
     first_run, later_run = attempt_ids(SIMULATION)
+    # It comes on the poll its pace sets, after that poll's template read.
+    assert len([a for a in attempt_ids(TEMPLATE) if a < later_run]) == every + 1
 
     first, _ = espn.to(LEAGUE_PATH)
     assert dict(first.url.params) == {"view": "allon"}
@@ -668,7 +670,12 @@ async def test_a_week_not_reached_yet_keeps_nothing_and_a_new_filing_is_kept() -
     await run(espn, polls=2, nfl=nfl)
     first_read, second_read = attempt_ids(INJURY_REPORT)
 
-    # Week 15's address is served week 14's page until NFL.com reaches it.
+    # Week 15's address redirects to week 14's until NFL.com reaches it, and
+    # the page it leads to is not downloaded again.
+    assert nfl.weeks() == 2 * [
+        f"/injuries/league/{YEAR}/REG14",
+        f"/injuries/league/{YEAR}/REG15",
+    ]
     assert rows("injury_reports", "attempt_id, week, club, filing") == [
         (first_read, 14, "DAL", LAMB_KEPT),
         (first_read, 14, "PHI", None),
