@@ -917,10 +917,10 @@ async def test_an_older_run_named_after_a_newer_one_is_not_read_again() -> None:
     assert rows("forecasts", "game_id, forecast") == [(501, kept(2.0))]
 
 
-async def test_a_forecast_read_in_an_attempt_that_failed_is_read_again() -> None:
-    """Marked as read once fetched, a forecast lost with its attempt would
-    not be read again until the model ran again, and never after the last
-    run before kickoff."""
+async def test_a_forecast_read_in_an_attempt_that_failed_is_kept_by_the_next() -> None:
+    """Marked as read and dropped, a forecast lost with its attempt would not
+    be kept until the model ran again, and never after the last run before
+    kickoff."""
     now = time.time()
     espn = Espn(
         week=15,
@@ -931,7 +931,7 @@ async def test_a_forecast_read_in_an_attempt_that_failed_is_read_again() -> None
     run_ = settled(now, 2)
     meteo = Meteo(
         runs={NBM: [run_, run_]},
-        forecasts=[forecast(1.5), 503, forecast(1.5), forecast(3.0)],
+        forecasts=[forecast(1.5), 503, forecast(3.0)],
     )
     await run(espn, polls=2, meteo=meteo)
     _, second = attempt_ids(WEATHER)
@@ -971,10 +971,7 @@ async def test_a_moved_kickoff_or_site_is_read_again_within_one_run() -> None:
     await run(espn, polls=4, meteo=meteo, between=move)
 
     assert len(meteo.forecast_requests()) == 3
-    assert [
-        (venue_id, model, forecast_)
-        for venue_id, model, forecast_ in rows("forecasts", "venue_id, model, forecast")
-    ] == [
+    assert rows("forecasts", "venue_id, model, forecast") == [
         (LAMBEAU_FIELD, NBM, kept(1.5)),
         (LAMBEAU_FIELD, NBM, kept(1.0)),
         (ARROWHEAD_STADIUM, NBM, kept(9.0)),
@@ -1010,18 +1007,18 @@ async def test_with_no_game_ahead_the_weather_is_not_due() -> None:
 
 
 @pytest.mark.parametrize(
-    ("venues", "failure"),
+    "venues",
     [
         # A scoreboard that stopped matching the schedule would otherwise read
         # as every game being somewhere else.
-        ({501: None}, "unreadable"),
+        {501: None},
         # And one that stopped naming venues, as every site being unknown.
-        ({501: (None, None)}, "unreadable"),
+        {501: (None, None)},
     ],
     ids=["missing", "placeless"],
 )
 async def test_a_game_ahead_the_scoreboard_cannot_place_fails_the_read(
-    venues: Mapping[int, tuple[int | None, bool | None] | None], failure: str
+    venues: Mapping[int, tuple[int | None, bool | None] | None],
 ) -> None:
     espn = Espn(
         week=15,
@@ -1031,8 +1028,8 @@ async def test_a_game_ahead_the_scoreboard_cannot_place_fails_the_read(
     )
     await run(espn)
 
-    assert [(outcome, kind) for outcome, kind, *_ in attempts(WEATHER)] == [
-        ("failed", failure)
+    assert [(outcome, failure) for outcome, failure, *_ in attempts(WEATHER)] == [
+        ("failed", "unreadable")
     ]
 
 

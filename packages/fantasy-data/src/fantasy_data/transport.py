@@ -49,7 +49,7 @@ class SourceUnavailableError(SourceError):
     """The provider gave no usable answer."""
 
 
-class SourceUnreadableError(SourceError):
+class SourceUnreadableError(SourceUnavailableError):
     """The provider answered with something other than what was asked for."""
 
 

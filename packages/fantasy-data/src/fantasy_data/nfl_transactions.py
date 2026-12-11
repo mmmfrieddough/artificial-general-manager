@@ -13,7 +13,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from .inactives import _timestamp
-from .transport import SITE, PageClient, SourceUnavailableError
+from .transport import SITE, PageClient, SourceUnreadableError
 
 NFL_TRANSACTIONS = "nfl-transactions"
 """The cache dataset the feed is held under."""
@@ -95,7 +95,7 @@ def parse_nfl_transactions(document: str) -> tuple[NflTransaction, ...]:
     except (ValueError, AttributeError):
         entries = None
     if not isinstance(entries, list):
-        raise SourceUnavailableError(
+        raise SourceUnreadableError(
             "read_nfl_transactions", "the provider's answer was not the feed"
         )
     return tuple(

@@ -80,9 +80,6 @@ class Reading:
     scope: Mapping[str, Any]
     entries: int
     facts: tuple[Fact, ...]
-    on_kept: Callable[[], None] | None = None
-    """What the source learns from the read once it is kept, and not before,
-    since a read whose attempt went unkept taught the history nothing."""
 
 
 class NotDue(Exception):
@@ -102,6 +99,7 @@ class ForecastRead:
 
     kickoff: datetime
     venue_id: int
+    fact: Fact
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,7 +108,8 @@ class Clients:
     logged_in: EspnHttpClient
     pages: PageClient
     forecasts_read: dict[int, ForecastRead] = field(default_factory=dict)
-    """Each game's latest forecast kept, so that a forecast is read once a run."""
+    """Each game's latest forecast read, given to the history again every poll
+    so that a forecast is read once a run and kept whichever attempt keeps it."""
 
 
 def _anonymous() -> EspnHttpClient:
@@ -222,9 +221,6 @@ async def _attempt(
         _logger.warning(
             "attempt unkept", extra={"source": source, "detail": repr(failure)}
         )
-    else:
-        if reading is not None and reading.on_kept is not None:
-            reading.on_kept()
     if reading is not None:
         _logger.info(
             "read",
@@ -331,23 +327,30 @@ REPORT_AHEAD = 7 * 86400
 club's first filing for the game."""
 
 
+async def _games_ahead(
+    clients: Clients, within: float
+) -> tuple[int, float, dict[int, tuple[int, datetime]]]:
+    """The season, the time now, and each game with a kickoff set within
+    `within` seconds, by its id, with its week and kickoff. Not due with none."""
+    state = await read_season_state(clients.anonymous)
+    schedule = await read_nfl_season_schedule(clients.anonymous, season=state.season)
+    now = time.time()
+    ahead = {
+        game.game_id: (game.scoring_period, kickoff)
+        for game in schedule.games.values()
+        if (kickoff := game.kickoff) is not None
+        and 0 < kickoff.timestamp() - now <= within
+    }
+    if not ahead:
+        raise NotDue
+    return state.season, now, ahead
+
+
 async def _read_injury_report(clients: Clients) -> Reading:
     """Each club's filing for every week with a game still to kick off within
     `REPORT_AHEAD`. A week NFL.com has not reached yet keeps nothing."""
-    state = await read_season_state(clients.anonymous)
-    season = state.season
-    schedule = await read_nfl_season_schedule(clients.anonymous, season=season)
-    now = time.time()
-    weeks = sorted(
-        {
-            game.scoring_period
-            for game in schedule.games.values()
-            if game.kickoff is not None
-            and 0 < game.kickoff.timestamp() - now <= REPORT_AHEAD
-        }
-    )
-    if not weeks:
-        raise NotDue
+    season, _, ahead = await _games_ahead(clients, REPORT_AHEAD)
+    weeks = sorted({week for week, _ in ahead.values()})
     pages: dict[int, str] = {}
     facts: list[Fact] = []
     entries = 0
@@ -378,19 +381,8 @@ async def _read_weather(clients: Clients) -> Reading:
     within `FORECAST_AHEAD`, read again once its model has run since or its
     kickoff or site has moved. Every other game ahead is kept with no
     forecast, and an open-air site missing from the venue table is named."""
-    state = await read_season_state(clients.anonymous)
-    season = state.season
-    schedule = await read_nfl_season_schedule(clients.anonymous, season=season)
-    now = time.time()
-    ahead = {
-        game.game_id: (game.scoring_period, kickoff)
-        for game in schedule.games.values()
-        if (kickoff := game.kickoff) is not None
-        and 0 < kickoff.timestamp() - now <= FORECAST_AHEAD
-    }
-    if not ahead:
-        raise NotDue
-    sites = {}
+    season, now, ahead = await _games_ahead(clients, FORECAST_AHEAD)
+    places: dict[int, tuple[int, bool]] = {}
     for week in sorted({week for week, _ in ahead.values()}):
         for site in await read_scoreboard(
             clients.anonymous,
@@ -399,25 +391,19 @@ async def _read_weather(clients: Clients) -> Reading:
             week=week,
             max_age=0.0,
         ):
-            sites[site.game_id] = site
-    if missing := sorted(ahead.keys() - sites.keys()):
-        raise Unreadable(f"games {missing} not on the scoreboard")
-    venue_ids = {
-        game_id: venue_id
-        for game_id in ahead
-        if (venue_id := sites[game_id].venue_id) is not None
-    }
-    if placeless := sorted(ahead.keys() - venue_ids.keys()):
-        raise Unreadable(f"games {placeless} with no venue")
+            if site.venue_id is not None:
+                places[site.game_id] = (site.venue_id, bool(site.indoor))
+    if unplaced := sorted(ahead.keys() - places.keys()):
+        raise Unreadable(f"games {unplaced} not placed on the scoreboard")
     runs: dict[str, ModelRun] = {}
     unknown: set[int] = set()
-    reads: dict[int, ForecastRead] = {}
     facts: list[Fact] = []
+    reads = 0
     for kickoff, game_id in sorted(
         (kickoff, game) for game, (_, kickoff) in ahead.items()
     ):
-        venue_id = venue_ids[game_id]
-        covered = bool(sites[game_id].indoor) or venue_id in COVERED
+        venue_id, indoor = places[game_id]
+        covered = indoor or venue_id in COVERED
         venue = None if covered else VENUES.get(venue_id)
         if venue is None:
             if not covered:
@@ -427,22 +413,25 @@ async def _read_weather(clients: Clients) -> Reading:
         if venue.model not in runs:
             runs[venue.model] = await read_run(clients.pages, venue.model)
         run = runs[venue.model]
-        kept = clients.forecasts_read.get(game_id)
-        if now < run.available_at + SETTLED or (
-            kept is not None
-            and (kept.kickoff, kept.venue_id) == (kickoff, venue_id)
-            and kept.initialised_at >= run.initialised_at
-        ):
+        last = clients.forecasts_read.get(game_id)
+        if last is not None and (last.kickoff, last.venue_id) == (kickoff, venue_id):
+            if (
+                last.initialised_at >= run.initialised_at
+                or now < run.available_at + SETTLED
+            ):
+                facts.append(last.fact)
+                continue
+        elif now < run.available_at + SETTLED:
             continue
         forecast = await read_forecast(clients.pages, venue, kickoff)
-        reads[game_id] = ForecastRead(run.initialised_at, kickoff, venue_id)
-        facts.append(
-            Fact(
-                "forecasts",
-                (season, game_id),
-                (venue_id, venue.model, _spelled(forecast)),
-            )
+        fact = Fact(
+            "forecasts", (season, game_id), (venue_id, venue.model, _spelled(forecast))
         )
+        clients.forecasts_read[game_id] = ForecastRead(
+            run.initialised_at, kickoff, venue_id, fact
+        )
+        facts.append(fact)
+        reads += 1
     if unknown:
         _logger.warning("venue without coordinates", extra={"venues": sorted(unknown)})
     return Reading(
@@ -452,9 +441,8 @@ async def _read_weather(clients: Clients) -> Reading:
             "runs": {model: run.initialised_at for model, run in runs.items()},
             "unknown_venues": sorted(unknown),
         },
-        entries=len(reads),
+        entries=reads,
         facts=tuple(facts),
-        on_kept=partial(clients.forecasts_read.update, reads),
     )
 
 

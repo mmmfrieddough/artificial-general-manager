@@ -101,7 +101,6 @@ Stadium."""
 
 @dataclass(frozen=True, slots=True)
 class ModelRun:
-    model: str
     initialised_at: float
     available_at: float
 
@@ -117,7 +116,6 @@ async def read_run(client: PageClient, model: str) -> ModelRun:
     try:
         meta = json.loads(page.text)
         return ModelRun(
-            model,
             float(meta["last_run_initialisation_time"]),
             float(meta["last_run_availability_time"]),
         )

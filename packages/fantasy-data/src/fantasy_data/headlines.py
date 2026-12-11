@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from .inactives import _timestamp
-from .transport import PageClient, SourceUnavailableError
+from .transport import PageClient, SourceUnreadableError
 
 HEADLINES = "nfl-headlines"
 """The cache dataset the feed is held under."""
@@ -94,7 +94,7 @@ def parse_headlines(document: str) -> tuple[Headline, ...]:
     except (ValueError, AttributeError):
         items = None
     if not isinstance(items, list):
-        raise SourceUnavailableError(
+        raise SourceUnreadableError(
             "read_headlines", "the provider's answer was not the headline feed"
         )
     return tuple(_headline(item) for item in items if _readable(item))[:TOP_HEADLINES]
