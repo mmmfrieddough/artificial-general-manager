@@ -69,7 +69,6 @@ def test_with_nothing_set_every_team_gets_its_odds_and_their_sampling_error() ->
     assert sum(row["title"]["chance"] for row in teams.values()) == pytest.approx(1.0)
     assert teams[TEAM_ID]["title"]["error"] > 0
     assert teams[TEAM_ID]["name"]
-    assert report["left_out"]
     assert report["players"] is None and report["games"] is None
 
 

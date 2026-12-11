@@ -140,10 +140,8 @@ matchup late in the week (`docs/research/espn-projection-accuracy.md`).
 ## What the agent is told
 
 The agent reads a short description of the model every turn, beside the
-strategy. It is kept by hand, and a change to anything it describes changes it
-in the same pull request. Until it exists, a paragraph in the reference's
-season odds block and the list of what the model leaves out in its tool's
-results stand in for it, and change with the model the same way.
+strategy: `knowledge/season-model.md`. It is kept by hand, and a change to
+anything it describes changes it in the same pull request.
 
 - It has an entry for each decision a manager makes in a season (the lineup;
   claims, adds and drops; injured reserve moves; trades, votes included),
