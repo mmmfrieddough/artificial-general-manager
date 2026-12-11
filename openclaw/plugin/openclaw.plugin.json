@@ -1,7 +1,7 @@
 {
   "id": "agm-context",
   "name": "AGM context",
-  "description": "Puts the strategy, the ESPN mechanics core, and the current fantasy reference in front of every turn, keeps the agent's scheduled jobs, and takes the owner's ESPN cookies outside the conversation.",
+  "description": "Puts the ESPN mechanics core, the season model's description, the strategy, and the current fantasy reference in front of every turn, keeps the agent's scheduled jobs, and takes the owner's ESPN cookies outside the conversation.",
   "activation": {
     "onStartup": true,
     "onCapabilities": ["hook", "tool"]

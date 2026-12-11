@@ -1,4 +1,5 @@
-"""The strategy and mechanics reach every turn only if the plugin assembles them."""
+"""The strategy, the season model's description and the mechanics reach every
+turn only if the plugin assembles them."""
 
 import subprocess
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parent.parent
 PLUGIN = REPOSITORY / "openclaw" / "plugin"
 RENDERING = REPOSITORY / "knowledge" / "strategy.md"
+MODEL = REPOSITORY / "knowledge" / "season-model.md"
 
 
 def _system_context() -> str:
@@ -38,12 +40,17 @@ def _mechanics_core() -> str:
     return built.stdout.strip()
 
 
-def test_the_plugin_contributes_both_halves_to_every_turn() -> None:
+def test_the_plugin_contributes_every_part_to_every_turn() -> None:
     """The deploy's probe holds the assembled prompt against what this same
-    entry reports, so a concatenation that dropped a half would shorten both
+    entry reports, so a concatenation that dropped a part would shorten both
     sides of that comparison and pass it.
     """
     contributed = _system_context()
 
-    assert contributed.startswith(_mechanics_core())
-    assert contributed.endswith(RENDERING.read_text(encoding="utf-8").strip())
+    assert contributed == "\n\n".join(
+        (
+            _mechanics_core(),
+            MODEL.read_text(encoding="utf-8").strip(),
+            RENDERING.read_text(encoding="utf-8").strip(),
+        )
+    )

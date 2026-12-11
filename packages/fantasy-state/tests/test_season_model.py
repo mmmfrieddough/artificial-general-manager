@@ -52,6 +52,22 @@ def staged(
     )
 
 
+def backup_locked() -> tuple[Roster, ...]:
+    """The rosters with ESPN reporting the backup locked in team 1's
+    quarterback seat."""
+    first, second = rosters()
+    locked = Roster(
+        team_id=1,
+        entries=tuple(
+            replace(entry, player=replace(entry.player, lineup_locked=True))
+            if entry.player == BACKUP
+            else entry
+            for entry in first.entries
+        ),
+    )
+    return locked, second
+
+
 def settled(*after: Matchup) -> LeagueSchedule:
     """Week 3's matchup settled, with week 4's still to play unless `after`
     settles it too."""
@@ -106,18 +122,8 @@ def test_a_matchup_in_play_is_played_from_pregame_projections() -> None:
 
 
 def test_a_starter_espn_reports_locked_keeps_his_seat_before_kickoff() -> None:
-    first, second = rosters()
-    locked = Roster(
-        team_id=1,
-        entries=tuple(
-            replace(entry, player=replace(entry.player, lineup_locked=True))
-            if entry.player == BACKUP
-            else entry
-            for entry in first.entries
-        ),
-    )
 
-    scores = staged(held=(locked, second)).season.scores
+    scores = staged(held=backup_locked()).season.scores
 
     assert scores[(3, 1)] == qb(12.0)
     assert scores[(4, 1)] == qb(20.0)
@@ -250,6 +256,47 @@ def test_a_value_set_for_a_week_he_spends_on_no_roster_stands() -> None:
     assert stages.season.scores[(5, 2)] == qb(15.0)
 
 
+def test_a_set_lineup_starts_whom_it_names_in_the_weeks_set() -> None:
+    stages = staged(Overrides(lineups={(1, 4): frozenset({BACKUP.player_id})}))
+
+    assert stages.season.scores[(4, 1)] == qb(12.0)
+    assert stages.season.scores[(5, 1)] == qb(20.0)
+    assert {
+        (lineup.week, lineup.set) for lineup in stages.lineups if lineup.team_id == 1
+    } == {(WEEK, False), (4, True), (5, False)}
+
+
+def test_a_player_whose_game_has_locked_keeps_the_seat_he_has() -> None:
+    """Both quarterbacks' game has kicked off, the backup's with him in the
+    seat and the starter's with him on the bench."""
+    stages = staged(
+        Overrides(lineups={(1, WEEK): frozenset({STARTER.player_id})}),
+        now=KICKOFF + timedelta(hours=4),
+    )
+
+    assert stages.season.scores[(WEEK, 1)] == qb(12.0)
+
+
+def test_a_starter_set_who_is_off_the_team_that_week_does_not_start() -> None:
+    scores = staged(
+        Overrides(
+            rosters={(STARTER.player_id, 5): 2},
+            lineups={(1, 5): frozenset({STARTER.player_id})},
+        )
+    ).season.scores
+
+    assert scores[(5, 1)] == TeamScore(0.0, 0.0)
+
+
+def test_a_starter_set_cannot_take_a_seat_a_locked_player_holds() -> None:
+    stages = staged(
+        Overrides(lineups={(1, WEEK): frozenset({STARTER.player_id})}),
+        held=backup_locked(),
+    )
+
+    assert stages.season.scores[(WEEK, 1)] == qb(12.0)
+
+
 @pytest.mark.parametrize(
     ("overrides", "said"),
     [
@@ -259,6 +306,12 @@ def test_a_value_set_for_a_week_he_spends_on_no_roster_stands() -> None:
         (Overrides(rosters={(999, 4): None}), "player 999 is on no roster, as read"),
         (Overrides(projections={(999, 4): 10.0}), "player 999 is on no roster"),
         (Overrides(rosters={(999, 4): 2}), "ESPN returned no player 999 for week 4"),
+        (Overrides(lineups={(1, 2): frozenset()}), "week 2 is not one"),
+        (Overrides(lineups={(9, 4): frozenset()}), "team 9 is not in this"),
+        (
+            Overrides(lineups={(1, 4): frozenset({OTHER.player_id})}),
+            "player 21 is never on team 1, as read or as set",
+        ),
     ],
 )
 def test_a_set_value_that_matches_nothing_is_refused(
