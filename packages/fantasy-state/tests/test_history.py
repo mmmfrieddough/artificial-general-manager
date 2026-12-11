@@ -279,8 +279,6 @@ def test_each_source_says_when_it_was_last_tried_and_read_and_since_when_it_is_d
 def test_a_source_is_due_again_from_its_first_attempt_after_one_not_due(
     tmp_path: Path,
 ) -> None:
-    """Otherwise a source idle all off-season would be stale from its first
-    failed read of the next season, and none would show while it is idle."""
     log = open_history_store(tmp_path / "history.sqlite3")
 
     def attempt(at: float, outcome: Outcome) -> None:

@@ -129,8 +129,6 @@ def test_a_row_with_no_profile_is_kept_under_the_player_s_name() -> None:
 def test_a_page_that_changed_shape_is_unreadable_rather_than_unfiled(
     changed: str,
 ) -> None:
-    """Read as a week nobody filed, or a club with no rows, it would stand as
-    one in the record until the page changed back."""
     filings = read(changed)
 
     assert filings.state is ReportState.UNREADABLE
@@ -138,8 +136,6 @@ def test_a_page_that_changed_shape_is_unreadable_rather_than_unfiled(
 
 
 def test_a_heading_no_strip_pairs_is_unreadable_rather_than_kept_by_nickname() -> None:
-    """Kept under its nickname, one club's filings would split between two
-    names whenever the pairing came and went."""
     unpaired = fixtures.page(
         fixtures.strip(("DAL", "Dallas Cowboys"))
         + fixtures.club("Cowboys", fixtures.LAMB)

@@ -300,7 +300,7 @@ def _parsed(
     where it carries none. A page that names no week, or that carries this
     one with no club headings or with a row of another width, is not the page
     this parser was written against, and is unreadable rather than a week
-    nobody filed."""
+    nobody filed or a club that filed nobody."""
     parser = _ReportParser()
     # Most of the page is chrome the parser discards a tag at a time, and this
     # runs on the event loop of an MCP child mid tool call, so parsing starts at
@@ -405,7 +405,8 @@ async def read_weekly_report(
 def parse_weekly_filings(document: str, *, season: int, week: int) -> WeeklyFilings:
     """Each club's filing on this page for the season and week asked for. A
     heading no matchup strip pairs with an abbreviation makes the page
-    unreadable, since its club could not be kept under the same name twice."""
+    unreadable: kept under its nickname, the club's filings would split between
+    two names whenever the pairing came and went."""
     parser, absent = _parsed(document, season=season, week=week)
     if absent is not None:
         return WeeklyFilings(absent, {})

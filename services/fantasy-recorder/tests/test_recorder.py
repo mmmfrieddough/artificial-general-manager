@@ -608,8 +608,8 @@ async def test_each_club_s_filing_is_kept_for_every_week_with_a_kickoff_ahead() 
     await run(espn, nfl=nfl)
 
     assert nfl.weeks() == [f"/injuries/league/{YEAR}/REG14"]
-    # A club that has not filed is kept as nothing, which a later filing differs
-    # from.
+    # A club yet to file is kept as nothing, so even a later filing of nobody
+    # differs from it.
     assert rows("injury_reports", "season, week, club, filing") == [
         (YEAR, 14, "DAL", LAMB_KEPT),
         (YEAR, 14, "PHI", None),
@@ -680,7 +680,6 @@ async def test_with_no_kickoff_ahead_the_report_is_not_due_and_no_page_is_read()
 async def test_a_page_that_fails_or_is_not_the_report_fails_the_read(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """A page that changed shape would otherwise read as a week nobody filed."""
     espn = Espn(
         week=14,
         templates=[{"players": []}, {"players": []}],
