@@ -75,15 +75,13 @@ WHERE c.process_date IS NOT NULL
 
 ## The league
 
-It ran in `AGM Test League 4`, whose 12 teams it rearranged daily. Its IR slot
-count was raised to three for the probe, and ESPN's article says it cannot be
-lowered in season. While it ran, the league was held in the pool by a checkout
-kept for the purpose, so no other checkout claimed it.
+It needs a test league kept out of the pool while the probe runs, since it
+rearranges every team daily. Its 2026 run used 12 teams with the IR slot count
+raised to three. ESPN's article says that count cannot be lowered in season.
 
 ## Running it as a service
 
-Beside the recorders, as a user unit on a Linux machine whose user has
-lingering enabled:
+As a systemd user unit on any Linux machine whose user has lingering enabled:
 
 ```ini
 # ~/.config/systemd/user/ir-claim-probe.service

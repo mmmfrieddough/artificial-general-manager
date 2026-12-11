@@ -72,8 +72,7 @@ FROM feed_versions WHERE game = '401873009' ORDER BY seen_at;
 
 ## Running it as a service
 
-Beside the other recorders, as a user unit on a Linux machine whose user has
-lingering enabled:
+As a systemd user unit on any Linux machine whose user has lingering enabled:
 
 ```ini
 # ~/.config/systemd/user/game-feed-recorder.service

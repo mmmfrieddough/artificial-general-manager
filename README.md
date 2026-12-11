@@ -1,206 +1,174 @@
-# artificial-general-manager
-An agent for managing fantasy sports rosters.
+# Artificial General Manager
 
-This repository develops the agent. Anyone can install it, and every
-installation is its own: it answers one person, in one ESPN league, over its own
-Telegram bot. An installation comes up in one of three ways, and none of them is
-the project's:
+A self-hosted AI agent that manages your ESPN fantasy football team with you, over Telegram.
 
-- **on a dedicated host**, through the `deploy` workflow;
-- **on a machine of its own**, installed to a prefix outside any checkout;
-- **as the development installation**, run from a checkout to develop the
-  agent.
+[![checks](https://github.com/mmmfrieddough/artificial-general-manager/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/mmmfrieddough/artificial-general-manager/actions/workflows/checks.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-`uv`, Node, and `just` are the toolchain, and
-[CONTRIBUTING.md](CONTRIBUTING.md) covers them.
+Artificial General Manager (AGM) runs on your own machine or a small server, and you talk to it in a private chat with a Telegram bot you create. It reads your league and the NFL's injury news, works out lineups, waiver claims, trades, and playoff odds with dedicated calculation tools, and makes moves on ESPN once you approve them. Between your messages it keeps watch on the league, schedules its own checks around kickoffs and waiver runs, and messages you only when something deserves your attention.
 
-## The agent and its suite
+> [!NOTE]
+> AGM is unfinished and changes often. See [Project status](#project-status) for what it does not do yet.
 
-The agent is a fantasy football expert who is also a power user, and everything
-else this repository builds is the suite of tools it works through. The
-baseline is a person on ESPN's fantasy site and app who watches the games and
-reads the news, and the suite gives that person far more to see and do. Its
-owner talks to it as an assistant, a collaborator, a sounding board, or a
-plain-language way to work the system, and it often stands in for them: it
-makes the moves they would make, keeps the team on course while they are away,
-tells them about every event that matters, reminds them of what is coming, and
-asks before anything risky.
+## What it does
 
-The tools are meant to be plain instruments that show every state a manager
-might need and take every action a manager can, with no opinions or
-procedures. Those belong to the agent, in its skills and operating guidance,
-because putting a model's reasoning where brittle hard-coded rules would
-otherwise go is the reason to build an agent. Before every turn it is also
-given what a manager would see on a homepage and carry in their head, and
-anything there is meant to be retrievable in full.
+- **Talks to you in Telegram.** One private chat with a bot of your own, which answers only your Telegram account. A command menu runs its main routines, such as `/audit_lineup` and `/weekly_roster`, and anything else is ordinary conversation.
+- **Sees the whole league.** Settings, standings, matchups and box scores, every roster, the player pool, ESPN's projections, pending claims and trade offers, and the league's activity, plus the NFL's official injury report, game-day inactives, depth charts, headlines, and transactions.
+- **Does the math instead of guessing.** Deterministic tools find the best legal lineup and the lineup most likely to win this week's matchup, price free agents against replacement, compile waiver claims, and evaluate trades over the rest of the season. ESPN's own projections are the only forecast it uses.
+- **Plays out the season.** It simulates the rest of the season for every team's chance of making the playoffs, earning a bye, and winning the title, and reruns it with a hypothetical trade, pickup, or result.
+- **Makes the moves, with your OK.** It can set your lineup, add and drop players, file waiver claims and FAAB bids, and propose or answer trades. Nearly every move waits for your approval, and ESPN writes stay off until you turn them on.
+- **Keeps watch while you are away.** A background service checks the league every few minutes for adds and drops, waiver results, trade activity, and injury news about your players. The agent also plans its own week: waiver checks before each run, a lineup check before each group of kickoffs, and a trade search in time for offers to clear review.
+- **Speaks up only when it matters.** It always answers you. Otherwise it writes when there is a decision for you, a recommendation has changed, it made a move, or something failed.
+- **Prepares your draft.** It builds a value board from your league's scoring, writes it to ESPN as your draft list, and recaps the draft afterwards.
 
-Its decisions are meant to rest on a simulation of the rest of the league's
-season: a move is worth what it does to the team's chance of the title, set
-beside what a simpler calculation says, and the agent explains why the two
-agree or differ, or says that it cannot.
+## How it works
 
-The project is unfinished: much of this is not built yet, and parts built
-before it was written down do not all follow it.
-
-## Running an installation
-
-An installation needs a Telegram bot of its own, the numeric Telegram user id of
-the person it answers, and a model credential.
-
-BotFather's `/newbot` answers with the bot's token. A bot is polled by one
-installation at a time, so two installations never share one. To find the user
-id, message the new bot once and read the sender back:
-
-```console
-curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" |
-  python3 -c 'import json,sys; print(*{u["message"]["from"]["id"] for u in json.load(sys.stdin)["result"] if "message" in u})'
+```mermaid
+flowchart LR
+    owner(["You, on Telegram"]) <--> gateway["OpenClaw gateway"]
+    gateway <--> model["OpenAI model,<br/>through your ChatGPT plan"]
+    gateway --> espn["ESPN tools:<br/>reads and approved moves"]
+    gateway --> calc["Calculation tools:<br/>lineups, trades, season odds"]
+    gateway --> nfl["NFL data tools:<br/>injuries, inactives, news"]
+    events["Events service"] -- "league changes" --> gateway
+    recorder["Recorder"] --> history[("History")]
 ```
 
-ESPN is supplied once the installation is running: its owner sends the
-two browser cookies in the conversation, which installs them before the
-agent's turn, and the agent then binds the league. Until then every ESPN
-read reports that nothing is connected. How far an ESPN write may get is
-the installation's own setting, `AGM_ESPN_WRITE_MODE`, which is `disabled`
-unless it says otherwise. [openclaw/config/README.md](openclaw/config/README.md)
-carries every value the Gateway reads.
+AGM runs on [OpenClaw](https://github.com/openclaw/openclaw), an open-source agent runtime. The gateway polls your Telegram bot, so AGM needs no inbound port, domain, or database server. Before every turn the agent receives a fresh briefing on your league (standings, season odds, your roster and matchup, pending moves, and the latest injury news) together with its fantasy strategy and a handbook of ESPN's rules. It then works through three tool servers: ESPN, calculations, and NFL data. Those tools are all it has: no web search, browser, or shell.
 
-### On a dedicated host
+Two background services run beside it. The events service watches the league and sends each change into the conversation, where the agent decides whether it matters to you. The recorder keeps a history of ESPN's projections, ESPN's simulation of your league's season, and the NFL's injury reports, which the agent reads back. Everything is stored in SQLite files on the machine running AGM.
 
-[infra/README.md](infra/README.md) covers the `deploy` workflow, which
-provisions a server and installs the agent on it, and the secrets it is given.
+## Requirements
 
-### On a machine of its own
+- **macOS or Linux.** Windows is not supported.
+- **git, Python 3, [uv](https://docs.astral.sh/uv/), and [Node.js](https://nodejs.org/) 24.16 or later in the 24 line, or 26.1 or later, with npm.** uv installs the Python version AGM runs on.
+- **The [Codex CLI](https://github.com/openai/codex), signed in with a ChatGPT account whose plan includes Codex.** The agent's model runs on that plan, and its turns, including the ones it starts on its own, count against the plan's usage limits. An OpenAI API key does not work.
+- **A Telegram account**, and a bot of your own from [@BotFather](https://t.me/BotFather).
+- **An ESPN account with a team in an ESPN fantasy football league.**
 
-```console
-python3 infra/local/install.py
-```
+## Quick start
 
-That installs to a prefix of its own (`~/Library/Application Support/agm` on
-macOS, `$XDG_DATA_HOME/agm` elsewhere, or `--prefix`): a copy of the files the
-checkout tracks, its environment built from the lockfile, the pinned OpenClaw
-release, and a launcher. Write the bot token and the user id into
-`secrets.env` under the prefix, then start it:
+These steps run AGM on your own machine. To run it on a server instead, see [Running it on a server](#running-it-on-a-server).
 
-```console
-<prefix>/bin/agm
-```
+1. **Create a bot.** Message [@BotFather](https://t.me/BotFather), send `/newbot`, and keep the token it answers with. Each running copy of AGM needs a bot of its own.
 
-The launcher refuses to start without both values, since Telegram is the only
-way anyone reaches the installation. It runs the Gateway, the events service,
-and the recorder in the foreground and stops them together. `<prefix>/bin/agm openclaw ...` runs an `openclaw` command
-against the installation. The checkout it was installed from plays no part in
-running it; running the installer again replaces the source and keeps the
-secrets, the state, and the memory files. Nothing keeps it running past the
-terminal it was started in, and `openclaw daemon install` is there for anyone
-who wants that.
+2. **Find your Telegram user id.** Send your new bot any message, then read your id back from the Bot API:
 
-The model credential is the Codex CLI's login, which `codex login` writes to
-`~/.codex/auth.json`, or under `CODEX_HOME`. The installation points at the
-access token in that file rather than copying it, which leaves the refresh to
-the Codex CLI: running `codex` for anything at all and then restarting the
-installation keeps it working, and a machine that has not used `codex` in about
-ten days needs `codex login` again. A dedicated host is given its credential
-differently, and [infra/host/README.md](infra/host/README.md) says how.
+   ```console
+   export TELEGRAM_BOT_TOKEN=<your bot token>
+   curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" |
+     python3 -c 'import json,sys; print(*{u["message"]["from"]["id"] for u in json.load(sys.stdin)["result"] if "message" in u})'
+   ```
 
-## Developing
+   Do this before the first start. Once AGM is running it polls the bot itself, and Telegram serves updates to one poller at a time.
 
-```console
-just install
-```
+3. **Sign in to Codex.**
 
-`just` is for developing the agent, and every recipe that runs it runs the
-**development installation**: the agent started from this checkout and
-configured only from the test credentials that
-[CONTRIBUTING.md](CONTRIBUTING.md#test-credentials) describes. Its bot is the
-test bot and its league is a test league claimed for the checkout, and both
-exist only to be tested against. Anything may be done to them at any time, with
-nothing to confirm, restore, or report afterwards. The development installation
-has no means of reaching a real league, and a real credential found in its
-configuration is a setup error to fix.
+   ```console
+   codex login
+   ```
 
-```console
-just agent
-```
+4. **Install AGM.**
 
-That claims a test league for this checkout the first time, as
-[CONTRIBUTING.md](CONTRIBUTING.md#test-leagues) describes, and binds it with the
-test manager's cookies on every start, then runs the same launcher an
-installation on a machine of its own runs, with `.run/` as its prefix and the
-checkout as its source: it assembles the workspace and the configuration and
-starts the Gateway, the events service, and the recorder, holding the
-terminal until it is stopped. ESPN writes are enabled. `AGM_GATEWAY_ONLY=1`
-leaves both services out for a faster loop.
+   ```console
+   git clone https://github.com/mmmfrieddough/artificial-general-manager.git
+   cd artificial-general-manager
+   python3 infra/local/install.py
+   ```
 
-The Gateway needs a token to authenticate operator connections against, and a
-port to listen on. The launcher settles both: the token is minted into
-`.run/state/gateway-token` on the first start and kept afterwards, and the port
-is chosen free, recorded in `.run/state/gateway-port`, and reused while it stays
-free. Both are per checkout, so any number of checkouts run at once and none can
-reach another's Gateway.
+   This installs AGM in a directory of its own, which `--prefix` chooses, and ends by printing where it went and the command that starts it. Keep the clone: updating starts from it.
 
-A turn goes to it from a second terminal:
+5. **Add your two values** to `secrets.env` in that directory:
 
-```console
-just message "what does my roster look like?"
-```
+   ```ini
+   TELEGRAM_BOT_TOKEN=123456:ABC...
+   AGM_OWNER_TELEGRAM_ID=123456789
+   ```
 
-That sends one turn as the owner, into the same conversation a Telegram message
-from them joins, and prints the reply without sending it to Telegram. It talks
-only to the Gateway this checkout started, and refuses when there is none.
+6. **Start it** with the command the installer printed. It runs in the foreground until you stop it with Ctrl-C. In the default directory, that is:
 
-An event reaches that conversation the way the events service delivers one,
-naming the latest move in this checkout's test league, or the latest few given
-a count:
+   ```console
+   "$HOME/Library/Application Support/agm/bin/agm"   # macOS
+   ~/.local/share/agm/bin/agm                         # Linux
+   ```
 
-```console
-just event
-just event 3
-```
+7. **Say hello to your bot**, then connect your league.
 
-It prints the message it delivered. The service keys a repeat on the moves the
-message names, so the same ones again within a few minutes answer with the
-earlier turn rather than starting another.
+A local copy borrows the Codex CLI's login, so about every ten days it needs `codex` run and itself restarted, as [The model login](infra/local/README.md#the-model-login) explains. [infra/local/README.md](infra/local/README.md) also covers keeping it running, updating it, starting over, and troubleshooting.
 
-Telegram is off unless the run asks for it, because every checkout on a machine
-shares the one test bot and Telegram allows one poller per bot. Turn it on when
-the change under test is Telegram's own behaviour, the one thing `just message`
-cannot show:
+## Connecting your ESPN league
 
-```console
-AGM_LOCAL_TELEGRAM=1 just agent
-```
+ESPN has no public API for fantasy leagues, so AGM uses two cookies from your own browser session, `SWID` and `espn_s2`.
 
-`just openclaw ...` runs an `openclaw` command against this checkout's
-development installation. A bare `npx openclaw` in the checkout reaches
-`~/.openclaw` instead, which belongs to whatever else on the machine uses
-OpenClaw.
+1. Send `/owner_setup` to your bot, or just ask it to connect ESPN. It explains what to fetch.
+2. On a computer, sign in at [espn.com](https://www.espn.com/fantasy/), open your league, open the browser's developer tools, and copy the `SWID` (braces included) and `espn_s2` cookies stored for espn.com. On an iPhone this takes a cookie inspection extension for Safari.
+3. Send both values to the bot in one message. AGM checks them with ESPN before the agent reads your message, lists the leagues the account has a team in, and asks which one to manage. That choice is permanent for the installation, and [infra/local/README.md](infra/local/README.md#binding-another-league) says how to start over.
+4. It reads the league back to you and sets up its scheduled checks.
 
-The workspace is assembled rather than pointed at, because the agent writes
-`USER.md`, `MEMORY.md`, and `APPROVALS.md`, and `openclaw/memory-seed/` is
-only where those start. Pointing the configuration at either directory in the checkout is silent
-rather than an error. The shipped half is reinstalled on every run and the
-agent's own files are left alone once they exist.
+The two cookies are a full ESPN session for your account. They travel through Telegram and, for the turn that carries them, to the model, and AGM keeps them only on the machine it runs on. Its stored conversation holds a note in place of `espn_s2`. When ESPN stops accepting the pair, the agent tells you and asks for a fresh one.
 
-`.run/` is everything the development installation keeps, and it is ignored by
-git: its `secrets.env`, written from the test credentials on every start, its
-configuration, its workspace, and under `state/` the test league
-binding and cookies, the Gateway's sessions, trajectories, and scheduled jobs,
-the ESPN read cache, the record of what ESPN returned, the recorder's history,
-the services' logs, and the Gateway's own log in `openclaw.log`. None of it carries into another
-checkout, and removing the directory resets the installation to a first run.
+## Letting it make moves
 
-A checkout that needs a long history to test against can start from a backup of
-any installation's history, which holds no credentials: what ESPN and NFL.com
-published, and ESPN's simulations of the bound league's season. Take the backup
-where that installation runs, then restore it with the development installation
-stopped; its recorder carries on from it as an installation does after downtime:
+Until you allow it, AGM only reads and recommends. `AGM_ESPN_WRITE_MODE` in `secrets.env` sets how far a move gets, and AGM reads it when it starts:
+
+| Value | What happens |
+| --- | --- |
+| `disabled`, the default | ESPN writes are refused, and the agent recommends instead. |
+| `dry-run` | Each write is built and reported exactly as it would be sent, without sending it. |
+| `enabled` | Writes reach ESPN and change your team. |
+
+Any other value counts as `disabled`. With writes enabled, every move still needs your approval in the chat, apart from a few narrow cases its [operating contract](openclaw/workspace/AGENTS.md) spells out. It plays to win, as its [conduct policy](docs/conduct-policy.md) describes, so tell it your league's house rules if they are stricter than ESPN's.
+
+## Running it on a server
+
+A local copy works only while your machine is awake and the launcher is running. For an agent that keeps watch around the clock, a GitHub Actions workflow in your own copy of this repository creates a small [Hetzner Cloud](https://www.hetzner.com/cloud/) server, installs AGM on it with Ansible, checks that it answers, and registers a [Healthchecks.io](https://healthchecks.io/) check that alerts you if the server goes quiet.
+
+It needs a Hetzner Cloud API token, a Healthchecks.io API key, and an SSH key, besides the bot, Telegram id, and Codex login above. [infra/README.md](infra/README.md) walks through it, and [infra/ansible/README.md](infra/ansible/README.md) covers running the playbooks yourself, including against an Ubuntu server you already have.
+
+## Project status
+
+AGM is under active development and has no releases: `main` is the current version. Today it:
+
+- manages ESPN fantasy football only, one team in one league per installation;
+- computes season odds for head-to-head points leagues only;
+- writes your draft list ahead of the draft, but does not draft live;
+- runs its model only through a ChatGPT plan's Codex access.
+
+Planned work is tracked in [issues](https://github.com/mmmfrieddough/artificial-general-manager/issues) and [milestones](https://github.com/mmmfrieddough/artificial-general-manager/milestones).
+
+## Documentation
+
+| Document | What it covers |
+| --- | --- |
+| [infra/local/README.md](infra/local/README.md) | Running AGM on your own machine: updating, starting over, logs, and troubleshooting |
+| [infra/README.md](infra/README.md) | Deploying to a server with the GitHub Actions workflow |
+| [openclaw/workspace/AGENTS.md](openclaw/workspace/AGENTS.md) | The agent's operating contract: when it speaks, and which moves need your approval |
+| [knowledge/strategy.md](knowledge/strategy.md) | The fantasy strategy the agent works from |
+| [docs/conduct-policy.md](docs/conduct-policy.md) | Which competitive tactics it uses, and which it never does |
+| [openclaw/config/README.md](openclaw/config/README.md) | The agent configuration, and the values an installation reads |
+| [docs/product-spec.md](docs/product-spec.md) | What the product does, and what it deliberately does not |
+| [docs/architecture.md](docs/architecture.md) | Components, data flows, and security boundaries |
+| [docs/adr/](docs/adr/README.md) | Decision records, with the reasoning behind each choice |
+| [docs/research/](docs/research/README.md) | Dated observations of ESPN's undocumented API, its draft protocol, and NFL data sources |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Developing AGM, and how to contribute |
+
+## Development
 
 ```console
-$ sqlite3 history.sqlite3 ".backup history-backup.sqlite3"
-$ rm -f .run/state/history.sqlite3 .run/state/history.sqlite3-wal .run/state/history.sqlite3-shm
-$ sqlite3 .run/state/history.sqlite3 ".restore history-backup.sqlite3"
+just install   # the workspace, its tools, and the commit hooks
+just check     # everything CI runs
 ```
 
-The model credential is shared with the Codex CLI the same way an installation
-on a machine of its own shares it, so a Gateway left up past the access token's
-expiry answers with an authentication error until it is restarted.
+Neither needs an account, only uv, Node.js, and [just](https://just.systems/). [CONTRIBUTING.md](CONTRIBUTING.md) covers running the agent from a checkout against test accounts, and everything else about contributing.
+
+## Security
+
+Please report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes, rather than in a public issue.
+
+## Disclaimer
+
+AGM is an independent project. It is not affiliated with or endorsed by ESPN, The Walt Disney Company, the NFL, OpenAI, or Telegram. It relies on ESPN's undocumented fantasy API and on public ESPN and NFL.com pages, which can change or break without notice, and you are responsible for following ESPN's terms of use and your league's rules. With writes enabled it changes your real team, and like any AI system it can be wrong, so treat its recommendations as advice. Data files under `tools/` that were derived from ESPN, such as the player and projection snapshots kept as test fixtures, remain ESPN's.
+
+## License
+
+AGM is released under the [MIT License](LICENSE).

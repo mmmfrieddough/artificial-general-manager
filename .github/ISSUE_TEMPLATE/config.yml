@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Project scope and non-goals
-    url: https://github.com/mmmfrieddough/artificial-general-manager/blob/main/docs/product-spec.md
+    url: https://github.com/mmmfrieddough/artificial-general-manager/blob/main/docs/product-spec.md#7-explicit-non-goals-and-rejected-approaches
     about: Review what this project does, and what it deliberately does not do, before opening an issue.

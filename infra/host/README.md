@@ -15,7 +15,8 @@ Telegram id, which the role renders into the `/etc/openclaw/installation.json`
 the configuration includes; and the Codex credential the model route
 authenticates with. The host's one is the ping URL of the external liveness
 check, in `/etc/openclaw/health.env`, which only the collector below reads. The
-deploy writes all four on every run.
+deploy writes the bot token, the owner's id, and the ping URL on every run, and
+the credential only where the agent's store holds none.
 
 The model credential is delivered as a seed rather than as the thing that
 authenticates. `secrets.env` is read by systemd as root before the service drops
@@ -53,7 +54,7 @@ the only half the deployment carries. It is rendered twice, as the one sender
 the bot admits and as the one sender treated as the owner, and a wrong or
 absent one presents as a bot that does not answer.
 
-Both files are 0644 in a directory that is 0755, which is load-bearing rather
+Both files are 0644 in a directory that is 0775, which is load-bearing rather
 than incidental. The Gateway opens its configuration as its own user, and a
 directory it cannot enter reads to the release as a configuration that is not
 there. The Gateway refuses to start on that and names it. A command run as that
@@ -61,7 +62,9 @@ user does not refuse: it proceeds on the release's own defaults, so the context
 probe validates the configuration before it asks the Gateway for a turn, and an
 unreadable one is named there rather than reported as a Gateway it cannot
 reach. The bot token beside them keeps its own 0600, since systemd is
-what reads that one.
+what reads that one. The directory's group is `openclaw`, which may write in
+it because the repair that adopts the credential locks the configuration with
+a file beside it.
 
 ## The agent's workspace
 
@@ -92,7 +95,8 @@ there; nothing is stored beside the workspace.
 
 An installation off a dedicated host calls the same script with no owner and
 no group, so it gets no retirement either and a dropped file lingers there.
-`README.md` covers those.
+`infra/local/README.md` covers an installation on a machine of its own, and
+`CONTRIBUTING.md` the development installation.
 
 This path is what `installation.json` names, and the deploy asserts afterwards
 that the runtime assembled the one it named. The agent's own files are outside
@@ -110,8 +114,8 @@ wrote.
 The repository is copied to `/opt/agm` and its environment built there from the
 tracked lockfile, so the console scripts `openclaw.json` names as bare commands
 resolve on the unit's `PATH`. That puts a package index on the path of a
-rebuild, which a closure did not: a deploy needs the index reachable and the
-locked versions still published.
+rebuild: a deploy needs the index reachable and the locked versions still
+published.
 
 ## The liveness signal
 

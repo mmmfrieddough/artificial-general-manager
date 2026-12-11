@@ -41,9 +41,10 @@ and an observation of an external system is a dated record under
 ## Working locally
 
 Three things are installed by hand: [`uv`](https://docs.astral.sh/uv/), Node,
-and [`just`](https://just.systems/). Nothing else is a prerequisite. Node has to
-clear the floor the OpenClaw release states in its own `engines`, which is above
-what some distributions ship; `just agent` fails naming the version it wants. `uv`
+and [`just`](https://just.systems/). Nothing else is a prerequisite for building
+and checking a change, and no account is either, since the checks run against
+fixtures. Node has to fall in the range the OpenClaw release states in its own `engines`, which is above what some
+distributions ship; `just agent` fails naming the versions it accepts. `uv`
 resolves the Python toolchain from the workspace lockfile, and `pre-commit`
 supplies the tools that are not Python, each pinned by the `rev` that names it
 in `.pre-commit-config.yaml`.
@@ -59,21 +60,19 @@ scans a change for credentials before it becomes a commit:
 just install
 ```
 
-This runs what CI checks a change against: the Python formatting, the `ruff`
-lint, the `mypy` type check, the workflow lint, the planning-reference check,
-the documentation cross-reference check, a credential scan of the whole history
-and a check that its rules still match, the Python test suite, and `verify`, a
-fidelity suite asserting that the bundled ESPN draft simulator still matches the
-behaviour recorded in `docs/research/espn-draft-api.md`:
+This runs everything CI checks a change against, from the formatting and type
+checks to a credential scan of the whole history and a fidelity suite asserting
+that the bundled ESPN draft simulator still matches the behaviour recorded in
+`docs/research/espn-draft-api.md`:
 
 ```console
 just check
 ```
 
-The remaining tools under `tools/` use the Python standard library only. They
-resolve their own paths, so they run from any directory, and each carries a
-README with a worked invocation naming anything else it needs, which for all but
-the credential-scan rule check is nothing.
+The Python tools under `tools/` use the standard library only, and the draft
+harness, the live capture, and the compaction check run on Node. Each resolves
+its own paths, so it runs from any directory, and carries a README with a worked
+invocation naming anything else it needs.
 
 `just fmt` formats the repository's Python files.
 
@@ -82,11 +81,99 @@ arrival in the repository. It does nothing else.
 
 ### Running the agent
 
-`just agent` runs the development installation from this checkout and
-`just message "..."` sends it one turn from a second terminal, printing the
-reply. `README.md` carries the rest. It reads nothing but the test credentials
-below, and the Gateway's token and port are settled per checkout so that several
-run at once without contending.
+Every recipe that runs the agent runs the **development installation**: the
+agent started from this checkout and configured from the test credentials below
+alone, with its model reached through your own Codex CLI login, as any
+installation's is (`README.md`, "Requirements"). Its bot is the test bot and its
+league is a test league claimed for the checkout, which "Test credentials" says
+may take anything. A real credential found in its configuration is a setup
+error to fix.
+
+```console
+just agent
+```
+
+That claims a test league for this checkout the first time, as "Test leagues"
+below describes, and binds it with the test manager's cookies on every start.
+It then runs the launcher an installation on a machine of its own runs
+(`infra/local/README.md`), with `.run/` as its prefix and the checkout as its
+source, holding the terminal until it is stopped. ESPN writes are enabled.
+`AGM_GATEWAY_ONLY=1` leaves the events service and the recorder out for a
+faster loop.
+
+The Gateway needs a token to authenticate operator connections against, and a
+port to listen on. The launcher settles both: the token is minted into
+`.run/state/gateway-token` on the first start and kept afterwards, and the port
+is chosen free, recorded in `.run/state/gateway-port`, and reused while it stays
+free. Both are per checkout, so any number of checkouts run at once and none can
+reach another's Gateway.
+
+A turn goes to it from a second terminal:
+
+```console
+just message "what does my roster look like?"
+```
+
+That sends one turn as the owner, into the same conversation a Telegram message
+from them joins, and prints the reply without sending it to Telegram. It talks
+only to the Gateway this checkout started, and refuses when there is none. Only
+a message that arrives over Telegram passes through the plugin's cookie
+install, so ESPN cookies sent this way are not installed.
+
+An event reaches that conversation the way the events service delivers one,
+naming the latest move in this checkout's test league, or the latest few given
+a count:
+
+```console
+just event
+just event 3
+```
+
+It prints the message it delivered. The service keys a repeat on the moves the
+message names, so the same ones again within a few minutes answer with the
+earlier turn rather than starting another.
+
+Telegram is off unless the run asks for it, because every checkout on a machine
+shares the one test bot and Telegram allows one poller per bot. Turn it on when
+the change under test is Telegram's own behaviour, the one thing `just message`
+cannot show:
+
+```console
+AGM_LOCAL_TELEGRAM=1 just agent
+```
+
+`just openclaw ...` runs an `openclaw` command against this checkout's
+development installation. A bare `npx openclaw` in the checkout reaches
+`~/.openclaw` instead, which belongs to whatever else on the machine uses
+OpenClaw.
+
+The workspace is assembled rather than pointed at, because the agent writes
+`USER.md`, `MEMORY.md`, and `APPROVALS.md`, and `openclaw/memory-seed/` is only
+where those start. Pointing the configuration at either directory in the
+checkout is silent rather than an error. The shipped half is reinstalled on
+every run and the agent's own files are left alone once they exist.
+
+`.run/` is laid out as any installation's directory is, and it is ignored by
+git. Its `secrets.env` is written from the test credentials on every start.
+None of it carries into another checkout, and removing the directory resets the
+installation to a first run.
+
+A checkout that needs a long history to test against can start from a backup of
+any installation's history, which holds no credentials: what ESPN and NFL.com
+published, and ESPN's simulations of the bound league's season. Take the backup
+where that installation runs, then restore it with the development installation
+stopped; its recorder carries on from it as an installation does after downtime:
+
+```console
+$ sqlite3 history.sqlite3 ".backup history-backup.sqlite3"
+$ rm -f .run/state/history.sqlite3 .run/state/history.sqlite3-wal .run/state/history.sqlite3-shm
+$ sqlite3 .run/state/history.sqlite3 ".restore history-backup.sqlite3"
+```
+
+The model login is borrowed from the Codex CLI as any local installation's is
+(`infra/local/README.md`, "The model login"), so a Gateway left up past the
+access token's expiry answers with an authentication error until it is
+restarted.
 
 ### Deploying
 
@@ -102,8 +189,8 @@ the two workflows that run them in anger.
 
 ### Test credentials
 
-Development runs against test credentials and nothing else: a test Telegram
-bot, and test ESPN accounts holding teams in test leagues. They are throwaway
+Development reaches ESPN and Telegram through test credentials and nothing
+else: a test Telegram bot, and test ESPN accounts holding teams in test leagues. They are throwaway
 by definition, and so is everything they reach. Any write, any league setting,
 and any message to the test bot is fair game at any time, however destructive
 it would be elsewhere, with nothing to confirm beforehand, restore afterwards,
@@ -135,10 +222,13 @@ Three test accounts hold teams in each test league: an ordinary manager, the
 league commissioner, and a third manager, which is what reading a pending trade
 from a team not party to it takes. The development installation is the
 manager's, so it sees what an installation's owner sees; the commissioner is for
-arranging the league an experiment needs. `SWID` and `espn_s2` are browser
-cookies: sign in as the account, open any ESPN fantasy page, and copy both from
-that session. No published lifetime exists for them, so work that suddenly fails to
-authenticate usually needs them refreshed rather than debugged.
+arranging the league an experiment needs. `just agent` needs only the manager's
+pair, the bot token, and the user id; the other two pairs are for `just league
+create` and the research tools that work a league from those seats. `SWID` and
+`espn_s2` are browser cookies: sign in as the account, open any ESPN fantasy
+page, and copy both from that session. No published lifetime exists for them, so
+work that suddenly fails to authenticate usually needs them refreshed rather
+than debugged.
 
 The bot token comes from BotFather and the user id is the Telegram account that
 messages the test bot, found the way `README.md` describes for any bot.
@@ -184,7 +274,11 @@ The pool lives outside the repository beside the credentials, at
 by its number and holding its ESPN league id, and a `<number>.claim` file naming
 the checkout that holds it. Claims are therefore per machine, and each machine
 working on the project needs a pool of its own. `tools/test-league-pool/README.md`
-covers how the tool creates a league.
+covers how the tool creates a league. A league made some other way joins the
+pool when its ESPN league id is written to the next numbered file, which is how
+a machine with only the manager's account starts one. The manager has to hold a
+team in it, and since the development installation writes to it, it has to be a
+league made for testing.
 
 Absent variables mean the access is unavailable, not that it failed. Work
 needing it stops and says so.

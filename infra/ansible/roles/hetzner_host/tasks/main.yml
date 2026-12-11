@@ -39,11 +39,14 @@
       - "{{ hetzner_host_name }}"
   register: hetzner_host_server
 
+# A run log can be public where the file is not, so a caller that asks for the
+# file gets the address there alone.
 - name: Report the address the host is reachable at
   ansible.builtin.debug:
     msg: >-
       {{ hetzner_host_name }} is at
       {{ hetzner_host_server.hcloud_server.ipv4_address }}
+  when: hetzner_host_address_file | default("") | length == 0
 
 - name: Hand the address to a caller that asked for it
   ansible.builtin.copy:

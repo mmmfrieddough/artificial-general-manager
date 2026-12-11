@@ -100,10 +100,10 @@ and `espn_s2`, matching the product's existing assumption.
 ```
 GET  https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2026
      /segments/0/leagues/978930558/teams/1/draftSecurity
-→ 200, body: 35070110          (a bare integer, no JSON wrapper)
+→ 200, body: {draftSecurity}   (a bare integer, no JSON wrapper)
 
 token = 1:{leagueId}:{teamId}:{SWID}:{draftSecurity}
-      = 1:978930558:1:{5F761F2F-...}:35070110
+      = 1:978930558:1:{SWID}:{draftSecurity}
 ```
 
 That token authorizes both the WebSocket and the HTTP draft verbs. The server
@@ -422,7 +422,7 @@ holds one per channel, each usable by anyone with its id:
 "invited": [
   {"id": "2b7d69d2-…", "inviteType": "LEAGUE_CREATION", "isDeleted": true, "teamId": 1},
   {"id": "688c3aed-…", "inviteType": "EMAIL_NONTARGETED", "isDeleted": false, "teamId": -1},
-  {"id": "f1664e99-f97b-43c4-b028-68b0d5552007", "inviteType": "COPY_TO_CLIPBOARD", "isDeleted": false, "teamId": -1}
+  {"id": "f1664e99-…", "inviteType": "COPY_TO_CLIPBOARD", "isDeleted": false, "teamId": -1}
 ]
 ```
 
@@ -433,10 +433,10 @@ holds one per channel, each usable by anyone with its id:
 
 ```
 POST https://lm-api-writes.fantasy.espn.com/apis/v3/games/ffl/seasons/2026
-     /segments/0/leagues/284568511/invites/f1664e99-f97b-43c4-b028-68b0d5552007
+     /segments/0/leagues/284568511/invites/f1664e99-…
      ?memberId=%7B{SWID}%7D&join=true
-{"id": "f1664e99-f97b-43c4-b028-68b0d5552007", "teamId": 2}
-→ 201 {"id": "f1664e99-f97b-43c4-b028-68b0d5552007", "isDeleted": false, "teamId": 4}
+{"id": "f1664e99-…", "teamId": 2}
+→ 201 {"id": "f1664e99-…", "isDeleted": false, "teamId": 4}
 ```
 
 - `memberId` with its braces unencoded returns an empty Tomcat `400`.
@@ -1090,7 +1090,7 @@ for an entire draft.
 ```
 wss://fantasydraft.espn.com/game-1/league-978930558/JOIN
   ?1=1&2=978930558&3=1&4={SWID}
-  &5=1:978930558:1:{SWID}:35070110
+  &5=1:978930558:1:{SWID}:{draftSecurity}
   &6=false&7=false&8=KONA&nocache=426900
 ```
 

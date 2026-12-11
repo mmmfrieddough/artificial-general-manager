@@ -879,7 +879,7 @@ justfile
 .envrc                    # test-league credentials from outside the tree; .direnv/ is ignored
 AGENTS.md                 # maintainer and coding-agent guidance; see §3.7
 CLAUDE.md                 # pointer to AGENTS.md
-README.md                 # document map: what is authoritative, what is history
+README.md                 # what it is, how to run it, and a map of the documents
 SECURITY.md
 CONTRIBUTING.md
 LICENSE

@@ -92,7 +92,9 @@ jobs:
             -e "$(jq -n --arg key "$(cat "$RUNNER_TEMP/ssh/deploy.pub")" \
                     '{hetzner_host_deploy_public_key: $key}')" \
             -e "$DEPLOY_OVERRIDES"
-          echo "Address: $(cat "$RUNNER_TEMP/address")" | tee -a "$GITHUB_STEP_SUMMARY"
+          # A public repository's run logs are public, and the host play names
+          # the server by its address on every task.
+          echo "::add-mask::$(cat "$RUNNER_TEMP/address")"
       - name: Configure the host
         env:
           # Read by the role through the environment, so that none of them

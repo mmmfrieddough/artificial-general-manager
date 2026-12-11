@@ -34,9 +34,10 @@ HCLOUD_TOKEN=... uv run ansible-playbook infra/ansible/provision.yml \
           '{hetzner_host_deploy_public_key: $key}')"
 ```
 
-The last task prints the public IPv4 address, and writes it to
-`hetzner_host_address_file` when a caller names one. A rebuild yields a new
-address, so nothing may record one.
+The play ends by printing the server's public IPv4 address, or, where a caller
+names `hetzner_host_address_file`, by writing it there instead, which is how
+the workflow keeps it out of a run log that may be public. A rebuild yields a
+new address, so nothing may record one.
 
 Configuring the host is the separate step, against the address that came back.
 `TELEGRAM_BOT_TOKEN`, `CODEX_AUTH_JSON`, `AGM_OWNER_TELEGRAM_ID`, and
@@ -48,16 +49,34 @@ external liveness check is matched by the server's name, which this playbook
 resolves the same way provisioning does:
 
 ```console
-TELEGRAM_BOT_TOKEN=... CODEX_AUTH_JSON="$(cat auth.json)" AGM_OWNER_TELEGRAM_ID=... \
+TELEGRAM_BOT_TOKEN=... CODEX_AUTH_JSON="$(cat ~/.codex/auth.json)" AGM_OWNER_TELEGRAM_ID=... \
   HEALTHCHECKS_API_KEY=... \
   uv run ansible-playbook infra/ansible/host.yml -i "1.2.3.4," \
   --private-key ~/.ssh/deploy
 ```
 
+`AGM_ESPN_WRITE_MODE` is read from the environment too, and unset means
+`disabled`.
+
 The play's first act is registering that check from the machine running it,
 so a key the service refuses stops the run before the host has changed. The
 tasks that register, find, and retire it are files of the `agm_host` role, so
 both playbooks share the role's defaults for the check.
+
+Run `host.yml` from a fresh clone. The role copies the tree it runs from onto
+the host, leaving out only a fixed list of paths, so anything else a working
+checkout holds, ignored files included, lands there too.
+
+`host.yml` configures whatever address it is given, though the `deploy`
+workflow only ever runs it against the server it provisions. Another host has
+to run the image `hetzner_host_image` names, which the role is written against,
+and be reachable as root over SSH by key. It has to be a virtual or dedicated machine rather than
+an unprivileged container: the workspace is held down with `chattr`, and the
+role changes settings for the whole host, such as refusing password SSH and
+capping the journal. The Healthchecks.io key is required all the same, and
+`-e agm_check_name=<name>` names the check. `teardown.yml` retires the check
+only after deleting the Hetzner server, so another host is torn down, and its
+check retired, by hand.
 
 ## Tearing it down
 
@@ -96,8 +115,8 @@ workflows carry one installation's overrides (`infra/README.md`).
 | `hetzner_host_firewall_rules` | inbound SSH | Rules as the collection's `firewall` module takes them. No outbound rule means all egress is allowed |
 | `hetzner_host_address_file` | unset | Where to write the server's public IPv4. Nothing is written when it is unset |
 
-`host.yml` takes one more, and the two below it are defaults it renders into
-both the timer and the check, so the two cannot disagree:
+`host.yml` also takes these. It renders the period into both the timer and the
+check, so the two cannot disagree:
 
 | Variable | Default | What it is |
 | --- | --- | --- |

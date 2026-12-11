@@ -7,10 +7,28 @@ Two workflows drive the deployment, both triggered by hand from the Actions tab.
 `infra/ansible/README.md` documents the playbooks themselves and the variables
 that have defaults, which are not set here.
 
+## What it needs
+
+The workflows run in your own copy of this repository on GitHub: a fork, whose
+run logs are public as this repository's are, or a private copy, made by pushing
+a clone to a new private repository, whose logs stay private. They need a
+Hetzner Cloud project, a Healthchecks.io project, a Telegram bot and the owner's
+numeric id, the Codex CLI's ChatGPT login, and an SSH key, which the table under
+[Secrets and variables](#secrets-and-variables) covers with where each comes
+from. Setting up is then four steps:
+
+1. Make the copy.
+2. On a fork, enable workflows in its Actions tab, since GitHub leaves a fork's
+   workflows off until they are.
+3. Set the secrets and variables on the copy.
+4. Dispatch `deploy` from its Actions tab.
+
 ## Deploy
 
 Everything a server has to be given is checked before one is created. Then
-`deploy` provisions, reports the address in the run summary, and configures.
+`deploy` provisions and configures. The server's address stays out of the run
+log and summary, which anyone can read on a public repository: the Hetzner
+Cloud console shows it, as does `hcloud server ip <name>`.
 
 There is one install path rather than two. The server keeps the distribution
 image it was created from, so a first run and a converge are the same playbook
@@ -39,6 +57,9 @@ covers the mechanism and what it does not establish.
 A host whose assistant cannot yet run a turn fails that step, and the deploy
 ends red having installed and converged everything before it.
 
+The last step sets the bot's name, descriptions, and photo to the copies in
+`tools/telegram-identity/`, replacing whatever BotFather was given.
+
 ### Rotating the model credential
 
 The model credential reaches the host only when its store holds none, which is
@@ -57,8 +78,12 @@ release reads it as a migration still pending and refuses every turn until it
 is gone, and the repair that would consume it declines to displace the stored
 profile.
 
-Replacing the credential is therefore rarer than rotation used to be, and needed only when
-the refresh token itself stops working. It is three acts, in this order: replace
+An `openclaw` command on the host has to run as the gateway's own user and with
+its environment, or it reads another store. The `as_agent` function in
+`/usr/local/bin/agm-context-probe` is that invocation, with the host's values.
+
+Replacing the credential is therefore needed only when the refresh token itself
+stops working. It is three acts, in this order: replace
 `CODEX_AUTH_JSON`; remove the stored profile on the host, as the gateway's own
 user and with its environment, since a stored profile is what the release reads
 and the delivered seed does not displace it:
@@ -106,17 +131,20 @@ in run logs.
 | Name | Kind | What it is | Where it comes from |
 | --- | --- | --- | --- |
 | `HCLOUD_TOKEN` | Secret | Hetzner Cloud API token. Creates the resources and deletes them | A read and write API token for the project, from the Hetzner Cloud console |
-| `DEPLOY_SSH_PRIVATE_KEY` | Secret | The key deploy installs and converges the host as root over. Its public half is derived from this on every run and registered with the provider, so there is no second copy to drift from it | `ssh-keygen -t ed25519`, kept out of the working tree |
+| `DEPLOY_SSH_PRIVATE_KEY` | Secret | The key deploy installs and converges the host as root over. Its public half is derived from this on every run and registered with the provider, so there is no second copy to drift from it | `ssh-keygen -t ed25519 -N "" -f <path>`, then the contents of `<path>`, kept out of the working tree. It must have no passphrase, since the workflow derives the public half with `ssh-keygen -y` on a runner with no terminal to enter one at |
 | `TELEGRAM_BOT_TOKEN` | Secret | The bot the assistant answers as. Written to the host, and a second installation must never share one | BotFather's `/newbot`, which answers with the token |
 | `AGM_OWNER_TELEGRAM_ID` | Secret | The owner's numeric Telegram user id, which is the only account the assistant answers and the one sender it treats as the owner. Written into the host's `installation.json` on every run | Message the bot once and read the sender back from the Bot API, which `openclaw/config/README.md` covers. Held as a secret rather than a variable so that a run log on a public repository does not carry it (ADR 0057) |
 | `CODEX_AUTH_JSON` | Secret | Contents of the Codex CLI's `auth.json`. The deploy takes the token pair out of it and delivers them in the release's own credential format, which the release then adopts and keeps renewed | `codex login` on a machine with a browser, then the contents of `~/.codex/auth.json`. Only the refresh token in it has to still work; the access token beside it is allowed to be stale |
 | `HEALTHCHECKS_API_KEY` | Secret | Read-write key for the Healthchecks.io project. Deploy registers the check with it and teardown retires it; the host never holds it | The project's API key under its settings on Healthchecks.io. The project's own integrations are what the check alerts through, so Telegram and email are added there before the first deploy |
+| `AGM_ESPN_WRITE_MODE` | Variable, optional | How far an ESPN write may get, as the root `README.md` describes. Written into the host's `installation.json` on every run | Set by hand. Unset means `disabled` |
 | `DEPLOY_OVERRIDES` | Variable, optional | JSON object of Ansible variables, passed to every playbook as extra vars, which outrank the defaults `infra/ansible/README.md` documents | Written by hand where an installation wants something other than what ships. Unset means the defaults |
 
 Every secret has to be set before the first deploy is dispatched.
 
 The owner's own key is the usual reason to set the overrides, since the deploy
-key is the only one the defaults put on the host:
+key is the only one the defaults put on the host. Every run's log prints the
+overrides, so remove the key's comment, or make it generic, before pasting the
+key in:
 
 ```json
 {"hetzner_host_extra_ssh_keys": [{"name": "owner", "public_key": "ssh-ed25519 AAAA..."}]}

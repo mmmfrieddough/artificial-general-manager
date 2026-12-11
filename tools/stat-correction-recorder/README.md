@@ -48,8 +48,7 @@ time or at the next nightly run.
 
 ## Running it as a service
 
-Beside the other recorders, as a user unit on a Linux machine whose user has
-lingering enabled:
+As a systemd user unit on any Linux machine whose user has lingering enabled:
 
 ```ini
 # ~/.config/systemd/user/stat-correction-recorder.service
