@@ -9,26 +9,76 @@ that have defaults, which are not set here.
 
 ## What it needs
 
-The workflows run in your own copy of this repository on GitHub: a fork, whose
-run logs are public as this repository's are, or a private copy, made by pushing
-a clone to a new private repository, whose logs stay private. They need a
-Hetzner Cloud project, a Healthchecks.io project, a Telegram bot and the owner's
-numeric id, the Codex CLI's ChatGPT login, and an SSH key, which the table under
-[Secrets and variables](#secrets-and-variables) covers with where each comes
-from. Setting up is then four steps:
+The workflows run in your own fork of this repository, whose run logs are
+public as this repository's are, or in a private repository of yours that calls
+them, as [From a private repository](#from-a-private-repository) shows, whose
+logs stay private. They need a Hetzner Cloud project, a Healthchecks.io project,
+a Telegram bot and the owner's numeric id, the Codex CLI's ChatGPT login, and an
+SSH key, which the table under [Secrets and variables](#secrets-and-variables)
+covers with where each comes from. Setting up is then four steps:
 
-1. Make the copy.
+1. Fork this repository, or make a private one that calls its workflows.
 2. On a fork, enable workflows in its Actions tab, since GitHub leaves a fork's
    workflows off until they are.
-3. Set the secrets and variables on the copy.
+3. Set the secrets and variables there.
 4. Dispatch `deploy` from its Actions tab.
+
+## From a private repository
+
+A private repository can run both workflows from here, which keeps the
+installation's secrets, variables, runs, and logs in it. It needs the secrets
+and variables in the table below and two workflows that call these, passing
+this repository's name, since a called workflow cannot see where it came from:
+
+```yaml
+# .github/workflows/deploy.yml
+name: deploy
+on:
+  workflow_dispatch:
+jobs:
+  deploy:
+    uses: mmmfrieddough/artificial-general-manager/.github/workflows/deploy.yml@main
+    with:
+      repository: mmmfrieddough/artificial-general-manager
+    secrets:
+      HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+      DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      AGM_OWNER_TELEGRAM_ID: ${{ secrets.AGM_OWNER_TELEGRAM_ID }}
+      CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+      HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_API_KEY }}
+```
+
+```yaml
+# .github/workflows/teardown.yml
+name: teardown
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type the host name. Everything on the host is destroyed, not archived.
+        required: true
+jobs:
+  teardown:
+    uses: mmmfrieddough/artificial-general-manager/.github/workflows/teardown.yml@main
+    with:
+      confirm: ${{ inputs.confirm }}
+      repository: mmmfrieddough/artificial-general-manager
+    secrets:
+      HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+      HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_API_KEY }}
+```
+
+`@main` runs whatever the default branch holds when the run starts. A commit
+in its place, passed as `ref` as well, pins one.
 
 ## Deploy
 
 Everything a server has to be given is checked before one is created. Then
-`deploy` provisions and configures. The server's address stays out of the run
-log and summary, which anyone can read on a public repository: the Hetzner
-Cloud console shows it, as does `hcloud server ip <name>`.
+`deploy` provisions and configures. A run in a private repository reports the
+server's address in its log and summary. A public repository's run logs are
+readable by anyone, so there the address is masked, and the Hetzner Cloud
+console shows it, as does `hcloud server ip <name>`.
 
 There is one install path rather than two. The server keeps the distribution
 image it was created from, so a first run and a converge are the same playbook

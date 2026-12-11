@@ -145,7 +145,7 @@ Any other value counts as `disabled`. With writes enabled, every move still need
 
 ## Running it on a server
 
-A local copy works only while your machine is awake and the launcher is running. For an agent that keeps watch around the clock, a GitHub Actions workflow in your own copy of this repository creates a small [Hetzner Cloud](https://www.hetzner.com/cloud/) server, installs AGM on it with Ansible, checks that it answers, and registers a [Healthchecks.io](https://healthchecks.io/) check that alerts you if the server goes quiet.
+A local copy works only while your machine is awake and the launcher is running. For an agent that keeps watch around the clock, a GitHub Actions workflow, run from your own fork of this repository or from a private repository that calls it, creates a small [Hetzner Cloud](https://www.hetzner.com/cloud/) server, installs AGM on it with Ansible, checks that it answers, and registers a [Healthchecks.io](https://healthchecks.io/) check that alerts you if the server goes quiet.
 
 It needs a Hetzner Cloud API token, a Healthchecks.io API key, and an SSH key, besides the bot, Telegram id, and Codex login above. [infra/README.md](infra/README.md) walks through it, and [infra/ansible/README.md](infra/ansible/README.md) covers running the playbooks yourself, including against an Ubuntu server you already have.
 
