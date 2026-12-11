@@ -766,7 +766,9 @@ Responsibilities:
 It polls from the moment an installation starts, bound or not, since the
 template needs no league, and the simulation waits for one. A failed read is
 kept as a failed attempt and logged, and the source is read again at its next
-turn. It pings no check of its own: the health collector reads each source's
+turn. A source that reads several things, a week's page or a game's forecast,
+keeps what the others gave when one fails, in an attempt still kept as failed
+(ADR 0125). It pings no check of its own: the health collector reads each source's
 attempts from the history (§10.4), and ESPN Fantasy MCP reads the same history
 for the agent.
 

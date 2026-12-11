@@ -176,6 +176,17 @@ Highmark Stadium is 11938, and their old one, 3883, is now named "Highmark
 Stadium (Old)". `docs/research/weather-forecast-sources.md` holds what this
 supplies evidence for.
 
+**Observed December 11, 2026**, on the 2018 to 2024 regular-season
+scoreboards: a stadium abroad renamed since took a new id. Munich's Allianz
+Arena was 1775 in 2022 and 2024 and is 11930, "FC Bayern Munich Stadium", in
+2026; Mexico City's Estadio Azteca was 1850 in 2019 and 2022 and is 8219,
+"Estadio Banorte", in 2026. Tottenham Hotspur Stadium (5534) and Wembley
+(2455) kept theirs throughout. Frankfurt Stadium, 1875 in 2023, carries
+`indoor` false although its roof retracts: CBS Boston reported it closed for
+the Chiefs and Dolphins on November 5, 2023 and open for the Colts and Patriots
+on November 12 ([report](https://cbsnews.com/boston/news/watch-unique-retractable-roof-frankfurt-colts-patriots-deutsche-bank-park)), so ESPN's flag says nothing about the roof
+there.
+
 ## 4. NFL.com findings
 
 Historical weekly injury pages follow a stable observed pattern such as:

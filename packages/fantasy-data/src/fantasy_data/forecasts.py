@@ -91,12 +91,13 @@ VENUES: Mapping[int, Venue] = {
 }
 """Each open-air site by ESPN's venue id, at its Wikipedia article's
 coordinates, with the model that covers it. A value to maintain: a new
-stadium takes a new id, and each season's games abroad bring sites of their
-own."""
+stadium takes a new id, ESPN has given a site abroad a new one when it was
+renamed, and each season's games abroad bring sites of their own."""
 
-COVERED = frozenset({7065})
-"""Sites ESPN does not call indoor whose field is under a fixed roof: SoFi
-Stadium."""
+COVERED = frozenset({7065, 1875})
+"""Sites ESPN does not call indoor whose field is under a roof: SoFi
+Stadium's fixed one, and Frankfurt Stadium's, which retracts like those ESPN
+does call indoor."""
 
 
 @dataclass(frozen=True, slots=True)

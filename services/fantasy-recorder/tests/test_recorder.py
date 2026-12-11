@@ -37,6 +37,7 @@ from fantasy_state import (
     WEATHER,
     WEEK,
     Installation,
+    SqliteHistory,
     history_path,
     install_credentials,
     install_profile,
@@ -144,6 +145,7 @@ class Espn:
     unless one is given. The scoreboard puts each of its games at its venue in
     `venues`, as ESPN's venue id and indoor flag, or under a dome where
     `venues` has no entry for it, and leaves out a game whose entry is `None`.
+    A week in `scoreboards` answers with that status instead.
     """
 
     def __init__(
@@ -154,12 +156,14 @@ class Espn:
         simulations: list[dict[str, Any] | int] | None = None,
         games: dict[str, Any] | None = None,
         venues: Mapping[int, tuple[int | None, bool | None] | None] | None = None,
+        scoreboards: Mapping[int, int] | None = None,
     ) -> None:
         self.week = week
         self.templates = templates
         self.simulations = simulations or []
         self.games = games or schedule()
         self.venues = venues or {}
+        self.scoreboards = scoreboards or {}
         self.requests: list[httpx.Request] = []
 
     def scoreboard(self, week: int) -> dict[str, Any]:
@@ -203,7 +207,10 @@ class Espn:
             params = request.url.params
             if (params["seasontype"], params["dates"]) != ("2", str(YEAR)):
                 return httpx.Response(404)
-            return httpx.Response(200, json=self.scoreboard(int(params["week"])))
+            week = int(params["week"])
+            if week in self.scoreboards:
+                return httpx.Response(self.scoreboards[week])
+            return httpx.Response(200, json=self.scoreboard(week))
         queued = {TEMPLATE_PATH: self.templates, LEAGUE_PATH: self.simulations}
         if path in queued:
             body = queued[path].pop(0)
@@ -254,14 +261,15 @@ class Nfl:
 
 class Meteo:
     """Open-Meteo: each read of a model's runs takes the next of its `runs`, as
-    when the run began and when it was available, or a body as given, and each
-    forecast read the next of `forecasts`, a body or a status."""
+    when the run began and when it was available, a body as given, or a
+    status, and each forecast read the next of `forecasts`, a body as JSON or
+    as given, or a status."""
 
     def __init__(
         self,
         *,
-        runs: Mapping[str, list[tuple[float, float] | str]] | None = None,
-        forecasts: list[dict[str, Any] | int] | None = None,
+        runs: Mapping[str, list[tuple[float, float] | str | int]] | None = None,
+        forecasts: list[dict[str, Any] | int | str] | None = None,
     ) -> None:
         self.runs = runs or {}
         self.forecasts = forecasts or []
@@ -271,6 +279,8 @@ class Meteo:
         self.requests.append(request)
         if request.url.path.endswith("/static/meta.json"):
             run = self.runs[request.url.path.split("/")[2]].pop(0)
+            if isinstance(run, int):
+                return httpx.Response(run)
             if isinstance(run, str):
                 return httpx.Response(200, text=run)
             initialised, available = run
@@ -285,6 +295,8 @@ class Meteo:
         answer = self.forecasts.pop(0)
         if isinstance(answer, int):
             return httpx.Response(answer)
+        if isinstance(answer, str):
+            return httpx.Response(200, text=answer)
         return httpx.Response(200, json=answer)
 
     def forecast_requests(self) -> list[httpx.Request]:
@@ -794,6 +806,7 @@ async def test_a_page_that_fails_or_is_not_the_report_fails_the_read(
 NBM = "ncep_nbm_conus"
 ARROWHEAD_STADIUM = 3622
 SOLDIER_FIELD = 3933
+WEMBLEY_STADIUM = 2455
 
 
 def forecast(temperature: float) -> dict[str, Any]:
@@ -917,10 +930,9 @@ async def test_an_older_run_named_after_a_newer_one_is_not_read_again() -> None:
     assert rows("forecasts", "game_id, forecast") == [(501, kept(2.0))]
 
 
-async def test_a_forecast_read_in_an_attempt_that_failed_is_kept_by_the_next() -> None:
-    """Marked as read and dropped, a forecast lost with its attempt would not
-    be kept until the model ran again, and never after the last run before
-    kickoff."""
+async def test_a_forecast_that_cannot_be_read_costs_the_other_games_nothing() -> None:
+    """The attempt is kept as failed, but the forecasts read beside the one
+    that failed are kept, and are not read again."""
     now = time.time()
     espn = Espn(
         week=15,
@@ -931,19 +943,110 @@ async def test_a_forecast_read_in_an_attempt_that_failed_is_kept_by_the_next() -
     run_ = settled(now, 2)
     meteo = Meteo(
         runs={NBM: [run_, run_]},
-        forecasts=[forecast(1.5), 503, forecast(3.0)],
+        forecasts=["<html>Bad gateway</html>", forecast(3.0), forecast(1.5)],
+    )
+    await run(espn, polls=2, meteo=meteo)
+    first, second = attempt_ids(WEATHER)
+
+    assert [(outcome, failure) for outcome, failure, *_ in attempts(WEATHER)] == [
+        ("failed", "unreadable"),
+        ("read", None),
+    ]
+    assert scopes()[0]["failed"] == {"game 501": "unreadable"}
+    assert rows("forecasts", "attempt_id, game_id, forecast") == [
+        (first, 502, kept(3.0)),
+        (second, 501, kept(1.5)),
+    ]
+
+
+async def test_a_model_whose_forecasts_fail_is_not_asked_again_that_poll() -> None:
+    """Each read of a model that has stopped answering waits out its own
+    timeout, and the poll every source shares would wait for all of them."""
+    now = time.time()
+    espn = Espn(
+        week=15,
+        templates=[{"players": []}] * 2,
+        games=schedule((15, DAY, 501), (15, 2 * DAY, 502)),
+        venues={501: (LAMBEAU_FIELD, False), 502: (SOLDIER_FIELD, False)},
+    )
+    run_ = settled(now, 2)
+    meteo = Meteo(
+        runs={NBM: [run_, run_]},
+        forecasts=[503, forecast(1.5), forecast(3.0)],
     )
     await run(espn, polls=2, meteo=meteo)
     _, second = attempt_ids(WEATHER)
 
-    assert [(outcome, failure) for outcome, failure, *_ in attempts(WEATHER)] == [
-        ("failed", "transport"),
-        ("read", None),
-    ]
-    assert rows("forecasts", "attempt_id, game_id, forecast") == [
-        (second, 501, kept(1.5)),
-        (second, 502, kept(3.0)),
-    ]
+    assert scopes()[0]["failed"] == {"game 501": "transport"}
+    assert len(meteo.forecast_requests()) == 3
+    assert rows("forecasts", "attempt_id, game_id") == [(second, 501), (second, 502)]
+
+
+async def test_a_model_that_fails_costs_the_games_of_another_nothing() -> None:
+    now = time.time()
+    espn = Espn(
+        week=15,
+        templates=[{"players": []}],
+        games=schedule((15, DAY, 501), (15, 2 * DAY, 502)),
+        venues={501: (WEMBLEY_STADIUM, False), 502: (LAMBEAU_FIELD, False)},
+    )
+    meteo = Meteo(
+        runs={"ecmwf_ifs": [503], NBM: [settled(now, 2)]},
+        forecasts=[forecast(1.5)],
+    )
+    await run(espn, meteo=meteo)
+
+    [(outcome, failure, *_)] = attempts(WEATHER)
+    assert (outcome, failure) == ("failed", "transport")
+    assert scopes()[0]["failed"] == {"ecmwf_ifs": "transport"}
+    assert rows("forecasts", "game_id, model") == [(502, NBM)]
+
+
+async def test_a_scoreboard_week_that_fails_costs_the_other_week_nothing() -> None:
+    now = time.time()
+    espn = Espn(
+        week=14,
+        templates=[{"players": []}],
+        games=schedule((14, DAY, 501), (15, 5 * DAY, 502)),
+        venues={501: (LAMBEAU_FIELD, False), 502: (SOLDIER_FIELD, False)},
+        scoreboards={14: 503},
+    )
+    meteo = Meteo(runs={NBM: [settled(now, 2)]}, forecasts=[forecast(3.0)])
+    await run(espn, meteo=meteo)
+
+    # The week's games are not named one by one, since its scoreboard is.
+    assert scopes()[0]["failed"] == {"week 14": "transport"}
+    assert rows("forecasts", "game_id") == [(502,)]
+
+
+async def test_a_forecast_whose_attempt_went_unkept_is_kept_by_the_next(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Marked as read and dropped, it would not be kept until the model ran
+    again, and never after the last run before kickoff."""
+    now = time.time()
+    espn = Espn(
+        week=15,
+        templates=[{"players": []}] * 2,
+        games=schedule((15, DAY, 501)),
+        venues={501: (LAMBEAU_FIELD, False)},
+    )
+    run_ = settled(now, 2)
+    meteo = Meteo(runs={NBM: [run_, run_]}, forecasts=[forecast(1.5)])
+    keep = SqliteHistory.record_attempt
+    lost: list[str] = []
+
+    def record_attempt(history: SqliteHistory, **attempt: Any) -> int:
+        if attempt["source"] == WEATHER and not lost:
+            lost.append(WEATHER)
+            raise sqlite3.OperationalError("disk I/O error")
+        return keep(history, **attempt)
+
+    monkeypatch.setattr(SqliteHistory, "record_attempt", record_attempt)
+    await run(espn, polls=2, meteo=meteo)
+
+    assert len(meteo.forecast_requests()) == 1
+    assert rows("forecasts", "game_id, forecast") == [(501, kept(1.5))]
 
 
 async def test_a_moved_kickoff_or_site_is_read_again_within_one_run() -> None:
@@ -1031,6 +1134,7 @@ async def test_a_game_ahead_the_scoreboard_cannot_place_fails_the_read(
     assert [(outcome, failure) for outcome, failure, *_ in attempts(WEATHER)] == [
         ("failed", "unreadable")
     ]
+    assert rows("forecasts", "game_id") == []
 
 
 async def test_a_garbled_open_meteo_answer_fails_the_read_as_unreadable() -> None:
@@ -1045,3 +1149,23 @@ async def test_a_garbled_open_meteo_answer_fails_the_read_as_unreadable() -> Non
     assert [(outcome, failure) for outcome, failure, *_ in attempts(WEATHER)] == [
         ("failed", "unreadable")
     ]
+
+
+async def test_a_week_whose_page_fails_costs_the_other_week_nothing() -> None:
+    """Failed whole, one week's page could stop every week being recorded for
+    as long as it failed."""
+    espn = Espn(
+        week=14,
+        templates=[{"players": []}],
+        games=schedule((14, DAY), (15, 5 * DAY)),
+    )
+    nfl = Nfl({14: [503], 15: [cowboys_filed(15)]})
+    await run(espn, nfl=nfl)
+
+    [(outcome, failure, _, scope, *_)] = attempts(INJURY_REPORT)
+    assert (outcome, failure) == ("failed", "transport")
+    assert json.loads(scope) == {
+        "failed": {"week 14": "transport"},
+        "weeks": {"15": "published"},
+    }
+    assert rows("injury_reports", "week, club") == [(15, "DAL"), (15, "PHI")]

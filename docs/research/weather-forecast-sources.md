@@ -90,3 +90,4 @@ No independent comparison of these free sources for hour-by-hour wind and gusts 
   - gusts reported in 20 games, up to 34.5 mph.
 
   The nearest airport is about 14 km from Atlanta's stadium, and wind inside an open bowl is unmeasured.
+- Frankfurt Stadium's roof retracts too, though ESPN calls the site outdoor. CBS Boston reported it closed for the Chiefs and Dolphins on November 5, 2023, and open for the Colts and Patriots on November 12 ([report](https://cbsnews.com/boston/news/watch-unique-retractable-roof-frankfurt-colts-patriots-deutsche-bank-park)). nflverse codes both games `outdoors`, its label for an open-air site, so its roof values say nothing about the roof there.

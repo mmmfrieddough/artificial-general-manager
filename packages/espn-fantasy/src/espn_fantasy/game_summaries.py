@@ -100,8 +100,8 @@ class ScoreboardGame:
     neutral_site: bool
     venue_id: int | None
     indoor: bool | None
-    """ESPN's own flag: true for a dome and for a retractable roof whether or
-    not it opens."""
+    """ESPN's own flag: true for a dome and for a retractable roof in the US
+    whether or not it opens."""
 
 
 @dataclass(slots=True)
