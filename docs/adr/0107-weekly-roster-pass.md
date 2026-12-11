@@ -1,6 +1,6 @@
 # ADR 0107: The weekly roster pass composes skills that also run alone, and its only state is the claims pending at ESPN
 
-**Status:** Accepted
+**Status:** Accepted; amended by ADR 0123
 **Date:** October 17, 2026
 **Amends:** [ADR 0082](0082-jobs-timed-from-published-instants.md)
 

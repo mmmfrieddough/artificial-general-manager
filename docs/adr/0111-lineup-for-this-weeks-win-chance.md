@@ -1,6 +1,6 @@
 # ADR 0111: This week's lineup is also chosen for the chance of winning the matchup
 
-**Status:** Accepted
+**Status:** Accepted; amended by ADR 0123
 **Date:** November 24, 2026
 
 ## Context

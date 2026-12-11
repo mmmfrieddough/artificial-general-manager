@@ -1,6 +1,6 @@
 # ADR 0099: Value players week by week against the league's starter line, over the league's own weeks
 
-**Status:** Accepted
+**Status:** Accepted; amended by ADR 0123
 **Date:** October 14, 2026
 **Amends:** [ADR 0033](0033-multi-game-availability-conversion.md)
 

@@ -34,6 +34,11 @@ otherwise go is the reason to build an agent. Before every turn it is also
 given what a manager would see on a homepage and carry in their head, and
 anything there is meant to be retrievable in full.
 
+Its decisions are meant to rest on a simulation of the rest of the league's
+season: a move is worth what it does to the team's chance of the title, set
+beside what a simpler calculation says, and the agent explains why the two
+agree or differ, or says that it cannot.
+
 The project is unfinished: much of this is not built yet, and parts built
 before it was written down do not all follow it.
 
