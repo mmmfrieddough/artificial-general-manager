@@ -38,8 +38,8 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0022](0022-telegram-espn-credential-rotation.md) | Owner-only Telegram ESPN setup and credential rotation | Accepted |
 | [0023](0023-conservative-browser-compatible-espn-client.md) | Conservative browser-compatible ESPN HTTP client | Accepted; amended by ADR 0093, ADR 0104, and ADR 0109 |
 | [0024](0024-three-mcp-shared-source-state.md) | Three agent-facing stdio MCP domains over shared source state | Accepted |
-| [0025](0025-zero-cost-football-status-sources.md) | ESPN Fantasy plus NFL.com weekly reports and optional ESPN NFL enrichment | Accepted |
-| [0026](0026-official-game-day-inactives.md) | Current official game-day inactives; social reporting feeds deferred | Accepted |
+| [0025](0025-zero-cost-football-status-sources.md) | ESPN Fantasy plus NFL.com weekly reports and optional ESPN NFL enrichment | Accepted; amended by ADR 0123 |
+| [0026](0026-official-game-day-inactives.md) | Current official game-day inactives; social reporting feeds deferred | Accepted; amended by ADR 0123 |
 | [0027](0027-two-layer-agent-editable-memory.md) | Two-layer agent-editable memory split by directive versus observation | Accepted |
 | [0028](0028-owner-setup-skill.md) | One resumable owner-setup skill covering connection and a minimal knowledge pass | Accepted |
 | [0029](0029-declared-reconciliation-tick.md) | One declared reconciliation tick owns schedule correctness | Accepted |
@@ -75,7 +75,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0059](0059-wake-procedure-in-a-skill.md) | The wake's procedure is a skill, and the wake file leaves ordinary turns | Accepted |
 | [0060](0060-frozen-specifications.md) | The specifications are frozen and the queue carries the obligations they held | Superseded by ADR 0073 |
 | [0061](0061-liveness-check-registered-by-the-deploy.md) | The liveness check is registered by the deploy, matched by the installation's name | Accepted |
-| [0062](0062-fantasy-data-tool-surface.md) | The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time | Accepted; amended by ADR 0096 and ADR 0120 |
+| [0062](0062-fantasy-data-tool-surface.md) | The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time | Accepted; amended by ADR 0096, ADR 0120 and ADR 0123 |
 | [0063](0063-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted; amended by ADR 0091 and ADR 0120 |
 | [0064](0064-repository-shipped-context-plugin.md) | A repository-shipped plugin carries what has to be in every prompt | Accepted |
 | [0065](0065-mechanics-core-in-context-modules-on-demand.md) | The mechanics core is in every prompt and the modules are read on demand | Accepted; amended by ADR 0085 and ADR 0098 |
@@ -112,7 +112,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0096](0096-depth-on-demand-and-moves-with-the-headlines.md) | Listed depth is read on demand, and NFL moves ride with the headlines | Accepted; amends ADR 0062; amended by ADR 0120 |
 | [0097](0097-estimated-pending-projection-updates.md) | ESPN's pending projection update may be estimated at its measured rate | Accepted; amended by ADR 0106 and ADR 0119 |
 | [0098](0098-agent-reads-rules-not-evidence.md) | The agent reads the handbook's rules, not how they were established | Accepted |
-| [0099](0099-value-against-the-weekly-starter-line.md) | Players are valued week by week against the league's starter line, over the league's own weeks | Accepted; amended by ADR 0123 |
+| [0099](0099-value-against-the-weekly-starter-line.md) | Players are valued week by week against the league's starter line, over the league's own weeks | Accepted; amended by ADR 0124 |
 | [0100](0100-roster-ranking-by-week-and-a-board-only-the-draft-saw.md) | Rosters are ranked by their best lineup in each remaining league week; the draft's board is refused once a game has kicked off since the draft | Accepted |
 | [0101](0101-owner-granted-approvals.md) | The owner grants deferred and standing authority in a record every turn sees, over a committed default stance | Accepted; amended by ADR 0108 |
 | [0102](0102-espn-cookies-outside-the-transcript.md) | The owner's ESPN cookies are installed before their message's turn and masked before any transcript write | Accepted |
@@ -120,22 +120,23 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0104](0104-polling-interval-paces-a-repeated-request.md) | ESPN's polling interval paces a repeated request, not the next page | Accepted |
 | [0105](0105-gpt-6-models.md) | The agent runs on GPT-6.1 Sol, and GPT-6 Luna writes the compaction summary | Accepted |
 | [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted; amended by ADR 0115 and ADR 0119 |
-| [0107](0107-weekly-roster-pass.md) | The weekly roster pass composes skills that also run alone, and its only state is the claims pending at ESPN | Accepted; amended by ADR 0123 |
+| [0107](0107-weekly-roster-pass.md) | The weekly roster pass composes skills that also run alone, and its only state is the claims pending at ESPN | Accepted; amended by ADR 0124 |
 | [0108](0108-reordering-approved-claims.md) | Reordering waiver claims the owner already approved needs no further approval | Accepted |
 | [0109](0109-the-http-librarys-own-user-agent.md) | Every ESPN and NFL.com read sends the HTTP library's own `User-Agent` | Accepted; amends ADR 0023 and ADR 0093 |
 | [0110](0110-reference-at-the-end-of-the-system-prompt.md) | The current fantasy reference sits at the end of the system prompt | Accepted; amends ADR 0012 and ADR 0075 |
-| [0111](0111-lineup-for-this-weeks-win-chance.md) | This week's lineup is also chosen for the chance of winning the matchup | Accepted; amended by ADR 0123 |
+| [0111](0111-lineup-for-this-weeks-win-chance.md) | This week's lineup is also chosen for the chance of winning the matchup | Accepted; amended by ADR 0124 |
 | [0112](0112-trade-jobs-bounded-by-the-deadline.md) | The trade deadline bounds the trade search and gets a search of its own | Accepted; amends ADR 0082 |
 | [0113](0113-a-projection-espn-does-not-publish-is-zero.md) | A projection ESPN does not publish is zero | Accepted; amends ADR 0011; amended by ADR 0122 |
-| [0114](0114-projection-recorder-in-every-installation.md) | The recorder runs in every installation, and the agent may read its history | Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117 |
+| [0114](0114-projection-recorder-in-every-installation.md) | The recorder runs in every installation, and the agent may read its history | Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117 and ADR 0123 |
 | [0115](0115-backup-estimate-on-espns-arithmetic.md) | A ruled-out starter's replacement is estimated on ESPN's projection arithmetic | Accepted; amends ADR 0106 |
 | [0116](0116-tool-descriptions-within-the-runtimes-limit.md) | A tool's description fits what the runtime passes to the model | Accepted |
-| [0117](0117-recorder-reads-espns-season-simulation.md) | The recorder reads ESPN's season simulation, and the agent may read what it kept | Accepted; amends ADR 0114 |
+| [0117](0117-recorder-reads-espns-season-simulation.md) | The recorder reads ESPN's season simulation, and the agent may read what it kept | Accepted; amends ADR 0114; amended by ADR 0123 |
 | [0118](0118-plugin-failures-page-on-a-run.md) | A context plugin failure pages on a run of three, from the plugin's own record | Accepted; amends ADR 0039 |
 | [0119](0119-post-game-estimate-from-the-steps-still-to-come.md) | The post-game estimate runs the update steps the history shows still to come | Accepted; supersedes ADR 0093 and amends ADR 0091, ADR 0097 and ADR 0106; amended by ADR 0121 |
 | [0120](0120-the-agent-and-its-suite.md) | The agent is a power user, and the system is its suite | Accepted; amends ADR 0004, ADR 0020, ADR 0045, ADR 0062, ADR 0063, and ADR 0096 |
 | [0121](0121-kickers-get-the-post-game-estimate.md) | Kickers get the post-game estimate | Accepted; amends ADR 0119 |
 | [0122](0122-a-pulled-week-shows-espns-earlier-figure.md) | A week ESPN pulled shows what ESPN projected before | Accepted; amends ADR 0113 |
-| [0123](0123-the-season-model-judges-a-decision.md) | A decision is judged by the change it makes to the season model's title odds, beside a simple method, and the agent explains it | Accepted; amends ADR 0099, ADR 0107, and ADR 0111 |
+| [0123](0123-the-recorder-keeps-the-weekly-injury-report.md) | The recorder keeps NFL.com's weekly injury report | Accepted; amends ADR 0025, ADR 0026, ADR 0062, ADR 0114 and ADR 0117 |
+| [0124](0124-the-season-model-judges-a-decision.md) | A decision is judged by the change it makes to the season model's title odds, beside a simple method, and the agent explains it | Accepted; amends ADR 0099, ADR 0107, and ADR 0111 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

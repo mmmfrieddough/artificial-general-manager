@@ -46,8 +46,11 @@ from .injuries import (
     Match,
     ReportState,
     Selection,
+    WeeklyFilings,
     find_players,
+    parse_weekly_filings,
     parse_weekly_report,
+    read_weekly_filings,
     read_weekly_report,
 )
 from .nfl_transactions import (
@@ -104,6 +107,7 @@ __all__ = [
     "SourceError",
     "SourceUnavailableError",
     "TaggedAthlete",
+    "WeeklyFilings",
     "current_state",
     "find_players",
     "games_for",
@@ -114,6 +118,7 @@ __all__ = [
     "parse_inactives",
     "parse_index",
     "parse_nfl_transactions",
+    "parse_weekly_filings",
     "parse_weekly_report",
     "read_current_inactives",
     "read_depth_chart",
@@ -121,5 +126,6 @@ __all__ = [
     "read_inactives",
     "read_index",
     "read_nfl_transactions",
+    "read_weekly_filings",
     "read_weekly_report",
 ]

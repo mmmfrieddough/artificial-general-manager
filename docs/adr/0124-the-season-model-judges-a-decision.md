@@ -1,4 +1,4 @@
-# ADR 0123: The season model judges a decision, and the agent explains it
+# ADR 0124: The season model judges a decision, and the agent explains it
 
 **Status:** Accepted; amends ADR 0099, ADR 0107, and ADR 0111
 **Date:** December 10, 2026

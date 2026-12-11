@@ -8,6 +8,7 @@ import logging
 import os
 import signal
 import sqlite3
+import sys
 import time
 from collections.abc import Callable
 from contextlib import closing
@@ -19,11 +20,13 @@ import httpx
 import pytest
 from espn_fantasy import CredentialProvider, EspnCredentials
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
+from fantasy_data import PageClient
 from fantasy_recorder import SIMULATION_EVERY, serve
 from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
     HISTORY_PATH_VARIABLE,
+    INJURY_REPORT,
     POLL_INTERVAL,
     REST_OF_SEASON,
     SEASON,
@@ -39,12 +42,19 @@ from fantasy_state import (
     read_credentials,
 )
 
+sys.path.append(
+    str(Path(__file__).resolve().parents[3] / "packages" / "fantasy-data" / "tests")
+)
+
+import fixtures
+
 pytestmark = pytest.mark.anyio
 
 YEAR = 2026
 LEAGUE = 9998887
 SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
 GAME_PATH = "/apis/v3/games/ffl"
+SCHEDULE_PATH = f"{GAME_PATH}/seasons/{YEAR}"
 TEMPLATE_PATH = f"{GAME_PATH}/seasons/{YEAR}/segments/0/leaguedefaults/3"
 LEAGUE_PATH = f"{GAME_PATH}/seasons/{YEAR}/segments/0/leagues/{LEAGUE}"
 OWNED = {"percentOwned": 99.6, "percentStarted": 97.1, "percentChange": 0.02}
@@ -87,11 +97,43 @@ def player(
     return {"player": fields}
 
 
+def schedule(*games: tuple[int, float]) -> dict[str, Any]:
+    """ESPN's NFL season schedule with a game in each week named, kicking off
+    that many seconds from now."""
+    now = time.time()
+    return {
+        "settings": {
+            "proTeams": [
+                {
+                    "id": 6,
+                    "abbrev": "Dal",
+                    "byeWeek": 10,
+                    "proGamesByScoringPeriod": {
+                        str(week): [
+                            {
+                                "id": 401_000 + week,
+                                "scoringPeriodId": week,
+                                "homeProTeamId": 21,
+                                "awayProTeamId": 6,
+                                "date": int((now + ahead) * 1000),
+                                "startTimeTBD": False,
+                                "validForLocking": True,
+                            }
+                        ]
+                        for week, ahead in games
+                    },
+                }
+            ]
+        }
+    }
+
+
 class Espn:
-    """The game endpoint, the league template and the league.
+    """The game endpoint, the NFL schedule, the league template and the league.
 
     Each template read takes the next of `templates`, and each league read the
-    next of `simulations`, a body or a status.
+    next of `simulations`, a body or a status. The schedule has no game ahead
+    unless one is given.
     """
 
     def __init__(
@@ -100,10 +142,12 @@ class Espn:
         week: int,
         templates: list[dict[str, Any] | int],
         simulations: list[dict[str, Any] | int] | None = None,
+        games: dict[str, Any] | None = None,
     ) -> None:
         self.week = week
         self.templates = templates
         self.simulations = simulations or []
+        self.games = games or schedule()
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -119,6 +163,8 @@ class Espn:
                     }
                 },
             )
+        if path == SCHEDULE_PATH:
+            return httpx.Response(200, json=self.games)
         queued = {TEMPLATE_PATH: self.templates, LEAGUE_PATH: self.simulations}
         if path in queued:
             body = queued[path].pop(0)
@@ -138,12 +184,40 @@ def connect(
         credentials=credentials,
         # No retry, so each queued answer answers one poll, and a burst no
         # test's polls outrun, so none waits on the rate.
-        policy=TransportPolicy(max_attempts=1, burst_requests=100),
+        policy=TransportPolicy(max_attempts=1, burst_requests=1000),
         transport=httpx.MockTransport(espn),
     )
 
 
-async def run(espn: Espn, *, polls: int = 1) -> list[float]:
+class Nfl:
+    """NFL.com's weekly injury report: each week's address serves the next of
+    its pages, a body or a status, and a week with none redirects to week 1's,
+    as a week NFL.com has not reached yet redirects to the current week's."""
+
+    def __init__(self, pages: dict[int, list[str | int]] | None = None) -> None:
+        self.pages = pages or {}
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        week = int(request.url.path.lower().rsplit("reg", 1)[1])
+        if week not in self.pages:
+            location = f"/injuries/league/{YEAR}/reg1"
+            return httpx.Response(302, headers={"Location": location})
+        page = self.pages[week].pop(0)
+        if isinstance(page, int):
+            return httpx.Response(page)
+        return httpx.Response(200, text=page)
+
+    def weeks(self) -> list[str]:
+        return [request.url.path for request in self.requests]
+
+
+def pages(nfl: Nfl) -> Callable[[], PageClient]:
+    return lambda: PageClient(httpx.AsyncClient(transport=httpx.MockTransport(nfl)))
+
+
+async def run(espn: Espn, *, polls: int = 1, nfl: Nfl | None = None) -> list[float]:
     """Serve `polls` polls, returning each wait between them."""
     waited: list[float] = []
 
@@ -153,6 +227,7 @@ async def run(espn: Espn, *, polls: int = 1) -> list[float]:
     await serve(
         anonymous=connect(espn),
         logged_in=connect(espn, read_credentials),
+        pages=pages(nfl or Nfl()),
         polls=polls,
         sleep=sleep,
     )
@@ -190,6 +265,16 @@ def rows(table: str, columns: str) -> list[tuple[Any, ...]]:
         return connection.execute(
             f"SELECT {columns} FROM {table} ORDER BY rowid"
         ).fetchall()
+
+
+def attempt_ids(source: str) -> list[int]:
+    with closing(sqlite3.connect(history_path())) as connection:
+        return [
+            attempt
+            for (attempt,) in connection.execute(
+                "SELECT id FROM attempts WHERE source = ? ORDER BY id", (source,)
+            )
+        ]
 
 
 def attempts(source: str) -> list[tuple[Any, ...]]:
@@ -286,23 +371,28 @@ async def test_only_what_changed_is_kept_again() -> None:
         ],
     )
     await run(espn, polls=3)
+    first, _, third = attempt_ids(TEMPLATE)
 
     # A record with no stat components is no projection.
     assert rows("projections", "attempt_id, player_id, split, week, stats") == [
-        (1, 10, WEEK, 18, '{"53":4.0}'),
-        (1, 11, WEEK, 18, None),
-        (1, 10, SEASON, None, None),
-        (1, 11, SEASON, None, None),
-        (1, 10, REST_OF_SEASON, None, None),
-        (1, 11, REST_OF_SEASON, None, None),
-        (3, 10, WEEK, 18, None),
+        (first, 10, WEEK, 18, '{"53":4.0}'),
+        (first, 11, WEEK, 18, None),
+        (first, 10, SEASON, None, None),
+        (first, 11, SEASON, None, None),
+        (first, 10, REST_OF_SEASON, None, None),
+        (first, 11, REST_OF_SEASON, None, None),
+        (third, 10, WEEK, 18, None),
     ]
     assert rows("players", "attempt_id, player_id, injury_status") == [
-        (1, 10, "ACTIVE"),
-        (1, 11, "ACTIVE"),
-        (3, 10, "OUT"),
+        (first, 10, "ACTIVE"),
+        (first, 11, "ACTIVE"),
+        (third, 10, "OUT"),
     ]
-    assert rows("ownership", "attempt_id, player_id") == [(1, 10), (1, 11), (3, 10)]
+    assert rows("ownership", "attempt_id, player_id") == [
+        (first, 10),
+        (first, 11),
+        (third, 10),
+    ]
     assert [changed for *_, changed in attempts(TEMPLATE)] == [10, 0, 3]
 
 
@@ -345,7 +435,7 @@ async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
     monkeypatch.setattr(
         fantasy_recorder,
         "serve",
-        lambda: serve(anonymous=connect(espn), sleep=sleep),
+        lambda: serve(anonymous=connect(espn), pages=pages(Nfl()), sleep=sleep),
     )
     stopping = asyncio.ensure_future(fantasy_recorder._until_stopped())
     await polled.wait()
@@ -381,6 +471,9 @@ async def test_a_bound_league_s_simulation_is_read_with_the_login_every_few_hour
         ],
     )
     await run(espn, polls=every + 1)
+    first_run, later_run = attempt_ids(SIMULATION)
+    # It comes on the poll its pace sets, after that poll's template read.
+    assert len([a for a in attempt_ids(TEMPLATE) if a < later_run]) == every + 1
 
     first, _ = espn.to(LEAGUE_PATH)
     assert dict(first.url.params) == {"view": "allon"}
@@ -389,43 +482,42 @@ async def test_a_bound_league_s_simulation_is_read_with_the_login_every_few_hour
     # The draft's run is kept once, and each later run whatever its figures.
     assert rows("simulations", "attempt_id, team_id, run, run_at, results") == [
         (
-            2,
+            first_run,
             1,
             CURRENT,
             1796546437.04,
             '{"championPct":0.32,"id":1,"playoffByePct":0.0,"playoffPct":1.0}',
         ),
         (
-            2,
+            first_run,
             2,
             CURRENT,
             1796546437.04,
             '{"championPct":0.68,"id":2,"playoffByePct":0.0,"playoffPct":1.0}',
         ),
         (
-            2,
+            first_run,
             1,
             DRAFT_DAY,
             1792303398.65,
             '{"championPct":0.5,"id":1,"playoffByePct":0.0,"playoffPct":1.0}',
         ),
         (
-            2,
+            first_run,
             2,
             DRAFT_DAY,
             1792303398.65,
             '{"championPct":0.5,"id":2,"playoffByePct":0.0,"playoffPct":1.0}',
         ),
-        # Each poll between kept only a template attempt.
         (
-            every + 3,
+            later_run,
             1,
             CURRENT,
             1796589000.0,
             '{"championPct":0.32,"id":1,"playoffByePct":0.0,"playoffPct":1.0}',
         ),
         (
-            every + 3,
+            later_run,
             2,
             CURRENT,
             1796589000.0,
@@ -485,3 +577,123 @@ async def test_a_restart_keeps_each_sources_pace() -> None:
 
     assert espn.to(LEAGUE_PATH) == []
     assert len(espn.to(TEMPLATE_PATH)) == 1
+
+
+LAMB_KEPT = (
+    '{"ceedee-lamb":["CeeDee Lamb","WR","Ankle",'
+    '"Limited Participation in Practice","Questionable"]}'
+)
+DAY = 86400
+
+
+def cowboys_filed(week: int) -> str:
+    """A week's page on which Dallas has filed and Philadelphia has not."""
+    return fixtures.page(
+        fixtures.DALLAS_PHILADELPHIA
+        + fixtures.club("Cowboys", fixtures.LAMB)
+        + fixtures.awaited("Eagles"),
+        week=week,
+    )
+
+
+async def test_each_club_s_filing_is_kept_for_every_week_with_a_kickoff_ahead() -> None:
+    espn = Espn(
+        week=14,
+        templates=[{"players": []}],
+        # Week 13's last game has kicked off and week 15's first is past the
+        # week ahead, so neither page is read.
+        games=schedule((13, -DAY), (14, 2 * DAY), (15, 9 * DAY)),
+    )
+    nfl = Nfl({14: [cowboys_filed(14)]})
+    await run(espn, nfl=nfl)
+
+    assert nfl.weeks() == [f"/injuries/league/{YEAR}/REG14"]
+    # A club yet to file is kept as nothing, so even a later filing of nobody
+    # differs from it.
+    assert rows("injury_reports", "season, week, club, filing") == [
+        (YEAR, 14, "DAL", LAMB_KEPT),
+        (YEAR, 14, "PHI", None),
+    ]
+    assert attempts(INJURY_REPORT) == [
+        ("read", None, YEAR, '{"weeks": {"14": "published"}}', 1, 2)
+    ]
+
+
+async def test_a_week_not_reached_yet_keeps_nothing_and_a_new_filing_is_kept() -> None:
+    espn = Espn(
+        week=14,
+        templates=[{"players": []}, {"players": []}],
+        games=schedule((14, DAY), (15, 5 * DAY)),
+    )
+    brown = fixtures.row(
+        player="A.J. Brown",
+        slug="aj-brown",
+        position="WR",
+        injury="Hamstring",
+        practice="",
+        game="Out",
+    )
+    both_filed = fixtures.page(
+        fixtures.DALLAS_PHILADELPHIA
+        + fixtures.club("Cowboys", fixtures.LAMB)
+        + fixtures.club("Eagles", brown),
+        week=14,
+    )
+    nfl = Nfl({14: [cowboys_filed(14), both_filed]})
+    await run(espn, polls=2, nfl=nfl)
+    first_read, second_read = attempt_ids(INJURY_REPORT)
+
+    # Week 15's address redirects to another week's until NFL.com reaches it,
+    # and the page it leads to is not downloaded.
+    assert nfl.weeks() == 2 * [
+        f"/injuries/league/{YEAR}/REG14",
+        f"/injuries/league/{YEAR}/REG15",
+    ]
+    assert rows("injury_reports", "attempt_id, week, club, filing") == [
+        (first_read, 14, "DAL", LAMB_KEPT),
+        (first_read, 14, "PHI", None),
+        (
+            second_read,
+            14,
+            "PHI",
+            '{"aj-brown":["A.J. Brown","WR","Hamstring","","Out"]}',
+        ),
+    ]
+    scope = '{"weeks": {"14": "published", "15": "not_published"}}'
+    assert attempts(INJURY_REPORT) == [
+        ("read", None, YEAR, scope, 1, 2),
+        ("read", None, YEAR, scope, 2, 1),
+    ]
+
+
+async def test_with_no_kickoff_ahead_the_report_is_not_due_and_no_page_is_read() -> (
+    None
+):
+    espn = Espn(week=18, templates=[{"players": []}], games=schedule((18, -DAY)))
+    nfl = Nfl({18: [cowboys_filed(18)]})
+    await run(espn, nfl=nfl)
+
+    assert nfl.requests == []
+    assert attempts(INJURY_REPORT) == [("not_due", None, None, None, None, 0)]
+
+
+async def test_a_page_that_fails_or_is_not_the_report_fails_the_read(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    espn = Espn(
+        week=14,
+        templates=[{"players": []}, {"players": []}],
+        games=schedule((14, DAY)),
+    )
+    nfl = Nfl({14: [503, fixtures.NOT_THE_REPORT]})
+    await run(espn, polls=2, nfl=nfl)
+
+    assert [(outcome, failure) for outcome, failure, *_ in attempts(INJURY_REPORT)] == [
+        ("failed", "transport"),
+        ("failed", "unreadable"),
+    ]
+    assert warnings(caplog) == [
+        ("read failed", INJURY_REPORT),
+        ("read failed", INJURY_REPORT),
+    ]
+    assert rows("injury_reports", "week") == []

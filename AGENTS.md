@@ -53,7 +53,7 @@ would otherwise be brittle rules to write and maintain.
 
 Parts of the project were built before this was written down, and not all of
 them follow it. One that does not is neither an example to follow nor an excuse
-to keep deviating: build new work to this. ADR 0120 and ADR 0123 record these
+to keep deviating: build new work to this. ADR 0120 and ADR 0124 record these
 decisions.
 
 ## Commands

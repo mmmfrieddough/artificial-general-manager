@@ -31,6 +31,10 @@ SIMULATION = "simulation"
 """The source reading ESPN's simulation of the bound league's season, with the
 installation's login: each team's results from the latest run and the draft's."""
 
+INJURY_REPORT = "injury_report"
+"""The source reading NFL.com's weekly injury report, with no login: each
+club's filing, word for word."""
+
 type Run = Literal["current", "draft_day"]
 CURRENT: Run = "current"
 DRAFT_DAY: Run = "draft_day"
@@ -42,7 +46,9 @@ SEASON: Split = "season"
 REST_OF_SEASON: Split = "rest_of_season"
 """ESPN's own rest-of-season record."""
 
-type Outcome = Literal["read", "failed"]
+type Outcome = Literal["read", "not_due", "failed"]
+"""`not_due` is a source with nothing to read yet, such as the injury report
+out of season."""
 
 MIGRATIONS = (
     (
@@ -116,6 +122,21 @@ MIGRATIONS = (
             ON simulations (season, league_id, team_id, run, attempt_id)
         """,
     ),
+    (
+        """
+        CREATE TABLE injury_reports (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            week       INTEGER NOT NULL,
+            club       TEXT NOT NULL,
+            filing     TEXT
+        )
+        """,
+        """
+        CREATE INDEX injury_reports_club
+            ON injury_reports (season, week, club, attempt_id)
+        """,
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -133,6 +154,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     ),
     "ownership": (("season", "player_id"), ("ownership",)),
     "simulations": (("season", "league_id", "team_id", "run"), ("run_at", "results")),
+    "injury_reports": (("season", "week", "club"), ("filing",)),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
@@ -206,13 +228,13 @@ class SimulationChange:
 @dataclass(frozen=True, slots=True)
 class SourceState:
     source: str
-    first: float
-    """The first attempt, whatever came of it."""
-
     latest: float
     """The latest attempt, whatever came of it."""
 
     last_read: float | None
+    due_since: float | None
+    """The first attempt since the source was last not due, whatever came of
+    it, and nothing while it is not due."""
 
 
 class SqliteHistory:
@@ -465,9 +487,13 @@ class SqliteHistory:
         return tuple(
             SourceState(*row)
             for row in self._connection.execute(
-                "SELECT source, MIN(finished_at), MAX(finished_at),"
-                " MAX(CASE WHEN outcome = 'read' THEN finished_at END)"
-                " FROM attempts GROUP BY source ORDER BY source"
+                "WITH not_due AS (SELECT source, MAX(id) AS id FROM attempts"
+                "  WHERE outcome = 'not_due' GROUP BY source)"
+                " SELECT a.source, MAX(a.finished_at),"
+                " MAX(CASE WHEN a.outcome = 'read' THEN a.finished_at END),"
+                " MIN(CASE WHEN a.id > COALESCE(n.id, 0) THEN a.finished_at END)"
+                " FROM attempts a LEFT JOIN not_due n ON n.source = a.source"
+                " GROUP BY a.source ORDER BY a.source"
             )
         )
 

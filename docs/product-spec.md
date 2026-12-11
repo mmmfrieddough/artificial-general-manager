@@ -1977,7 +1977,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   publication-window checks, initially around 4:15 p.m., 5:30 p.m., and
   7:00 p.m. Eastern, and compared by normalized-content hash. The runtime does
   not encode every practice-report calendar permutation merely to reduce this
-  small request count.
+  small request count. The recorder reads the page every five minutes as well,
+  for each week with a game in the next seven days, and keeps each club's
+  filing where it changed.
 - The current NFL.com inactive publication is initially
   refreshed approximately 95, 85, and 75 minutes before each distinct
   authoritative kickoff. Identical requests are coalesced through shared

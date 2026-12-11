@@ -737,22 +737,27 @@ installation's history of what its sources said (ADR 0114).
 
 Responsibilities:
 
-- import and call `espn-fantasy` and `fantasy-state` directly; it does not
-  call MCP;
+- import and call `espn-fantasy`, `fantasy-data` and `fantasy-state` directly;
+  it does not call MCP;
 - read each source on its own, at its own pace, with its own error handling,
   so one failing never stops another;
-- keep every attempt, as read or failed, and each value a read gave where it
-  is the first for its key or differs from the last kept for it, with the
-  attempt that first saw it, exactly as the source gave it;
+- keep every attempt, as read, failed, or not due, and each value a read gave
+  where it is the first for its key or differs from the last kept for it, with
+  the attempt that first saw it, exactly as the source gave it;
 - every five minutes, from ESPN's PPR league template, with no login, read
   each player's projected stat lines for every week from the current one to
   the last projected, for the season and for the rest of the season, his
   details, and ESPN's ownership across every league;
 - every three hours, for the bound league, with the installation's login, read
   ESPN's season simulation: each team's results from the latest run and from
-  the draft's, with when ESPN ran each; and
-- read through the shared HTTP adapter with no read cache, so every read asks
-  ESPN and nothing it reads reaches `observations` (§6.3).
+  the draft's, with when ESPN ran each;
+- every five minutes, with no login, read NFL.com's weekly injury report for
+  each week with a game kicking off in the next seven days, keeping each
+  club's filing word for word, and keep the attempt as not due when no week
+  has one (ADR 0123); and
+- read ESPN through the shared HTTP adapter and NFL.com through
+  `fantasy-data`'s page client, neither with a read cache, so every read asks
+  its source and nothing it reads reaches `observations` (§6.3).
 
 It polls from the moment an installation starts, bound or not, since the
 template needs no league, and the simulation waits for one. A failed read is
@@ -771,7 +776,7 @@ espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-state composition
 fantasy-data-mcp ───imports──> fantasy-data + fantasy-state composition
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
-fantasy-recorder ──imports──> espn-fantasy + fantasy-state
+fantasy-recorder ──imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-state ────imports──> espn-fantasy + fantasy-engine
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine
@@ -1292,8 +1297,9 @@ question about a week that has passed are not. The logical model includes:
   on it and it must not be what fills a disk.
 - the history: every attempt each of Fantasy Recorder's sources made, and
   each value a source gave where it changed: a player's projected stat lines,
-  his details and his ownership, and each team's results from ESPN's season
-  simulation (§3.17).
+  his details and his ownership, each team's results from ESPN's season
+  simulation, and each club's filing on NFL.com's weekly injury report
+  (§3.17).
   It is a file of its own, written only by the recorder and read by ESPN
   Fantasy MCP and the health collector. It belongs with the durable half and is
   not capped: it grows all season, about 200 MB in a season's first 67 days,
@@ -1547,8 +1553,11 @@ part of the ESPN Fantasy league API.
 
 During active game weeks, the compact weekly NFL.com page is fetched on demand
 and at fixed checks hourly from 3:15 p.m. to 9:15 p.m. Eastern. Each watched
-player's row is compared with the last one read. The runtime does not encode
+player's row is compared with the last one read. The checks do not encode
 every practice-report day/deadline permutation for this small request count.
+The recorder reads the page every five minutes as well, for each week with a
+game in the next seven days, and keeps each club's filing where it changed
+(§3.17).
 
 The current inactive publication is read when a turn's reference is assembled
 or a tool asks for it, and wakes nothing (ADR 0103). Shared refresh
