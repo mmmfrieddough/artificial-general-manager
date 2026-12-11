@@ -118,6 +118,9 @@ class Overrides:
     """Whether a player plays, by player id and week, in place of his
     designation. Playing gives no game to a player whose club has none."""
 
+    lineups: Mapping[tuple[int, int], frozenset[int]] = field(default_factory=dict)
+    """A team's starters, by team id and week, in place of its best lineup."""
+
     chances: Mapping[tuple[int, int], float] = field(default_factory=dict)
     """A team's chance of winning its matchup, by matchup period and team id."""
 
@@ -166,6 +169,7 @@ class TeamWeek:
     team_id: int
     week: int
     starters: tuple[PlayerWeek, ...]
+    set: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,10 +269,21 @@ def _check(reads: SeasonReads, overrides: Overrides) -> None:
             raise ValueError(f"week {week} is not one the model plays out")
         if player_id not in known:
             raise ValueError(f"player {player_id} is on no roster, as read or as set")
+    for _, week in overrides.lineups:
+        if week not in weeks:
+            raise ValueError(f"week {week} is not one the model plays out")
     in_league = {team.team_id for team in reads.teams}
-    for team_id in overrides.rosters.values():
+    for team_id in (
+        *overrides.rosters.values(),
+        *(team_id for team_id, _ in overrides.lineups),
+    ):
         if team_id is not None and team_id not in in_league:
             raise ValueError(f"team {team_id} is not in this league")
+
+
+def _locked(player_id: int, game: PlayerGame | None, now: datetime) -> bool:
+    lock = player_locks({player_id: game}, now=now)[player_id]
+    return lock.state is LockState.LOCKED
 
 
 def _move_waits(reads: SeasonReads, player: Player, week: int) -> bool:
@@ -280,8 +295,7 @@ def _move_waits(reads: SeasonReads, player: Player, week: int) -> bool:
         scoring_period=week,
         locked=week == reads.league.current_scoring_period and player.roster_locked,
     )
-    lock = player_locks({player.player_id: game}, now=reads.now)[player.player_id]
-    return lock.state is LockState.LOCKED
+    return _locked(player.player_id, game, reads.now)
 
 
 def _rosters(
@@ -379,18 +393,43 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
     return tuple(players)
 
 
-def _lineups(reads: SeasonReads, players: Sequence[PlayerWeek]) -> tuple[TeamWeek, ...]:
-    """Each team's highest-projected lineup in each week, before kickoff."""
+def _lineups(
+    reads: SeasonReads, players: Sequence[PlayerWeek], overrides: Overrides
+) -> tuple[TeamWeek, ...]:
+    """Each team's highest-projected lineup in each week, before kickoff, or the
+    starters set in its place. A player whose game has locked keeps the seat he
+    has either way, and a starter set who is not on the team that week does not
+    start."""
     held: dict[tuple[int, int], list[PlayerWeek]] = {}
     for player in players:
         held.setdefault((player.team_id, player.week), []).append(player)
+    starting = reads.league.roster.starting_slot_counts
+    named: dict[int, set[int]] = {}
+    on_team: dict[int, set[int]] = {}
     lineups = []
     for week in played_out_weeks(reads.schedule):
         for team in reads.teams:
             roster = held.get((team.team_id, week), [])
+            fixed = overrides.lineups.get((team.team_id, week))
+            if fixed is not None:
+                named.setdefault(team.team_id, set()).update(fixed)
+                on_team.setdefault(team.team_id, set()).update(
+                    player.player.player_id for player in roster
+                )
+                starters = tuple(
+                    player
+                    for player in roster
+                    if (
+                        player.slot in starting
+                        if _locked(player.player.player_id, player.game, reads.now)
+                        else player.player.player_id in fixed
+                    )
+                )
+                lineups.append(TeamWeek(team.team_id, week, starters, set=True))
+                continue
             # The optimizer refuses a roster with nobody on it.
             if not roster:
-                lineups.append(TeamWeek(team.team_id, week, ()))
+                lineups.append(TeamWeek(team.team_id, week, (), set=False))
                 continue
             best = optimize_current_lineup(
                 [
@@ -411,7 +450,13 @@ def _lineups(reads: SeasonReads, players: Sequence[PlayerWeek]) -> tuple[TeamWee
             starters = tuple(
                 by_id[placement.player_id] for placement in best.placements
             )
-            lineups.append(TeamWeek(team.team_id, week, starters))
+            lineups.append(TeamWeek(team.team_id, week, starters, set=False))
+    for team_id, players_named in named.items():
+        if missing := sorted(players_named - on_team[team_id]):
+            raise ValueError(
+                f"player {missing[0]} is not on team {team_id} in any week its"
+                " lineup is set for"
+            )
     return tuple(lineups)
 
 
@@ -445,7 +490,7 @@ def season_stages(
         raise ValueError(f"no roster was read for team {unread[0]}")
     _check(reads, given)
     players = _players(reads, given)
-    lineups = _lineups(reads, players)
+    lineups = _lineups(reads, players, given)
     scores = _scores(reads, lineups)
 
     current = schedule.current_matchup_period

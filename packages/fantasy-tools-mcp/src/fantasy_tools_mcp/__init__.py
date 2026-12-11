@@ -539,6 +539,15 @@ class SetRoster:
 
 
 @dataclass(frozen=True)
+class SetLineup:
+    __pydantic_config__ = FORBID_EXTRA
+
+    team_id: int
+    starters: tuple[int, ...] | None = None
+    weeks: Weeks | None = None
+
+
+@dataclass(frozen=True)
 class SetProjection:
     __pydantic_config__ = FORBID_EXTRA
 
@@ -599,6 +608,7 @@ class LineupRow:
     team_id: int
     week: int
     starters: tuple[int, ...]
+    set: bool
     expected: float
     spread: float
 
@@ -1952,7 +1962,7 @@ def _bids(
 
 
 LEFT_OUT = (
-    "Every team starts its highest-projected lineup in every week.",
+    "Every team starts its highest-projected lineup in every week none is set.",
     "Rosters change only where set: no team picks up, drops or trades on its own.",
     "No injury beyond what ESPN's projections already carry.",
     "Each team's score is independent of every other team's.",
@@ -3675,6 +3685,20 @@ def build_server(
                 ),
             ),
         ] = None,
+        lineups: Annotated[
+            Sequence[SetLineup] | None,
+            Field(
+                description=(
+                    "A team's starters in place of its best lineup, in the"
+                    " `weeks` named or every week still to be played, and the"
+                    " lineup it has set now where `starters` is omitted. Taken as"
+                    " given: whether the league would let that lineup be set is"
+                    " not checked. A player whose game has locked keeps the seat"
+                    " he has, and a starter not on the team that week does not"
+                    " start."
+                ),
+            ),
+        ] = None,
         matchups: Annotated[
             Sequence[SetMatchup] | None,
             Field(
@@ -3702,7 +3726,8 @@ def build_server(
                 description=(
                     "Stages to return beside the odds. `players`: each player's"
                     " projection, spread, and whether he plays and starts."
-                    " `lineups`: each team's starters, expected score and spread."
+                    " `lineups`: each team's starters, whether they were set, and"
+                    " their expected score and spread."
                     " `games`: each regular-season matchup still to be played."
                     " `season`: each team's win totals, expected points, and"
                     " chance of each place and of coming through each playoff"
@@ -3763,14 +3788,15 @@ def build_server(
         scores so far instead.
 
         A set value replaces only what it names, and every later stage follows
-        from it: rosters, projections and who plays decide each team's lineup,
-        lineups decide its score, scores decide each matchup's chance, and
-        matchups decide the season.
+        from it: rosters, projections and who plays decide each team's best
+        lineup unless one is set, lineups decide its score, scores decide each
+        matchup's chance, and matchups decide the season.
 
         Each chance carries `error`, its sampling error from the run count
         alone. `left_out` is what the model does not simulate; say so where it
-        bears on an answer. A player on no roster as read or as set, a week not
-        still to be played, or a matchup its team cannot still play is refused.
+        bears on an answer. A player on no roster as read or as set, a starter
+        never on the team that sets him, a week not still to be played, or a
+        matchup its team cannot still play is refused.
         """
         installation = read_installation()
         league = await league_of(installation)
@@ -3810,6 +3836,10 @@ def build_server(
         def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
             return every_week if named is None else named
 
+        as_set = {
+            roster.team_id: _set_lineup(roster, league.roster.starting_slot_counts)
+            for roster in held
+        }
         overrides = Overrides(
             rosters=_once(
                 (
@@ -3834,6 +3864,21 @@ def build_server(
                     for week in weeks_of(one.weeks)
                 ),
                 "whether a player plays, for player and week",
+            ),
+            lineups=_once(
+                (
+                    (
+                        (one.team_id, week),
+                        frozenset(
+                            as_set.get(one.team_id, ())
+                            if one.starters is None
+                            else one.starters
+                        ),
+                    )
+                    for one in lineups or ()
+                    for week in weeks_of(one.weeks)
+                ),
+                "a lineup for team and week",
             ),
             chances=_once(
                 (
@@ -3915,15 +3960,16 @@ def build_server(
                 for player in stages.players
                 if player.team_id in selected and player.week in shown_weeks
             )
-        lineups = None
+        lineup_rows = None
         if "lineups" in wanted:
-            lineups = tuple(
+            lineup_rows = tuple(
                 LineupRow(
                     team_id=lineup.team_id,
                     week=lineup.week,
                     starters=tuple(
                         player.player.player_id for player in lineup.starters
                     ),
+                    set=lineup.set,
                     expected=round(projected_points(starters), 1),
                     spread=round(lineup_spread(starters), 1),
                 )
@@ -4011,7 +4057,7 @@ def build_server(
             ),
             left_out=LEFT_OUT,
             players=players,
-            lineups=lineups,
+            lineups=lineup_rows,
             games=games,
             season=season_rows,
             paths=paths,

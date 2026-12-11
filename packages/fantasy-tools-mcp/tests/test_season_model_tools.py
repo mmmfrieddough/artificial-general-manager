@@ -173,6 +173,45 @@ def test_a_player_dropped_and_one_picked_up_change_the_lineup_from_that_week() -
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_set_lineup_starts_whom_it_names_and_says_it_was_set() -> None:
+    report = call(
+        lineups=[{"team_id": TEAM_ID, "starters": [101, 104], "weeks": [5]}],
+        detail=["lineups"],
+        weeks=[5, 6],
+    )
+
+    lineups = {row["week"]: row for row in report["lineups"]}
+    assert (set(lineups[5]["starters"]), lineups[5]["set"]) == ({101, 104}, True)
+    assert lineups[5]["expected"] == pytest.approx(
+        round(weekly(300.0) + weekly(100.0), 1)
+    )
+    assert not lineups[6]["set"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_lineup_left_as_set_starts_the_players_espn_shows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Player 104 in the flex seat and player 103, projected higher, on the
+    bench."""
+    swapped = {103: league_fixture.BENCH, 104: league_fixture.FLEX}
+    monkeypatch.setitem(
+        league_fixture.ROSTERS,
+        TEAM_ID,
+        [
+            (swapped.get(entry["id"], slot), entry)
+            for slot, entry in league_fixture.ROSTERS[TEAM_ID]
+        ],
+    )
+
+    as_set = call(lineups=[{"team_id": TEAM_ID}], detail=["lineups"], weeks=[5])
+    best = call(detail=["lineups"], weeks=[5])
+
+    assert set(as_set["lineups"][0]["starters"]) == {101, 102, 104}
+    assert set(best["lineups"][0]["starters"]) == {101, 102, 103}
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_team_s_path_is_who_it_meets_in_each_playoff_round() -> None:
     report = call(detail=["paths"])
 
@@ -200,6 +239,7 @@ def test_one_seed_and_run_count_give_the_same_answer() -> None:
         ({"team_ids": [7]}, "team 7 is not in this league"),
         ({"rosters": [{"player_id": 300, "team_id": 7}]}, "team 7 is not in this"),
         ({"rosters": [{"player_id": 101}]}, "Field required"),
+        ({"lineups": [{"team_id": 7}]}, "team 7 is not in this league"),
         (
             {"matchups": [{"team_id": TEAM_ID, "matchup_period": 9, "win_chance": 1}]},
             "no matchup still to be played",
