@@ -136,7 +136,7 @@ class PageClient:
             raise SourceUnavailableError(
                 operation, "the provider could not be reached"
             ) from None
-        if response.is_redirect:
+        if response.has_redirect_location:
             raise Redirected(operation, response.headers["location"])
         if response.status_code != httpx.codes.OK:
             raise SourceUnavailableError(

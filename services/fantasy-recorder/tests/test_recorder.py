@@ -8,6 +8,7 @@ import logging
 import os
 import signal
 import sqlite3
+import sys
 import time
 from collections.abc import Callable
 from contextlib import closing
@@ -40,6 +41,12 @@ from fantasy_state import (
     open_history,
     read_credentials,
 )
+
+sys.path.append(
+    str(Path(__file__).resolve().parents[3] / "packages" / "fantasy-data" / "tests")
+)
+
+import fixtures
 
 pytestmark = pytest.mark.anyio
 
@@ -184,24 +191,22 @@ def connect(
 
 class Nfl:
     """NFL.com's weekly injury report: each week's address serves the next of
-    its pages, keeping the last, and a week with none redirects to the current
-    week's, as a week NFL.com has not reached yet does."""
+    its pages, a body or a status, and a week with none redirects to week 1's,
+    as a week NFL.com has not reached yet redirects to the current week's."""
 
-    def __init__(self, *, current: int, pages: dict[int, list[str]]) -> None:
-        self.current = current
-        self.pages = pages
+    def __init__(self, pages: dict[int, list[str | int]] | None = None) -> None:
+        self.pages = pages or {}
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         week = int(request.url.path.lower().rsplit("reg", 1)[1])
-        queue = self.pages.get(week)
-        if not queue:
-            location = f"/injuries/league/{YEAR}/reg{self.current}"
+        if week not in self.pages:
+            location = f"/injuries/league/{YEAR}/reg1"
             return httpx.Response(302, headers={"Location": location})
-        page = queue.pop(0) if len(queue) > 1 else queue[0]
-        if page.isdigit():
-            return httpx.Response(int(page))
+        page = self.pages[week].pop(0)
+        if isinstance(page, int):
+            return httpx.Response(page)
         return httpx.Response(200, text=page)
 
     def weeks(self) -> list[str]:
@@ -209,45 +214,7 @@ class Nfl:
 
 
 def pages(nfl: Nfl) -> Callable[[], PageClient]:
-    return lambda: PageClient(
-        httpx.AsyncClient(transport=httpx.MockTransport(nfl), follow_redirects=False)
-    )
-
-
-def club(abbreviation: str, nickname: str, *rows: str) -> tuple[str, str, str]:
-    """A club on the page with a table of these rows, which may be none."""
-    return abbreviation, nickname, "<table>" + "".join(rows) + "</table>"
-
-
-def awaited(abbreviation: str, nickname: str) -> tuple[str, str, str]:
-    return abbreviation, nickname, ""
-
-
-def report(week: int, *clubs: tuple[str, str, str]) -> str:
-    """NFL.com's page for `week`, reduced to what the report's parser keys on."""
-    strip = "".join(
-        f'<span class="nfl-c-matchup-strip__team-abbreviation">{abbreviation}</span>'
-        f'<a class="nfl-c-matchup-strip__team-fullname">{nickname}</a>'
-        for abbreviation, nickname, _ in clubs
-    )
-    filings = "".join(
-        f'<div class="d3-o-section-sub-title"><span>{nickname}</span></div>{table}'
-        for _, nickname, table in clubs
-    )
-    return (
-        f'<select><option value="/injuries/league/{YEAR}/reg{week}" selected>'
-        "</option></select>"
-        f'<div class="nfl-o-injury-report__wrap">{strip}{filings}</div>'
-    )
-
-
-def row(slug: str, name: str, *cells: str) -> str:
-    """A player's row: position, injury, practice and game status."""
-    return (
-        f'<tr><td><a href="/players/{slug}/">{name}</a></td>'
-        + "".join(f"<td>{cell}</td>" for cell in cells)
-        + "</tr>"
-    )
+    return lambda: PageClient(httpx.AsyncClient(transport=httpx.MockTransport(nfl)))
 
 
 async def run(espn: Espn, *, polls: int = 1, nfl: Nfl | None = None) -> list[float]:
@@ -260,7 +227,7 @@ async def run(espn: Espn, *, polls: int = 1, nfl: Nfl | None = None) -> list[flo
     await serve(
         anonymous=connect(espn),
         logged_in=connect(espn, read_credentials),
-        pages=pages(nfl or Nfl(current=1, pages={})),
+        pages=pages(nfl or Nfl()),
         polls=polls,
         sleep=sleep,
     )
@@ -468,9 +435,7 @@ async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
     monkeypatch.setattr(
         fantasy_recorder,
         "serve",
-        lambda: serve(
-            anonymous=connect(espn), pages=pages(Nfl(current=1, pages={})), sleep=sleep
-        ),
+        lambda: serve(anonymous=connect(espn), pages=pages(Nfl()), sleep=sleep),
     )
     stopping = asyncio.ensure_future(fantasy_recorder._until_stopped())
     await polled.wait()
@@ -614,19 +579,21 @@ async def test_a_restart_keeps_each_sources_pace() -> None:
     assert len(espn.to(TEMPLATE_PATH)) == 1
 
 
-LAMB = row(
-    "ceedee-lamb",
-    "CeeDee Lamb",
-    "WR",
-    "Ankle",
-    "Limited Participation in Practice",
-    "Questionable",
-)
 LAMB_KEPT = (
     '{"ceedee-lamb":["CeeDee Lamb","WR","Ankle",'
     '"Limited Participation in Practice","Questionable"]}'
 )
 DAY = 86400
+
+
+def cowboys_filed(week: int) -> str:
+    """A week's page on which Dallas has filed and Philadelphia has not."""
+    return fixtures.page(
+        fixtures.DALLAS_PHILADELPHIA
+        + fixtures.club("Cowboys", fixtures.LAMB)
+        + fixtures.awaited("Eagles"),
+        week=week,
+    )
 
 
 async def test_each_club_s_filing_is_kept_for_every_week_with_a_kickoff_ahead() -> None:
@@ -637,12 +604,7 @@ async def test_each_club_s_filing_is_kept_for_every_week_with_a_kickoff_ahead() 
         # week ahead, so neither page is read.
         games=schedule((13, -DAY), (14, 2 * DAY), (15, 9 * DAY)),
     )
-    nfl = Nfl(
-        current=14,
-        pages={
-            14: [report(14, club("DAL", "Cowboys", LAMB), awaited("PHI", "Eagles"))]
-        },
-    )
+    nfl = Nfl({14: [cowboys_filed(14)]})
     await run(espn, nfl=nfl)
 
     assert nfl.weeks() == [f"/injuries/league/{YEAR}/REG14"]
@@ -663,15 +625,26 @@ async def test_a_week_not_reached_yet_keeps_nothing_and_a_new_filing_is_kept() -
         templates=[{"players": []}, {"players": []}],
         games=schedule((14, DAY), (15, 5 * DAY)),
     )
-    first = report(14, club("DAL", "Cowboys", LAMB), awaited("PHI", "Eagles"))
-    brown = row("aj-brown", "A.J. Brown", "WR", "Hamstring", "", "Out")
-    filed = report(14, club("DAL", "Cowboys", LAMB), club("PHI", "Eagles", brown))
-    nfl = Nfl(current=14, pages={14: [first, filed]})
+    brown = fixtures.row(
+        player="A.J. Brown",
+        slug="aj-brown",
+        position="WR",
+        injury="Hamstring",
+        practice="",
+        game="Out",
+    )
+    both_filed = fixtures.page(
+        fixtures.DALLAS_PHILADELPHIA
+        + fixtures.club("Cowboys", fixtures.LAMB)
+        + fixtures.club("Eagles", brown),
+        week=14,
+    )
+    nfl = Nfl({14: [cowboys_filed(14), both_filed]})
     await run(espn, polls=2, nfl=nfl)
     first_read, second_read = attempt_ids(INJURY_REPORT)
 
-    # Week 15's address redirects to week 14's until NFL.com reaches it, and
-    # the page it leads to is not downloaded again.
+    # Week 15's address redirects to another week's until NFL.com reaches it,
+    # and the page it leads to is not downloaded.
     assert nfl.weeks() == 2 * [
         f"/injuries/league/{YEAR}/REG14",
         f"/injuries/league/{YEAR}/REG15",
@@ -697,7 +670,7 @@ async def test_with_no_kickoff_ahead_the_report_is_not_due_and_no_page_is_read()
     None
 ):
     espn = Espn(week=18, templates=[{"players": []}], games=schedule((18, -DAY)))
-    nfl = Nfl(current=18, pages={18: [report(18, club("DAL", "Cowboys", LAMB))]})
+    nfl = Nfl({18: [cowboys_filed(18)]})
     await run(espn, nfl=nfl)
 
     assert nfl.requests == []
@@ -713,7 +686,7 @@ async def test_a_page_that_fails_or_is_not_the_report_fails_the_read(
         templates=[{"players": []}, {"players": []}],
         games=schedule((14, DAY)),
     )
-    nfl = Nfl(current=14, pages={14: ["503", "<html><body>Not found</body></html>"]})
+    nfl = Nfl({14: [503, fixtures.NOT_THE_REPORT]})
     await run(espn, polls=2, nfl=nfl)
 
     assert [(outcome, failure) for outcome, failure, *_ in attempts(INJURY_REPORT)] == [

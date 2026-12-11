@@ -157,7 +157,6 @@ class _ReportParser(HTMLParser):
         # The season and week selectors mark the address of the page actually
         # served, which is not the one asked for when it redirected.
         self.selected: set[str] = set()
-        self.saw_filing = False
         self.headings: list[str] = []
         self.filed: list[str] = []
         self.teams_awaited: list[str] = []
@@ -198,7 +197,6 @@ class _ReportParser(HTMLParser):
             if self._team is not None:
                 self._club = self._team
                 self._club_depth = self._depth
-                self.saw_filing = True
                 self.filed.append(self._team)
                 self._team = None
         elif tag == "tr" and self._filing():
@@ -375,7 +373,7 @@ def parse_weekly_report(
     return InjuryReport(
         season=season,
         week=week,
-        state=ReportState.PUBLISHED if parser.saw_filing else ReportState.NOT_PUBLISHED,
+        state=ReportState.PUBLISHED if parser.filed else ReportState.NOT_PUBLISHED,
         observed_at=observed_at,
         age=age,
         rows=rows,
@@ -418,7 +416,7 @@ def parse_weekly_filings(document: str, *, season: int, week: int) -> WeeklyFili
         name, position, injury, practice, game = cells
         filed[club][slug or name] = (name, position, injury, practice, game)
     return WeeklyFilings(
-        ReportState.PUBLISHED if parser.saw_filing else ReportState.NOT_PUBLISHED,
+        ReportState.PUBLISHED if parser.filed else ReportState.NOT_PUBLISHED,
         {club: filed.get(club) for club in parser.headings},
     )
 

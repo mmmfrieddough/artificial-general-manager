@@ -174,14 +174,13 @@ async def _attempt(
         outcome = {"outcome": "not_due"}
     except Exception as failure:
         # Whatever it is, so that a failed read never stops the polling.
+        kind = _failure(failure)
         _logger.warning(
             "read failed",
-            exc_info=not isinstance(
-                failure, EspnTransportError | SourceUnavailableError | Unreadable
-            ),
+            exc_info=kind == "error",
             extra={"source": source, "detail": repr(failure)},
         )
-        outcome = {"outcome": "failed", "failure": _failure(failure)}
+        outcome = {"outcome": "failed", "failure": kind}
     else:
         outcome = {
             "outcome": "read",
