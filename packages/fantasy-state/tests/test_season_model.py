@@ -52,6 +52,22 @@ def staged(
     )
 
 
+def backup_locked() -> tuple[Roster, ...]:
+    """The rosters with ESPN reporting the backup locked in team 1's
+    quarterback seat."""
+    first, second = rosters()
+    locked = Roster(
+        team_id=1,
+        entries=tuple(
+            replace(entry, player=replace(entry.player, lineup_locked=True))
+            if entry.player == BACKUP
+            else entry
+            for entry in first.entries
+        ),
+    )
+    return locked, second
+
+
 def settled(*after: Matchup) -> LeagueSchedule:
     """Week 3's matchup settled, with week 4's still to play unless `after`
     settles it too."""
@@ -106,18 +122,8 @@ def test_a_matchup_in_play_is_played_from_pregame_projections() -> None:
 
 
 def test_a_starter_espn_reports_locked_keeps_his_seat_before_kickoff() -> None:
-    first, second = rosters()
-    locked = Roster(
-        team_id=1,
-        entries=tuple(
-            replace(entry, player=replace(entry.player, lineup_locked=True))
-            if entry.player == BACKUP
-            else entry
-            for entry in first.entries
-        ),
-    )
 
-    scores = staged(held=(locked, second)).season.scores
+    scores = staged(held=backup_locked()).season.scores
 
     assert scores[(3, 1)] == qb(12.0)
     assert scores[(4, 1)] == qb(20.0)
@@ -284,20 +290,10 @@ def test_a_starter_set_who_is_off_the_team_that_week_does_not_start() -> None:
 
 def test_a_starter_set_cannot_take_a_seat_a_locked_player_holds() -> None:
     """ESPN reports the backup locked in the quarterback seat before kickoff."""
-    first, second = rosters()
-    locked = Roster(
-        team_id=1,
-        entries=tuple(
-            replace(entry, player=replace(entry.player, lineup_locked=True))
-            if entry.player == BACKUP
-            else entry
-            for entry in first.entries
-        ),
-    )
 
     stages = staged(
         Overrides(lineups={(1, WEEK): frozenset({STARTER.player_id})}),
-        held=(locked, second),
+        held=backup_locked(),
     )
 
     assert stages.season.scores[(WEEK, 1)] == qb(12.0)
