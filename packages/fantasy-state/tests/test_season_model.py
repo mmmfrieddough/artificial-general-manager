@@ -272,15 +272,35 @@ def test_a_player_whose_game_has_locked_keeps_the_seat_he_has() -> None:
 
 
 def test_a_starter_set_who_is_off_the_team_that_week_does_not_start() -> None:
-    stages = staged(
+    scores = staged(
         Overrides(
             rosters={(STARTER.player_id, 5): 2},
-            lineups={(1, week): frozenset({STARTER.player_id}) for week in (4, 5)},
+            lineups={(1, 5): frozenset({STARTER.player_id})},
         )
+    ).season.scores
+
+    assert scores[(5, 1)] == TeamScore(0.0, 0.0)
+
+
+def test_a_starter_set_cannot_take_a_seat_a_locked_player_holds() -> None:
+    """ESPN reports the backup locked in the quarterback seat before kickoff."""
+    first, second = rosters()
+    locked = Roster(
+        team_id=1,
+        entries=tuple(
+            replace(entry, player=replace(entry.player, lineup_locked=True))
+            if entry.player == BACKUP
+            else entry
+            for entry in first.entries
+        ),
     )
 
-    assert stages.season.scores[(4, 1)] == qb(20.0)
-    assert stages.season.scores[(5, 1)] == TeamScore(0.0, 0.0)
+    stages = staged(
+        Overrides(lineups={(1, WEEK): frozenset({STARTER.player_id})}),
+        held=(locked, second),
+    )
+
+    assert stages.season.scores[(WEEK, 1)] == qb(12.0)
 
 
 @pytest.mark.parametrize(
@@ -296,7 +316,7 @@ def test_a_starter_set_who_is_off_the_team_that_week_does_not_start() -> None:
         (Overrides(lineups={(9, 4): frozenset()}), "team 9 is not in this"),
         (
             Overrides(lineups={(1, 4): frozenset({OTHER.player_id})}),
-            "player 21 is not on team 1 in any week its lineup is set for",
+            "player 21 is never on team 1, as read or as set",
         ),
     ],
 )

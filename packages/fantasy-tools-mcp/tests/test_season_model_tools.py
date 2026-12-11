@@ -212,6 +212,19 @@ def test_a_lineup_left_as_set_starts_the_players_espn_shows(
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_lineup_left_as_set_leaves_a_dropped_starter_s_seat_to_its_others() -> None:
+    report = call(
+        rosters=[{"player_id": 102, "team_id": None}],
+        lineups=[{"team_id": TEAM_ID}],
+        detail=["lineups"],
+        weeks=[5],
+    )
+
+    (lineup,) = report["lineups"]
+    assert set(lineup["starters"]) == {101, 103}
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_team_s_path_is_who_it_meets_in_each_playoff_round() -> None:
     report = call(detail=["paths"])
 

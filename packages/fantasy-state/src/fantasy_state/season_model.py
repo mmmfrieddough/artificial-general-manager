@@ -396,40 +396,38 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
 def _lineups(
     reads: SeasonReads, players: Sequence[PlayerWeek], overrides: Overrides
 ) -> tuple[TeamWeek, ...]:
-    """Each team's highest-projected lineup in each week, before kickoff, or the
-    starters set in its place. A player whose game has locked keeps the seat he
-    has either way, and a starter set who is not on the team that week does not
-    start."""
+    """Each team's highest-projected lineup in each week, before kickoff. Where
+    a lineup is set, only the players it names may start, and they fill the
+    seats players whose game has locked leave open."""
+    on_team: dict[int, set[int]] = {}
+    for listed in reads.rosters:
+        on_team.setdefault(listed.team_id, set()).update(
+            entry.player.player_id for entry in listed.entries
+        )
     held: dict[tuple[int, int], list[PlayerWeek]] = {}
     for player in players:
         held.setdefault((player.team_id, player.week), []).append(player)
-    starting = reads.league.roster.starting_slot_counts
-    named: dict[int, set[int]] = {}
-    on_team: dict[int, set[int]] = {}
+        on_team.setdefault(player.team_id, set()).add(player.player.player_id)
+    for (team_id, _), starters_set in overrides.lineups.items():
+        if missing := sorted(starters_set - on_team.get(team_id, set())):
+            raise ValueError(
+                f"player {missing[0]} is never on team {team_id}, as read or as set"
+            )
     lineups = []
     for week in played_out_weeks(reads.schedule):
         for team in reads.teams:
             roster = held.get((team.team_id, week), [])
-            fixed = overrides.lineups.get((team.team_id, week))
-            if fixed is not None:
-                named.setdefault(team.team_id, set()).update(fixed)
-                on_team.setdefault(team.team_id, set()).update(
-                    player.player.player_id for player in roster
-                )
-                starters = tuple(
+            named = overrides.lineups.get((team.team_id, week))
+            if named is not None:
+                roster = [
                     player
                     for player in roster
-                    if (
-                        player.slot in starting
-                        if _locked(player.player.player_id, player.game, reads.now)
-                        else player.player.player_id in fixed
-                    )
-                )
-                lineups.append(TeamWeek(team.team_id, week, starters, set=True))
-                continue
+                    if player.player.player_id in named
+                    or _locked(player.player.player_id, player.game, reads.now)
+                ]
             # The optimizer refuses a roster with nobody on it.
             if not roster:
-                lineups.append(TeamWeek(team.team_id, week, (), set=False))
+                lineups.append(TeamWeek(team.team_id, week, (), set=named is not None))
                 continue
             best = optimize_current_lineup(
                 [
@@ -450,12 +448,8 @@ def _lineups(
             starters = tuple(
                 by_id[placement.player_id] for placement in best.placements
             )
-            lineups.append(TeamWeek(team.team_id, week, starters, set=False))
-    for team_id, players_named in named.items():
-        if missing := sorted(players_named - on_team[team_id]):
-            raise ValueError(
-                f"player {missing[0]} is not on team {team_id} in any week its"
-                " lineup is set for"
+            lineups.append(
+                TeamWeek(team.team_id, week, starters, set=named is not None)
             )
     return tuple(lineups)
 

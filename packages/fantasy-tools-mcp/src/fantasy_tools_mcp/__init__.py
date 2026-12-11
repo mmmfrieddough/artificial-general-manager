@@ -3677,7 +3677,8 @@ def build_server(
                 description=(
                     "Whether a rostered player plays, in the `weeks` named or"
                     " every week still to be played. Sitting scores him nothing"
-                    " and, before his game locks, frees his seat. Playing"
+                    " and, before his game locks, frees his seat for whoever else"
+                    " his team may start. Playing"
                     " overrides a designation that rules him out, but gives no"
                     " game to a club without one. In a week ESPN pulled from him"
                     " he scores what it projected before, or nothing where no"
@@ -3691,11 +3692,11 @@ def build_server(
                 description=(
                     "A team's starters in place of its best lineup, in the"
                     " `weeks` named or every week still to be played, and the"
-                    " lineup it has set now where `starters` is omitted. Taken as"
-                    " given: whether the league would let that lineup be set is"
-                    " not checked. A player whose game has locked keeps the seat"
-                    " he has, and a starter not on the team that week does not"
-                    " start."
+                    " lineup it has set now where `starters` is omitted. Only the"
+                    " players named start, in the seats they fit as the best"
+                    " lineup would seat them, around any player whose game has"
+                    " locked, who keeps the seat he has. One the seats cannot"
+                    " take, or not on the team that week, does not start."
                 ),
             ),
         ] = None,
@@ -3752,8 +3753,8 @@ def build_server(
             Field(
                 min_length=1,
                 description=(
-                    "The weeks `players` and `lineups` cover; the first still to"
-                    " be played where omitted. A result past what one call"
+                    "The weeks the `players` and `lineups` detail covers; the"
+                    " first still to be played where omitted. A result past what one call"
                     " returns is refused, saying how long it runs."
                 ),
             ),
