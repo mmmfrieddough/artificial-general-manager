@@ -357,6 +357,55 @@ GET site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event={eventId}
 `againstTheSpread` were populated. Whether `odds` fills before kickoff is
 **untested**.
 
+### 3.1 Each game's play list on the core API
+
+**Observed December 11, 2026**, unauthenticated, on the 194 regular-season
+games of weeks 1 to 14 finished by then.
+
+```
+GET sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/{id}/competitions/{id}/plays?limit=500
+→ 200, about 40 KB gzipped and 840 KB as JSON for one finished game
+```
+
+- One page held every game, 159 to 227 entries with `pageCount` 1, and every
+  list ended with an entry of type `66`, "End of Game".
+- Each entry carries `id`, `sequenceNumber`, `type` (`id`, `text`), `text`,
+  the score after it in `awayScore` and `homeScore`, `period.number`,
+  `clock.value`, `team` as a link, its net yards in `statYardage`, `start` and
+  `end` (down, distance, yard line, yards to the end zone, team), `scoringPlay`,
+  `scoreValue`, `isPenalty`, `isTurnover`, and `modified`. Of 35,917 entries,
+  35,711 carry a `wallclock`, 35,723 a `drive` link, and 30,181
+  `participants`; `penalty`, `scoringType`, `pointAfterAttempt`,
+  `yardsAfterCatch`, and `review` appear where they apply.
+- A participant is an athlete link, whose id is the fantasy player id, a role
+  in `type`, an `order`, and two links: `statistics/1`, the player's totals for
+  the game as of that play, and `statistics/0`, his line for the play alone,
+  113 figures across categories, most at zero. 4,355 of 92,687 participant
+  entries carry neither link. The roles: `receiver`, `tackler`, `passer`,
+  `assistedBy`, `rusher`, `other`, `kicker`, `returner`, `penalized`,
+  `passDefender`, `scorer`, `punter`, `sackedBy`, `patScorer`, `snapper`,
+  `holder`, `fumbler`, `recoverer`, `forcedBy`, `patPasser`, `patRusher`, and
+  `blocker`. Of three laterals after a catch, two named the player who caught
+  the pass `receiver` and the one who took the lateral `other`, and the third,
+  which went for a touchdown, the other way around.
+- A play whose text records a penalty that stands (`isPenalty`, without "No
+  Play"), a fumble, a lateral, or a muff came 6.3 times a game, up to 20. Across
+  those, 10.5 players a game held a line link in an offensive role, a kicker's,
+  a returner's, or `other`, up to 30.
+- `modified` is one stamp on every play of a game in 190 of the 194: it marks a
+  republish of the game, not a change to each play. ESPN's last stamp on a game
+  came within 2.9 hours of its end-of-game entry's wall clock for half of them,
+  64 to 75 hours after it, on the Wednesday after their week, for most of the
+  rest, and more than nine days after it for 4. One of those 4, `401873054`,
+  stamped again December 8, matched the game summary read December 4 in every
+  play's text, net yards, and score.
+- Varnish serves the list with `cache-control: max-age={n},
+  stale-while-revalidate=7200`, where `n` counts down from 900 on a copy just
+  fetched, so the copy served is `900 - n` seconds old.
+- **Untested** until a game is under way: whether the list fills in during the
+  game, how far behind each play it lists it, and the horizon a list is served
+  with then.
+
 ## 4. Player news
 
 ```

@@ -39,6 +39,11 @@ WEATHER = "weather"
 """The source reading Open-Meteo's forecasts, with no login: each open-air
 game's, hour by hour across its window, and nothing for a game under a roof."""
 
+PLAYS = "plays"
+"""The source reading ESPN's play list for each game, with no login: every
+play, with each player in it and his role, and his own line for a play whose
+net yards can differ from his."""
+
 type Run = Literal["current", "draft_day"]
 CURRENT: Run = "current"
 DRAFT_DAY: Run = "draft_day"
@@ -154,6 +159,19 @@ MIGRATIONS = (
         """,
         "CREATE INDEX forecasts_game ON forecasts (season, game_id, attempt_id)",
     ),
+    (
+        """
+        CREATE TABLE plays (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            game_id    INTEGER NOT NULL,
+            play_id    INTEGER NOT NULL,
+            play       TEXT,
+            lines      TEXT
+        )
+        """,
+        "CREATE INDEX plays_game ON plays (season, game_id, attempt_id)",
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -173,6 +191,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "simulations": (("season", "league_id", "team_id", "run"), ("run_at", "results")),
     "injury_reports": (("season", "week", "club"), ("filing",)),
     "forecasts": (("season", "game_id"), ("venue_id", "model", "forecast")),
+    "plays": (("season", "game_id", "play_id"), ("play", "lines")),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
@@ -187,6 +206,19 @@ class Fact:
     table: str
     key: tuple[Any, ...]
     values: tuple[Any, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Listing:
+    """The keys a source listed in a scope it read whole, such as one game's
+    plays. A key kept before in the scope and listed no longer is kept as
+    given nothing."""
+
+    table: str
+    scope: tuple[Any, ...]
+    """The first values of every key in it, such as a season and a game."""
+
+    keys: frozenset[tuple[Any, ...]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,8 +293,9 @@ class SqliteHistory:
         self._latest: dict[str, dict[tuple[Any, ...], tuple[Any, ...]]] = {}
 
     def _load(self) -> None:
-        """What was kept last for each key, which a new read is compared
-        against. Loaded on the first write, so a reader never pays for it."""
+        """What was kept last for each key of each table's latest season, which
+        a new read is compared against, since no source reads a season past.
+        Loaded on the first write, so a reader never pays for it."""
         if self._latest:
             return
         latest = {}
@@ -271,7 +304,9 @@ class SqliteHistory:
             latest[table] = {
                 row[: len(key)]: row[len(key) :]
                 for row in self._connection.execute(
-                    f"SELECT {columns} FROM {table} ORDER BY attempt_id, rowid"
+                    f"SELECT {columns} FROM {table}"
+                    f" WHERE season = (SELECT MAX(season) FROM {table})"
+                    " ORDER BY attempt_id, rowid"
                 )
             }
         self._latest = latest
@@ -288,15 +323,22 @@ class SqliteHistory:
         scope: Mapping[str, Any] | None = None,
         entries: int | None = None,
         facts: Iterable[Fact] = (),
+        listed: Iterable[Listing] = (),
     ) -> int:
         """Keep the attempt, and each fact that is its key's first or whose
         values differ from the last kept for its key, returning how many facts
         were kept. A first fact that found nothing is kept too, so a read that
         found nothing for a key is told apart from no read of it."""
         self._load()
+        dropped = [
+            Fact(listing.table, key, (None,) * len(TABLES[listing.table][1]))
+            for listing in listed
+            for key in self._latest[listing.table]
+            if key[: len(listing.scope)] == listing.scope and key not in listing.keys
+        ]
         changed = [
             fact
-            for fact in facts
+            for fact in (*facts, *dropped)
             if self._latest[fact.table].get(fact.key) != fact.values
         ]
         with self._connection:
