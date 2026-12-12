@@ -2,6 +2,7 @@
 so an override that lands in the wrong stage, or detail that describes a
 different run, misleads it without any sign."""
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -286,6 +287,13 @@ def test_a_pickup_set_in_the_run_compared_against_is_read_for_it() -> None:
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_value_left_out_of_against_reads_as_nothing_set() -> None:
+    report = call(against={"rosters": None})
+
+    assert report["teams"][0]["title"]["change"] == 0.0
+
+
+@pytest.mark.usefixtures("configured")
 def test_any_number_of_runs_from_one_is_played() -> None:
     assert call(runs=1)["runs"] == 1
     assert call(runs=20_001)["runs"] == 20_001
@@ -317,6 +325,10 @@ def test_one_seed_and_run_count_give_the_same_answer() -> None:
         ({"rosters": [{"player_id": 101}]}, "Field required"),
         ({"lineups": [{"team_id": 7}]}, "team 7 is not in this league"),
         ({"against": {"roster": []}}, "unexpected_keyword_argument"),
+        (
+            {"against": {"lineups": [{"team_id": 7}]}},
+            "in `against`: team 7 is not in this league",
+        ),
         (
             {"matchups": [{"team_id": TEAM_ID, "matchup_period": 9, "win_chance": 1}]},
             "no matchup still to be played",
@@ -368,19 +380,42 @@ def test_a_question_the_model_cannot_answer_is_refused_saying_why(
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_result_past_what_one_call_returns_is_refused(
+def test_a_result_past_what_one_call_returns_is_refused_before_it_is_played(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    def unplayed(*_: Any, **__: Any) -> Any:
+        raise AssertionError("the seasons were played before the refusal")
+
     monkeypatch.setattr(fantasy_tools_mcp, "MAX_RESULT_CHARACTERS", 2_000)
+    monkeypatch.setattr(fantasy_tools_mcp, "season_odds", unplayed)
+    monkeypatch.setattr(fantasy_tools_mcp, "compare_seasons", unplayed)
 
     assert "the result runs to" in refusal(detail=["players"])
+    assert "the result runs to" in refusal(detail=["players"], against={})
 
 
-def test_a_chance_short_of_certain_is_never_shown_as_certain() -> None:
+def test_a_chance_is_shown_as_finely_as_its_error_and_never_as_certain() -> None:
     """1,999 runs of 2,000 rounds to 1.0 at three places."""
     assert fantasy_tools_mcp._chance(1_999 / 2_000, 2_000) == fantasy_tools_mcp.Chance(
-        chance=0.999, error=0.001
+        chance=0.9995, error=0.0005
     )
     assert fantasy_tools_mcp._chance(1 / 20_000, 20_000) == fantasy_tools_mcp.Chance(
-        chance=0.001, error=0.001
+        chance=0.00005, error=0.00005
     )
+
+
+def changed(
+    share: float, then: float, error: float, runs: int
+) -> fantasy_tools_mcp.ChangedChance:
+    shown = fantasy_tools_mcp._figure(share, then, error, runs, compared=True)
+    assert isinstance(shown, fantasy_tools_mcp.ChangedChance)
+    return shown
+
+
+def test_a_change_is_shown_as_finely_as_its_error_and_never_as_none_or_a_flip() -> None:
+    fine = changed(0.4663, 0.4652, 0.000033, 1_000_000)
+    assert (fine.change, fine.change_error) == (0.0011, 0.000033)
+    assert changed(1_999 / 2_000, 0.0, 0.0005, 2_000).change == 0.9995
+    assert changed(1.0, 0.0, 0.0, 2_000).change == 1.0
+    assert changed(0.46601, 0.466, 0.01, 2_000).change == 0.001
+    assert math.copysign(1.0, changed(0.5, 0.5, 0.0, 2_000).change) == 1.0

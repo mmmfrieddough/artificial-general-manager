@@ -17,7 +17,7 @@ from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
-from math import copysign, sqrt
+from math import copysign, floor, log10, sqrt
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -582,11 +582,11 @@ class SetMatchup:
 class SetValues:
     __pydantic_config__ = FORBID_EXTRA
 
-    rosters: tuple[SetRoster, ...] = ()
-    projections: tuple[SetProjection, ...] = ()
-    statuses: tuple[SetStatus, ...] = ()
-    lineups: tuple[SetLineup, ...] = ()
-    matchups: tuple[SetMatchup, ...] = ()
+    rosters: Sequence[SetRoster] | None = None
+    projections: Sequence[SetProjection] | None = None
+    statuses: Sequence[SetStatus] | None = None
+    lineups: Sequence[SetLineup] | None = None
+    matchups: Sequence[SetMatchup] | None = None
 
 
 type SeasonDetail = Literal["players", "lineups", "games", "season", "paths"]
@@ -2004,31 +2004,41 @@ minute the gateway gives a Fantasy Tools call, its `requestTimeoutMs`, with
 room left to send the result."""
 
 
-def _rounded(chance: float) -> float:
+def _decimals(error: float, least: int) -> int:
+    """The decimal places that show an error to two significant figures, and
+    the figure it belongs to as far, never fewer than `least`."""
+    if error == 0.0:
+        return least
+    return max(least, 1 - floor(log10(error)))
+
+
+def _rounded(chance: float, places: int = 3) -> float:
     """A chance short of certain is never rounded to certain, which would read
     as settled."""
     if chance in (0.0, 1.0):
         return chance
-    return min(max(round(chance, 3), 0.001), 0.999)
+    least = 10.0**-places
+    return min(max(round(chance, places), least), 1.0 - least)
 
 
 def _chance(share: float, runs: int) -> Chance:
-    """A share of runs, beside its sampling error from the run count alone,
-    which is never rounded to none while the share is short of certain."""
+    """A share of runs, beside its sampling error from the run count alone."""
     if share in (0.0, 1.0):
         return Chance(chance=share, error=0.0)
-    return Chance(
-        chance=_rounded(share),
-        error=max(round(sqrt(share * (1.0 - share) / runs), 3), 0.001),
-    )
+    error = sqrt(share * (1.0 - share) / runs)
+    places = _decimals(error, 3)
+    return Chance(chance=_rounded(share, places), error=round(error, places))
 
 
-def _change(change: float) -> float:
-    """A change short of none is never rounded to none, which would read as the
-    two runs alike."""
+def _change(change: float, places: int, *, most: float) -> float:
+    """A change short of none is never rounded to none, which would read as
+    the two runs alike, and one short of `most` never to `most`."""
     if change == 0.0:
         return 0.0
-    return copysign(max(round(abs(change), 3), 0.001), change)
+    if abs(change) == most:
+        return change
+    least = 10.0**-places
+    return copysign(min(max(round(abs(change), places), least), most - least), change)
 
 
 def _figure(
@@ -2039,11 +2049,12 @@ def _figure(
     shown = _chance(share, runs)
     if not compared:
         return shown
+    places = _decimals(error, 3)
     return ChangedChance(
         chance=shown.chance,
         error=shown.error,
-        change=_change(share - then),
-        change_error=0.0 if error == 0.0 else max(round(error, 3), 0.001),
+        change=_change(share - then, places, most=1.0),
+        change_error=round(error, places),
     )
 
 
@@ -2052,10 +2063,11 @@ def _points(
 ) -> float | ChangedPoints:
     if not compared:
         return round(points, 1)
+    places = _decimals(error, 1)
     return ChangedPoints(
         expected=round(points, 1),
-        change=round(points - then, 1),
-        change_error=round(error, 1),
+        change=_change(points - then, places, most=float("inf")),
+        change_error=round(error, places),
     )
 
 
@@ -3847,8 +3859,10 @@ def build_server(
                     "Seasons to play out; the default is the reference's. More"
                     " shrink each `error`, and the seasons a smaller count plays"
                     " are the first of a larger one's, so asking again with"
-                    " more refines the same answer. A call that would run out"
-                    " of time stops early, and `runs` says how many it played."
+                    " more refines the same answer, up to what one call has"
+                    " time for: a call that would run out of time stops early,"
+                    " `runs` says how many it played, and asking it for more"
+                    " plays the same seasons again."
                 ),
             ),
         ] = SEASON_RUNS,
@@ -3902,11 +3916,11 @@ def build_server(
             raise ValueError(f"team {unknown[0]} is not in this league")
         scenarios = [
             SetValues(
-                rosters=tuple(rosters or ()),
-                projections=tuple(projections or ()),
-                statuses=tuple(statuses or ()),
-                lineups=tuple(lineups or ()),
-                matchups=tuple(matchups or ()),
+                rosters=rosters,
+                projections=projections,
+                statuses=statuses,
+                lineups=lineups,
+                matchups=matchups,
             ),
             *(() if against is None else (against,)),
         ]
@@ -3914,7 +3928,7 @@ def build_server(
             playoff := [
                 one.matchup_period
                 for scenario in scenarios
-                for one in scenario.matchups
+                for one in scenario.matchups or ()
                 if one.matchup_period > schedule.regular_season_matchup_periods
             ]
         ):
@@ -3940,7 +3954,7 @@ def build_server(
                 rosters=_once(
                     (
                         ((one.player_id, week), one.team_id)
-                        for one in scenario.rosters
+                        for one in scenario.rosters or ()
                         for week in weeks_of(one.weeks)
                     ),
                     "a team for player and week",
@@ -3948,7 +3962,7 @@ def build_server(
                 projections=_once(
                     (
                         ((one.player_id, week), one.points)
-                        for one in scenario.projections
+                        for one in scenario.projections or ()
                         for week in weeks_of(one.weeks)
                     ),
                     "a projection for player and week",
@@ -3956,7 +3970,7 @@ def build_server(
                 plays=_once(
                     (
                         ((one.player_id, week), one.plays)
-                        for one in scenario.statuses
+                        for one in scenario.statuses or ()
                         for week in weeks_of(one.weeks)
                     ),
                     "whether a player plays, for player and week",
@@ -3971,7 +3985,7 @@ def build_server(
                                 else one.starters
                             ),
                         )
-                        for one in scenario.lineups
+                        for one in scenario.lineups or ()
                         for week in weeks_of(one.weeks)
                     ),
                     "a lineup for team and week",
@@ -3979,13 +3993,23 @@ def build_server(
                 chances=_once(
                     (
                         ((one.matchup_period, one.team_id), one.win_chance)
-                        for one in scenario.matchups
+                        for one in scenario.matchups or ()
                     ),
                     "a win chance for matchup period and team",
                 ),
             )
 
-        given = [overrides_of(scenario) for scenario in scenarios]
+        def for_against[T](work: Callable[[], T]) -> T:
+            """Names `against` in a refusal its values cause, worded as the
+            arguments of the same name would be."""
+            try:
+                return work()
+            except ValueError as failure:
+                raise ValueError(f"in `against`: {failure}") from failure
+
+        given = [overrides_of(scenarios[0])]
+        if against is not None:
+            given.append(for_against(lambda: overrides_of(against)))
         joining = {
             key for overrides in given for key in pickups(held, overrides.rosters)
         }
@@ -4004,7 +4028,7 @@ def build_server(
             if any(
                 one.plays and one.player_id == player.player_id
                 for scenario in scenarios
-                for one in scenario.statuses
+                for one in scenario.statuses or ()
             )
         }
         if_plays: dict[tuple[int, int], float] = {}
@@ -4032,38 +4056,11 @@ def build_server(
             if_plays=if_plays,
             unrostered=dict(zip(joining_weeks, joined, strict=True)),
         )
-        staged = [season_stages(reads, overrides) for overrides in given]
+        staged = [season_stages(reads, given[0])]
+        if against is not None:
+            staged.append(for_against(lambda: season_stages(reads, given[1])))
         wanted = set(detail)
-        counted = bool(wanted & {"season", "paths"})
-        deadline = started + MODEL_SECONDS
         played = 0
-        first: Sequence[TeamOdds] | None = None
-        second: Sequence[TeamOdds] | None = None
-        errors: Sequence[TeamOdds] | None = None
-        if through == "season" and against is None:
-            alone = season_odds(
-                staged[0].season,
-                runs=runs,
-                seed=seed,
-                detail=counted,
-                deadline=deadline,
-            )
-            played, first = alone.runs, alone.teams
-        elif through == "season":
-            compared = compare_seasons(
-                staged[0].season,
-                staged[1].season,
-                runs=runs,
-                seed=seed,
-                detail=counted,
-                deadline=deadline,
-            )
-            played, first, second, errors = (
-                compared.runs,
-                compared.first,
-                compared.second,
-                compared.errors,
-            )
 
         def report_of(
             stages: SeasonStages,
@@ -4238,17 +4235,59 @@ def build_server(
                 paths=paths,
             )
 
-        report = report_of(staged[0], first, second, errors)
-        if against is not None:
-            report = replace(report, against=report_of(staged[1], second))
-        size = len(json.dumps(asdict(report), indent=2))
-        if size > MAX_RESULT_CHARACTERS:
-            raise ValueError(
-                f"the result runs to {size:,} characters, more than the"
-                f" {MAX_RESULT_CHARACTERS:,} one call returns: ask for less detail,"
-                " or name fewer teams or weeks"
+        def reported(
+            first: Sequence[TeamOdds] | None,
+            second: Sequence[TeamOdds] | None,
+            errors: Sequence[TeamOdds] | None,
+        ) -> SeasonModelReport:
+            report = report_of(staged[0], first, second, errors)
+            size = len(json.dumps(asdict(report), indent=2))
+            if against is not None:
+                report = replace(report, against=report_of(staged[1], second))
+                size = len(json.dumps(asdict(report), indent=2))
+            if size > MAX_RESULT_CHARACTERS:
+                raise ValueError(
+                    f"the result runs to {size:,} characters, more than the"
+                    f" {MAX_RESULT_CHARACTERS:,} one call returns: ask for less"
+                    " detail, or name fewer teams or weeks"
+                )
+            return report
+
+        # Most of a long result is the stages, so it is refused before the
+        # seasons are played rather than after.
+        reported(None, None, None)
+        counted = bool(wanted & {"season", "paths"})
+        deadline = started + MODEL_SECONDS
+        first: Sequence[TeamOdds] | None = None
+        second: Sequence[TeamOdds] | None = None
+        errors: Sequence[TeamOdds] | None = None
+        if through == "season" and against is None:
+            alone = await asyncio.to_thread(
+                season_odds,
+                staged[0].season,
+                runs=runs,
+                seed=seed,
+                detail=counted,
+                deadline=deadline,
             )
-        return report
+            played, first = alone.runs, alone.teams
+        elif through == "season":
+            compared = await asyncio.to_thread(
+                compare_seasons,
+                staged[0].season,
+                staged[1].season,
+                runs=runs,
+                seed=seed,
+                detail=counted,
+                deadline=deadline,
+            )
+            played, first, second, errors = (
+                compared.runs,
+                compared.first,
+                compared.second,
+                compared.errors,
+            )
+        return reported(first, second, errors)
 
     @server.tool()
     async def fantasy_enumerate_trade_packages(

@@ -460,13 +460,16 @@ def test_the_same_clubs_in_two_weeks_are_two_games() -> None:
     ],
     ids=["the top seed's bye", "a team outside the field", "a decided matchup"],
 )
-def test_a_playoff_chance_no_run_plays_is_refused(
+def test_a_playoff_chance_no_run_plays_changes_nothing(
     chances: dict[tuple[int, int], float], played: list[Result]
 ) -> None:
-    season = four_teams(chances=chances, playoff_results=played)
+    unset = four_teams(playoff_results=played)
 
-    with pytest.raises(ValueError, match="plays no matchup in matchup period"):
-        season_odds(season, runs=500, seed=3)
+    odds = season_odds(
+        four_teams(chances=chances, playoff_results=played), runs=500, seed=3
+    )
+
+    assert odds == season_odds(unset, runs=500, seed=3)
 
 
 @pytest.mark.parametrize(
@@ -598,6 +601,8 @@ def test_no_run_starts_after_the_deadline_but_the_first() -> None:
     assert compared.runs == 1
 
 
-def test_seasons_played_by_different_teams_are_not_compared() -> None:
-    with pytest.raises(ValueError, match="not played by the same teams and periods"):
+def test_seasons_of_different_leagues_are_not_compared() -> None:
+    with pytest.raises(ValueError, match="not the same league's"):
         compare_seasons(four_teams(), finished([won(13, 1, 2)]), runs=10, seed=1)
+    with pytest.raises(ValueError, match="not the same league's"):
+        compare_seasons(four_teams(), four_teams(playoff_teams=4), runs=10, seed=1)

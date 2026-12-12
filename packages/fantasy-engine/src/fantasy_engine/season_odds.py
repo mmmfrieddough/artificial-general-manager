@@ -503,9 +503,14 @@ class _Simulation:
         )
         self._period_index = {period: index for index, period in enumerate(periods)}
         self._draw_count = len(periods) * team_count
-        self.layout = (tuple(self.teams), tuple(periods))
-        """What a run's draws are laid out by, which two seasons share where
-        each run's luck is the same in both."""
+        self.layout = (
+            tuple(self.teams),
+            tuple(periods),
+            season.playoff_teams,
+            tuple(season.playoff_periods),
+        )
+        """What a run's draws and places are laid out by, which two seasons
+        share where each run's luck is the same in both."""
         if season.seeds is not None and sorted(season.seeds) != self.teams:
             raise ValueError("the seeds name a different set of teams")
         self._divisions = [season.divisions[team] for team in self.teams]
@@ -524,8 +529,6 @@ class _Simulation:
             for fixture in season.to_play
             for home, away in [(self.index[fixture.home], self.index[fixture.away])]
         ]
-        self.consulted: set[tuple[int, int]] = set()
-        """The set playoff chances some run has played a matchup with."""
         self._decided_playoffs = {
             (result.period, frozenset((result.home, result.away))): result
             for result in season.playoff_results
@@ -683,7 +686,6 @@ class _Simulation:
         chances = self._season.chances
         chance = set_chance(self._season, period, one, other) if chances else None
         if chance is not None:
-            self.consulted |= {(period, one), (period, other)} & chances.keys()
             margin_luck = _margin_luck(
                 self._team_score(period, one),
                 self._team_score(period, other),
@@ -978,22 +980,6 @@ class _Round:
         )
 
 
-def _refuse_unreached(season: Season, simulation: _Simulation, runs: int) -> None:
-    """A set playoff chance no run played a matchup with would change nothing,
-    so it is refused rather than answered."""
-    unreached = sorted(
-        key
-        for key in season.chances
-        if key[0] in season.playoff_periods and key not in simulation.consulted
-    )
-    if unreached:
-        period, team = unreached[0]
-        raise ValueError(
-            f"team {team} plays no matchup in matchup period {period} in any of"
-            f" the {runs} seasons played out"
-        )
-
-
 def season_odds(
     season: Season,
     *,
@@ -1020,7 +1006,6 @@ def season_odds(
         if run and deadline is not None and monotonic() >= deadline:
             break
         tally.add(simulation.run(run))
-    _refuse_unreached(season, simulation, tally.runs)
     return SeasonOdds(runs=tally.runs, seed=seed, teams=tally.odds())
 
 
@@ -1041,7 +1026,7 @@ def compare_seasons(
         raise ValueError("at least one run")
     simulations = (_Simulation(first, seed=seed), _Simulation(second, seed=seed))
     if simulations[0].layout != simulations[1].layout:
-        raise ValueError("the two seasons are not played by the same teams and periods")
+        raise ValueError("the two seasons are not the same league's")
     tallies = tuple(_Tally(simulation, detail=detail) for simulation in simulations)
     gaps = _Gaps(simulations[0], detail=detail)
     for run in range(runs):
@@ -1051,11 +1036,8 @@ def compare_seasons(
         for tally, outcome in zip(tallies, outcomes, strict=True):
             tally.add(outcome)
         gaps.add(*outcomes)
-    played = tallies[0].runs
-    for season, simulation in zip((first, second), simulations, strict=True):
-        _refuse_unreached(season, simulation, played)
     return SeasonComparison(
-        runs=played,
+        runs=tallies[0].runs,
         seed=seed,
         first=tallies[0].odds(tallies[1]),
         second=tallies[1].odds(tallies[0]),
