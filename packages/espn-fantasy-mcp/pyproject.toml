@@ -10,7 +10,7 @@ dependencies = [
     "fantasy-mcp",
     "fantasy-state",
     "fantasy-telemetry",
-    "mcp>=2.2.0",
+    "mcp>=2.0.0",
     "pydantic>=2",
 ]
 

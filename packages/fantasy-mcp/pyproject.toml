@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "The MCP server every agent-facing adapter is built on."
 requires-python = ">=3.14"
 license = "MIT"
-dependencies = ["mcp>=2.2.0"]
+dependencies = ["mcp>=2.0.0"]
 
 [build-system]
 requires = ["hatchling"]
