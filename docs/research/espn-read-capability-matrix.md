@@ -3085,3 +3085,46 @@ first seed of league `2078126874`; beside `PLAYOFFS` and `UNKNOWN` as before.
 `ELIMINATED` carry `eliminated: false` and `eliminationMatchupPeriod: 0` on
 `allon`. What sets the boolean is unobserved; a team knocked out of a bracket is
 the case still to read.
+
+### 11.18 One read of four views, and what a league weighs in season
+
+**Observed December 11, 2026**, reading as the manager's team of a four-team
+test league in week 14.
+
+**One read carries several views.**
+`?view=mSettings&view=mTeam&view=mTransactions2&view=mPendingTransactions`
+returned the settings, the teams, and the period's transactions, each
+identical to the same view read alone, in every period that had moves (1, 6, 8,
+11, and 12), at 5.1 KB on the wire.
+
+**A period with no moves answers without `transactions`, and a team with
+nothing pending without `pendingTransactions`.** Read alone or together, period
+14 came back with neither key, so for these two views an absent key is none
+rather than an unanswered view.
+
+**The history shows other teams' lineup moves.** Read as team 2, the
+transactions of periods 1 to 14 held 8 `ROSTER` records filed by team 1, beside
+team 2's own 2. A lineup move's items are typed `LINEUP`, against `DROP` on a
+drop filed as `ROSTER`, `ADD` on a free agent's, and `TRADE` on a trade's.
+`status.transactionScoringPeriod` read 14, the same as `scoringPeriodId`.
+
+**What each read weighed**, gzipped on the wire and decoded:
+
+| Read | Wire | Decoded |
+|---|---|---|
+| `mTeam` | 3.6 KB | 14 KB |
+| `mSettings` | 1.8 KB | 8 KB |
+| `mStandings` | 1.0 KB | 6 KB |
+| `mMatchupScore` | 21 KB | 82 KB |
+| `mBoxscore`, the current period | 21 KB | 184 KB |
+| `mRoster`, the league, 65 entries | 319 KB | 1.85 MB |
+| `mRoster`, one team | 87 KB | 495 KB |
+| `kona_player_info`, the 41 players on waivers | 72 KB | 558 KB |
+
+The roster reads are heavy because each entry carries the player's record with
+every result and projection of the season so far, about 28 KB decoded an
+entry, against the 486 KB §3 measured for the whole league in preseason. The
+pool read keeps about 13 KB decoded a player even with
+`filterStatsForTopScoringPeriodIds` set to `{"value": 1, "additionalValue": []}`,
+which cut it from 662 KB, and it refused a `limit` sent without a sort with
+`400`.

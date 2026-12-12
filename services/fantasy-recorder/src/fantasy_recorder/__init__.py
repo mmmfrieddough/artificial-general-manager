@@ -12,7 +12,7 @@ import math
 import signal
 import sqlite3
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
@@ -21,12 +21,23 @@ from typing import Any
 from espn_fantasy import (
     ProjectionLine,
     SimulationRun,
+    moves_a_player,
     read_nfl_season_schedule,
     read_season_simulation,
     read_season_state,
     read_template_projections,
 )
 from espn_fantasy.game_summaries import read_scoreboard
+from espn_fantasy.league_state import (
+    NO_MOVES,
+    Moves,
+    read_league_state,
+    read_matchup_scores,
+    read_moves,
+    read_roster_entries,
+    read_waiver_pool,
+    teams_moved,
+)
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
@@ -53,6 +64,8 @@ from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
     INJURY_REPORT,
+    LEAGUE,
+    MATCHUPS,
     PLAYS,
     POLL_INTERVAL,
     REST_OF_SEASON,
@@ -133,6 +146,31 @@ class LinesRead:
     lines: str | None
 
 
+@dataclass(slots=True)
+class LeagueRead:
+    """The rosters and waivers last read, and the closed period's moves, are
+    given to the history again every poll, so that a read in an attempt that
+    went unkept is kept by the next."""
+
+    period: int | None = None
+    """The scoring period the rosters were last read whole in, so that a new
+    one is read whole again."""
+
+    done: frozenset[str] = frozenset()
+    """The moves that had taken effect when the rosters were last read."""
+
+    seen: frozenset[str] | None = None
+    """The moves that had taken effect at the last poll."""
+
+    rosters: dict[int, Fact] = field(default_factory=dict)
+    earlier: Moves = NO_MOVES
+    earlier_after: tuple[int, Any] | None = None
+    """The closed period and the waiver run its moves were last read after."""
+
+    waivers_after: str | None = None
+    waivers: tuple[Fact, ...] = ()
+
+
 @dataclass(frozen=True, slots=True)
 class Clients:
     anonymous: EspnHttpClient
@@ -149,6 +187,9 @@ class Clients:
     lines_read: dict[int, dict[int, LinesRead]] = field(default_factory=dict)
     """The lines last read for each play, by game and play, so a play's lines
     are read once a version."""
+
+    league_read: dict[tuple[int, int], LeagueRead] = field(default_factory=dict)
+    """What was last read of each league, by season and league."""
 
 
 def _anonymous() -> EspnHttpClient:
@@ -368,6 +409,159 @@ async def _read_simulation(clients: Clients) -> Reading:
         scope={"league_id": league_id, "runs": list(runs)},
         entries=len(facts),
         facts=facts,
+    )
+
+
+TEAMS_READ_ALONE = 3
+"""The most teams whose rosters are read with a request each after a move,
+enough for a trade's two. Past it the league's are read in one request, the
+rosters that did not change included."""
+
+
+def _league_facts(
+    season: int, league_id: int, kind: str, records: Mapping[Any, Any]
+) -> tuple[Fact, ...]:
+    return tuple(
+        Fact("league_state", (season, league_id, kind, key), (_spelled(record),))
+        for key, record in records.items()
+    )
+
+
+def _whole(season: int, league_id: int, kind: str, facts: Iterable[Fact]) -> Listing:
+    return Listing(
+        "league_state",
+        (season, league_id, kind),
+        frozenset(fact.key for fact in facts),
+    )
+
+
+async def _read_league(clients: Clients) -> Reading:
+    """The bound league's settings, status, teams, transactions, and pending
+    items every poll; the rosters of the teams a move changed a poll after it
+    took effect, and every team's in each new scoring period; and the players
+    on waivers once a player changes teams, a waiver run passes, or the period
+    turns over."""
+    installation = read_installation()
+    season, league_id = installation.season, installation.league_id
+    where = {"season": season, "league_id": league_id}
+    reads = clients.logged_in
+    memo = clients.league_read.setdefault((season, league_id), LeagueRead())
+    state = await read_league_state(reads, **where)
+    period, run = state.scoring_period, state.status.get("waiverLastExecutionDate")
+    failed: dict[str, Exception] = {}
+    moves = state.moves
+    # A move filed just before the period turned over is in the one that
+    # closed, which nothing but a waiver run adds to after.
+    if period > state.status.get("firstScoringPeriod", 1):
+        if memo.earlier_after != (period - 1, run):
+            try:
+                memo.earlier = await read_moves(
+                    reads, **where, scoring_period=period - 1
+                )
+                memo.earlier_after = (period - 1, run)
+            except PART_FAILURES as failure:
+                failed[f"moves of period {period - 1}"] = failure
+        moves |= memo.earlier
+    # One filed before the next period opens is in that one.
+    coming = state.status.get("transactionScoringPeriod", period)
+    if coming > period:
+        try:
+            moves |= await read_moves(reads, **where, scoring_period=coming)
+        except PART_FAILURES as failure:
+            failed[f"moves of period {coming}"] = failure
+
+    pending = _league_facts(season, league_id, "pending", state.pending)
+    facts = [
+        *_league_facts(season, league_id, "settings", {0: state.settings}),
+        *_league_facts(season, league_id, "status", {0: state.status}),
+        *_league_facts(season, league_id, "team", state.teams),
+        *_league_facts(season, league_id, "transaction", moves.records),
+        *pending,
+    ]
+    read: list[str] = []
+    # A period missing from the moves would read as moves, and cost the reads
+    # below for nothing.
+    if not failed:
+        done = frozenset(moves.done)
+        teams = (
+            None
+            if memo.period != period
+            else set().union(
+                *(teams_moved(moves.done[key]) for key in done - memo.done)
+            )
+        )
+        # ESPN's rosters can lag a move by seconds, so they are read once the
+        # moves have held for a poll.
+        if (teams is None or teams) and done == memo.seen:
+            try:
+                if teams is None or len(teams) > TEAMS_READ_ALONE:
+                    rosters = await read_roster_entries(reads, **where)
+                else:
+                    rosters = {}
+                    for team in sorted(teams):
+                        rosters |= await read_roster_entries(
+                            reads, **where, team_id=team
+                        )
+            except PART_FAILURES as failure:
+                failed["rosters"] = failure
+            else:
+                for fact in _league_facts(season, league_id, "roster", rosters):
+                    memo.rosters[fact.key[3]] = fact
+                memo.period, memo.done = period, done
+                read.append("rosters")
+        moved = _spelled(
+            [
+                period,
+                sorted(
+                    key for key, record in moves.done.items() if moves_a_player(record)
+                ),
+                run,
+            ]
+        )
+        if memo.waivers_after != moved:
+            try:
+                waivers = await read_waiver_pool(reads, **where, scoring_period=period)
+            except PART_FAILURES as failure:
+                failed["waivers"] = failure
+            else:
+                memo.waivers = _league_facts(season, league_id, "waiver", waivers)
+                memo.waivers_after = moved
+                read.append("waivers")
+        memo.seen = done
+    return Reading(
+        season=season,
+        scope={"league_id": league_id, "scoring_period": period, "read": read},
+        entries=len(facts),
+        facts=(*facts, *memo.rosters.values(), *memo.waivers),
+        failed=failed,
+        listed=(
+            _whole(season, league_id, "pending", pending),
+            *(
+                ()
+                if memo.waivers_after is None
+                else (_whole(season, league_id, "waiver", memo.waivers),)
+            ),
+        ),
+    )
+
+
+MATCHUPS_EVERY = 3600
+"""Seconds between reads of the league's matchups, which ESPN keeps itself and
+whose scores move only while games are played."""
+
+
+async def _read_matchups(clients: Clients) -> Reading:
+    """Every matchup of the bound league's season, with its score and result."""
+    installation = read_installation()
+    season, league_id = installation.season, installation.league_id
+    matchups = await read_matchup_scores(
+        clients.logged_in, season=season, league_id=league_id
+    )
+    return Reading(
+        season=season,
+        scope={"league_id": league_id},
+        entries=len(matchups),
+        facts=_league_facts(season, league_id, "matchup", matchups),
     )
 
 
@@ -659,6 +853,8 @@ three hours."""
 SOURCES: Mapping[str, Source] = {
     TEMPLATE: Source(_read_template, every=POLL_INTERVAL),
     SIMULATION: Source(_read_simulation, every=SIMULATION_EVERY),
+    LEAGUE: Source(_read_league, every=POLL_INTERVAL),
+    MATCHUPS: Source(_read_matchups, every=MATCHUPS_EVERY),
     INJURY_REPORT: Source(_read_injury_report, every=POLL_INTERVAL),
     WEATHER: Source(_read_weather, every=POLL_INTERVAL),
     PLAYS: Source(_read_plays, every=POLL_INTERVAL),
