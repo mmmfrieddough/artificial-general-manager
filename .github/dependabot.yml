@@ -1,0 +1,51 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # The workspace's own packages, which Dependabot otherwise looks up on PyPI,
+    # where two of their names belong to unrelated projects.
+    ignore:
+      - dependency-name: "espn-fantasy*"
+      - dependency-name: "fantasy-*"
+    groups:
+      python:
+        patterns: ["*"]
+  # The root package.json pins the OpenClaw release, and moving that pin is
+  # deliberate work: its install-script approval names the exact version, and
+  # the dated records under docs/research/ were taken against it. This entry's
+  # one pull request is where that work starts, not a routine bump.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+  - package-ecosystem: npm
+    directory: /tools/espn-draft-harness
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+  - package-ecosystem: pre-commit
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      pre-commit:
+        patterns: ["*"]
