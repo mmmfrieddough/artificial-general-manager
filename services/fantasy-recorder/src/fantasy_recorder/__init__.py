@@ -40,9 +40,12 @@ from fantasy_data import (
     PageClient,
     ReportState,
     SourceError,
+    SourceUnreachableError,
     SourceUnreadableError,
     open_client,
     read_forecast,
+    read_line,
+    read_plays,
     read_run,
     read_weekly_filings,
 )
@@ -50,6 +53,7 @@ from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
     INJURY_REPORT,
+    PLAYS,
     POLL_INTERVAL,
     REST_OF_SEASON,
     SEASON,
@@ -58,6 +62,7 @@ from fantasy_state import (
     WEATHER,
     WEEK,
     Fact,
+    Listing,
     NotConfigured,
     Run,
     Split,
@@ -83,6 +88,8 @@ class Reading:
     failed: Mapping[str, Exception] = field(default_factory=dict)
     """Each part of the source that could not be read. The attempt is kept as
     failed, with what the other parts gave."""
+
+    listed: tuple[Listing, ...] = ()
 
 
 class NotDue(Exception):
@@ -111,6 +118,22 @@ class ForecastRead:
 
 
 @dataclass(frozen=True, slots=True)
+class PlaysRead:
+    read_at: float
+    ended: bool
+    stamped: str
+
+
+@dataclass(frozen=True, slots=True)
+class LinesRead:
+    fields: str | None
+    """The play as it stood when its lines were read."""
+
+    lined: tuple[int, ...]
+    lines: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Clients:
     anonymous: EspnHttpClient
     logged_in: EspnHttpClient
@@ -119,6 +142,13 @@ class Clients:
     """Each game's latest forecast read, given to the history again every poll
     so that a forecast is read once a run and still kept if the attempt that
     read it fails."""
+
+    plays_read: dict[int, PlaysRead] = field(default_factory=dict)
+    """Each game's latest read with nothing in it failing."""
+
+    lines_read: dict[int, dict[int, LinesRead]] = field(default_factory=dict)
+    """The lines last read for each play, by game and play, so a play's lines
+    are read once a version."""
 
 
 def _anonymous() -> EspnHttpClient:
@@ -228,6 +258,7 @@ async def _attempt(
             "scope": {**reading.scope, "failed": kinds} if kinds else reading.scope,
             "entries": reading.entries,
             "facts": reading.facts,
+            "listed": reading.listed,
         }
     changed = None
     try:
@@ -345,29 +376,30 @@ REPORT_AHEAD = 7 * 86400
 club's first filing for the game."""
 
 
-async def _games_ahead(
-    clients: Clients, within: float
+async def _games(
+    clients: Clients, *, after: float, until: float
 ) -> tuple[int, float, dict[int, tuple[int, datetime]]]:
-    """The season, the time now, and each game with a kickoff set within
-    `within` seconds, by its id, with its week and kickoff. Not due with none."""
+    """The season, the time now, and each game kicking off later than `after`
+    seconds from now and no later than `until`, by its id, with its week and
+    kickoff. Not due with none."""
     state = await read_season_state(clients.anonymous)
     schedule = await read_nfl_season_schedule(clients.anonymous, season=state.season)
     now = time.time()
-    ahead = {
+    games = {
         game.game_id: (game.scoring_period, kickoff)
         for game in schedule.games.values()
         if (kickoff := game.kickoff) is not None
-        and 0 < kickoff.timestamp() - now <= within
+        and after < kickoff.timestamp() - now <= until
     }
-    if not ahead:
+    if not games:
         raise NotDue
-    return state.season, now, ahead
+    return state.season, now, games
 
 
 async def _read_injury_report(clients: Clients) -> Reading:
     """Each club's filing for every week with a game still to kick off within
     `REPORT_AHEAD`. A week NFL.com has not reached yet keeps nothing."""
-    season, _, ahead = await _games_ahead(clients, REPORT_AHEAD)
+    season, _, ahead = await _games(clients, after=0.0, until=REPORT_AHEAD)
     weeks = sorted({week for week, _ in ahead.values()})
     pages: dict[int, str] = {}
     failed: dict[str, Exception] = {}
@@ -408,7 +440,7 @@ async def _read_weather(clients: Clients) -> Reading:
     within `FORECAST_AHEAD`, read again once its model has run since or its
     kickoff or site has moved. Every other game ahead is kept with no
     forecast, and an open-air site missing from the venue table is named."""
-    season, now, ahead = await _games_ahead(clients, FORECAST_AHEAD)
+    season, now, ahead = await _games(clients, after=0.0, until=FORECAST_AHEAD)
     failed: dict[str, Exception] = {}
     places: dict[int, tuple[int, bool]] = {}
     for week in sorted({week for week, _ in ahead.values()}):
@@ -505,6 +537,112 @@ async def _read_weather(clients: Clients) -> Reading:
     )
 
 
+PLAYS_FOR = 7 * 86400
+"""Seconds after its kickoff a game's plays are read for: past the Wednesday
+after its week, when ESPN republishes the games it has corrected."""
+
+REREAD = 3600
+"""Seconds between reads of a game whose list ESPN has closed, which is how
+closely a correction made after the game is dated."""
+
+
+async def _read_plays(clients: Clients) -> Reading:
+    """Every play of each game kicked off within `PLAYS_FOR`, read every poll
+    until ESPN closes the game's list and every `REREAD` after. Each play is
+    kept as ESPN changes it, one ESPN takes out of the list is kept as
+    removed, and a player's own line for a play is read once a version. A copy
+    of a list older than one already read is passed over."""
+    season, now, played = await _games(clients, after=-PLAYS_FOR, until=0.0)
+    for game_id in clients.lines_read.keys() - played.keys():
+        del clients.lines_read[game_id]
+    due = sorted(
+        (last is not None and last.ended, -kickoff.timestamp(), game_id)
+        for game_id, (_, kickoff) in played.items()
+        if (last := clients.plays_read.get(game_id)) is None
+        or not last.ended
+        or now - last.read_at >= REREAD
+    )
+    if not due:
+        raise NotDue
+    failed: dict[str, Exception] = {}
+    facts: list[Fact] = []
+    listed: list[Listing] = []
+    games: list[int] = []
+    older: list[int] = []
+    line_reads = 0
+    entries = 0
+    down = False
+    for _, _, game_id in due:
+        try:
+            game = await read_plays(clients.pages, game_id)
+        except SourceUnreachableError as failure:
+            # Every read after it would wait out its own timeout too.
+            failed[f"game {game_id}"] = failure
+            break
+        except PART_FAILURES as failure:
+            failed[f"game {game_id}"] = failure
+            continue
+        last = clients.plays_read.get(game_id)
+        if last is not None and game.stamped < last.stamped:
+            older.append(game_id)
+            continue
+        lines_read = clients.lines_read.setdefault(game_id, {})
+        whole = True
+        for play in game.plays:
+            fields = _spelled(play.fields)
+            lines = None
+            read = lines_read.get(play.play_id)
+            if read is not None and (read.fields, read.lined) == (fields, play.lined):
+                lines = read.lines
+            elif play.lined:
+                try:
+                    lines = _spelled(
+                        {
+                            player: await read_line(
+                                clients.pages,
+                                game_id=game_id,
+                                play_id=play.play_id,
+                                player_id=player,
+                            )
+                            for player in play.lined
+                        }
+                    )
+                except SourceUnreachableError as failure:
+                    failed[f"play {play.play_id}"] = failure
+                    whole, down = False, True
+                    break
+                except PART_FAILURES as failure:
+                    failed[f"play {play.play_id}"] = failure
+                    whole = False
+                    continue
+                line_reads += len(play.lined)
+                lines_read[play.play_id] = LinesRead(fields, play.lined, lines)
+            facts.append(
+                Fact("plays", (season, game_id, play.play_id), (fields, lines))
+            )
+        listed.append(
+            Listing(
+                "plays",
+                (season, game_id),
+                frozenset((season, game_id, play.play_id) for play in game.plays),
+            )
+        )
+        entries += len(game.plays)
+        if whole:
+            clients.plays_read[game_id] = PlaysRead(now, game.ended, game.stamped)
+            games.append(game_id)
+        if down:
+            break
+    return Reading(
+        season=season,
+        scope={"games": games, "older_copies": older, "line_reads": line_reads},
+        entries=entries,
+        facts=tuple(facts),
+        failed=failed,
+        listed=tuple(listed),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Source:
     read: Callable[[Clients], Awaitable[Reading]]
@@ -523,6 +661,7 @@ SOURCES: Mapping[str, Source] = {
     SIMULATION: Source(_read_simulation, every=SIMULATION_EVERY),
     INJURY_REPORT: Source(_read_injury_report, every=POLL_INTERVAL),
     WEATHER: Source(_read_weather, every=POLL_INTERVAL),
+    PLAYS: Source(_read_plays, every=POLL_INTERVAL),
 }
 """Every source the recorder reads."""
 

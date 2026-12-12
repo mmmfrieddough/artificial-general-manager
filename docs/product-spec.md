@@ -1989,7 +1989,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   game-day polling.
 - ESPN general NFL reads are relevant-team/player scoped and
   locally cached; Core responses honor the observed 15-minute cache horizon,
-  and the large league-wide ESPN injury payload is not polled.
+  and the large league-wide ESPN injury payload is not polled. The recorder
+  reads every game's play list from the Core host as well, with no local
+  cache, every five minutes while the game is under way and hourly until seven
+  days after its kickoff (ADR 0126).
 - Prefer the owner's OpenAI subscription-backed allowance and
   do not enable routine API-key fallback initially. Instrument usage, quota
   pressure, and any overage/API spend; sustained overage requires an explicit

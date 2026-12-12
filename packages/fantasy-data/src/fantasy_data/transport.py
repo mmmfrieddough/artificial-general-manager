@@ -53,6 +53,10 @@ class SourceUnreadableError(SourceUnavailableError):
     """The provider answered with something other than what was asked for."""
 
 
+class SourceUnreachableError(SourceUnavailableError):
+    """The provider did not answer at all."""
+
+
 class Redirected(SourceError):
     """The provider answered with a redirect, which only a client that does
     not follow them sees."""
@@ -137,7 +141,7 @@ class PageClient:
             response = await self._client.get(url)
         except httpx.HTTPError as failed:
             _logger.warning("%s: %s", operation, type(failed).__name__)
-            raise SourceUnavailableError(
+            raise SourceUnreachableError(
                 operation, "the provider could not be reached"
             ) from None
         if response.has_redirect_location:
