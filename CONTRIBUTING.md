@@ -159,8 +159,8 @@ None of it carries into another checkout, and removing the directory resets the
 installation to a first run.
 
 A checkout that needs a long history to test against can start from a backup of
-any installation's history, which holds no credentials: what ESPN and NFL.com
-published, and ESPN's simulations of the bound league's season. Take the backup
+any installation's history, which holds no credentials: what ESPN, NFL.com, and
+Open-Meteo published, and ESPN's simulations of the bound league's season. Take the backup
 where that installation runs, then restore it with the development installation
 stopped; its recorder carries on from it as an installation does after downtime:
 

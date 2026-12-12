@@ -37,10 +37,11 @@ lint:
 types:
     uv run mypy
 
-# Lint the workflows that hold deploy credentials.
+# Lint the workflows that hold deploy credentials, and the Dependabot and
+# pre-commit configuration beside them.
 workflows:
     uv run pre-commit run --all-files actionlint
-    uv run zizmor --offline .github/workflows
+    uv run zizmor --offline .
 
 # Fail when code or shipped prose cites a planning document.
 doc-references:

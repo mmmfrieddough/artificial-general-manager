@@ -3,9 +3,10 @@ plays out: the players, each team's lineup, each team's score, and the games.
 
 An override replaces one stage's values and leaves the rest of that stage as
 worked out, and every later stage is worked out from what it was given. Each
-team starts its highest-projected lineup in every week still to come. A matchup
-counts once ESPN settles it or its period has passed, and until then is played
-out from pregame projections, whatever has been scored in it so far.
+team starts its highest-projected lineup in every week still to come where none
+is set. A matchup counts once ESPN settles it or its period has passed, and
+until then is played out from pregame projections, whatever has been scored in
+it so far.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -118,6 +119,9 @@ class Overrides:
     """Whether a player plays, by player id and week, in place of his
     designation. Playing gives no game to a player whose club has none."""
 
+    lineups: Mapping[tuple[int, int], frozenset[int]] = field(default_factory=dict)
+    """A team's starters, by team id and week, in place of its best lineup."""
+
     chances: Mapping[tuple[int, int], float] = field(default_factory=dict)
     """A team's chance of winning its matchup, by matchup period and team id."""
 
@@ -166,6 +170,7 @@ class TeamWeek:
     team_id: int
     week: int
     starters: tuple[PlayerWeek, ...]
+    set: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,8 +252,9 @@ def pickups(
 
 def _check(reads: SeasonReads, overrides: Overrides) -> None:
     """Refuses a value set for a week the model does not play out, a team the
-    league does not have, or a player on no roster as read or as set. One set
-    for a week he spends on no roster bears on nothing, and stands."""
+    league does not have, a player on no roster as read or as set, or a starter
+    never on the team that names him. One set for a week he spends on no
+    roster, or off that team, bears on nothing, and stands."""
     weeks = played_out_weeks(reads.schedule)
     known = {
         entry.player.player_id for roster in reads.rosters for entry in roster.entries
@@ -265,10 +271,33 @@ def _check(reads: SeasonReads, overrides: Overrides) -> None:
             raise ValueError(f"week {week} is not one the model plays out")
         if player_id not in known:
             raise ValueError(f"player {player_id} is on no roster, as read or as set")
+    for _, week in overrides.lineups:
+        if week not in weeks:
+            raise ValueError(f"week {week} is not one the model plays out")
     in_league = {team.team_id for team in reads.teams}
-    for team_id in overrides.rosters.values():
+    for team_id in (
+        *overrides.rosters.values(),
+        *(team_id for team_id, _ in overrides.lineups),
+    ):
         if team_id is not None and team_id not in in_league:
             raise ValueError(f"team {team_id} is not in this league")
+    ever_on = {
+        (roster.team_id, entry.player.player_id)
+        for roster in reads.rosters
+        for entry in roster.entries
+    }
+    ever_on.update(
+        (team_id, player_id)
+        for (player_id, _), team_id in overrides.rosters.items()
+        if team_id is not None
+    )
+    for (team_id, _), named in overrides.lineups.items():
+        if missing := sorted(
+            player_id for player_id in named if (team_id, player_id) not in ever_on
+        ):
+            raise ValueError(
+                f"player {missing[0]} is never on team {team_id}, as read or as set"
+            )
 
 
 def _move_waits(reads: SeasonReads, player: Player, week: int) -> bool:
@@ -379,8 +408,11 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
     return tuple(players)
 
 
-def _lineups(reads: SeasonReads, players: Sequence[PlayerWeek]) -> tuple[TeamWeek, ...]:
-    """Each team's highest-projected lineup in each week, before kickoff."""
+def _lineups(
+    reads: SeasonReads, players: Sequence[PlayerWeek], overrides: Overrides
+) -> tuple[TeamWeek, ...]:
+    """Each team's highest-projected lineup in each week, before kickoff, from
+    only the players named where its lineup is set."""
     held: dict[tuple[int, int], list[PlayerWeek]] = {}
     for player in players:
         held.setdefault((player.team_id, player.week), []).append(player)
@@ -388,9 +420,10 @@ def _lineups(reads: SeasonReads, players: Sequence[PlayerWeek]) -> tuple[TeamWee
     for week in played_out_weeks(reads.schedule):
         for team in reads.teams:
             roster = held.get((team.team_id, week), [])
+            named = overrides.lineups.get((team.team_id, week))
             # The optimizer refuses a roster with nobody on it.
             if not roster:
-                lineups.append(TeamWeek(team.team_id, week, ()))
+                lineups.append(TeamWeek(team.team_id, week, (), set=named is not None))
                 continue
             best = optimize_current_lineup(
                 [
@@ -400,7 +433,8 @@ def _lineups(reads: SeasonReads, players: Sequence[PlayerWeek]) -> tuple[TeamWee
                         slot=player.slot,
                         game=player.game,
                         projection=player.projection,
-                        ruled_out=player.sits in ("ruled out", "set"),
+                        ruled_out=player.sits in ("ruled out", "set")
+                        or (named is not None and player.player.player_id not in named),
                     )
                     for player in roster
                 ],
@@ -411,7 +445,9 @@ def _lineups(reads: SeasonReads, players: Sequence[PlayerWeek]) -> tuple[TeamWee
             starters = tuple(
                 by_id[placement.player_id] for placement in best.placements
             )
-            lineups.append(TeamWeek(team.team_id, week, starters))
+            lineups.append(
+                TeamWeek(team.team_id, week, starters, set=named is not None)
+            )
     return tuple(lineups)
 
 
@@ -445,7 +481,7 @@ def season_stages(
         raise ValueError(f"no roster was read for team {unread[0]}")
     _check(reads, given)
     players = _players(reads, given)
-    lineups = _lineups(reads, players)
+    lineups = _lineups(reads, players, given)
     scores = _scores(reads, lineups)
 
     current = schedule.current_matchup_period

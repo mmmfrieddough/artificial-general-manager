@@ -18,19 +18,20 @@ const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const run = promisify(execFile);
 
 // The runtime prepends this under a header of its own, so it is bound by no
-// bootstrap file cap and keeps no filename. The mechanics lead because they are
-// what the strategy is applied to, and the strategy then sits next to the
-// operating contract the runtime injects below it.
+// bootstrap file cap and keeps no filename. The mechanics and the season model
+// lead because they are what the strategy is applied to, and the strategy then
+// sits next to the operating contract the runtime injects below it.
 export function systemContext(repository = REPOSITORY) {
+  const model = readFileSync(join(repository, "knowledge", "season-model.md"), "utf8");
   const strategy = readFileSync(join(repository, "knowledge", "strategy.md"), "utf8");
-  return `${assembleCore(repository)}\n\n${strategy.trim()}`;
+  return `${assembleCore(repository)}\n\n${model.trim()}\n\n${strategy.trim()}`;
 }
 
 export default {
   id: "agm-context",
   name: "AGM context",
   description:
-    "Puts the strategy, the ESPN mechanics core, the owner's approvals in force, and the current fantasy reference in front of every turn, keeps the agent's scheduled jobs, and takes the owner's ESPN cookies outside the conversation.",
+    "Puts the ESPN mechanics core, the season model's description, the strategy, the owner's approvals in force, and the current fantasy reference in front of every turn, keeps the agent's scheduled jobs, and takes the owner's ESPN cookies outside the conversation.",
   register(api) {
     // The release runs a copy of this directory and nothing beside it, so the
     // repository is found from `api.rootDir`, the directory the plugin was

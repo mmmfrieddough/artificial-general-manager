@@ -146,6 +146,47 @@ dual roles written `FB/DL`). No athlete id is carried. `limit` is honoured up to
 in about 390 KB, most of it club logos. `team={abbreviation}` filters to one
 club and drops the `team` object from each entry.
 
+### 3.2 The scoreboard's venues and weather
+
+**Observed December 11, 2026**, unauthenticated, on
+`scoreboard?dates=2026&seasontype=2&week={week}`. Each event's
+`competitions[0].venue` carries an `id`, `fullName`, `address` (`city`,
+`state` in the US, `country`) and `indoor`, and each upcoming event a
+`weather` object, for Lambeau Field on December 20:
+
+```json
+{"displayValue": "Cloudy", "temperature": 39, "highTemperature": 39, "conditionId": "7",
+ "link": {"href": "http://www.accuweather.com/en/us/lambeau-field-wi/54303/hourly-weather-forecast/29742_poi?day=11&hbhhour=12&lang=en-us",
+  "text": "Weather", "isExternal": true, "isPremium": false}}
+```
+
+The link is AccuWeather's hourly forecast for the stadium, at the kickoff's
+hour. `conditionId` and `displayValue` pair as AccuWeather's icon codes do (1
+Sunny, 7 Cloudy, 18 Rain, 36 Intermittent clouds). There is no wind and no
+precipitation. A game eleven days out, and the week 14 game played on December
+10, carried no `weather` at all, so the object reaches about ten days ahead
+and is gone once a game is final.
+
+Across every 2025 and 2026 regular-season game (**Derived**), `indoor` was true
+for the eight US venues with a dome or a retractable roof and for the Santiago
+Bernabéu, whose roof retracts, and false for 21 US venues and 10 abroad.
+Among the false is SoFi Stadium, whose fixed translucent roof covers the field
+with the sides open. A replaced stadium takes a new id: the Bills' 2026
+Highmark Stadium is 11938, and their old one, 3883, is now named "Highmark
+Stadium (Old)". `docs/research/weather-forecast-sources.md` holds what this
+supplies evidence for.
+
+**Observed December 11, 2026**, on the 2018 to 2024 regular-season
+scoreboards: a stadium abroad renamed since took a new id. Munich's Allianz
+Arena was 1775 in 2022 and 2024 and is 11930, "FC Bayern Munich Stadium", in
+2026; Mexico City's Estadio Azteca was 1850 in 2019 and 2022 and is 8219,
+"Estadio Banorte", in 2026. Tottenham Hotspur Stadium (5534) and Wembley
+(2455) kept theirs throughout. Frankfurt Stadium, 1875 in 2023, carries
+`indoor` false although its roof retracts: CBS Boston reported it closed for
+the Chiefs and Dolphins on November 5, 2023 and open for the Colts and Patriots
+on November 12 ([report](https://cbsnews.com/boston/news/watch-unique-retractable-roof-frankfurt-colts-patriots-deutsche-bank-park)), so ESPN's flag says nothing about the roof
+there.
+
 ## 4. NFL.com findings
 
 Historical weekly injury pages follow a stable observed pattern such as:

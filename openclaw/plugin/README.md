@@ -7,8 +7,9 @@ capability surface is otherwise kept as small as the product allows.
 
 It contributes one block of system context, which the release places at the
 very top of the system prompt under a header naming it plugin-injected rather
-than workspace content. Two things are in it: the ESPN mechanics core, and then
-the common strategy. It appends the owner's approvals in force and then the
+than workspace content. Three things are in it: the ESPN mechanics core, the
+description of the season model in `knowledge/season-model.md`, and then the
+common strategy. It appends the owner's approvals in force and then the
 current fantasy reference to the end of the system prompt, and carries the
 agent's scheduled jobs, which is the one model-visible
 thing here: the `jobs` tool. It also installs the owner's ESPN cookies from

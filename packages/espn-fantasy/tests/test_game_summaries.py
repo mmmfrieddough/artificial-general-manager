@@ -329,7 +329,12 @@ def test_a_scoreboard_marks_the_games_played_at_a_neutral_site() -> None:
             {
                 "id": "401",
                 "status": {"type": {"completed": True}},
-                "competitions": [{"neutralSite": True}],
+                "competitions": [
+                    {
+                        "neutralSite": True,
+                        "venue": {"id": "5534", "indoor": False},
+                    }
+                ],
             },
             {
                 "id": "402",
@@ -339,8 +344,12 @@ def test_a_scoreboard_marks_the_games_played_at_a_neutral_site() -> None:
         ]
     }
     assert parse_scoreboard(payload) == (
-        ScoreboardGame(game_id=401, final=True, neutral_site=True),
-        ScoreboardGame(game_id=402, final=False, neutral_site=False),
+        ScoreboardGame(
+            game_id=401, final=True, neutral_site=True, venue_id=5534, indoor=False
+        ),
+        ScoreboardGame(
+            game_id=402, final=False, neutral_site=False, venue_id=None, indoor=None
+        ),
     )
 
 

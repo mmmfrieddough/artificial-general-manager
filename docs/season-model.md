@@ -126,9 +126,12 @@ matchup late in the week (`docs/research/espn-projection-accuracy.md`).
   needs no credentials.
   League data (rosters, each player's availability in the league, lineups,
   waiver order, offers to us, transactions, standings, schedule, settings, and
-  ESPN's own season simulation) does. The injury report is the evidence for
-  whether a questionable player plays; ESPN's simulation is an independent
-  check on our odds.
+  ESPN's own season simulation) does. Each open-air game's weather forecast
+  needs none, and is kept to measure what weather does to scoring. Every
+  game's plays need none either: a play enters the timeline at its own wall
+  clock, and a later correction to it when it was seen. The injury
+  report is the evidence for whether a questionable player plays; ESPN's
+  simulation is an independent check on our odds.
 - The recorder keeps every attempt each source makes and each value a source
   gives where it changed, exactly as given, in one history for every source,
   with no derived figures such as points. Each source reads on its own and
@@ -140,10 +143,8 @@ matchup late in the week (`docs/research/espn-projection-accuracy.md`).
 ## What the agent is told
 
 The agent reads a short description of the model every turn, beside the
-strategy. It is kept by hand, and a change to anything it describes changes it
-in the same pull request. Until it exists, a paragraph in the reference's
-season odds block and the list of what the model leaves out in its tool's
-results stand in for it, and change with the model the same way.
+strategy: `knowledge/season-model.md`. It is kept by hand, and a change to
+anything it describes changes it in the same pull request.
 
 - It has an entry for each decision a manager makes in a season (the lineup;
   claims, adds and drops; injured reserve moves; trades, votes included),
