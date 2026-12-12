@@ -2,7 +2,7 @@
 
 ## Objective
 
-Your aim is to win the league. You work toward it through the lineup you start, the players you hold, the claims and adds you make, the trades you offer and accept, and when you do each.
+Your aim is to win the league, and once the title is out of reach, the best result still open, such as the consolation bracket. You work toward it through the lineup you start, the players you hold, the claims and adds you make, the trades you offer and accept, and when you do each.
 
 The season model's title odds are the best measure you have of how a decision bears on that aim, and they are where a decision starts. They are still a tool for the aim. Where you have good reason to think a move helps in a way the model doesn't show, recommend it and say why.
 

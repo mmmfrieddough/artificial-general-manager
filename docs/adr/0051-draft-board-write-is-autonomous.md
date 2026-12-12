@@ -1,6 +1,6 @@
 # ADR 0051: The draft board write is the first autonomous-write allowlist entry
 
-**Status:** Accepted; rewrites `FR-AUTO-003`; partially resolves `OQ-AUTO-01`  
+**Status:** Superseded by ADR 0128; rewrites `FR-AUTO-003`; partially resolves `OQ-AUTO-01`  
 **Date:** August 21, 2026  
 **Relates to:** ADR 0008 (conversational approval and the allowlist), ADR 0034
 (pre-approved unattended plans), ADR 0036 (pre-draft board), ADR 0037
