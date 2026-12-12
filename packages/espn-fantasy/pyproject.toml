@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "ESPN Fantasy league-API integration and its normalized models."
 requires-python = ">=3.14"
 license = "MIT"
-dependencies = ["httpx>=0.28"]
+dependencies = ["httpx>=0.29.0"]
 
 [build-system]
 requires = ["hatchling"]

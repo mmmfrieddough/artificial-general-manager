@@ -10,7 +10,7 @@ dependencies = [
     "fantasy-engine",
     "fantasy-state",
     "fantasy-telemetry",
-    "websockets>=15",
+    "websockets>=17.4",
 ]
 
 [project.scripts]
