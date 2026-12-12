@@ -3,7 +3,7 @@
   "private": true,
   "description": "Pins the OpenClaw release every installation runs.",
   "dependencies": {
-    "openclaw": "2026.9.6"
+    "openclaw": "2026.12.3"
   },
   "allowScripts": {
     "openclaw@2026.9.6": true,
