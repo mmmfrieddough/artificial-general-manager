@@ -512,8 +512,8 @@ class _Simulation:
             season.playoff_teams,
             tuple(season.playoff_periods),
         )
-        """What a run's draws and places are laid out by, which two seasons
-        share where each run's luck is the same in both."""
+        """What a run's draws and places are laid out by. Two seasons that share
+        it can be played on the same draws."""
         if season.seeds is not None and sorted(season.seeds) != self.teams:
             raise ValueError("the seeds name a different set of teams")
         self._divisions = [season.divisions[team] for team in self.teams]
@@ -790,6 +790,8 @@ class _Gaps(_Counts):
     def __init__(self, simulation: _Simulation, *, detail: bool) -> None:
         super().__init__(simulation, detail=detail)
         count = len(simulation.teams)
+        # Not summed from `places` as in `_Tally`: a run that moves a team
+        # between two playoff places differs there, not in making the playoffs.
         self._playoffs = [0] * count
         self._byes = [0] * count
 

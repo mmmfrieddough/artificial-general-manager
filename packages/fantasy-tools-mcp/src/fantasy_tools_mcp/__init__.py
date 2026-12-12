@@ -2013,9 +2013,9 @@ def _decimals(error: float, least: int) -> int:
 
 
 def _rounded(figure: float, places: int = 3, *, most: float = 1.0) -> float:
-    """A figure rounded to `places`, never to none while it is not none and
-    never to `most` while short of it, which would read as settled, its sign
-    kept."""
+    """A figure rounded to `places` with its sign kept, never to none while it
+    is not none and never to `most` while short of it, either of which would
+    read as settled."""
     if figure == 0.0:
         return 0.0
     if abs(figure) == most:
@@ -3992,8 +3992,6 @@ def build_server(
             )
 
         def for_against[T](work: Callable[[], T]) -> T:
-            """Names `against` in a refusal its values cause, worded as the
-            arguments of the same name would be."""
             try:
                 return work()
             except ValueError as failure:
