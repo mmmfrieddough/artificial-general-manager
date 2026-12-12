@@ -114,7 +114,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0098](0098-agent-reads-rules-not-evidence.md) | The agent reads the handbook's rules, not how they were established | Accepted |
 | [0099](0099-value-against-the-weekly-starter-line.md) | Players are valued week by week against the league's starter line, over the league's own weeks | Accepted; amended by ADR 0124 |
 | [0100](0100-roster-ranking-by-week-and-a-board-only-the-draft-saw.md) | Rosters are ranked by their best lineup in each remaining league week; the draft's board is refused once a game has kicked off since the draft | Accepted |
-| [0101](0101-owner-granted-approvals.md) | The owner grants deferred and standing authority in a record every turn sees, over a committed default stance | Accepted; amended by ADR 0108, ADR 0128, and ADR 0129 |
+| [0101](0101-owner-granted-approvals.md) | The owner grants deferred and standing authority in a record every turn sees, over a committed default stance | Accepted; amended by ADR 0108 and ADR 0128 |
 | [0102](0102-espn-cookies-outside-the-transcript.md) | The owner's ESPN cookies are installed before their message's turn and masked before any transcript write | Accepted |
 | [0103](0103-inactives-wake-nothing.md) | Game-day inactives wake nothing; the weekly report does | Accepted |
 | [0104](0104-polling-interval-paces-a-repeated-request.md) | ESPN's polling interval paces a repeated request, not the next page | Accepted |
@@ -141,7 +141,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0125](0125-the-recorder-keeps-weather-forecasts.md) | The recorder keeps weather forecasts for open-air games, from Open-Meteo | Accepted; amends ADR 0011, ADR 0025 and ADR 0114 |
 | [0126](0126-the-recorder-keeps-espns-play-by-play.md) | The recorder keeps ESPN's play-by-play | Accepted; amends ADR 0025 and ADR 0114 |
 | [0128](0128-every-write-asks-but-a-reversible-lineup-at-a-deadline.md) | Every write asks the owner, except a reversible lineup change at a deadline | Accepted; supersedes ADR 0051 and ADR 0108; amends ADR 0101 |
-| [0129](0129-an-unprompted-message-needs-a-point-of-the-agents-own.md) | An unprompted message needs a point of the agent's own | Accepted; amends ADR 0056 and ADR 0101 |
+| [0129](0129-an-unprompted-message-needs-a-point-of-the-agents-own.md) | An unprompted message needs a point of the agent's own | Accepted; amends ADR 0056 |
 | [0130](0130-only-losing-on-purpose-needs-confirmation.md) | Only losing on purpose needs confirmation, and elimination leaves a result to play for | Accepted; amends ADR 0038 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

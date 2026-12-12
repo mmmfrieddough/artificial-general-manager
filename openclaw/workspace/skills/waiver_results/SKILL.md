@@ -30,4 +30,4 @@ Yours is which branch of the plan ran, whether a follow-up still serves its purp
 
 ## Reporting
 
-Say nothing about a run that carried out the plan the owner approved, fallbacks and lost claims included. Where it leaves something that now needs them, such as a need no claim or fallback covers, send one message about that: what needs them, and as much of the run as bears on it, by name: who came in and who was lost, why each loss happened, which fallback ran, and what you did afterwards.
+Say each write you made, naming the approval it rests on. Say nothing about how the claims went, the lost ones and the fallbacks that came in behind them included, unless the run leaves something that now needs the owner, such as a need nothing covers or a follow-up you could not make. Then say that, with as much of the run as bears on it, by name: who came in, who was lost and why, and what you did afterwards.

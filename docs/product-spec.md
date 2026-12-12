@@ -324,7 +324,7 @@ The `bench_review` skill will fill the bench slots week targets leaves.
 1. Receive an event message in the main session.
 2. Reload authoritative state rather than treating the event as complete context.
 3. Select the appropriate specific workflow.
-4. Notify the owner only when the agent has a point of its own: something for them to do or decide, a change they haven't approved, something they asked to hear, or something that stops it working.
+4. Notify the owner only when the agent has a point of its own: something for them to do or decide, a change it made, something they asked to hear, or something that stops it working.
 
 ### WF-09 — Scheduled review
 
@@ -1524,8 +1524,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   spending limit when it records the entry.
 - An entry is a ceiling, not a mandate. A condition that no
   longer holds stops the action, the agent asks when what it would now do is
-  no longer substantially what was approved, and every write made on standing
-  authority is reported to the owner, naming the entry (ADR 0129).
+  no longer substantially what was approved, and every write made on an entry
+  is reported to the owner, naming the entry.
 - Only the owner's own words become an entry. Directive
   memory cannot create one.
 
@@ -1572,9 +1572,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - An outbox may be reconsidered if large backlogs, replay inspection, independent source advancement, or strict multi-source ordering becomes necessary.
 - Permanently malformed data should not block useful monitoring forever; the initial handling may remain simple and bounded.
 - The agent must notify only when it has a point of its own: something for
-  the owner to do or decide, a change they haven't approved, something they
-  asked to hear, or something that stops it working, never because something
-  happened or a value moved (ADR 0129). The
+  the owner to do or decide, a change it made, something they asked to hear,
+  or something that stops it working, never because something happened or a
+  value moved (ADR 0129). The
   mechanism that makes this implementable is simple: an event turn
   concluding that nothing is notable ends in the silent reply.
 - Independent periodic reconciliation triggers must make the agent reload and analyze the complete relevant current league state, so missed or collapsed incremental updates are eventually reconciled into current recommendations and notifications.
