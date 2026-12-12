@@ -28,10 +28,10 @@ jobs:
         # where `gh pr merge --auto` merges at once. Enabling it first leaves
         # the required approval pending even if the check has already passed.
         run: |
-          gh api graphql -f id="$PR_ID" -f query='
-            mutation($id: ID!) {
-              enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) {
+          gh api graphql -f id="$PR_ID" -f query="
+            mutation(\$id: ID!) {
+              enablePullRequestAutoMerge(input: {pullRequestId: \$id, mergeMethod: SQUASH}) {
                 clientMutationId
               }
-            }'
+            }"
           gh pr review --approve "$PR"
