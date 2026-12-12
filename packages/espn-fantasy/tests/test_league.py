@@ -37,7 +37,7 @@ def league_body(
             "isActive": True,
         },
         "settings": {
-            "name": "AGM Draft Test 02",
+            "name": "Test League",
             "size": 4,
             "acquisitionSettings": {
                 "acquisitionBudget": 100,
@@ -176,7 +176,7 @@ async def test_an_unhonoured_view_is_not_a_league_without_rules() -> None:
         "id": 9998887,
         "scoringPeriodId": 1,
         "seasonId": 2026,
-        "settings": {"name": "AGM Draft Test 02"},
+        "settings": {"name": "Test League"},
         "status": {
             "currentMatchupPeriod": 1,
             "isActive": True,

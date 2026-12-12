@@ -56,7 +56,12 @@ def read_values() -> dict[str, str]:
         for line in path.read_text(encoding="utf-8").splitlines():
             name, separator, value = line.partition("=")
             if separator and not name.lstrip().startswith("#"):
-                values[name.strip()] = value.strip()
+                value = value.strip()
+                # Quotes around a value, as many `.env` files carry, are not
+                # part of it: a quoted owner id would admit nobody.
+                if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'":
+                    value = value[1:-1]
+                values[name.strip()] = value
     required = ["AGM_OWNER_TELEGRAM_ID"] + (["TELEGRAM_BOT_TOKEN"] if TELEGRAM else [])
     missing = [name for name in required if not values.get(name)]
     if missing:

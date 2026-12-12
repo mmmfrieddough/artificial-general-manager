@@ -146,7 +146,7 @@ def test_the_two_draft_flags_are_told_apart() -> None:
 @pytest.mark.parametrize(
     "payload",
     [
-        {"settings": {"name": "AGM Draft Test 02"}},
+        {"settings": {"name": "Test League"}},
         {"settings": {"draftSettings": {}}},
         {"draftDetail": {"drafted": False, "inProgress": False}},
     ],

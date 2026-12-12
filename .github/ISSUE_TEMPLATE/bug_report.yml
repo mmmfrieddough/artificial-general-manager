@@ -36,6 +36,23 @@ body:
         - Not applicable
     validations:
       required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: How it ran
+      description: Where the agent was running when this happened, if it was running at all.
+      options:
+        - Installed on my own machine with infra/local/install.py
+        - Deployed to a server by the deploy workflow
+        - From a checkout with just agent
+        - Not applicable
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: The commit it was installed or deployed from, if you know it. A deploy run names the commit it deployed.
   - type: textarea
     id: context
     attributes:

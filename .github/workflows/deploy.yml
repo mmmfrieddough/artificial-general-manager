@@ -2,6 +2,24 @@ name: deploy
 
 on:
   workflow_dispatch:
+  # A private repository holding one installation's secrets can run this, which
+  # keeps that installation's runs and logs out of a public one.
+  workflow_call:
+    inputs:
+      repository:
+        description: This workflow's own repository, which a call from another repository cannot see.
+        type: string
+        required: true
+      ref:
+        description: The branch, tag, or commit whose playbooks run. Empty runs the default branch.
+        type: string
+    secrets:
+      HCLOUD_TOKEN:
+      DEPLOY_SSH_PRIVATE_KEY:
+      TELEGRAM_BOT_TOKEN:
+      AGM_OWNER_TELEGRAM_ID:
+      CODEX_AUTH_JSON:
+      HEALTHCHECKS_API_KEY:
 
 # The resources are matched by name, so two runs converging the same
 # installation at once would race each other. Teardown shares the group.
@@ -74,6 +92,9 @@ jobs:
           ssh-keygen -y -f "$RUNNER_TEMP/ssh/deploy" > "$RUNNER_TEMP/ssh/deploy.pub"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A called workflow's checkout defaults to the caller's repository.
+          repository: ${{ inputs.repository || github.repository }}
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
       - name: Install Ansible and the collections the playbooks use
@@ -83,6 +104,7 @@ jobs:
       - name: Provision the host
         env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          VISIBILITY: ${{ github.repository_visibility }}
         run: |
           # The key material goes as JSON, since `-e key=value` splits on
           # whitespace. The overrides go last, where a later `-e` outranks an
@@ -92,7 +114,15 @@ jobs:
             -e "$(jq -n --arg key "$(cat "$RUNNER_TEMP/ssh/deploy.pub")" \
                     '{hetzner_host_deploy_public_key: $key}')" \
             -e "$DEPLOY_OVERRIDES"
-          echo "Address: $(cat "$RUNNER_TEMP/address")" | tee -a "$GITHUB_STEP_SUMMARY"
+          # A public repository's run logs are public, and the host play names
+          # the server by its address on every task. A private one's are not,
+          # so there the address is reported for whoever runs the deploy.
+          address=$(cat "$RUNNER_TEMP/address")
+          if [ "$VISIBILITY" = private ]; then
+            echo "Address: $address" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::add-mask::$address"
+          fi
       - name: Configure the host
         env:
           # Read by the role through the environment, so that none of them

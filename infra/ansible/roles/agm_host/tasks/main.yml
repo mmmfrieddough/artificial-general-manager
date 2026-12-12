@@ -157,8 +157,8 @@
     dest: "{{ agm_source_dir }}/"
     delete: true
     rsync_opts:
-      # A run from a working checkout must not carry local material onto the
-      # host. `.gitignore` is not the list to point at: it is a language
+      # Any untracked file not excluded here is copied.
+      # `.gitignore` is not the list to point at: it is a language
       # template carrying `build/`, `dist/` and `var/`, so a tracked directory
       # later named one of those would vanish from the host copy.
       - "--exclude=.git"

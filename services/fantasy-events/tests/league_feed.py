@@ -5,10 +5,10 @@ from typing import Any
 HAPPENED_AT = 1_791_133_680_000
 """Sunday October 4, 2026, 17:08 UTC."""
 
-MEMBER = "{5A5EA6C1-0000-4000-8000-000000000000}"
+MEMBER = "{00000000-0000-4000-8000-000000000004}"
 """The member holding team 4, which is the installation's own."""
 
-RIVAL = "{5F761F2F-0000-4000-8000-000000000000}"
+RIVAL = "{00000000-0000-4000-8000-000000000001}"
 """The member holding team 1."""
 
 TRADE_PROCESSOR = "TradeTaskProcessor"

@@ -21,8 +21,8 @@ Whatever brings an installation up writes it every time: the launcher in
 on every deploy. The workspace it names therefore cannot drift from the one that
 run just assembled. Each writes the whole file, so an installation value added
 by hand does not survive the next run. The repository's `README.md` covers
-where the two values come from off a dedicated host, and `infra/README.md`
-covers how the deploy workflow holds them.
+where the bot token and the owner's id come from off a dedicated host, and
+`infra/README.md` covers how the deploy workflow holds them.
 
 The plugin path is here for a plainer reason: `plugins.load.paths` resolves a
 relative entry against the working directory, so the entry has to be absolute
@@ -161,8 +161,8 @@ The release tells it every turn to ask the owner to enable rich messages, so
 `SOUL.md` has to answer that; no setting suppresses the line.
 
 The bot's name, descriptions, and photo are not here and not in `openclaw.json`
-at all. They are Telegram account properties that no deploy reaches, and
-`tools/telegram-identity/` holds the copy and the run that applies it.
+at all. They are Telegram account properties that no host configuration
+reaches. `tools/telegram-identity/` holds the copy and the run that applies it.
 
 ## The command menu
 
@@ -294,12 +294,12 @@ fits the result to a budget, and audits that its required sections survive,
 where `default` accumulates until a hard cut drops whatever comes last.
 
 The summary is written by `gpt-6-luna` rather than the conversation's own
-model. On the deployed host's history `gpt-5.6-luna` compacted in 55 to 62
-seconds against `gpt-5.6-sol`'s 73 to 93, and on one test-league history
+model. On a long-running installation's history `gpt-5.6-luna` compacted in 55
+to 62 seconds against `gpt-5.6-sol`'s 73 to 93, and on one test-league history
 `gpt-6-luna` took 4.4 seconds where `gpt-5.6-luna` took 4.9. `keepRecentTokens` is 30,000 against the release's 20,000. It is the
 recent history kept word for word, tool results included, and the cut falls on
-a turn boundary, so a turn larger than the budget keeps nothing: the host's
-old history, whose recent turns carried 60,000-character results, kept no
+a turn boundary, so a turn larger than the budget keeps nothing: that installation's
+older history, whose recent turns carried 60,000-character results, kept no
 message at either figure, while a session on the reshaped reads kept its last
 six exchanges at 30,000. Raising it raises what each compaction resets to, so
 compaction comes sooner.
@@ -390,8 +390,8 @@ shortens without saying so.
 
 `maxDiskBytes` is the only bound on the directory's size, since every sweep
 that runs anyway expires files by age. It is the transcript half of a budget
-whose journal half is `services.journald.extraConfig` in the host
-configuration, both sized against the one disk they share. Two things about it
+whose journal half is the host role's journald cap, `agm_journal_max_use`,
+both sized against the one disk they share. Two things about it
 are easy to miss: the suffix is binary, so `6gb` is 6,442,450,944 bytes, and
 the budget is per agent, so a second agent would claim this much again rather
 than share it.
@@ -542,8 +542,8 @@ at thinking `off` whatever `thinkingDefault` says. A release whose catalog
 lists the model makes those fields restatements to remove.
 
 **272,000 is a documented figure, not a measured one.** It is what OpenClaw's
-ChatGPT/Codex catalog is documented to advertise. Nothing has read what this
-subscription actually exposes, because that needs a turn through an
+ChatGPT/Codex catalog is documented to advertise. Nothing has read what a
+ChatGPT subscription actually exposes, because that needs a turn through an
 authenticated route, and this is the value that reading revises.
 
 Verify an edit by reading the tools the provider was actually sent. Which record
