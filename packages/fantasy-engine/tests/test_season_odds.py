@@ -517,10 +517,12 @@ def test_a_season_compared_with_itself_changes_nothing_and_errs_nothing() -> Non
 def test_each_side_of_a_comparison_plays_out_as_it_would_alone() -> None:
     changed = four_teams(chances={(LAST_WEEK, 2): 1.0})
 
-    compared = compare_seasons(four_teams(), changed, runs=500, seed=3)
+    plain = compare_seasons(four_teams(), changed, runs=500, seed=3)
+    detailed = compare_seasons(four_teams(), changed, runs=500, seed=3, detail=True)
 
-    assert compared.first == season_odds(four_teams(), runs=500, seed=3).teams
-    assert compared.second == season_odds(changed, runs=500, seed=3).teams
+    assert plain.first == season_odds(four_teams(), runs=500, seed=3).teams
+    assert plain.second == season_odds(changed, runs=500, seed=3).teams
+    assert detailed.second == season_odds(changed, runs=500, seed=3, detail=True).teams
 
 
 def test_a_change_every_run_makes_the_same_way_carries_no_error() -> None:
@@ -567,7 +569,7 @@ def test_a_small_change_is_measured_more_finely_than_either_side() -> None:
     assert compared.first[1].title > compared.second[1].title
 
 
-def test_both_sides_and_their_errors_are_laid_out_alike() -> None:
+def test_a_change_and_its_error_cover_what_either_season_reaches() -> None:
     """Team 2 can finish on two or three wins unless it is set to win."""
     compared = compare_seasons(
         four_teams(),
@@ -577,18 +579,15 @@ def test_both_sides_and_their_errors_are_laid_out_alike() -> None:
         detail=True,
     )
 
-    sides = [side[1] for side in (compared.first, compared.second, compared.errors)]
-    assert {tuple(total for total, _ in odds.wins) for odds in sides} == {(2.0, 3.0)}
-    assert dict(compared.second[1].wins)[2.0] == 0.0
-    assert (
-        len(
-            {
-                tuple(tuple(one.team_id for one in round_) for round_ in odds.opponents)
-                for odds in sides
-            }
-        )
-        == 1
+    first, second, errors = (
+        side[1] for side in (compared.first, compared.second, compared.errors)
     )
+    assert [total for total, _ in first.wins] == [2.0, 3.0]
+    assert [total for total, _ in errors.wins] == [2.0, 3.0]
+    assert second.wins == ((3.0, 1.0),)
+    assert [[one.team_id for one in round_] for round_ in first.opponents] == [
+        [one.team_id for one in round_] for round_ in errors.opponents
+    ]
 
 
 def test_no_run_starts_after_the_deadline_but_the_first() -> None:

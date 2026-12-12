@@ -12,7 +12,7 @@ import logging
 import sqlite3
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -2012,13 +2012,16 @@ def _decimals(error: float, least: int) -> int:
     return max(least, 1 - floor(log10(error)))
 
 
-def _rounded(chance: float, places: int = 3) -> float:
-    """A chance short of certain is never rounded to certain, which would read
-    as settled."""
-    if chance in (0.0, 1.0):
-        return chance
+def _rounded(figure: float, places: int = 3, *, most: float = 1.0) -> float:
+    """A figure rounded to `places`, never to none while it is not none and
+    never to `most` while short of it, which would read as settled, its sign
+    kept."""
+    if figure == 0.0:
+        return 0.0
+    if abs(figure) == most:
+        return figure
     least = 10.0**-places
-    return min(max(round(chance, places), least), 1.0 - least)
+    return copysign(min(max(round(abs(figure), places), least), most - least), figure)
 
 
 def _chance(share: float, runs: int) -> Chance:
@@ -2028,17 +2031,6 @@ def _chance(share: float, runs: int) -> Chance:
     error = sqrt(share * (1.0 - share) / runs)
     places = _decimals(error, 3)
     return Chance(chance=_rounded(share, places), error=round(error, places))
-
-
-def _change(change: float, places: int, *, most: float) -> float:
-    """A change short of none is never rounded to none, which would read as
-    the two runs alike, and one short of `most` never to `most`."""
-    if change == 0.0:
-        return 0.0
-    if abs(change) == most:
-        return change
-    least = 10.0**-places
-    return copysign(min(max(round(abs(change), places), least), most - least), change)
 
 
 def _figure(
@@ -2053,7 +2045,7 @@ def _figure(
     return ChangedChance(
         chance=shown.chance,
         error=shown.error,
-        change=_change(share - then, places, most=1.0),
+        change=_rounded(share - then, places),
         change_error=round(error, places),
     )
 
@@ -2066,7 +2058,7 @@ def _points(
     places = _decimals(error, 1)
     return ChangedPoints(
         expected=round(points, 1),
-        change=_change(points - then, places, most=float("inf")),
+        change=_rounded(points - then, places, most=float("inf")),
         change_error=round(error, places),
     )
 
@@ -4060,10 +4052,10 @@ def build_server(
         if against is not None:
             staged.append(for_against(lambda: season_stages(reads, given[1])))
         wanted = set(detail)
-        played = 0
 
         def report_of(
             stages: SeasonStages,
+            played: int,
             odds: Sequence[TeamOdds] | None,
             then: Sequence[TeamOdds] | None = None,
             errors: Sequence[TeamOdds] | None = None,
@@ -4139,71 +4131,86 @@ def build_server(
                     for game in stages.games
                     if {game.home, game.away} & selected
                 )
-            season_rows = paths = None
-            if odds is not None and "season" in wanted:
-                season_rows = tuple(
-                    SeasonRow(
-                        team_id=team.team_id,
-                        expected_points=_points(
-                            team.points_for,
-                            other.points_for,
-                            error.points_for,
-                            compared=compared,
-                        ),
-                        wins=tuple(
-                            WinTotal(wins=total, chance=figure(share, was, gap))
-                            for (total, share), (_, was), (_, gap) in zip(
-                                team.wins, other.wins, error.wins, strict=True
-                            )
-                        ),
-                        finish=tuple(
-                            figure(share, was, gap)
-                            for share, was, gap in zip(
-                                team.finish, other.finish, error.finish, strict=True
-                            )
-                        ),
-                        advanced=tuple(
-                            figure(share, was, gap)
-                            for share, was, gap in zip(
-                                team.advanced,
-                                other.advanced,
-                                error.advanced,
-                                strict=True,
-                            )
-                        ),
-                    )
-                    for team in odds
-                    if team.team_id in selected
-                    for other in [then_by_id.get(team.team_id, team)]
-                    for error in [errors_by_id.get(team.team_id, team)]
+
+            def season_row(team: TeamOdds) -> SeasonRow:
+                other = then_by_id.get(team.team_id, team)
+                error = errors_by_id.get(team.team_id, team)
+                then_wins = dict(other.wins)
+                return SeasonRow(
+                    team_id=team.team_id,
+                    expected_points=_points(
+                        team.points_for,
+                        other.points_for,
+                        error.points_for,
+                        compared=compared,
+                    ),
+                    wins=tuple(
+                        WinTotal(
+                            wins=total,
+                            chance=figure(share, then_wins.get(total, 0.0), gap),
+                        )
+                        for (total, share), (_, gap) in zip(
+                            team.wins, error.wins, strict=True
+                        )
+                    ),
+                    finish=tuple(
+                        figure(share, was, gap)
+                        for share, was, gap in zip(
+                            team.finish, other.finish, error.finish, strict=True
+                        )
+                    ),
+                    advanced=tuple(
+                        figure(share, was, gap)
+                        for share, was, gap in zip(
+                            team.advanced, other.advanced, error.advanced, strict=True
+                        )
+                    ),
                 )
-            if odds is not None and "paths" in wanted:
-                paths = tuple(
-                    PathRow(
+
+            def path_rows(team: TeamOdds) -> Iterator[PathRow]:
+                other = then_by_id.get(team.team_id, team)
+                error = errors_by_id.get(team.team_id, team)
+                for period, opponents, then_opponents, gaps in zip(
+                    stages.season.playoff_periods,
+                    team.opponents,
+                    other.opponents,
+                    error.opponents,
+                    strict=True,
+                ):
+                    then_met = {one.team_id: one.met for one in then_opponents}
+                    then_beaten = {one.team_id: one.beaten for one in then_opponents}
+                    yield PathRow(
                         team_id=team.team_id,
                         matchup_period=period,
                         opponents=tuple(
                             OpponentRow(
                                 team_id=opponent.team_id,
-                                met=figure(opponent.met, was.met, gap.met),
-                                beaten=figure(opponent.beaten, was.beaten, gap.beaten),
+                                met=figure(
+                                    opponent.met,
+                                    then_met.get(opponent.team_id, 0.0),
+                                    gap.met,
+                                ),
+                                beaten=figure(
+                                    opponent.beaten,
+                                    then_beaten.get(opponent.team_id, 0.0),
+                                    gap.beaten,
+                                ),
                             )
-                            for opponent, was, gap in zip(
-                                opponents, other_opponents, error_opponents, strict=True
-                            )
+                            for opponent, gap in zip(opponents, gaps, strict=True)
                         ),
                     )
+
+            season_rows = paths = None
+            if odds is not None and "season" in wanted:
+                season_rows = tuple(
+                    season_row(team) for team in odds if team.team_id in selected
+                )
+            if odds is not None and "paths" in wanted:
+                paths = tuple(
+                    row
                     for team in odds
                     if team.team_id in selected
-                    for other in [then_by_id.get(team.team_id, team)]
-                    for error in [errors_by_id.get(team.team_id, team)]
-                    for period, opponents, other_opponents, error_opponents in zip(
-                        stages.season.playoff_periods,
-                        team.opponents,
-                        other.opponents,
-                        error.opponents,
-                        strict=True,
-                    )
+                    for row in path_rows(team)
                 )
             by_id = {} if odds is None else {team.team_id: team for team in odds}
 
@@ -4236,15 +4243,15 @@ def build_server(
             )
 
         def reported(
+            played: int,
             first: Sequence[TeamOdds] | None,
             second: Sequence[TeamOdds] | None,
             errors: Sequence[TeamOdds] | None,
         ) -> SeasonModelReport:
-            report = report_of(staged[0], first, second, errors)
-            size = len(json.dumps(asdict(report), indent=2))
+            report = report_of(staged[0], played, first, second, errors)
             if against is not None:
-                report = replace(report, against=report_of(staged[1], second))
-                size = len(json.dumps(asdict(report), indent=2))
+                report = replace(report, against=report_of(staged[1], played, second))
+            size = len(json.dumps(asdict(report), indent=2))
             if size > MAX_RESULT_CHARACTERS:
                 raise ValueError(
                     f"the result runs to {size:,} characters, more than the"
@@ -4255,13 +4262,12 @@ def build_server(
 
         # Most of a long result is the stages, so it is refused before the
         # seasons are played rather than after.
-        reported(None, None, None)
+        stages_only = reported(0, None, None, None)
+        if through == "games":
+            return stages_only
         counted = bool(wanted & {"season", "paths"})
         deadline = started + MODEL_SECONDS
-        first: Sequence[TeamOdds] | None = None
-        second: Sequence[TeamOdds] | None = None
-        errors: Sequence[TeamOdds] | None = None
-        if through == "season" and against is None:
+        if against is None:
             alone = await asyncio.to_thread(
                 season_odds,
                 staged[0].season,
@@ -4270,24 +4276,17 @@ def build_server(
                 detail=counted,
                 deadline=deadline,
             )
-            played, first = alone.runs, alone.teams
-        elif through == "season":
-            compared = await asyncio.to_thread(
-                compare_seasons,
-                staged[0].season,
-                staged[1].season,
-                runs=runs,
-                seed=seed,
-                detail=counted,
-                deadline=deadline,
-            )
-            played, first, second, errors = (
-                compared.runs,
-                compared.first,
-                compared.second,
-                compared.errors,
-            )
-        return reported(first, second, errors)
+            return reported(alone.runs, alone.teams, None, None)
+        compared = await asyncio.to_thread(
+            compare_seasons,
+            staged[0].season,
+            staged[1].season,
+            runs=runs,
+            seed=seed,
+            detail=counted,
+            deadline=deadline,
+        )
+        return reported(compared.runs, compared.first, compared.second, compared.errors)
 
     @server.tool()
     async def fantasy_enumerate_trade_packages(
