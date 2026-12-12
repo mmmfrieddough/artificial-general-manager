@@ -21,12 +21,11 @@ jobs:
       # pull request waits for a person.
       - if: ${{ !contains(steps.metadata.outputs.dependency-names, 'openclaw') }}
         env:
-          PR: ${{ github.event.pull_request.html_url }}
           PR_ID: ${{ github.event.pull_request.node_id }}
           GH_TOKEN: ${{ github.token }}
         # GitHub refuses to enable auto-merge when nothing required is pending,
-        # where `gh pr merge --auto` merges at once. Enabling it first leaves
-        # the required approval pending even if the check has already passed.
+        # where `gh pr merge --auto` merges at once, so a pull request whose
+        # check has already passed is left for a person.
         run: |
           gh api graphql -f id="$PR_ID" -f query="
             mutation(\$id: ID!) {
@@ -34,4 +33,3 @@ jobs:
                 clientMutationId
               }
             }"
-          gh pr review --approve "$PR"
