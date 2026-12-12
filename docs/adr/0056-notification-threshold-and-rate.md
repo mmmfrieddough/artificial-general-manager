@@ -1,7 +1,7 @@
 # ADR 0056: A changed action is the notification threshold, and a transition is the rate limit
 
 **Status:** Accepted; extends ADR 0032; resolves `OQ-EVENT-02`; rewrites `FR-EVENT-014` and the notification paragraph in `docs/strategy-spec.md` §8; extends `FR-CONV-013`, `FR-EVENT-011`, and `FR-EVENT-024`; removes the notification item from `docs/architecture.md` §14 and `docs/strategy-spec.md` §11  
-**Amended by:** ADR 0076, ADR 0078  
+**Amended by:** ADR 0076, ADR 0078, ADR 0129  
 **Date:** September 1, 2026  
 **Relates to:** ADR 0006 (event delivery and checkpoints), ADR 0028 (setup scope), ADR 0039 (external liveness monitoring)
 

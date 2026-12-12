@@ -1031,8 +1031,9 @@ The portable conduct policy lives in `docs/conduct-policy.md` under ADR 0038.
 Its permission test is any plausible competitive benefit to the owner, however
 slight: improving relative standing in a zero-sum league qualifies on its own,
 so denying a rival a player is permitted whether or not the owner can use that
-player. What is prohibited is action carrying no upside at all, which binds most
-clearly after elimination.
+player. What is prohibited is action carrying no upside at all. Elimination
+from the title leaves the best result still open, such as the consolation
+bracket, as upside like any other.
 
 Classification is a closed three-tier list. Enumerated tier-2 tactics require
 confirmation even when the ordinary transaction category is allowlisted;

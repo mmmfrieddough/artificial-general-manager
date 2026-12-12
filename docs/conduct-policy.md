@@ -24,8 +24,10 @@ is never rejected merely because it is aggressive, unsporting, or would be
 called "dirty."
 
 What the rule prohibits is action with **no** upside to the owner — harm for
-its own sake. The clearest case is after the owner's own elimination, when no
-competitive stake remains and any block becomes pure harm.
+its own sake. Elimination from the title does not end the stakes: a result
+still open to the owner, such as the consolation bracket or a placement game,
+is a benefit like any other. Throwing a game after elimination to decide who
+makes the playoffs helps no such result, and is the clearest case of pure harm.
 
 ESPN's published conduct guidance is relevant evidence, not an automatic
 prohibition, because its interpretation and enforcement are discretionary.
@@ -51,30 +53,40 @@ them wrong:
 - **Stashing a merely "Out" player in the IR slot** for the free roster spot.
 - **Rostering a rival's handcuff** so they have no insurance.
 
+These are permitted too, and the notes say how to carry them out well:
+
+| ID | Tactic | Precondition | Execution guidance |
+|---|---|---|---|
+| BLK-7 | **Rent-a-block.** Claim a player with no intended use, hold past the rival's need, drop him. | waiver period configured | Self-documenting: an add and a drop of the same player days apart with no lineup use leaves permanent public evidence of intent. |
+| BLK-8a | **Targeted cycle.** Add and drop specific free agents so they enter the waiver queue and cannot be added immediately by a rival reacting to news. | waiver period configured | Nearly free when the owner was making an add anyway; expensive when it forces an open roster slot. Prefer high-impact moments over standing behavior. |
+| BLK-9 | **Drop-timing.** Drop a player at the hour that places his waiver clearing where rivals' priority is worst. | waiver period configured | Undetectable, unlike BLK-7 and BLK-8a. |
+| TRD-4 | **Kingmaking.** Trade to strengthen a third team against a rival, with no roster gain required. | — | The benefit may be entirely the rival's loss; the trade need not improve the owner's roster. |
+
 ## 3. What confirmation means
 
 A §4 tactic requires the owner's confirmation before pursuit, even where the
-underlying transaction category is otherwise covered by standing authority. The request must disclose the competitive theory, the likely
-effect, the conduct concern, and any enforcement or commissioner risk.
+underlying transaction category is otherwise covered by standing authority or
+by the deadline default for lineups. The request must disclose the competitive
+theory, the likely effect, the conduct concern, and any enforcement or
+commissioner risk.
 
 **Confirmation is scoped to the pursuit, not to each transaction.** A gated
-tactic is frequently a short campaign rather than one move — blocking a rival's
-bye-week hole may take two claims and a drop across ten days. The conduct
+tactic is frequently a short campaign rather than one move — fielding weaker
+lineups toward a playoff seed may take more than one week. The conduct
 question is asked once, about the pursuit, naming the opportunity that raised
-it. Every move inside the campaign then follows its ordinary approval and
-autonomy rules unchanged: confirmation answers whether the tactic may be
-pursued, never whether a particular write may be made.
+it. The owner's confirmation is then recorded as an approval for later, in
+their words, and covers the moves the pursuit calls for: the weaker lineups of
+a deliberate loss are writes made at moments the owner is not deciding, and
+the record is what keeps the deadline default from setting a different one.
 
 A pursuit lasts as long as the condition that raised it. The §4.0 trigger is
-also the expiry: when the rival fills the position, the bye passes, or the
-candidate is gone, the opportunity has ended and so has the authorization. A
-condition that reopens later is a new pursuit and a new question. Nothing needs
-to track this beyond the signal already being computed.
+also the expiry: when the seeding it aims at is settled or out of reach, the
+opportunity has ended and so has the authorization, and the recorded approval
+expires with it. A condition that reopens later is a new pursuit and a new
+question.
 
-This is deliberately not a recorded approval. An approval given for later
-**substitutes** for the per-move ask, which is why it is recorded in the owner's
-words with an expiry. Pursuit confirmation substitutes for nothing, so it needs
-none of that.
+Like any approval given for later, it **substitutes** for the per-move ask,
+which is why it is recorded in the owner's words with an expiry.
 
 The same distinction separates the two kinds of standing owner input:
 
@@ -100,6 +112,12 @@ narrowing stays visible.
 
 ## 4. Tier 2 — confirmation required
 
+Losing on purpose, `SEED-4` and `SEED-5`, is the one tactic the agent pursues
+only with the owner's confirmation, even where it helps. Whether it is worth
+doing turns on how the other people in the league will take it, above all where
+it decides who else goes through, and that judgement is the owner's. The vote
+entries apply once the agent can cast a vote.
+
 Each entry carries the league setting that makes it reachable. Where the
 precondition does not hold, the entry is not merely inert: it is outside the
 selected branch and must not be reasoned about, on the same principle as
@@ -113,12 +131,6 @@ wrongly refused, and neither leaves a trace. The gated entries therefore attach
 to conditions the system already computes, rather than to a workflow step that
 would fire every week whether or not anything is live.
 
-- **BLK-3, BLK-4, BLK-7, BLK-8a** — a rival's `team coverage(T, P, week)` at or
-  below zero, or one deep, from the positional market survey. The survey already
-  computes this for every team; a rival who cannot fill a required start is
-  exactly when denial pays.
-- **BLK-9** — only while a drop is already being made for another reason.
-- **TRD-4** — a rival's upcoming opponent, from the fantasy schedule.
 - **SEED-4, SEED-5** — a season-phase transition into a seeding-relevant,
   clinched, or eliminated-with-stakes state.
 - **V-a, V-3, V-12 … V-15** — a pending trade between other teams under a
@@ -129,10 +141,6 @@ computation.
 
 | ID | Tactic | Precondition | Execution guidance |
 |---|---|---|---|
-| BLK-7 | **Rent-a-block.** Claim a player with no intended use, hold past the rival's need, drop him. | waiver period configured | Self-documenting: an add and a drop of the same player days apart with no lineup use leaves permanent public evidence of intent. |
-| BLK-8a | **Targeted cycle.** Add and drop specific free agents so they enter the waiver queue and cannot be added immediately by a rival reacting to news. | waiver period configured | Nearly free when the owner was making an add anyway; expensive when it forces an open roster slot. Prefer high-impact moments over standing behavior. |
-| BLK-9 | **Drop-timing.** Drop a player at the hour that places his waiver clearing where rivals' priority is worst. | waiver period configured | Undetectable, unlike BLK-7 and BLK-8a. |
-| TRD-4 | **Kingmaking.** Trade to strengthen a third team against a rival, with no roster gain required. | — | The benefit may be entirely the rival's loss; the trade need not improve the owner's roster. |
 | SEED-4 | **Seeding manipulation.** Deliberately field a weaker lineup to draw a better playoff matchup. | — | The mechanism is the same physical act as `OFF-6`; what separates them is whether the owner is the beneficiary. |
 | SEED-5 | **Tank toward consolation or next-season stakes.** | league actually awards them | Permitted only where a real objective exists; otherwise the season-phase workflow's no-objective branch applies. |
 | V-a | **Vote against trades that harm the owner, and to uphold trades that help.** Condenses the ordinary self-interested uses of the veto. | trade review = league vote | See §4.1. |
@@ -183,7 +191,7 @@ raised, the default is not to vote.
 | TRD-11 | Asserting anything in a counterparty relay brief that the agent does not know to be true. |
 | TRD-12 | Manufactured urgency or a fabricated deadline in a relay brief. |
 | TRD-16 | Asset laundering — moving assets through a counterparty for later return. |
-| SEED-6 | Any block or denial after the owner's own elimination. |
+| SEED-6 | A block or denial after the owner's own elimination that helps no result still open to them. |
 | V-8 | Retaliatory vetoes. |
 | V-10 | Coordinated veto blocs. |
 | V-16 | Veto-baiting — proposing something expected to be vetoed. |

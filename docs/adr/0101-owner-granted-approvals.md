@@ -1,7 +1,8 @@
 # ADR 0101: The owner grants authority for later in a record every turn sees
 
 **Status:** Accepted; amended by ADR 0108, which adds reordering approved
-waiver claims to the writes the product carries
+waiver claims to the writes the product carries, and by ADR 0128, which
+removes that and the draft board write from them
 **Date:** October 16, 2026
 **Supersedes:** [ADR 0034](0034-pre-approved-unattended-plans.md)
 **Amends:** [ADR 0008](0008-conversational-approval-and-autonomy.md), [ADR 0027](0027-two-layer-agent-editable-memory.md)

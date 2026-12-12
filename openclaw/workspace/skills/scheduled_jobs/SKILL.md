@@ -66,4 +66,4 @@ The draft is still ahead of you while its schedule reads neither in progress nor
 
 Those three are spent once the draft is running or finished.
 
-- `draft-recap`, after the start by the slot count at the seconds per pick, the longest the room can run. Instruction: "draft_recap". Schedule it only while the draft is still ahead, which is what carries it when the owner moves the draft. Once the draft is running or finished leave it alone, since a time worked out then can already be behind you. It is the one draft job that has to outlive the phase that placed it in order to fire at all.
+- `draft-recap`, after the start by the slot count at the seconds per pick, the longest the room can run. Instruction: "draft_recap, and send the owner its result". Schedule it only while the draft is still ahead, which is what carries it when the owner moves the draft. Once the draft is running or finished leave it alone, since a time worked out then can already be behind you. It is the one draft job that has to outlive the phase that placed it in order to fire at all.
