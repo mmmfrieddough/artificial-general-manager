@@ -2768,7 +2768,10 @@ def build_server(
             PlayerSort,
             Field(
                 description=(
-                    "Orders each group highest first: `above_line` by"
+                    "A position's starter line for a week is the projection of the"
+                    " last player there who would start if every team filled its"
+                    " starting slots from the whole pool. Orders each group"
+                    " highest first: `above_line` by"
                     " `expected_points_above_line`, then `line_gap` among players"
                     " level on it; `line_gap` by that alone; `week` by"
                     " `projected_points`, a missing one counting as zero; `owned`"
