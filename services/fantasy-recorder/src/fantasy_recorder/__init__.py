@@ -152,8 +152,9 @@ class Clients:
 
 
 def _anonymous() -> EspnHttpClient:
-    # Not through the installation's cache, whose record beneath it would keep
-    # a copy of each template read, megabytes every poll.
+    # Not through the installation's cache, which would store each template
+    # read, megabytes every poll, for nothing: ESPN tags every answer anew, so
+    # it never confirms a stored copy.
     return EspnHttpClient(credentials=None)
 
 

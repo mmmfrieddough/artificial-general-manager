@@ -100,11 +100,6 @@ has to catch a transition rather than be timed to one."""
 
 FRESH = 0.0
 
-OBSERVED = (read_teams,)
-"""Read every poll and consumed by nothing. Deleting them as dead calls fails
-no test and silently stops the league's state reaching the record kept beneath
-the cache."""
-
 KINDS = (
     FEED,
     SETTINGS,
@@ -199,7 +194,6 @@ async def _poll(
     sources = {kind: checkpoint_source(kind, installation) for kind in KINDS}
     where = {"season": installation.season, "league_id": installation.league_id}
     credentials = checkpoints.delivered(sources[CREDENTIALS])
-    # First: a failure in one of the observed reads must not cost the detection.
     try:
         changes, quiet = await _feed_changes(http, checkpoints, sources, **where)
     except EspnStatusError as failure:
@@ -276,9 +270,6 @@ async def _poll(
                     checkpoints.record(sources[kind], subject)
     for subject in quiet:
         checkpoints.record(sources[FEED], subject)
-
-    for read in OBSERVED:
-        await read(http, **where, max_age=FRESH)
 
 
 async def _feed_changes(

@@ -26,10 +26,8 @@ from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
 from .activity_topics import SqliteActivityTopics, open_activity_topic_store
 from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
 from .history import SqliteHistory, open_history_store
-from .logged_reads import LoggingReadCache
-from .observations import open_observations
 from .projections import SqliteProjectionObservations, open_projection_observations
-from .read_cache import open_read_cache
+from .read_cache import SqliteReadCache, open_read_cache
 
 STATE_DIR_VARIABLE = "AGM_STATE_DIR"
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
@@ -166,17 +164,14 @@ async def bind_league(
     return checked
 
 
-def open_espn_cache() -> LoggingReadCache:
-    """The cache this installation's ESPN reads share, and the record beneath it.
+def open_espn_cache() -> SqliteReadCache:
+    """The cache this installation's ESPN reads share.
 
     Every process composes it the same way or they stop sharing documents,
     which is the only thing holding their combined traffic to what the
     transport policy is sized for.
     """
-    return LoggingReadCache(
-        open_read_cache(state_path(), source=CACHE_SOURCE),
-        open_observations(observations_path(), source=CACHE_SOURCE),
-    )
+    return open_read_cache(state_path(), source=CACHE_SOURCE)
 
 
 def open_activity_topics(team_id: int) -> SqliteActivityTopics:

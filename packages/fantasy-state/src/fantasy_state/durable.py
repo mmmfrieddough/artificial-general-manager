@@ -71,6 +71,7 @@ MIGRATIONS = (
         """,
     ),
     ("DROP TABLE projection_snapshots",),
+    ("DROP TABLE observations",),
 )
 
 
