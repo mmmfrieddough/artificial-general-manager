@@ -14,11 +14,12 @@ All of it needs the installation's login. Most of it is small, but a roster read
 The recorder reads the bound league with the installation's login, keeping each part as ESPN gives it where it changed:
 
 - **Every poll,** in one read: the league's settings and status, each team (its record, standing, seed, waiver rank, and move counters), the current scoring period's transactions, and what is pending for the owner's team, offers to it included. The closed period's transactions are read again once the period turns over or a waiver run passes, since a move filed just before the turnover is filed in the period that closed, and the coming period's every poll while ESPN files moves there before it opens.
-- **A poll after a move takes effect:** the rosters of the teams it changed, each player with his lineup slot and how and when he came, read team by team, or the league's at once past three teams. A lineup change is a move too; an offer, a claim still waiting, a cancellation, or a vote is not. The read waits for the moves to hold for a poll, because ESPN's roster view has been seen still listing a dropped player seconds after the drop. Every team's roster is read again in each new scoring period.
+- **On the poll that first sees a move take effect, and again on the poll after:** the rosters of the teams it changed, each player with his lineup slot and how and when he came, read team by team, or the league's at once past three teams. A lineup change is a move too; an offer, a claim still waiting, a cancellation, or a vote is not. The second read is there because ESPN's roster view has been seen still listing a dropped player seconds after the drop.
 - **Once a player changes teams, a waiver run passes, or the period turns over:** every player on waivers, with when he clears.
+- **Every hour, whatever moved, and in each new scoring period:** every roster, the waiver list, and the closed period's transactions, so that whatever no move showed is kept within the hour, a commissioner's edit or a player ESPN put on waivers at kickoff among it. A lineup set for a period before it opens is filed in that period and shows on the rosters only once it opens, which is why a new period reads them in full.
 - **Every hour,** as a source of its own: every matchup of the season, with its score and result.
 
-The reads after moves are skipped while any period's moves could not be read, since a missing period would look like moves. A transaction stops being pending, or a player leaves waivers, by dropping out of the list read whole, and is kept as removed.
+The reads after moves are skipped while any period's moves could not be read, since a missing period would look like moves. A part of the hourly read that fails waits for the next move or the next hour rather than being tried every poll, which for the rosters would mean reading every one every five minutes. A transaction stops being pending, or a player leaves waivers, by dropping out of the list read whole, and is kept as removed.
 
 No login id is kept, neither the owners' nor that of the member who filed a move, and no member's name; a team's own name is kept as ESPN gives it. Nor are the owner's own draft plans and watch list, which ESPN shows only to the team they belong to, a team's logo, the player records a roster and the waiver list carry, which the league template already holds for every league, or a roster entry's injury status and pending items, which change without a move.
 
@@ -26,14 +27,14 @@ An installation with no league bound makes no attempt, as for ESPN's season simu
 
 ## Consequences
 
-- The owner's login and address make one more read a poll, about 15 KB in a twelve-team league or 4 MB a day, a few more each week for the closed period, and the reads after moves: about 80 KB for each team whose roster a move changed, most of them when lineups change before Sunday's games, and about 1 MB for the whole league each new period. The waiver list is about 72 KB in midweek, but about 2 MB once ESPN has put most unrostered players on waivers, at the run that opens each week and as games kick off. The events service already reads the small documents every poll too.
-- A move is kept within a poll of being filed, and the rosters it changed a poll later.
-- ESPN puts a player on waivers once his game kicks off, without a transaction, so between reads the waiver list lags those. A reader takes them from the NFL schedule and ESPN's waiver rules.
-- A roster that changed without a move taking effect waits for the next move on that team, or for the next period.
+- The owner's login and address make one more read a poll, about 15 KB in a twelve-team league or 4 MB a day; two reads of about 80 KB for each team a move changes, most of them when lineups change before Sunday's games; and the hourly reads, about 1 MB of rosters and a waiver list of about 72 KB in midweek or 1.1 MB once ESPN has put most unrostered players on waivers, at the run that opens each week and as games kick off. That is roughly 25 to 50 MB a day in season. The events service already reads the small documents every poll too.
+- A move is kept within a poll of being filed, and the rosters it changed on the same poll.
+- A player ESPN puts on waivers at kickoff, and any roster that changed without a move taking effect, reaches the record within the hour rather than at once.
 - Nothing reads the record yet. Storing each model run's outputs, and running the model as of a past time from these records, follow.
 
 ## Alternatives rejected
 
 - Reading everything every poll: about 330 MB a day on the owner's login, nearly all of it rosters that had not changed.
 - Reading every team's roster after any move: about 1 MB each time in a twelve-team league, for the one or two teams a move changes.
+- Relying on moves alone: a roster read missed or read stale would stand until that team's next move, days at times.
 - Recording only what ESPN does not keep, the waiver order and offers: an as-of run would then need the rest read back from ESPN's history, one scoring period per request, for every question about the past.

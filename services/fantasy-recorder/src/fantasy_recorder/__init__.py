@@ -152,15 +152,18 @@ class LeagueRead:
     given to the history again every poll, so that a read in an attempt that
     went unkept is kept by the next."""
 
-    period: int | None = None
-    """The scoring period the rosters were last read whole in, so that a new
-    one is read whole again."""
-
-    done: frozenset[str] = frozenset()
-    """The moves that had taken effect when the rosters were last read."""
+    refreshed_at: float = -math.inf
+    refreshed_in: int | None = None
+    """The scoring period the last full read was in, since a lineup set for a
+    period before it opens shows only once it has."""
 
     seen: frozenset[str] | None = None
     """The moves that had taken effect at the last poll."""
+
+    again: frozenset[int] = frozenset()
+    """The teams a move first seen at the last poll changed, whose rosters
+    are read again at this one, since ESPN's rosters can lag a move by
+    seconds."""
 
     rosters: dict[int, Fact] = field(default_factory=dict)
     earlier: Moves = NO_MOVES
@@ -417,6 +420,11 @@ TEAMS_READ_ALONE = 3
 enough for a trade's two. Past it the league's are read in one request, the
 rosters that did not change included."""
 
+REFRESH = 3600
+"""Seconds between reads of every roster, the waiver list, and the closed
+period's moves whatever moved, so that whatever no move showed is kept within
+the hour. They are read in full in each new scoring period too."""
+
 
 def _league_facts(
     season: int, league_id: int, kind: str, records: Mapping[Any, Any]
@@ -437,10 +445,11 @@ def _whole(season: int, league_id: int, kind: str, facts: Iterable[Fact]) -> Lis
 
 async def _read_league(clients: Clients) -> Reading:
     """The bound league's settings, status, teams, transactions, and pending
-    items every poll; the rosters of the teams a move changed a poll after it
-    took effect, and every team's in each new scoring period; and the players
-    on waivers once a player changes teams, a waiver run passes, or the period
-    turns over."""
+    items every poll; the rosters of the teams a move changed on the poll that
+    first sees it and the poll after; the players on waivers once a player
+    changes teams, a waiver run passes, or the period turns over; and every
+    roster, the waiver list, and the closed period's moves every `REFRESH` and
+    in each new scoring period."""
     installation = read_installation()
     season, league_id = installation.season, installation.league_id
     where = {"season": season, "league_id": league_id}
@@ -448,12 +457,18 @@ async def _read_league(clients: Clients) -> Reading:
     memo = clients.league_read.setdefault((season, league_id), LeagueRead())
     state = await read_league_state(reads, **where)
     period, run = state.scoring_period, state.status.get("waiverLastExecutionDate")
+    now = time.time()
+    # Half a poll early rather than a poll late.
+    refresh = (
+        now - memo.refreshed_at >= REFRESH - POLL_INTERVAL / 2
+        or memo.refreshed_in != period
+    )
     failed: dict[str, Exception] = {}
     moves = state.moves
     # A move filed just before the period turned over is in the one that
     # closed, which nothing but a waiver run adds to after.
     if period > state.status.get("firstScoringPeriod", 1):
-        if memo.earlier_after != (period - 1, run):
+        if refresh or memo.earlier_after != (period - 1, run):
             try:
                 memo.earlier = await read_moves(
                     reads, **where, scoring_period=period - 1
@@ -483,18 +498,17 @@ async def _read_league(clients: Clients) -> Reading:
     # below for nothing.
     if not failed:
         done = frozenset(moves.done)
-        teams = (
-            None
-            if memo.period != period
+        moved_now = (
+            set()
+            if memo.seen is None
             else set().union(
-                *(teams_moved(moves.done[key]) for key in done - memo.done)
+                *(teams_moved(moves.done[key]) for key in done - memo.seen)
             )
         )
-        # ESPN's rosters can lag a move by seconds, so they are read once the
-        # moves have held for a poll.
-        if (teams is None or teams) and done == memo.seen:
+        teams = moved_now | memo.again
+        if refresh or teams:
             try:
-                if teams is None or len(teams) > TEAMS_READ_ALONE:
+                if refresh or len(teams) > TEAMS_READ_ALONE:
                     rosters = await read_roster_entries(reads, **where)
                 else:
                     rosters = {}
@@ -504,10 +518,11 @@ async def _read_league(clients: Clients) -> Reading:
                         )
             except PART_FAILURES as failure:
                 failed["rosters"] = failure
+                memo.again = frozenset(teams)
             else:
                 for fact in _league_facts(season, league_id, "roster", rosters):
                     memo.rosters[fact.key[3]] = fact
-                memo.period, memo.done = period, done
+                memo.again = frozenset(moved_now)
                 read.append("rosters")
         moved = _spelled(
             [
@@ -518,7 +533,7 @@ async def _read_league(clients: Clients) -> Reading:
                 run,
             ]
         )
-        if memo.waivers_after != moved:
+        if refresh or memo.waivers_after != moved:
             try:
                 waivers = await read_waiver_pool(reads, **where, scoring_period=period)
             except PART_FAILURES as failure:
@@ -528,6 +543,10 @@ async def _read_league(clients: Clients) -> Reading:
                 memo.waivers_after = moved
                 read.append("waivers")
         memo.seen = done
+        # Tried, whatever came of it: a part that failed is read again at the
+        # next move or the next refresh, not every poll.
+        if refresh:
+            memo.refreshed_at, memo.refreshed_in = now, period
     return Reading(
         season=season,
         scope={"league_id": league_id, "scoring_period": period, "read": read},

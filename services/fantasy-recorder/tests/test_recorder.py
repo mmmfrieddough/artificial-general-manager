@@ -22,7 +22,14 @@ import pytest
 from espn_fantasy import CredentialProvider, EspnCredentials
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from fantasy_data import PageClient
-from fantasy_recorder import MATCHUPS_EVERY, PLAYS_FOR, REREAD, SIMULATION_EVERY, serve
+from fantasy_recorder import (
+    MATCHUPS_EVERY,
+    PLAYS_FOR,
+    REFRESH,
+    REREAD,
+    SIMULATION_EVERY,
+    serve,
+)
 from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
@@ -1661,15 +1668,14 @@ async def test_a_bound_league_is_kept_and_kept_again_only_where_it_changed() -> 
     espn = bound(league, polls=3)
     await run(espn, polls=3)
 
-    first, second, _ = attempt_ids(LEAGUE_SOURCE)
+    first, *_ = attempt_ids(LEAGUE_SOURCE)
     assert league.asked == [
         SMALL,
         "mTransactions2",
+        "mRoster",
         "kona_player_info",
         "mMatchupScore",
-        # The rosters wait a poll, since ESPN's can lag a move by seconds.
         SMALL,
-        "mRoster",
         SMALL,
     ]
     assert [
@@ -1681,9 +1687,9 @@ async def test_a_bound_league_is_kept_and_kept_again_only_where_it_changed() -> 
         (first, "status", 0),
         (first, "team", 1),
         (first, "team", 2),
+        (first, "roster", 1),
+        (first, "roster", 2),
         (first, "waiver", 301),
-        (second, "roster", 1),
-        (second, "roster", 2),
     ]
     teams = [json.loads(record) for _, _, record in league_kept("team")]
     # Nothing that names a member, and nothing of the owner's own.
@@ -1723,13 +1729,15 @@ async def test_a_bound_league_is_kept_and_kept_again_only_where_it_changed() -> 
         (outcome, json.loads(scope)["read"], changed)
         for outcome, _, _, scope, _, changed in attempts(LEAGUE_SOURCE)
     ] == [
-        ("read", ["waivers"], 5),
-        ("read", ["rosters"], 2),
+        ("read", ["rosters", "waivers"], 7),
+        ("read", [], 0),
         ("read", [], 0),
     ]
 
 
-async def test_a_lineup_change_has_its_team_s_roster_read_again_a_poll_later() -> None:
+async def test_a_lineup_change_has_its_team_s_roster_read_then_and_a_poll_later() -> (
+    None
+):
     league = League()
 
     def lineup_change(poll: int) -> None:
@@ -1740,14 +1748,15 @@ async def test_a_lineup_change_has_its_team_s_roster_read_again_a_poll_later() -
     espn = bound(league, polls=4)
     await run(espn, polls=4, between=lineup_change)
 
-    *_, third, fourth = attempt_ids(LEAGUE_SOURCE)
+    *_, third, _ = attempt_ids(LEAGUE_SOURCE)
+    # Read again a poll later, since ESPN's rosters can lag a move by seconds.
     # The other team's roster, and the waivers, are left as they were.
-    assert league.asked[6:] == [SMALL, SMALL, "team 1"]
+    assert league.asked[6:] == [SMALL, "team 1", SMALL, "team 1"]
     assert [
         (attempt, kind, key)
         for attempt, kind, key in rows("league_state", "attempt_id, kind, id")
-        if attempt in (third, fourth)
-    ] == [(third, "transaction", "a1"), (fourth, "roster", 1)]
+        if attempt >= third
+    ] == [(third, "transaction", "a1"), (third, "roster", 1)]
     (filed,) = [json.loads(record) for _, _, record in league_kept("transaction")]
     assert "memberId" not in filed
 
@@ -1764,16 +1773,16 @@ async def test_a_drop_has_the_waivers_read_again_at_once() -> None:
     espn = bound(league, polls=4)
     await run(espn, polls=4, between=drop)
 
-    *_, third, fourth = attempt_ids(LEAGUE_SOURCE)
-    assert league.asked[6:] == [SMALL, "kona_player_info", SMALL, "team 1"]
+    *_, third, _ = attempt_ids(LEAGUE_SOURCE)
+    assert league.asked[6:] == [SMALL, "team 1", "kona_player_info", SMALL, "team 1"]
     assert [
         (attempt, kind, key)
         for attempt, kind, key in rows("league_state", "attempt_id, kind, id")
-        if attempt in (third, fourth)
+        if attempt >= third
     ] == [
         (third, "transaction", "d1"),
+        (third, "roster", 1),
         (third, "waiver", 102),
-        (fourth, "roster", 1),
     ]
 
 
@@ -1856,29 +1865,59 @@ async def test_the_matchups_are_read_hourly() -> None:
     assert [outcome for outcome, *_ in attempts(MATCHUPS)] == ["read", "read"]
 
 
-async def test_a_roster_read_that_fails_costs_the_rest_nothing_and_is_tried_again() -> (
+async def test_a_refresh_whose_roster_read_fails_costs_the_rest_nothing_and_waits() -> (
     None
 ):
+    """Tried again every poll, it would read every roster every five minutes."""
     league = League()
     league.failing = {"mRoster": 503}
 
     def answering(poll: int) -> None:
-        if poll == 2:
-            league.failing = {}
+        league.failing = {}
 
-    espn = bound(league, polls=3)
-    await run(espn, polls=3, between=answering)
+    espn = bound(league, polls=2)
+    await run(espn, polls=2, between=answering)
 
-    *_, third = attempt_ids(LEAGUE_SOURCE)
+    assert league.asked[5:] == [SMALL]
     assert [
         (outcome, failure, json.loads(scope).get("failed"))
         for outcome, failure, _, scope, _, _ in attempts(LEAGUE_SOURCE)
-    ] == [
-        ("read", None, None),
-        ("failed", "transport", {"rosters": "transport"}),
-        ("read", None, None),
-    ]
-    assert {attempt for attempt, _, _ in league_kept("roster")} == {third}
+    ] == [("failed", "transport", {"rosters": "transport"}), ("read", None, None)]
+    assert league_kept("roster") == []
+    assert [key for _, key, _ in league_kept("waiver")] == [301]
+
+
+async def test_a_moved_team_whose_roster_read_fails_is_read_again_at_the_next_poll() -> (
+    None
+):
+    league = League()
+
+    def lineup_change(poll: int) -> None:
+        if poll == 2:
+            league.transactions[14] = [move("a1", 1)]
+            league.failing = {"team 1": 503}
+        if poll == 3:
+            league.failing = {}
+
+    espn = bound(league, polls=5)
+    await run(espn, polls=5, between=lineup_change)
+
+    # The read that answers lands a poll after the move, past any lag.
+    assert league.asked[6:] == [SMALL, "team 1", SMALL, "team 1", SMALL]
+
+
+async def test_a_new_scoring_period_reads_every_roster_and_the_waivers_again() -> None:
+    """A lineup set for a period before it opens shows only once it has."""
+    league = League()
+
+    def turned_over(poll: int) -> None:
+        if poll == 2:
+            league.period = league.transaction_period = 15
+
+    espn = bound(league, polls=3)
+    await run(espn, polls=3, between=turned_over)
+
+    assert league.asked[6:] == [SMALL, "mTransactions2", "mRoster", "kona_player_info"]
 
 
 async def test_a_period_whose_moves_cannot_be_read_holds_back_the_heavy_reads() -> None:
@@ -1898,5 +1937,27 @@ async def test_a_period_whose_moves_cannot_be_read_holds_back_the_heavy_reads() 
         "mMatchupScore",
         SMALL,
         "mTransactions2",
+        "mRoster",
         "kona_player_info",
     ]
+
+
+async def test_every_roster_and_the_waivers_are_read_again_hourly_whatever_moved(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Whatever no move showed is kept within the hour."""
+    now = [time.time()]
+    monkeypatch.setattr(time, "time", lambda: now[0])
+
+    def a_poll_later(poll: int) -> None:
+        now[0] += POLL_INTERVAL
+
+    polls = REFRESH // POLL_INTERVAL + 1
+    league = League()
+    espn = bound(league, polls=polls)
+    await run(espn, polls=polls, between=a_poll_later)
+
+    assert [
+        league.asked.count(read)
+        for read in ("mRoster", "kona_player_info", "mTransactions2")
+    ] == [2, 2, 2]

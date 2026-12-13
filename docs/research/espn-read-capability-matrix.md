@@ -3120,6 +3120,7 @@ drop filed as `ROSTER`, `ADD` on a free agent's, and `TRADE` on a trade's.
 | `mRoster`, the league, 65 entries | 319 KB | 1.85 MB |
 | `mRoster`, one team | 87 KB | 495 KB |
 | `kona_player_info`, the 41 players on waivers | 72 KB | 558 KB |
+| `kona_player_info`, every free agent and player on waivers, 1,002 | 1,089 KB | 8.9 MB |
 
 The roster reads are heavy because each entry carries the player's record with
 every result and projection of the season so far, about 28 KB decoded an
