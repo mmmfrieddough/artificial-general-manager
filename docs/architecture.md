@@ -776,8 +776,9 @@ Responsibilities:
   due (ADR 0126); and
 - read ESPN's fantasy and site hosts through the shared HTTP adapter, and
   NFL.com, Open-Meteo, and ESPN's play lists through `fantasy-data`'s page
-  client, none with a read cache, so every read asks its source and nothing it
-  reads reaches `observations` (§6.3).
+  client, so every read asks its source. The bound league's reads go through
+  the shared read cache, each sent with the `ETag` of its last answer but kept
+  out of `observations` (§6.3), and the rest through no cache.
 
 It polls from the moment an installation starts, bound or not, since the
 template needs no league, and the simulation waits for one. A failed read is

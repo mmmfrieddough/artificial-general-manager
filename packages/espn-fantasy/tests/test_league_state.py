@@ -183,7 +183,6 @@ def test_a_roster_keeps_each_entry_in_player_order_and_only_what_a_move_changes(
 
 
 async def test_rosters_are_read_through_the_matchup_view_without_its_schedule() -> None:
-    """The roster view carries every player's whole season with each entry."""
     asked: list[httpx.Request] = []
 
     def answer(request: httpx.Request) -> httpx.Response:

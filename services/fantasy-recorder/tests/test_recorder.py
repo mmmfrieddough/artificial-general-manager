@@ -572,6 +572,7 @@ async def run(
     await serve(
         anonymous=connect(espn),
         logged_in=connect(espn, read_credentials),
+        league=connect(espn, read_credentials),
         pages=pages(nfl or Nfl(), meteo, core),
         polls=polls,
         sleep=sleep,

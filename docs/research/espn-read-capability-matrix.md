@@ -2109,7 +2109,7 @@ Named so none of it is mistaken for established.
 | Whether a declared cookie expiry is honoured | The dates in §6.3 are a year out; nothing waits that long | Only the metadata clause of `AS-ESPN-01` is closed, not the lifetime |
 | Whether `transactionCounter.acquisitions` ever advances | See §4.2 | Any limit check built on it |
 | What slot ids `1`, `8` to `15`, `18`, `19`, `22`, `24` and `25` are | This league fields none of them, and one two-way player carries three (§4.10) | Naming a slot in a league that fields an individual defensive, team-quarterback or head-coach slot. Every id such a league would meet is undecoded |
-| A roster read through `mMatchup` outside the regular season | §11.19 read it in week 14 only, and every league in the test pool is drafted and in season | Whether a preseason or undrafted league's `mMatchup` carries `teams[].roster` as the regular season's does, which the recorder's roster reads rely on. §3's 237 KB for it in August fits a roster of preseason records but does not show one |
+| A roster read through `mMatchup` outside the regular season | §11.19 read it in week 14 only, every league in the test pool is drafted and in season, and on December 13, 2026 ESPN refused to create one to read before its draft: `409` `SEASON_LEAGUE_CREATION_NOT_ALLOWED`, "League creation is not allowed at this time" | Whether a preseason or undrafted league's `mMatchup` carries `teams[].roster` as the regular season's does, which the recorder's roster reads rely on. §3's 237 KB for it in August fits a roster of preseason records but does not show one |
 
 ## 10. Revalidation triggers
 
@@ -3140,7 +3140,7 @@ pool read keeps about 13 KB decoded a player even with
 which cut it from 662 KB, and it refused a `limit` sent without a sort with
 `400`.
 
-### 11.19 A roster without each player's record
+### 11.19 Lighter league reads, and which ones revalidate
 
 **Observed December 13, 2026**, between 9:49 and 10:07 PM EST, reading the
 four-team test league of §11.18 as the manager's team in week 14 while the
@@ -3199,3 +3199,36 @@ benched and started again, and on a team the third test account holds a bench
 player was dropped and a free agent added and dropped again. Every read of
 both views, one team's and the league's, from 0.1 seconds after each write to
 40 seconds after, showed the move.
+
+**The player pool does honour the rank filters.** Against the waiver list as the
+recorder read it (`kona_player_info` with `filterStatus` naming `WAIVERS`, a
+`limit` and a sort, and `filterStatsForTopScoringPeriodIds` set as above), 596
+players at 10:12 PM, `filterRanksForScoringPeriodIds` naming `[99]` emptied
+every player's `rankings`, from about 7.6 KB decoded a player, and cut the read
+from 893,557 bytes on the wire and 7.09 MB decoded to 579,840 and 2.58 MB.
+`filterRanksForRankTypes` naming `ELIMINATION`, or `filterRanksForSlotIds`
+naming `[99]`, left 63 bytes of it. The league template's pool read as the
+recorder sends it, 1,068 players, fell from 1.93 MB on the wire and 12.6 MB
+decoded to 1.48 MB and 6.1 MB. What remains of a record is mostly `outlooks`,
+about 2.5 KB decoded a player on the waiver list and 2 KB in the template.
+
+**Which reads revalidate, and how often they change.** Each read sent again four
+seconds later with the `ETag` of its first answer as `If-None-Match` came back
+`304` with no body for the league's four-view read, the closed period's
+`mTransactions2`, `mMatchupScore`, `mMatchup` for the league and for one team,
+`mRoster` for one team, and the waiver list with and without the rank filter.
+The season simulation's `view=allon` came back `200` again, with a new `ETag`
+and 2 MB on the wire. Read once a minute, each with the `ETag` of its last full
+answer, while the Sunday night game was being played:
+
+| Read | Minutes | Re-reads | `304` |
+|---|---|---|---|
+| `mMatchup`, the league, schedule left out | 9:59 to 10:06 PM | 7 | 7 |
+| `mMatchup`, one team | 9:59 to 10:06 PM | 7 | 7 |
+| The four-view read | 10:14 to 10:24 PM | 10 | 10 |
+| `mMatchup`, the league, schedule left out | 10:14 to 10:24 PM | 10 | 10 |
+| `mMatchupScore` | 10:14 to 10:24 PM | 10 | 4 |
+| The waiver list with the rank filter, 596 players | 10:14 to 10:24 PM | 10 | 1 |
+
+A waiver list answered in full weighed 566 KB on the wire each time. What changed
+in it was not compared.

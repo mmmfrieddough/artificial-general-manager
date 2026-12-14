@@ -246,6 +246,9 @@ async def read_waiver_pool(
                         "value": 1,
                         "additionalValue": [],
                     },
+                    # A scoring period no season reaches, so that no rankings
+                    # come, which are most of each player's record.
+                    "filterRanksForScoringPeriodIds": {"value": [99]},
                 }
             }
         ),

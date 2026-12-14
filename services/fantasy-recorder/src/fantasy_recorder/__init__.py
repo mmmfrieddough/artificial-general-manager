@@ -39,6 +39,7 @@ from espn_fantasy.league_state import (
     teams_moved,
 )
 from espn_fantasy.transport import (
+    CACHE_SOURCE,
     EspnHttpClient,
     EspnTransportError,
     EspnUnreadableError,
@@ -82,8 +83,10 @@ from fantasy_state import (
     SqliteHistory,
     UnknownSchema,
     open_history,
+    open_read_cache,
     read_credentials,
     read_installation,
+    state_path,
 )
 from fantasy_telemetry import configure, log_file
 
@@ -178,6 +181,7 @@ class LeagueRead:
 class Clients:
     anonymous: EspnHttpClient
     logged_in: EspnHttpClient
+    league: EspnHttpClient
     pages: PageClient
     forecasts_read: dict[int, ForecastRead] = field(default_factory=dict)
     """Each game's latest forecast read, given to the history again every poll
@@ -202,8 +206,19 @@ def _anonymous() -> EspnHttpClient:
 
 
 def _logged_in() -> EspnHttpClient:
-    # Not through the cache either, since a simulation read is megabytes too.
+    # Not through the cache either: a simulation read is megabytes too, and
+    # ESPN never confirms one unchanged.
     return EspnHttpClient(credentials=read_credentials)
+
+
+def _league() -> EspnHttpClient:
+    # Through the installation's cache, so that each read goes with the ETag of
+    # its last answer and costs nothing on the wire while unchanged. Not through
+    # the record beneath it, which would keep a copy of every one.
+    return EspnHttpClient(
+        credentials=read_credentials,
+        cache=open_read_cache(state_path(), source=CACHE_SOURCE),
+    )
 
 
 def _pages() -> PageClient:
@@ -217,13 +232,14 @@ async def serve(
     *,
     anonymous: Callable[[], EspnHttpClient] = _anonymous,
     logged_in: Callable[[], EspnHttpClient] = _logged_in,
+    league: Callable[[], EspnHttpClient] = _league,
     pages: Callable[[], PageClient] = _pages,
     polls: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Poll until the process is stopped, or `polls` times where a caller is
     checking."""
-    clients = Clients(anonymous(), logged_in(), pages())
+    clients = Clients(anonymous(), logged_in(), league(), pages())
     history: SqliteHistory | None = None
     # Polls since each source's last attempt, taken from the history once it
     # opens so that a restart keeps each source's pace.
@@ -258,6 +274,7 @@ async def serve(
     finally:
         await clients.anonymous.aclose()
         await clients.logged_in.aclose()
+        await clients.league.aclose()
         await clients.pages.aclose()
         if history is not None:
             history.close()
@@ -453,7 +470,7 @@ async def _read_league(clients: Clients) -> Reading:
     installation = read_installation()
     season, league_id = installation.season, installation.league_id
     where = {"season": season, "league_id": league_id}
-    reads = clients.logged_in
+    reads = clients.league
     memo = clients.league_read.setdefault((season, league_id), LeagueRead())
     state = await read_league_state(reads, **where)
     period, run = state.scoring_period, state.status.get("waiverLastExecutionDate")
@@ -574,7 +591,7 @@ async def _read_matchups(clients: Clients) -> Reading:
     installation = read_installation()
     season, league_id = installation.season, installation.league_id
     matchups = await read_matchup_scores(
-        clients.logged_in, season=season, league_id=league_id
+        clients.league, season=season, league_id=league_id
     )
     return Reading(
         season=season,
