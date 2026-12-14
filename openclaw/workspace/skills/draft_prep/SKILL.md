@@ -55,7 +55,7 @@ Yours is whether a projection set is complete enough to build on, whether a refu
 
 ## Delivering the tier sheet
 
-Make it the body of your final reply rather than folding it into a status report, with anything else you must report in a short line after it. Telegram has no tables, so use short lines and monospace blocks that stay readable at phone width.
+Make it the body of your final reply rather than folding it into a status report, with anything else you must report in a short line after it.
 
 Lead with the owner's picks, which is what the sheet is for: each pick, the pick after it, and the tiers the room is expected to empty in between. Then the tiers themselves by position, each with the gap to the next player down, so the owner can see what missing one costs. Then the widest disagreements between the board and ESPN's rank, with a line on why the board sits where it does.
 

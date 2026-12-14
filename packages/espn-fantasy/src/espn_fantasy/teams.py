@@ -12,6 +12,13 @@ class TeamRecord:
     ties: int
     points_for: float
     points_against: float
+    games_back: float
+    """Games behind the league's best record, as ESPN counts them."""
+
+    streak_type: str
+    """ESPN's token as sent, such as `WIN` or `LOSS`."""
+
+    streak_length: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +118,9 @@ def _record(payload: Mapping[str, Any]) -> TeamRecord:
         ties=payload["ties"],
         points_for=payload["pointsFor"],
         points_against=payload["pointsAgainst"],
+        games_back=payload["gamesBack"],
+        streak_type=payload["streakType"],
+        streak_length=payload["streakLength"],
     )
 
 

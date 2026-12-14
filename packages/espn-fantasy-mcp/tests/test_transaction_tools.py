@@ -84,6 +84,9 @@ def team_body(team_id: int) -> dict[str, Any]:
                 "ties": 0,
                 "pointsFor": 1.0,
                 "pointsAgainst": 1.0,
+                "gamesBack": 0.0,
+                "streakType": "WIN",
+                "streakLength": 1,
             },
         },
     }
