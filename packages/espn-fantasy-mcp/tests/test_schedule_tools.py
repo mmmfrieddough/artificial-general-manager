@@ -109,6 +109,9 @@ def team_body(team_id: int) -> dict[str, Any]:
                 "ties": 0,
                 "pointsFor": 150.5,
                 "pointsAgainst": 140.0,
+                "gamesBack": 0.0,
+                "streakType": "WIN",
+                "streakLength": 1,
             },
         },
         # As `mStandings` sends it: the simulation's own record carries no
@@ -324,6 +327,27 @@ def test_a_standing_says_when_espn_has_locked_the_team_out_of_transactions(
 
     assert standings[TEAM_ID]["transactions_locked"] is True
     assert standings[OPPONENT]["transactions_locked"] is False
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_standing_carries_games_back_and_the_streak(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (yours,) = [team for team in TEAMS_BODY["teams"] if team["id"] == TEAM_ID]
+    overall = {
+        **yours["record"]["overall"],
+        "gamesBack": 1.5,
+        "streakType": "LOSS",
+        "streakLength": 2,
+    }
+    monkeypatch.setitem(yours["record"], "overall", overall)
+
+    (row,) = [
+        row for row in structured("espn_get_standings")["result"] if row["is_yours"]
+    ]
+
+    assert row["record"]["games_back"] == 1.5
+    assert (row["record"]["streak_type"], row["record"]["streak_length"]) == ("LOSS", 2)
 
 
 @pytest.mark.usefixtures("configured")

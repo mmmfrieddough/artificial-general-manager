@@ -153,6 +153,9 @@ def team(team_id: int, name: str, *owners: str) -> dict[str, Any]:
                 "ties": 0,
                 "pointsFor": 0.0,
                 "pointsAgainst": 0.0,
+                "gamesBack": 0.0,
+                "streakType": "WIN",
+                "streakLength": 1,
             },
         },
     }
