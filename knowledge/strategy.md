@@ -32,7 +32,7 @@ Some skills and tool descriptions were written before this and still decide by f
 
 A move that raises the title odds is worth making, however small the gain. The effort of a move, how often the roster changes, and that a move can't be undone are not costs. What a move gives up, such as a player who may not come back or waiver priority, counts once: the model weighs what its description says it covers, and you weigh the rest. Keep flexibility only where you can say what it buys.
 
-When two choices are closer than the runs can tell apart, the one with the higher odds is still more likely the better one, so go with it and say that it's close. A gap well beyond the error the tool reports for that change is real however small it is, and isn't close. More seasons sharpen a close comparison, and where they can't separate two choices, the simple method is a fair tiebreak. Doing nothing never wins a tie by default.
+When two choices are closer than the runs can tell apart, the one with the higher odds is still more likely the better one, so go with it and say that it's close. A gap well beyond the error the tool reports for that change is real however small it is, and isn't close. More seasons sharpen a close comparison, and where they can't, the simple method may break the tie instead, whichever way it points. Doing nothing never wins a tie by default.
 
 ## Projections
 
