@@ -25,8 +25,8 @@ from fantasy_state import (
     history_path,
     install_credentials,
     install_profile,
+    open_espn_cache,
     open_history,
-    open_read_cache,
     profile_path,
     state_path,
 )
@@ -72,7 +72,7 @@ def _bind(*, read_at: float | None) -> None:
     os.utime(profile_path(), (bound_at, bound_at))
     if read_at is None:
         return
-    cache = open_read_cache(state_path(), source="espn-fantasy")
+    cache = open_espn_cache()
     cache._now = lambda: read_at
     for dataset in ("league", "teams", "transactions"):
         cache.store(

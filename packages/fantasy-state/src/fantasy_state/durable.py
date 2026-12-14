@@ -10,22 +10,9 @@ from pathlib import Path
 from .store import open_database
 
 MIGRATIONS = (
-    (
-        """
-        CREATE TABLE observations (
-            source      TEXT NOT NULL,
-            dataset     TEXT NOT NULL,
-            request     TEXT NOT NULL,
-            observed_at REAL NOT NULL,
-            digest      TEXT NOT NULL,
-            body        BLOB NOT NULL
-        )
-        """,
-        """
-        CREATE INDEX observations_subject
-            ON observations (source, dataset, request, observed_at)
-        """,
-    ),
+    # Empty, but counted: a file's schema version is how many entries it has
+    # applied, so removing one would read every file written since as newer.
+    (),
     (
         """
         CREATE TABLE projection_observations (

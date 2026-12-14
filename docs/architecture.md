@@ -773,8 +773,8 @@ Responsibilities:
 - read ESPN's fantasy and site hosts through the shared HTTP adapter, and
   NFL.com, Open-Meteo, and ESPN's play lists through `fantasy-data`'s page
   client, so every read asks its source. The bound league's reads go through
-  the shared read cache, each sent with the `ETag` of its last answer but kept
-  out of `observations` (§6.3), and the rest through no cache.
+  the shared read cache, each sent with the `ETag` of its last answer, and the
+  rest through no cache.
 
 It polls from the moment an installation starts, bound or not, since the
 template needs no league, and the simulation waits for one. A failed read is
@@ -1307,14 +1307,6 @@ question about a week that has passed are not. The logical model includes:
 - `source_health`: status, non-secret detail, and check time.
 - cache identity/freshness metadata and short expiring refresh leases for
   eligible shared source reads;
-- `observations`: the document a request returned and when it started
-  returning it, kept where it differs from the one before and never revised.
-  It is written under the read cache rather than by any consumer, so what a
-  component reads is recorded and what nothing reads is not. This is where the
-  projection values and the waiver timestamps
-  accumulate, and it belongs with the durable half. It is capped, and
-  eviction takes from the dataset using the most space, since nothing depends
-  on it and it must not be what fills a disk.
 - the history: every attempt each of Fantasy Recorder's sources made, and
   each value a source gave where it changed: a player's projected stat lines,
   his details and his ownership, each team's results from ESPN's season
@@ -1930,7 +1922,7 @@ CI store  -> provisioning secrets, application secrets, installation values
 regenerated -> ESPN credentials via Telegram, canonical cache from ESPN,
                event checkpoints via periodic reconciliation
 lost      -> USER.md, MEMORY.md, and APPROVALS.md, prior conversations,
-             recorded observations, the history
+             the history
 ```
 
 Losing an approval is safe by construction: a turn with no entry covering a
@@ -1946,13 +1938,11 @@ off through existing SSH access; that is deliberately not integrated into any
 workflow and needs no tooling. Losing them costs a short `owner_setup` conversation, which
 also refreshes league knowledge against current reality.
 
-The observation file in §6.3 is another thing with no second source, and it
-is closer to the activity record below than to the memory files: a week that
-went unrecorded cannot be observed again, so what it holds is worth exactly the
-season it has accumulated. Nothing depends on it, which is why its loss costs a
-question rather than a capability. The history there is the same
-kind of record, but the agent reads it, so its loss leaves the agent no history
-from before the rebuild, and the recorder starts again from its first poll.
+The history in §6.3 has no second source either, and it is closer to the
+activity record below than to the memory files: a week that went unrecorded
+cannot be observed again, so what it holds is worth exactly the season it has
+accumulated. The agent reads it, so its loss leaves the agent no history from
+before the rebuild, and the recorder starts again from its first poll.
 
 The activity record is copied off the same way and needs no
 tooling either, but it is not cheap to lose in the way the rest of this list
