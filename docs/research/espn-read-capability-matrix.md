@@ -2109,6 +2109,7 @@ Named so none of it is mistaken for established.
 | Whether a declared cookie expiry is honoured | The dates in §6.3 are a year out; nothing waits that long | Only the metadata clause of `AS-ESPN-01` is closed, not the lifetime |
 | Whether `transactionCounter.acquisitions` ever advances | See §4.2 | Any limit check built on it |
 | What slot ids `1`, `8` to `15`, `18`, `19`, `22`, `24` and `25` are | This league fields none of them, and one two-way player carries three (§4.10) | Naming a slot in a league that fields an individual defensive, team-quarterback or head-coach slot. Every id such a league would meet is undecoded |
+| A roster read through `mMatchup` outside the regular season | §11.19 read it in week 14 only, and every league in the test pool is drafted and in season | Whether a preseason or undrafted league's `mMatchup` carries `teams[].roster` as the regular season's does, which the recorder's roster reads rely on. §3's 237 KB for it in August fits a roster of preseason records but does not show one |
 
 ## 10. Revalidation triggers
 
@@ -3138,3 +3139,63 @@ pool read keeps about 13 KB decoded a player even with
 `filterStatsForTopScoringPeriodIds` set to `{"value": 1, "additionalValue": []}`,
 which cut it from 662 KB, and it refused a `limit` sent without a sort with
 `400`.
+
+### 11.19 A roster without each player's record
+
+**Observed December 13, 2026**, between 9:49 and 10:07 PM EST, reading the
+four-team test league of §11.18 as the manager's team in week 14 while the
+Sunday night game was being played. Every read went out with the project's
+request profile and the manager's cookies.
+
+**No filter trims the roster view.** Against one team's
+`/teams/{id}?view=mRoster`, each of these `X-Fantasy-Filter` values left the
+body byte-identical to the unfiltered read, 84,211 bytes on the wire:
+`filterStatsForTopScoringPeriodIds` set to `{"value": 1, "additionalValue": []}`;
+`filterStatsForExternalIds` naming `[1999]`; `filterStatsForSourceIds` and
+`filterStatsForSplitTypeIds` naming `[9]`; `filterRanksForScoringPeriodIds` and
+`filterRanksForSlotIds` naming `[99]`; and the first of them under a `roster`
+key rather than `players`. So did `scoringPeriodId` naming the current period,
+and naming the next one changed only 3 KB of stats. A team's read does not
+parse the filter at all: `filterRanksForRankTypes` naming `NONE` came back
+`200` there, where the league's `?view=mRoster` answered `400`:
+
+```json
+{"messages":["Invalid parameter for 'LeagueFilterParams'."],"cause":"Cannot deserialize value of type `com.espn.fantasy.lm.model.game.season.settings.PlayerRank$RankType` from String \"NONE\": not one of the values accepted for Enum class: [PPR, SUPERFLEX, PRO_POSTSEASON, ROTO, STANDARD, ELIMINATION]\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 52] (through reference chain: com.espn.fantasy.lm.filter.LeagueApiFilter$LeagueFilterParams[\"players\"]->com.espn.fantasy.lm.filter.PlayerPoolEntryFilter$PlayerPoolFilterParams[\"filterRanksForRankTypes\"]->com.espn.interactive.filter.ApiFilter$ParamValue[\"value\"]->java.util.ArrayList[0])"}
+```
+
+The league's read parses the filter, but its player filters do not reach the
+roster: each filter above, and `filterRanksForRankTypes` naming `ELIMINATION`,
+left its 323,520 bytes unchanged.
+
+**`mMatchup` carries the same rosters with lighter player records.** Its
+`teams[].roster.entries` matched `mRoster`'s in every field but
+`playerPoolEntry`, for all 65 entries of the four teams, read with and without
+`scoringPeriodId`, and for one team at `/teams/{id}`. Its player record keeps
+`rankings`, about 12 KB decoded, and leaves out `stats`, `outlooks`,
+`seasonOutlook`, `ownership`, and `draftRanksByRankType`, where the roster
+view's weighs about 29 KB: 16 KB of `rankings`, 7 KB of `stats`, and 7 KB of
+`outlooks`. The rank filters left `mMatchup`'s `rankings` as they were. Under
+`schedule`, `filterMatchupPeriodIds` naming period 0, which no matchup has,
+leaves the schedule out, where an empty list returns all 28 matchups.
+
+| Read | Wire | Decoded |
+|---|---|---|
+| `mRoster`, the league | 324 KB | 1.87 MB |
+| `mMatchup`, the league | 81 KB | 2.0 MB |
+| `mMatchup`, the league, `filterMatchupPeriodIds` naming `[0]` | 34 KB | 806 KB |
+| `mRoster`, one team | 84 KB | 475 KB |
+| `mMatchup`, one team | 8.7 KB | 203 KB |
+
+**Nothing else read carries a roster whole.** `mBoxscore` and `mScoreboard`
+carry lineups without `acquisitionType`, `acquisitionDate`, or `status`, and
+`mMatchupScore`'s are without `playerId` as well. `kona_player_info` filtered to
+`ONTEAM` carries no lineup slot. `mTeam` carries no roster. `/teams/{id}/roster`
+and `/rosters` answered `404` with `{"messages":["Resource not found."]}`, and
+`/teams?view=mRoster` with the league's four teams as a bare list, rosters as
+heavy as the league's read.
+
+**Both views show a move at once.** On the manager's team a starter was
+benched and started again, and on a team the third test account holds a bench
+player was dropped and a free agent added and dropped again. Every read of
+both views, one team's and the league's, from 0.1 seconds after each write to
+40 seconds after, showed the move.

@@ -2,6 +2,7 @@
 empty league, or cut the waiver list short would leave the record wrong with
 nothing noticing."""
 
+import json
 from typing import Any
 
 import httpx
@@ -15,6 +16,7 @@ from espn_fantasy.league_state import (
     parse_roster_entries,
     parse_waiver_pool,
     read_league_state,
+    read_roster_entries,
     teams_moved,
 )
 from espn_fantasy.transport import EspnUnreadableError
@@ -178,6 +180,32 @@ def test_a_roster_keeps_each_entry_in_player_order_and_only_what_a_move_changes(
     assert rosters == {
         1: [{"playerId": 4, "lineupSlotId": 20}, {"playerId": 9, "lineupSlotId": 2}]
     }
+
+
+async def test_rosters_are_read_through_the_matchup_view_without_its_schedule() -> None:
+    """The roster view carries every player's whole season with each entry."""
+    asked: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        roster = {"roster": {"entries": [{"playerId": 4, "lineupSlotId": 20}]}}
+        if request.url.path.endswith("/teams/2"):
+            return httpx.Response(200, json={"id": 2} | roster)
+        return httpx.Response(200, json={"teams": [{"id": 1} | roster]})
+
+    http = build_client(answer, clock=FakeClock())
+    league = await read_roster_entries(http, season=2026, league_id=1)
+    team = await read_roster_entries(http, season=2026, league_id=1, team_id=2)
+
+    assert (league, team) == (
+        {1: [{"playerId": 4, "lineupSlotId": 20}]},
+        {2: [{"playerId": 4, "lineupSlotId": 20}]},
+    )
+    for request in asked:
+        assert request.url.params.get_list("view") == ["mMatchup"]
+        assert json.loads(request.headers["X-Fantasy-Filter"]) == {
+            "schedule": {"filterMatchupPeriodIds": {"value": [0]}}
+        }
 
 
 def test_a_player_on_waivers_is_kept_with_when_he_clears() -> None:

@@ -374,7 +374,7 @@ class League:
         elif views == ["mTransactions2"]:
             body = {}
             period = int(request.url.params["scoringPeriodId"])
-        elif views == ["mRoster"]:
+        elif views == ["mMatchup"]:
             return httpx.Response(
                 200,
                 json={
@@ -1672,7 +1672,7 @@ async def test_a_bound_league_is_kept_and_kept_again_only_where_it_changed() -> 
     assert league.asked == [
         SMALL,
         "mTransactions2",
-        "mRoster",
+        "mMatchup",
         "kona_player_info",
         "mMatchupScore",
         SMALL,
@@ -1870,7 +1870,7 @@ async def test_a_refresh_whose_roster_read_fails_costs_the_rest_nothing_and_wait
 ):
     """Tried again every poll, it would read every roster every five minutes."""
     league = League()
-    league.failing = {"mRoster": 503}
+    league.failing = {"mMatchup": 503}
 
     def answering(poll: int) -> None:
         league.failing = {}
@@ -1917,7 +1917,7 @@ async def test_a_new_scoring_period_reads_every_roster_and_the_waivers_again() -
     espn = bound(league, polls=3)
     await run(espn, polls=3, between=turned_over)
 
-    assert league.asked[6:] == [SMALL, "mTransactions2", "mRoster", "kona_player_info"]
+    assert league.asked[6:] == [SMALL, "mTransactions2", "mMatchup", "kona_player_info"]
 
 
 async def test_a_period_whose_moves_cannot_be_read_holds_back_the_heavy_reads() -> None:
@@ -1937,7 +1937,7 @@ async def test_a_period_whose_moves_cannot_be_read_holds_back_the_heavy_reads() 
         "mMatchupScore",
         SMALL,
         "mTransactions2",
-        "mRoster",
+        "mMatchup",
         "kona_player_info",
     ]
 
@@ -1959,5 +1959,5 @@ async def test_every_roster_and_the_waivers_are_read_again_hourly_whatever_moved
 
     assert [
         league.asked.count(read)
-        for read in ("mRoster", "kona_player_info", "mTransactions2")
+        for read in ("mMatchup", "kona_player_info", "mTransactions2")
     ] == [2, 2, 2]

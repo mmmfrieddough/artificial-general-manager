@@ -52,6 +52,9 @@ _ROSTERS = frozenset(
 _WAITING = ("status", "waiverProcessDate", "droppedByEliminatedTeam")
 """What the pool says of a player on waivers, beside his record."""
 
+_NO_SCHEDULE = json.dumps({"schedule": {"filterMatchupPeriodIds": {"value": [0]}}})
+"""Matchup period 0, which no matchup has. An empty list brings every one."""
+
 
 @dataclass(frozen=True, slots=True)
 class Moves:
@@ -208,12 +211,17 @@ async def read_roster_entries(
     http: EspnHttpClient, *, season: int, league_id: int, team_id: int | None = None
 ) -> dict[int, list[dict[str, Any]]]:
     """Each team's roster, by team, or only `team_id`'s: every player on it
-    with his lineup slot and how and when he came, in player order."""
+    with his lineup slot and how and when he came, in player order.
+
+    The matchup view carries the same entries as the roster view at a tenth of
+    its weight on the wire, its player records holding no stats or outlooks.
+    """
     url = _league_url(season, league_id)
     answer = await http.get_json(
         operation=ROSTER_ENTRIES,
         url=url if team_id is None else f"{url}/teams/{team_id}",
-        params={"view": "mRoster"},
+        params={"view": "mMatchup"},
+        fantasy_filter=_NO_SCHEDULE,
     )
     return _parsed(ROSTER_ENTRIES, answer.payload, parse_roster_entries)
 
