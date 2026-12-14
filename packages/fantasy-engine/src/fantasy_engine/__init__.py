@@ -166,6 +166,7 @@ from .trade import (
     WeekGain,
     calculate_roster_surplus,
     evaluate_trade,
+    seat_arrivals,
 )
 from .trade_search import (
     WORKING_BOUNDS,
@@ -334,6 +335,7 @@ __all__ = [
     "schedule_strength",
     "season_odds",
     "season_value",
+    "seat_arrivals",
     "select_survey_rows",
     "set_chance",
     "simulate_roster_change",

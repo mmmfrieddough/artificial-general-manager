@@ -19,7 +19,6 @@ from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 from math import copysign, floor, log10, sqrt
 from typing import Annotated, Any, Literal
-from zoneinfo import ZoneInfo
 
 import httpx
 from espn_fantasy import (
@@ -136,6 +135,7 @@ from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
+    EASTERN,
     POSITIONS,
     SEASON_RUNS,
     SEASON_SEED,
@@ -146,8 +146,8 @@ from fantasy_state import (
     SeasonReads,
     SeasonStages,
     Sits,
+    Trade,
     UnknownSchema,
-    accepted_trade,
     espn_availability,
     espn_participation,
     open_espn_cache,
@@ -161,6 +161,7 @@ from fantasy_state import (
     scoring,
     season_stages,
     season_weeks,
+    turnover,
     under_review,
     unsupported,
 )
@@ -1349,9 +1350,6 @@ so that narrowing it is the caller's choice rather than a cut's side effect."""
 SIT_THRESHOLD = 0.5
 """A player at least as likely to sit as to play is held out of the lineup."""
 
-EASTERN = ZoneInfo("America/New_York")
-"""The clock the NFL files its injury reports by."""
-
 FINAL_REPORT_HOUR = 16
 RESET_HOUR = 15
 """ESPN's Tuesday pass over last week's Out tags has landed by mid-afternoon
@@ -1401,26 +1399,6 @@ STREAMED_POSITIONS = (KICKER_POSITION, DEFENSE_POSITION)
 CLAIM_CAP = 20
 """The most claims a list files. Past it, the claims likeliest never to fire
 are cut."""
-
-RUN_HOUR = 3
-"""The hour of ESPN's nightly run, Eastern."""
-
-
-def _turnover(schedule: NflSeasonSchedule, period: int) -> datetime | None:
-    """When ESPN moves the league past `period` and lifts its roster locks:
-    the first Tuesday run after the period's last kickoff."""
-    kickoffs = [
-        game.kickoff
-        for team in schedule.teams
-        if (game := schedule.team_week(team, period).game) and game.kickoff
-    ]
-    if not kickoffs:
-        return None
-    last = max(kickoffs).astimezone(EASTERN)
-    tuesday = (last + timedelta(days=(1 - last.weekday()) % 7)).replace(
-        hour=RUN_HOUR, minute=0, second=0, microsecond=0
-    )
-    return tuesday if tuesday > last else tuesday + timedelta(weeks=1)
 
 
 def _locked(
@@ -3926,10 +3904,10 @@ def build_server(
 
         Each chance carries `error`, its sampling error from the run count
         alone, and with `against`, its `change` from that run and the change's
-        own `change_error`. A player on no roster as read or as set, a starter
-        never on the team that sets him, a week not still to be played, a
-        matchup its team cannot still play, or a vetoed trade not under review
-        is refused.
+        own `change_error`. A player on no roster as read or as set, a trade of
+        one on no roster as read, a starter never on the team that sets him, a
+        week not still to be played, a matchup its team cannot still play, or a
+        vetoed trade not under review is refused.
         """
         started = time.monotonic()
         installation = read_installation()
@@ -3986,22 +3964,17 @@ def build_server(
         def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
             return every_week if named is None else named
 
-        as_set = {
-            roster.team_id: _set_lineup(roster, league.roster.starting_slot_counts)
-            for roster in held
-        }
         now = datetime.now(UTC)
 
         def overrides_of(scenario: SetValues) -> Overrides:
             return Overrides(
                 trades=tuple(
-                    accepted_trade(
-                        league,
-                        _once(
+                    Trade(
+                        moves=_once(
                             ((move.player_id, move.team_id) for move in one.moves),
                             "a trade's move for player",
                         ),
-                        one.accepted_at or now,
+                        accepted_at=one.accepted_at,
                     )
                     for one in scenario.trades or ()
                 ),
@@ -4034,11 +4007,7 @@ def build_server(
                     (
                         (
                             (one.team_id, week),
-                            frozenset(
-                                as_set.get(one.team_id, ())
-                                if one.starters is None
-                                else one.starters
-                            ),
+                            None if one.starters is None else frozenset(one.starters),
                         )
                         for one in scenario.lineups or ()
                         for week in weeks_of(one.weeks)
@@ -4787,7 +4756,7 @@ def build_server(
             default=None,
         )
 
-        turnover = _turnover(schedule, solve.period)
+        turns_over = turnover(schedule, solve.period)
 
         def locked(player_id: int) -> bool:
             return run is not None and _locked(
@@ -4795,7 +4764,7 @@ def build_server(
                 at=run,
                 schedule=schedule,
                 period=solve.period,
-                turnover=turnover,
+                turnover=turns_over,
             )
 
         # A player whose game kicks off before the run clears a week later, so

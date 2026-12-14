@@ -21,6 +21,7 @@ from operator import attrgetter
 
 from .draft_recap import RosterPlayer, weekly_lineup_points
 from .eligibility import build_slot_graph
+from .lineups import LineupPlayer
 from .locks import (
     BindingDeadline,
     LockState,
@@ -577,12 +578,12 @@ def price_exchange(
     return lineup, lineup.total_points - current
 
 
-def seat_arrivals(
-    staying: Sequence[LineupCandidate],
-    arriving: Sequence[LineupCandidate],
+def seat_arrivals[P: LineupPlayer](
+    staying: Sequence[LineupPlayer],
+    arriving: Sequence[P],
     *,
     starting_slots: Mapping[int, int],
-) -> list[LineupCandidate]:
+) -> list[P]:
     """Where the platform puts each player a trade brings in.
 
     Each takes a starting slot the roster has left open and he is eligible for,

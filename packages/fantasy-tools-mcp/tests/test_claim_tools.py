@@ -342,7 +342,7 @@ def test_a_list_no_run_could_settle_is_refused(
 
 
 def test_the_week_turns_over_at_the_tuesday_run_after_its_last_game() -> None:
-    from fantasy_tools_mcp import EASTERN, _turnover
+    from fantasy_state import EASTERN, turnover
 
     monday_night = datetime(2026, 10, 26, 20, 15, tzinfo=EASTERN)
 
@@ -358,4 +358,4 @@ def test_the_week_turns_over_at_the_tuesday_run_after_its_last_game() -> None:
         def team_week(self, team: int, period: int) -> Week:
             return Week()
 
-    assert _turnover(Schedule(), 7) == datetime(2026, 10, 27, 3, tzinfo=EASTERN)  # type: ignore[arg-type]
+    assert turnover(Schedule(), 7) == datetime(2026, 10, 27, 3, tzinfo=EASTERN)  # type: ignore[arg-type]

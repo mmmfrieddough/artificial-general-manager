@@ -9,6 +9,8 @@ import pytest
 from espn_fantasy import (
     LeagueSchedule,
     Matchup,
+    NflGame,
+    NflSeasonSchedule,
     PlayerRead,
     Roster,
     Transaction,
@@ -19,7 +21,6 @@ from fantasy_state import (
     Overrides,
     SeasonStages,
     Trade,
-    accepted_trade,
     season_stages,
     season_weeks,
     under_review,
@@ -27,8 +28,12 @@ from fantasy_state import (
 )
 from season_league import (
     BACKUP,
+    BUFFALO,
+    DEFENCE_ON_BYE,
+    DENVER,
     FREE,
     KICKOFF,
+    MIAMI,
     OTHER,
     RUN_AT,
     STARTER,
@@ -36,6 +41,7 @@ from season_league import (
     figures,
     league,
     meeting,
+    nfl,
     projected,
     reads,
     rosters,
@@ -323,13 +329,11 @@ def test_a_starter_set_cannot_take_a_seat_a_locked_player_holds() -> None:
             "player 21 is never on team 1, as read or as set",
         ),
         (
-            Overrides(trades=(accepted_trade(league(), {999: 2}, RUN_AT),)),
-            "player 999 is on no roster, so no trade can move him",
+            Overrides(trades=(Trade({999: 2}, accepted_at=RUN_AT),)),
+            "player 999 is on no roster as read, and a trade moves only",
         ),
         (
-            Overrides(
-                trades=(accepted_trade(league(), {STARTER.player_id: 9}, RUN_AT),)
-            ),
+            Overrides(trades=(Trade({STARTER.player_id: 9}, accepted_at=RUN_AT),)),
             "team 9 is not in this league",
         ),
         (Overrides(vetoed=frozenset({"t9"})), "no trade under review is t9"),
@@ -358,7 +362,7 @@ def held_by(stages: SeasonStages, week: int) -> dict[int, int]:
 def test_a_trade_lands_in_the_week_its_review_ends_before_every_kickoff() -> None:
     """A day's review from the run ends before Sunday's game, and the trade
     drops the backup to make room."""
-    trade = accepted_trade(league(), SWAP | {BACKUP.player_id: None}, RUN_AT)
+    trade = Trade(SWAP | {BACKUP.player_id: None}, accepted_at=RUN_AT)
 
     stages = staged(Overrides(trades=(trade,)))
 
@@ -369,7 +373,7 @@ def test_a_trade_lands_in_the_week_its_review_ends_before_every_kickoff() -> Non
 
 
 def test_a_trade_whose_review_outlasts_a_kickoff_waits_for_the_next_week() -> None:
-    trade = accepted_trade(league(), SWAP, KICKOFF - timedelta(hours=1))
+    trade = Trade(SWAP, accepted_at=KICKOFF - timedelta(hours=1))
 
     scores = staged(Overrides(trades=(trade,))).season.scores
 
@@ -380,7 +384,9 @@ def test_a_trade_whose_review_outlasts_a_kickoff_waits_for_the_next_week() -> No
 def test_a_trade_under_review_plays_out_unless_set_vetoed() -> None:
     reviewing = replace(
         reads(),
-        trades=(Trade(SWAP, RUN_AT + timedelta(hours=1), transaction_id="t1"),),
+        trades=(
+            Trade(SWAP, processed_at=RUN_AT + timedelta(hours=1), transaction_id="t1"),
+        ),
     )
 
     played = season_stages(reviewing, None)
@@ -391,13 +397,12 @@ def test_a_trade_under_review_plays_out_unless_set_vetoed() -> None:
 
 
 def test_a_player_traded_twice_follows_each_trade_from_where_it_lands() -> None:
-    back = accepted_trade(
-        league(),
+    back = Trade(
         {STARTER.player_id: 1, OTHER.player_id: 2},
         KICKOFF + timedelta(days=1),
     )
 
-    stages = staged(Overrides(trades=(accepted_trade(league(), SWAP, RUN_AT), back)))
+    stages = staged(Overrides(trades=(Trade(SWAP, accepted_at=RUN_AT), back)))
 
     assert held_by(stages, WEEK)[STARTER.player_id] == 2
     assert held_by(stages, 4)[STARTER.player_id] == 1
@@ -406,7 +411,7 @@ def test_a_player_traded_twice_follows_each_trade_from_where_it_lands() -> None:
 def test_a_roster_set_after_a_trade_moves_the_player_on_from_his_new_team() -> None:
     stages = staged(
         Overrides(
-            trades=(accepted_trade(league(), SWAP, RUN_AT),),
+            trades=(Trade(SWAP, accepted_at=RUN_AT),),
             rosters={(STARTER.player_id, 5): None},
             lineups={(2, 4): frozenset({STARTER.player_id})},
         )
@@ -414,6 +419,90 @@ def test_a_roster_set_after_a_trade_moves_the_player_on_from_his_new_team() -> N
 
     assert stages.season.scores[(4, 2)] == qb(20.0)
     assert stages.season.scores[(5, 2)] == TeamScore(0.0, 0.0)
+
+
+def with_games(*games: NflGame) -> NflSeasonSchedule:
+    """The schedule with games added beside Buffalo's week 3 one."""
+    base = nfl()
+    added = {
+        (team_id, game.scoring_period): game
+        for game in games
+        for team_id in (game.home_team_id, game.away_team_id)
+    }
+    return replace(base, games={**base.games, **added})
+
+
+def game(week: int, home: int, away: int, kickoff: datetime) -> NflGame:
+    return NflGame(
+        game_id=400 + week,
+        scoring_period=week,
+        home_team_id=home,
+        away_team_id=away,
+        kickoff=kickoff,
+        valid_for_locking=True,
+    )
+
+
+def test_a_trade_lands_only_in_a_week_one_of_its_players_plays() -> None:
+    """Denver has its bye in week 3 and plays in week 4 before the trade is
+    processed, so the trade holds from week 5."""
+    week_4 = KICKOFF + timedelta(days=7)
+    trade = Trade(
+        {DEFENCE_ON_BYE.player_id: 2}, processed_at=week_4 + timedelta(hours=1)
+    )
+
+    stages = season_stages(
+        replace(reads(), nfl=with_games(game(4, DENVER, MIAMI, week_4))),
+        Overrides(trades=(trade,)),
+    )
+
+    assert held_by(stages, 4)[DEFENCE_ON_BYE.player_id] == 1
+    assert held_by(stages, 5)[DEFENCE_ON_BYE.player_id] == 2
+
+
+def test_a_review_past_a_game_played_this_period_waits_only_for_its_end() -> None:
+    """Accepted the day after Buffalo's week 3 game under a three-day review,
+    whose end falls after Buffalo's next game: the trade waits for week 3's
+    end, and so lands in week 4."""
+    longer = replace(league(), trade=replace(league().trade, review_window_hours=72))
+    early_week_4 = datetime(2026, 10, 1, 0, 15, tzinfo=KICKOFF.tzinfo)
+    trade = Trade(SWAP, accepted_at=KICKOFF + timedelta(days=1))
+
+    stages = season_stages(
+        replace(
+            reads(),
+            league=longer,
+            nfl=with_games(game(4, BUFFALO, MIAMI, early_week_4)),
+        ),
+        Overrides(trades=(trade,)),
+    )
+
+    assert held_by(stages, 4)[STARTER.player_id] == 2
+
+
+def test_a_player_a_trade_brings_takes_the_seat_left_open() -> None:
+    """The starter arrives to the quarterback seat team 2's quarterback left,
+    and the other quarterback to team 1's bench, its seat being filled."""
+    stages = staged(
+        Overrides(
+            trades=(Trade(SWAP, accepted_at=RUN_AT),),
+            lineups={(1, 4): None, (2, 4): None},
+        )
+    )
+
+    assert stages.season.scores[(4, 1)] == qb(12.0)
+    assert stages.season.scores[(4, 2)] == qb(20.0)
+
+
+def test_a_player_whose_game_began_after_the_trade_landed_keeps_his_seat() -> None:
+    reviewing = replace(
+        reads(now=KICKOFF + timedelta(hours=4)),
+        trades=(
+            Trade(SWAP, processed_at=KICKOFF - timedelta(hours=1), transaction_id="t1"),
+        ),
+    )
+
+    assert season_stages(reviewing, None).season.scores[(WEEK, 2)] == qb(20.0)
 
 
 def outstanding(stage: str, *items: TransactionItem) -> Transaction:
@@ -453,7 +542,12 @@ def test_trades_under_review_are_the_accepted_ones_outstanding() -> None:
 
     (trade,) = under_review([accepted, outstanding("TRADE_PROPOSAL", moved(11, 2))])
 
-    assert trade == Trade({11: 2, 12: None}, RUN_AT + timedelta(days=1), "TRADE_ACCEPT")
+    assert trade == Trade(
+        {11: 2, 12: None},
+        accepted_at=RUN_AT,
+        processed_at=RUN_AT + timedelta(days=1),
+        transaction_id="TRADE_ACCEPT",
+    )
 
 
 def test_a_game_s_chance_comes_from_both_teams_scores() -> None:

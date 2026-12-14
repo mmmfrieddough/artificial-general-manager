@@ -415,7 +415,7 @@ def test_one_seed_and_run_count_give_the_same_answer() -> None:
         ),
         (
             {"trades": [{"moves": [{"player_id": 999, "team_id": 2}]}]},
-            "player 999 is on no roster, so no trade can move him",
+            "player 999 is on no roster as read, and a trade moves only",
         ),
         ({"trades": [{"moves": []}]}, "at least 1 item"),
         (

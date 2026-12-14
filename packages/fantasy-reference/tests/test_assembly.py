@@ -23,6 +23,7 @@ from espn_fantasy import (
     Roster,
     RosterEntry,
     StatKind,
+    Transaction,
 )
 from espn_fantasy.transport import EspnUnavailableError
 from fantasy_data import PageClient
@@ -48,8 +49,11 @@ from fantasy_reference.assembly import (
 from fantasy_reference.tape import material
 from fantasy_state import (
     CACHE_LIFETIME,
+    SeasonReads,
+    SeasonStages,
     SqliteProjectionObservations,
     open_projection_observations,
+    under_review,
 )
 from sample_league import (
     BENCH,
@@ -64,10 +68,13 @@ from sample_league import (
     figures,
     filed,
     installation,
+    league,
     move,
     nfl,
     pending,
     player,
+    schedule,
+    teams,
     weekly_line,
 )
 
@@ -513,3 +520,51 @@ def test_a_starter_whose_game_is_over_needs_no_projection() -> None:
     )
 
     assert spread(yours, roster(2), live(12.0, 0.0), played=1.0) == 0.0
+
+
+def season_outlook(pending: tuple[Transaction, ...] | None) -> object:
+    async def outlook() -> object:
+        return await assembly._season(
+            [],
+            asyncio.get_running_loop().time() + 60,
+            None,  # type: ignore[arg-type]
+            installation(),
+            league=league(),
+            schedule=schedule(),
+            teams=teams("One", "Two"),
+            nfl=nfl(),
+            rosters=(),
+            pending=pending,
+            now=RUN_AT,
+        )
+
+    return asyncio.run(outlook())
+
+
+def test_the_season_odds_count_the_trades_under_review(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def week(*_: object, **__: object) -> PlayerRead:
+        return figures()
+
+    seen: list[SeasonReads] = []
+
+    def stages(reads: SeasonReads, overrides: object = None) -> SeasonStages:
+        seen.append(reads)
+        raise ValueError("stopped once read")
+
+    monkeypatch.setattr(assembly, "read_week_projections", week)
+    monkeypatch.setattr(assembly, "season_stages", stages)
+    (claim,) = pending(9)
+    accepted = replace(claim, stage="TRADE_ACCEPT", processed_at=RUN_AT)
+
+    season_outlook((accepted,))
+
+    (reads,) = seen
+    assert reads.trades == under_review((accepted,))
+
+
+def test_the_season_odds_wait_on_the_outstanding_transactions() -> None:
+    assert season_outlook(None) == assembly.SeasonOutlook(
+        None, "the outstanding transactions were not read"
+    )

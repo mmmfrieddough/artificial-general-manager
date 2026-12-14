@@ -20,7 +20,14 @@ from .availability import (
     espn_status,
     resolve_game_participation,
 )
-from .engine_terms import POSITIONS, league_points, player_game, scoring
+from .engine_terms import (
+    EASTERN,
+    POSITIONS,
+    league_points,
+    player_game,
+    scoring,
+    turnover,
+)
 from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
 from .history import (
     CURRENT,
@@ -98,7 +105,6 @@ from .season_model import (
     Sits,
     TeamWeek,
     Trade,
-    accepted_trade,
     pickups,
     played_out_weeks,
     season_stages,
@@ -113,6 +119,7 @@ __all__ = [
     "CREDENTIALS_PATH_VARIABLE",
     "CURRENT",
     "DRAFT_DAY",
+    "EASTERN",
     "HISTORY_PATH_VARIABLE",
     "INJURY_REPORT",
     "LEAGUE",
@@ -175,7 +182,6 @@ __all__ = [
     "WeeklyChange",
     "WeeklyInjuryReport",
     "WeeklyLine",
-    "accepted_trade",
     "bind_league",
     "bound_league",
     "connect",
@@ -212,6 +218,7 @@ __all__ = [
     "season_stages",
     "season_weeks",
     "state_path",
+    "turnover",
     "under_review",
     "unsupported",
 ]

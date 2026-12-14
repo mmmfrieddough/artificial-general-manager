@@ -15,7 +15,8 @@ from typing import Any
 import anyio
 import league_fixture
 import pytest
-from fantasy_tools_mcp import EASTERN, _final_report_out, _reset_done, build_server
+from fantasy_state import EASTERN
+from fantasy_tools_mcp import _final_report_out, _reset_done, build_server
 from league_fixture import (
     EARLY_TEAM,
     LATE_TEAM,
