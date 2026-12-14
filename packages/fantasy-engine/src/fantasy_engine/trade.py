@@ -490,9 +490,8 @@ def held_by_kickoff(
     games: Mapping[int, PlayerGame | None], *, review: timedelta, now: datetime
 ) -> tuple[int, ...]:
     """The players a trade exchanges whose game this period has kicked off, or
-    kicks off before the review of the trade accepted at `now` would end, from
-    each one's game this period. ESPN takes such a trade and holds it until the
-    period's games are over."""
+    kicks off before the review of the trade accepted at `now` would end. ESPN
+    takes such a trade and holds it until the period's games are over."""
     return tuple(
         sorted(
             player_id

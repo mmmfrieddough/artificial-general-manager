@@ -360,8 +360,7 @@ def held_by(stages: SeasonStages, week: int) -> dict[int, int]:
 
 
 def test_a_trade_lands_in_the_week_its_review_ends_before_every_kickoff() -> None:
-    """A day's review from the run ends before Sunday's game, and the trade
-    drops the backup to make room."""
+    """A day's review from the run ends before Sunday's game."""
     trade = Trade(SWAP | {BACKUP.player_id: None}, accepted_at=RUN_AT)
 
     stages = staged(Overrides(trades=(trade,)))
@@ -482,7 +481,7 @@ def test_a_review_past_a_game_played_this_period_waits_only_for_its_end() -> Non
 
 def test_a_player_a_trade_drops_does_not_hold_it_back() -> None:
     """Denver plays twelve hours into the trade's day of review, but only the
-    quarterbacks the trade exchanges set when it lands."""
+    quarterbacks the trade exchanges decide when it lands."""
     denver = game(WEEK, DENVER, MIAMI, RUN_AT + timedelta(hours=12))
     trade = Trade(SWAP | {DEFENCE_ON_BYE.player_id: None}, accepted_at=RUN_AT)
 

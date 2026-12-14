@@ -3782,7 +3782,8 @@ def build_server(
                 description=(
                     "A team's starters in place of its best lineup, in the"
                     " `weeks` named or every week still to be played, and the"
-                    " lineup it has set now where `starters` is omitted. Only the"
+                    " lineup it has set now where `starters` is omitted, with any"
+                    " player a trade brings seated where ESPN seats him. Only the"
                     " players named start, in the seats they fit as the best"
                     " lineup would seat them, around any player whose game has"
                     " locked, who keeps the seat he has. One the seats cannot"

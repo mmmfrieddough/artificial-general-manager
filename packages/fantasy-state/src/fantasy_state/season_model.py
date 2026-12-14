@@ -401,7 +401,7 @@ def _period_at(
 
 
 def _exchanged(trade: Trade, players: Mapping[int, Player]) -> list[Player]:
-    """The players a trade sends to another team, whose games set when it
+    """The players a trade sends to another team, whose games decide when it
     lands; a player it drops goes with it."""
     return [
         players[player_id]
