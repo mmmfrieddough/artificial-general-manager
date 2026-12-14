@@ -2217,6 +2217,7 @@ cases: `sortLastNewsDate` and `sortNewsDate` both answered
 | `teams[].valuesByStat` | `mTeam` | Present, contents not decoded here |
 | `teams[].pointsAdjusted`, `…pointsDelta` | `mTeam` | Present, contents not decoded here |
 | `teams[].rankFinal` | `mTeam` | Read `0` throughout a season in progress |
+| `teams[].record.{overall,division}.{gamesBack,streakType,streakLength}` | `mTeam` | Games behind and the current run of results. See below |
 | `player.outlooks.outlooksByWeek[{week}]` | `mRoster`, `kona_player_info`, `mRosterRecommends` | Per-week analyst prose. §4.3 records `seasonOutlook` and not this one. `docs/research/espn-live-game-and-news-surface.md` §5 covers both and their coverage across the pool |
 
 **`positionalRatings`, derived December 5, 2026.** Each `average` is the
@@ -2243,6 +2244,14 @@ ESPN's standings page names the rest of the vocabulary. Its Kona bundle
 `DIVISION_BYE`, `DIVISION`, `PLAYOFFS_BYE`, `PLAYOFFS`, `ELIMINATED`, and `BYE`
 to standings markers, labelling `ELIMINATED` "Eliminated From Playoff
 Contention". No token says a team can no longer earn a bye.
+
+**`gamesBack` and the streak, observed December 13, 2026** in two test leagues
+of four teams, mid-season, one in two divisions. Every record object carried
+all three, as the simulation's `modeRecord` does zeroed (§11.17). The overall
+`gamesBack` counts from the league's best record whatever the divisions: at
+3-10 against a leader at 10-3 it read `7.0` overall and `4.0` in the division,
+and a division winner at 8-5 read `2.0`. `streakType` read `WIN` or `LOSS`,
+and `NONE` with a `streakLength` of `0` in `modeRecord`.
 
 ### 11.4 The notification catalogue
 

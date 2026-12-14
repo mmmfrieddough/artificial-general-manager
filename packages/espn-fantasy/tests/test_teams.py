@@ -50,6 +50,9 @@ def team_body(
                 "ties": 0,
                 "pointsFor": 418.6,
                 "pointsAgainst": 377.2,
+                "gamesBack": 0.0,
+                "streakType": "WIN",
+                "streakLength": 1,
             },
         },
     }
@@ -95,6 +98,18 @@ def test_a_record_keeps_points_scored_apart_from_points_allowed() -> None:
     assert team.playoff_seed == 1
     assert team.waiver_rank == 1
     assert team.owner_ids == (SWID,)
+
+
+def test_a_record_carries_games_back_and_the_streak_as_espn_counts_them() -> None:
+    body = team_body(4, seed=3)
+    record = body["record"]
+    assert isinstance(record, dict)
+    record["overall"] |= {"gamesBack": 2.5, "streakType": "LOSS", "streakLength": 3}
+
+    (team,) = parse_teams({"teams": [body], "members": MEMBERS})
+
+    assert team.record.games_back == 2.5
+    assert (team.record.streak_type, team.record.streak_length) == ("LOSS", 3)
 
 
 async def test_an_unhonoured_view_is_not_a_league_without_records() -> None:

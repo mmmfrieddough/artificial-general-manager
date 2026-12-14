@@ -254,9 +254,7 @@
       },
       "reactionLevel": "off",
       "linkPreview": false,
-      "markdown": {
-        "tables": "bullets"
-      },
+      "richMessages": true,
       "errorPolicy": "once",
       "commands": {
         "native": false

@@ -1982,9 +1982,10 @@ def build_server(
         A record of all zeroes is a season not yet started, not an empty read.
 
         `abbrev` is not unique; `team_id` is the identity. `owners` are names
-        as typed, so one can be a placeholder. `waiver_rank` `1` is the front
-        of the waiver order. `transactions_locked` is ESPN's own lock on the
-        team's adds, drops and trades.
+        as typed, so one can be a placeholder. `record.games_back` is behind
+        the league's best record. `waiver_rank` `1` is the front of the waiver
+        order. `transactions_locked` is ESPN's own lock on the team's adds,
+        drops and trades.
 
         `weekly_scores` holds each week ESPN has settled, in order: not the
         week in progress, and not a matchup period covering two weeks.
