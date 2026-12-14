@@ -111,7 +111,14 @@ def teams(*names: str) -> tuple[Team, ...]:
             owner_ids=(),
             owners=(),
             record=TeamRecord(
-                wins=index, losses=0, ties=0, points_for=100.5, points_against=90.25
+                wins=index,
+                losses=0,
+                ties=0,
+                points_for=100.5,
+                points_against=90.25,
+                games_back=0.0,
+                streak_type="WIN",
+                streak_length=index,
             ),
             division_id=0,
             division_record=WinLoss(),
