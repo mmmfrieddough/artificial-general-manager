@@ -3282,7 +3282,15 @@ league read's filter knows four keys, which an unknown one draws out with `400`:
 ```
 
 An unknown key inside `players` is ignored instead, so the player filter's own
-keys cannot be drawn out the same way. A `communication` filter keeping one topic
+keys cannot be drawn out the same way. The same rank filter on a league's player pool
+reads halved what they decode: building a test league's reference on December 14,
+2026, the whole pool with the last two weeks' results fell from 11.4 MB decoded
+to 5.1 MB, the named players' figures from 812 KB to 367 KB, and each remaining
+week's projections from 3.9 MB to 1.7 MB, and the reference rendered from them
+was the same line for line. The template's whole season under way, every
+player's results and projections for every week, fell from 5.24 MB on the wire
+and 27.2 MB decoded to 4.76 MB and 21.1 MB. Nothing in the project reads a
+player's `rankings`. A `communication` filter keeping one topic
 took `allon` down by 6 KB more. `mStandings` carries each team's
 `currentSimulationResults`, a division chance, a mode record, a playoff chance,
 and a rank, but not the simulation runs `scheduleSimulations` holds.

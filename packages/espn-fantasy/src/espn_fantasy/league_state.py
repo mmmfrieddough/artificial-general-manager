@@ -8,7 +8,8 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .reads import _NO_RANKINGS, _league_url, _parsed
+from .players import _NO_RANKINGS
+from .reads import _league_url, _parsed
 from .transport import EspnHttpClient
 
 LEAGUE_STATE = "league_state"

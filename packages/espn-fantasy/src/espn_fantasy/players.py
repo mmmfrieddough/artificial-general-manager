@@ -367,6 +367,11 @@ def parse_players(payload: Any) -> tuple[Player, ...]:
     return tuple(parse_player(entry) for entry in entries)
 
 
+_NO_RANKINGS = {"filterRanksForScoringPeriodIds": {"value": [99]}}
+"""A player pool filter naming a scoring period no season reaches, so that no
+player comes with his `rankings`, most of his record. Nothing here reads them."""
+
+
 def player_stat_filter(
     *,
     season: int,
@@ -423,7 +428,8 @@ def player_stat_filter(
                 *(surface.stat_id() for surface in surfaces),
                 *(f"{weekly_result}{game}" for game in results_of),
             ],
-        }
+        },
+        **_NO_RANKINGS,
     }
     if pool_statuses is not None:
         players["filterStatus"] = {"value": list(pool_statuses)}

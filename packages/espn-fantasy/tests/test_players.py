@@ -202,6 +202,8 @@ async def test_the_request_names_every_surface_the_recent_window_would_drop() ->
     # The unbounded read costs megabytes, so the default is never it.
     assert sent["limit"] > 0
     assert "sortPercOwned" in sent
+    # Each player's `rankings`, most of his record, are read by nothing.
+    assert sent["filterRanksForScoringPeriodIds"] == {"value": [99]}
 
 
 async def test_a_weeks_results_are_asked_for_by_naming_its_games() -> None:
