@@ -2116,6 +2116,7 @@ Named so none of it is mistaken for established.
 | Whether a declared cookie expiry is honoured | The dates in §6.3 are a year out; nothing waits that long | Only the metadata clause of `AS-ESPN-01` is closed, not the lifetime |
 | Whether `transactionCounter.acquisitions` ever advances | See §4.2 | Any limit check built on it |
 | What slot ids `1`, `8` to `15`, `18`, `19`, `22`, `24` and `25` are | This league fields none of them, and one two-way player carries three (§4.10) | Naming a slot in a league that fields an individual defensive, team-quarterback or head-coach slot. Every id such a league would meet is undecoded |
+| A roster read through `mMatchup` outside the regular season | §11.19 read it in week 14 only, every league in the test pool is drafted and in season, and on December 13, 2026 ESPN refused to create one to read before its draft: `409` `SEASON_LEAGUE_CREATION_NOT_ALLOWED`, "League creation is not allowed at this time" | Whether a preseason or undrafted league's `mMatchup` carries `teams[].roster` as the regular season's does, which the recorder's roster reads rely on. §3's 237 KB for it in August fits a roster of preseason records but does not show one |
 
 ## 10. Revalidation triggers
 
@@ -3101,3 +3102,155 @@ first seed of league `2078126874`; beside `PLAYOFFS` and `UNKNOWN` as before.
 `ELIMINATED` carry `eliminated: false` and `eliminationMatchupPeriod: 0` on
 `allon`. What sets the boolean is unobserved; a team knocked out of a bracket is
 the case still to read.
+
+### 11.18 One read of four views, and what a league weighs in season
+
+**Observed December 11, 2026**, reading as the manager's team of a four-team
+test league in week 14.
+
+**One read carries several views.**
+`?view=mSettings&view=mTeam&view=mTransactions2&view=mPendingTransactions`
+returned the settings, the teams, and the period's transactions, each
+identical to the same view read alone, in every period that had moves (1, 6, 8,
+11, and 12), at 5.1 KB on the wire.
+
+**A period with no moves answers without `transactions`, and a team with
+nothing pending without `pendingTransactions`.** Read alone or together, period
+14 came back with neither key, so for these two views an absent key is none
+rather than an unanswered view.
+
+**The history shows other teams' lineup moves.** Read as team 2, the
+transactions of periods 1 to 14 held 8 `ROSTER` records filed by team 1, beside
+team 2's own 2. A lineup move's items are typed `LINEUP`, against `DROP` on a
+drop filed as `ROSTER`, `ADD` on a free agent's, and `TRADE` on a trade's.
+`status.transactionScoringPeriod` read 14, the same as `scoringPeriodId`.
+
+**What each read weighed**, gzipped on the wire and decoded:
+
+| Read | Wire | Decoded |
+|---|---|---|
+| `mTeam` | 3.6 KB | 14 KB |
+| `mSettings` | 1.8 KB | 8 KB |
+| `mStandings` | 1.0 KB | 6 KB |
+| `mMatchupScore` | 21 KB | 82 KB |
+| `mBoxscore`, the current period | 21 KB | 184 KB |
+| `mRoster`, the league, 65 entries | 319 KB | 1.85 MB |
+| `mRoster`, one team | 87 KB | 495 KB |
+| `kona_player_info`, the 41 players on waivers | 72 KB | 558 KB |
+| `kona_player_info`, every free agent and player on waivers, 1,002 | 1,089 KB | 8.9 MB |
+
+The roster reads are heavy because each entry carries the player's record with
+every result and projection of the season so far, about 28 KB decoded an
+entry, against the 486 KB §3 measured for the whole league in preseason. The
+pool read keeps about 13 KB decoded a player even with
+`filterStatsForTopScoringPeriodIds` set to `{"value": 1, "additionalValue": []}`,
+which cut it from 662 KB, and it refused a `limit` sent without a sort with
+`400`.
+
+### 11.19 Lighter league reads, and which ones revalidate
+
+**Observed December 13, 2026**, between 9:49 and 10:07 PM EST, reading the
+four-team test league of §11.18 as the manager's team in week 14 while the
+Sunday night game was being played. Every read went out with the project's
+request profile and the manager's cookies.
+
+**No filter trims the roster view.** Against one team's
+`/teams/{id}?view=mRoster`, each of these `X-Fantasy-Filter` values left the
+body byte-identical to the unfiltered read, 84,211 bytes on the wire:
+`filterStatsForTopScoringPeriodIds` set to `{"value": 1, "additionalValue": []}`;
+`filterStatsForExternalIds` naming `[1999]`; `filterStatsForSourceIds` and
+`filterStatsForSplitTypeIds` naming `[9]`; `filterRanksForScoringPeriodIds` and
+`filterRanksForSlotIds` naming `[99]`; and the first of them under a `roster`
+key rather than `players`. So did `scoringPeriodId` naming the current period,
+and naming the next one changed only 3 KB of stats. A team's read does not
+parse the filter at all: `filterRanksForRankTypes` naming `NONE` came back
+`200` there, where the league's `?view=mRoster` answered `400`:
+
+```json
+{"messages":["Invalid parameter for 'LeagueFilterParams'."],"cause":"Cannot deserialize value of type `com.espn.fantasy.lm.model.game.season.settings.PlayerRank$RankType` from String \"NONE\": not one of the values accepted for Enum class: [PPR, SUPERFLEX, PRO_POSTSEASON, ROTO, STANDARD, ELIMINATION]\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 52] (through reference chain: com.espn.fantasy.lm.filter.LeagueApiFilter$LeagueFilterParams[\"players\"]->com.espn.fantasy.lm.filter.PlayerPoolEntryFilter$PlayerPoolFilterParams[\"filterRanksForRankTypes\"]->com.espn.interactive.filter.ApiFilter$ParamValue[\"value\"]->java.util.ArrayList[0])"}
+```
+
+The league's read parses the filter, but its player filters do not reach the
+roster: each filter above, and `filterRanksForRankTypes` naming `ELIMINATION`,
+left its 323,520 bytes unchanged.
+
+**`mMatchup` carries the same rosters with lighter player records.** Its
+`teams[].roster.entries` matched `mRoster`'s in every field but
+`playerPoolEntry`, for all 65 entries of the four teams, read with and without
+`scoringPeriodId`, and for one team at `/teams/{id}`. Its player record keeps
+`rankings`, about 12 KB decoded, and leaves out `stats`, `outlooks`,
+`seasonOutlook`, `ownership`, and `draftRanksByRankType`, where the roster
+view's weighs about 29 KB: 16 KB of `rankings`, 7 KB of `stats`, and 7 KB of
+`outlooks`. The rank filters left `mMatchup`'s `rankings` as they were. Under
+`schedule`, `filterMatchupPeriodIds` naming period 0, which no matchup has,
+leaves the schedule out, where an empty list returns all 28 matchups.
+
+| Read | Wire | Decoded |
+|---|---|---|
+| `mRoster`, the league | 324 KB | 1.87 MB |
+| `mMatchup`, the league | 81 KB | 2.0 MB |
+| `mMatchup`, the league, `filterMatchupPeriodIds` naming `[0]` | 34 KB | 806 KB |
+| `mRoster`, one team | 84 KB | 475 KB |
+| `mMatchup`, one team | 8.7 KB | 203 KB |
+
+**Nothing else read carries a roster whole.** `mBoxscore` and `mScoreboard`
+carry lineups without `acquisitionType`, `acquisitionDate`, or `status`, and
+`mMatchupScore`'s are without `playerId` as well. `kona_player_info` filtered to
+`ONTEAM` carries no lineup slot. `mTeam` carries no roster. `/teams/{id}/roster`
+and `/rosters` answered `404` with `{"messages":["Resource not found."]}`, and
+`/teams?view=mRoster` with the league's four teams as a bare list, rosters as
+heavy as the league's read.
+
+**Both views show a move at once.** On the manager's team a starter was
+benched and started again, and on a team the third test account holds a bench
+player was dropped and a free agent added and dropped again. Every read of
+both views, one team's and the league's, from 0.1 seconds after each write to
+40 seconds after, showed the move.
+
+**The player pool does honour the rank filters.** Against the waiver list as the
+recorder read it (`kona_player_info` with `filterStatus` naming `WAIVERS`, a
+`limit` and a sort, and `filterStatsForTopScoringPeriodIds` set as above), 596
+players at 10:12 PM, `filterRanksForScoringPeriodIds` naming `[99]` emptied
+every player's `rankings`, from about 7.6 KB decoded a player, and cut the read
+from 893,557 bytes on the wire and 7.09 MB decoded to 579,840 and 2.58 MB.
+`filterRanksForRankTypes` naming `ELIMINATION`, or `filterRanksForSlotIds`
+naming `[99]`, left 63 bytes of it. The league template's pool read as the
+recorder sends it, 1,068 players, fell from 1.93 MB on the wire and 12.6 MB
+decoded to 1.48 MB and 6.1 MB. What remains of a record is mostly `outlooks`,
+about 2.5 KB decoded a player on the waiver list and 2 KB in the template.
+`filterStatsForExternalIds` naming `[1999]`, or `filterStatsForSourceIds`
+naming `[9]`, sends no stat line at all, 552,073 bytes for the same 596
+players, where `filterStatsForTopScoringPeriodIds` keeps the current period's.
+Under the same `filterStatus`, `view=players_wl` named the same 596 players in
+21,952 bytes, each entry carrying only `player`: identity, eligibility,
+`ownership.percentOwned`, `lastNewsDate`, and `lastVideoDate`, without
+`status`, `waiverProcessDate`, or `droppedByEliminatedTeam`.
+
+**Which reads revalidate, and how often they change.** Each read sent again four
+seconds later with the `ETag` of its first answer as `If-None-Match` came back
+`304` with no body for the league's four-view read, the closed period's
+`mTransactions2`, `mMatchupScore`, `mMatchup` for the league and for one team,
+`mRoster` for one team, and the waiver list with and without the rank filter.
+The season simulation's `view=allon` came back `200` again, with a new `ETag`
+and 2 MB on the wire. Read once a minute, each with the `ETag` of its last full
+answer, while the Sunday night game was being played:
+
+| Read | Minutes | Re-reads | `304` |
+|---|---|---|---|
+| `mMatchup`, the league, schedule left out | 9:59 to 10:06 PM | 7 | 7 |
+| `mMatchup`, one team | 9:59 to 10:06 PM | 7 | 7 |
+| The four-view read | 10:14 to 10:24 PM | 10 | 10 |
+| `mMatchup`, the league, schedule left out | 10:14 to 10:24 PM | 10 | 10 |
+| `mMatchupScore` | 10:14 to 10:24 PM | 10 | 4 |
+| The waiver list with the rank filter, 596 players | 10:14 to 10:24 PM | 10 | 1 |
+
+A waiver list answered in full weighed 566 KB on the wire each time. Read twice
+a minute apart, at 10:34 and 10:35 PM, it named the same 596 players, and the
+one field that differed was one player's `stats`: the current period's line of
+a player in the game being played.
+
+**A move reaches a conditional read at once.** Sent with the `ETag` of an answer
+from before a lineup move, which had just come back `304`, the league's and the
+team's `mMatchup` and the four-view read came back `200` with the move 0.1 to
+0.3 seconds after the write, each under a new `ETag`. So did all three after
+the move was undone.

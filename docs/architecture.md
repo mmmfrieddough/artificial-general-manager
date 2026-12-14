@@ -751,6 +751,11 @@ Responsibilities:
 - every three hours, for the bound league, with the installation's login, read
   ESPN's season simulation: each team's results from the latest run and from
   the draft's, with when ESPN ran each;
+- every five minutes, for the bound league, with the installation's login, read
+  its settings, status, teams, transactions, and what is pending for the
+  owner's team, every roster, the players on its waivers, and every matchup of
+  its season with its score and result, keeping no login id and no member's
+  name (ADR 0127);
 - every five minutes, with no login, read NFL.com's weekly injury report for
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
@@ -767,7 +772,9 @@ Responsibilities:
   due (ADR 0126); and
 - read ESPN's fantasy and site hosts through the shared HTTP adapter, and
   NFL.com, Open-Meteo, and ESPN's play lists through `fantasy-data`'s page
-  client, none with a read cache, so every read asks its source.
+  client, so every read asks its source. The bound league's reads go through
+  the shared read cache, each sent with the `ETag` of its last answer, and the
+  rest through no cache.
 
 It polls from the moment an installation starts, bound or not, since the
 template needs no league, and the simulation waits for one. A failed read is
@@ -1303,8 +1310,10 @@ question about a week that has passed are not. The logical model includes:
 - the history: every attempt each of Fantasy Recorder's sources made, and
   each value a source gave where it changed: a player's projected stat lines,
   his details and his ownership, each team's results from ESPN's season
-  simulation, each club's filing on NFL.com's weekly injury report, each
-  open-air game's weather forecast, and each play of every game (§3.17).
+  simulation, the bound league's settings, teams, rosters, waivers,
+  transactions, pending items, matchups, and results, each club's filing on
+  NFL.com's weekly injury report, each open-air game's weather forecast, and
+  each play of every game (§3.17).
   It is a file of its own, written only by the recorder and read by ESPN
   Fantasy MCP and the health collector. It belongs with the durable half and is
   not capped: it grows all season, about 200 MB in a season's first 67 days,

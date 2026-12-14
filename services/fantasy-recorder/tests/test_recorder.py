@@ -3,6 +3,7 @@ failed read, or stopping, none of which anything would notice until the history
 was read."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -20,14 +21,25 @@ import fantasy_recorder
 import httpx
 import pytest
 from espn_fantasy import CredentialProvider, EspnCredentials
-from espn_fantasy.transport import EspnHttpClient, TransportPolicy
+from espn_fantasy.transport import (
+    CACHE_SOURCE,
+    EspnHttpClient,
+    ReadCache,
+    TransportPolicy,
+)
 from fantasy_data import PageClient
-from fantasy_recorder import PLAYS_FOR, REREAD, SIMULATION_EVERY, serve
+from fantasy_recorder import (
+    PLAYS_FOR,
+    REREAD,
+    SIMULATION_EVERY,
+    serve,
+)
 from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
     HISTORY_PATH_VARIABLE,
     INJURY_REPORT,
+    MATCHUPS,
     PLAYS,
     POLL_INTERVAL,
     REST_OF_SEASON,
@@ -43,8 +55,10 @@ from fantasy_state import (
     install_credentials,
     install_profile,
     open_history,
+    open_read_cache,
     read_credentials,
 )
+from fantasy_state import LEAGUE as LEAGUE_SOURCE
 
 sys.path.append(
     str(Path(__file__).resolve().parents[3] / "packages" / "fantasy-data" / "tests")
@@ -142,12 +156,13 @@ class Espn:
     """The game endpoint, the NFL schedule and scoreboard, the league template
     and the league.
 
-    Each template read takes the next of `templates`, and each league read the
-    next of `simulations`, a body or a status. The schedule has no game ahead
-    unless one is given. The scoreboard puts each of its games at its venue in
-    `venues`, as ESPN's venue id and indoor flag, or under a dome where
-    `venues` has no entry for it, and leaves out a game whose entry is `None`.
-    A week in `scoreboards` answers with that status instead.
+    Each template read takes the next of `templates`, and each simulation read
+    the next of `simulations`, a body or a status. `league` answers every other
+    read of the league. The schedule has no game ahead unless one is given. The
+    scoreboard puts each of its games at its venue in `venues`, as ESPN's venue
+    id and indoor flag, or under a dome where `venues` has no entry for it, and
+    leaves out a game whose entry is `None`. A week in `scoreboards` answers
+    with that status instead.
     """
 
     def __init__(
@@ -159,10 +174,12 @@ class Espn:
         games: dict[str, Any] | None = None,
         venues: Mapping[int, tuple[int | None, bool | None] | None] | None = None,
         scoreboards: Mapping[int, int] | None = None,
+        league: "League | None" = None,
     ) -> None:
         self.week = week
         self.templates = templates
         self.simulations = simulations or []
+        self.league = league or League()
         self.games = games or schedule()
         self.venues = venues or {}
         self.scoreboards = scoreboards or {}
@@ -213,6 +230,10 @@ class Espn:
             if week in self.scoreboards:
                 return httpx.Response(self.scoreboards[week])
             return httpx.Response(200, json=self.scoreboard(week))
+        if path.startswith(LEAGUE_PATH) and "allon" not in request.url.params.get_list(
+            "view"
+        ):
+            return self.league(request)
         queued = {TEMPLATE_PATH: self.templates, LEAGUE_PATH: self.simulations}
         if path in queued:
             body = queued[path].pop(0)
@@ -224,12 +245,194 @@ class Espn:
     def to(self, path: str) -> list[httpx.Request]:
         return [request for request in self.requests if request.url.path == path]
 
+    def simulation_reads(self) -> list[httpx.Request]:
+        return [
+            request
+            for request in self.to(LEAGUE_PATH)
+            if "allon" in request.url.params.get_list("view")
+        ]
+
+
+CLEARS = 1797408000000
+"""When ESPN's next waiver run clears a player, in its milliseconds."""
+
+
+def team(team_id: int) -> dict[str, Any]:
+    """A team as `mTeam` gives it, with the owner fields the record leaves out."""
+    return {
+        "id": team_id,
+        "name": f"Team {team_id}",
+        "waiverRank": team_id,
+        "record": {"overall": {"wins": 9, "losses": 4}},
+        "owners": [SWID],
+        "primaryOwner": SWID,
+        "draftStrategy": {"draftList": [1, 2]},
+        "logo": "https://example.invalid/logo.png",
+    }
+
+
+def entry(player_id: int, slot: int) -> dict[str, Any]:
+    return {
+        "playerId": player_id,
+        "lineupSlotId": slot,
+        "acquisitionType": "DRAFT",
+        "status": "NORMAL",
+        "playerPoolEntry": {
+            "player": {"id": player_id, "stats": [{"appliedTotal": 1}]}
+        },
+    }
+
+
+def move(
+    transaction_id: str,
+    team_id: int,
+    *,
+    kind: str = "ROSTER",
+    item: str = "LINEUP",
+    to_team: int | None = None,
+    status: str = "EXECUTED",
+) -> dict[str, Any]:
+    """A transaction as the history lists it, moving player 102."""
+    return {
+        "id": transaction_id,
+        "teamId": team_id,
+        "type": kind,
+        "status": status,
+        "executionType": "EXECUTE",
+        "scoringPeriodId": 14,
+        "proposedDate": 1797292800000,
+        "bidAmount": 0,
+        "isLeagueManager": False,
+        "memberId": SWID,
+        "items": [
+            {
+                "playerId": 102,
+                "type": item,
+                "fromTeamId": team_id,
+                "toTeamId": team_id if to_team is None else to_team,
+                "fromLineupSlotId": 2,
+                "toLineupSlotId": 20,
+            }
+        ],
+    }
+
+
+class League:
+    """The bound league as ESPN answers its views, read as it stands when
+    asked, which a test changes between polls. Each read is noted in `asked`
+    by its views joined with `+`. A read noted as a key of `failing` answers
+    with that key's status. An answer carries an ETag of its body, and a read
+    sent with the one it still matches is answered `304` and noted in
+    `confirmed` too."""
+
+    def __init__(self) -> None:
+        self.period = 14
+        self.transaction_period = 14
+        self.run = 1
+        self.teams = {1: team(1), 2: team(2)}
+        self.transactions: dict[int, list[dict[str, Any]]] = {}
+        self.pending: list[dict[str, Any]] = []
+        self.rosters = {1: [entry(101, 20), entry(102, 2)], 2: [entry(201, 0)]}
+        self.waivers = [301]
+        self.matchups = [
+            {
+                "id": 1,
+                "matchupPeriodId": 14,
+                "home": {
+                    "teamId": 1,
+                    "totalPoints": 0.0,
+                    "rosterForCurrentScoringPeriod": {},
+                },
+                "away": {"teamId": 2, "totalPoints": 0.0},
+                "winner": "UNDECIDED",
+            }
+        ]
+        self.failing: dict[str, int] = {}
+        self.asked: list[str] = []
+        self.confirmed: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        answer = self._answer(request)
+        if answer.status_code != 200:
+            return answer
+        tag = f'"{hashlib.sha256(answer.content).hexdigest()}"'
+        if request.headers.get("If-None-Match") == tag:
+            self.confirmed.append(self.asked[-1])
+            return httpx.Response(304)
+        return httpx.Response(
+            200,
+            content=answer.content,
+            headers={"ETag": tag, "Content-Type": "application/json"},
+        )
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        views = request.url.params.get_list("view")
+        asked = "+".join(views)
+        self.asked.append(asked)
+        if asked in self.failing:
+            return httpx.Response(self.failing[asked])
+        body: dict[str, Any]
+        if "mSettings" in views:
+            body = {
+                "scoringPeriodId": self.period,
+                "settings": {"name": "League", "scoringSettings": {"scoringItems": []}},
+                "status": {
+                    "firstScoringPeriod": 1,
+                    "transactionScoringPeriod": self.transaction_period,
+                    "waiverLastExecutionDate": self.run,
+                },
+                "teams": list(self.teams.values()),
+                "members": [{"id": SWID, "firstName": "Pat"}],
+            }
+            period = self.period
+            if self.pending:
+                body["pendingTransactions"] = self.pending
+        elif views == ["mTransactions2"]:
+            body = {}
+            period = int(request.url.params["scoringPeriodId"])
+        elif views == ["mMatchup"]:
+            return httpx.Response(
+                200,
+                json={
+                    "teams": [
+                        {"id": team_id, "roster": {"entries": entries}}
+                        for team_id, entries in self.rosters.items()
+                    ]
+                },
+            )
+        elif views == ["kona_player_info"]:
+            return httpx.Response(
+                200,
+                json={
+                    "players": [
+                        {
+                            "id": player_id,
+                            "status": "WAIVERS",
+                            "waiverProcessDate": CLEARS,
+                            "ratings": {"0": {"totalRating": 1.0}},
+                            "player": {"id": player_id},
+                        }
+                        for player_id in self.waivers
+                    ]
+                },
+            )
+        elif views == ["mMatchupScore"]:
+            return httpx.Response(200, json={"schedule": self.matchups})
+        else:
+            return httpx.Response(404)
+        if self.transactions.get(period):
+            body["transactions"] = self.transactions[period]
+        return httpx.Response(200, json=body)
+
 
 def connect(
-    espn: Espn, credentials: CredentialProvider | None = None
+    espn: Espn,
+    credentials: CredentialProvider | None = None,
+    cache: ReadCache | None = None,
 ) -> Callable[[], EspnHttpClient]:
     return lambda: EspnHttpClient(
         credentials=credentials,
+        cache=cache,
         # No retry, so each queued answer answers one poll, and a burst no
         # test's polls outrun, so none waits on the rate.
         policy=TransportPolicy(max_attempts=1, burst_requests=1000),
@@ -376,9 +579,11 @@ async def run(
     meteo: Meteo | None = None,
     core: Core | None = None,
     between: Callable[[int], None] = lambda poll: None,
+    cache: ReadCache | None = None,
 ) -> list[float]:
     """Serve `polls` polls, calling `between` with each poll's number before
-    the next, and returning each wait between them."""
+    the next, and returning each wait between them. `cache` is what the league's
+    reads go through."""
     waited: list[float] = []
 
     async def sleep(seconds: float) -> None:
@@ -388,6 +593,7 @@ async def run(
     await serve(
         anonymous=connect(espn),
         logged_in=connect(espn, read_credentials),
+        league=connect(espn, read_credentials, cache),
         pages=pages(nfl or Nfl(), meteo, core),
         polls=polls,
         sleep=sleep,
@@ -636,7 +842,7 @@ async def test_a_bound_league_s_simulation_is_read_with_the_login_every_few_hour
     # It comes on the poll its pace sets, after that poll's template read.
     assert len([a for a in attempt_ids(TEMPLATE) if a < later_run]) == every + 1
 
-    first, _ = espn.to(LEAGUE_PATH)
+    first, _ = espn.simulation_reads()
     assert dict(first.url.params) == {"view": "allon"}
     assert f"SWID={SWID}" in first.headers["cookie"]
     assert len(espn.to(TEMPLATE_PATH)) == every + 1
@@ -698,6 +904,7 @@ async def test_no_league_makes_no_simulation_attempt() -> None:
 
     assert espn.to(LEAGUE_PATH) == []
     assert attempts(SIMULATION) == []
+    assert attempts(LEAGUE_SOURCE) == []
     assert len(attempts(TEMPLATE)) == 1
 
 
@@ -736,7 +943,7 @@ async def test_a_restart_keeps_each_sources_pace() -> None:
     espn = Espn(week=14, templates=[{"players": []}])
     await run(espn)
 
-    assert espn.to(LEAGUE_PATH) == []
+    assert espn.simulation_reads() == []
     assert len(espn.to(TEMPLATE_PATH)) == 1
 
 
@@ -1454,3 +1661,232 @@ async def test_a_copy_older_than_one_already_read_is_passed_over() -> None:
     first, _, third = attempt_ids(PLAYS)
     assert rows("plays", "attempt_id, play_id") == [(first, 1), (first, 2), (third, 3)]
     assert json.loads(attempts(PLAYS)[1][3])["older_copies"] == [501]
+
+
+def league_kept(kind: str) -> list[tuple[Any, ...]]:
+    with closing(sqlite3.connect(history_path())) as connection:
+        return connection.execute(
+            "SELECT attempt_id, id, record FROM league_state WHERE kind = ?"
+            " ORDER BY rowid",
+            (kind,),
+        ).fetchall()
+
+
+SMALL = "mSettings+mTeam+mTransactions2+mPendingTransactions"
+
+
+def bound(league: League, polls: int) -> Espn:
+    bind()
+    return Espn(
+        week=14,
+        templates=[{"players": []}] * polls,
+        simulations=[{}],
+        league=league,
+    )
+
+
+POLL = [SMALL, "mTransactions2", "mMatchup", "kona_player_info", "mMatchupScore"]
+"""What one poll reads of the bound league: the four views, the closed period's
+moves, every roster, the waivers, and the matchups."""
+
+
+async def test_a_league_read_espn_confirms_unchanged_keeps_what_it_held(
+    tmp_path: Path,
+) -> None:
+    league = League()
+    espn = bound(league, polls=2)
+
+    await run(
+        espn,
+        polls=2,
+        cache=open_read_cache(tmp_path / "cache.sqlite3", source=CACHE_SOURCE),
+    )
+
+    assert league.confirmed == POLL
+    attempts = [
+        (outcome, changed)
+        for source, outcome, changed in rows("attempts", "source, outcome, changed")
+        if source in (LEAGUE_SOURCE, MATCHUPS)
+    ]
+    assert attempts[2:] == [("read", 0), ("read", 0)]
+
+
+async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed() -> (
+    None
+):
+    league = League()
+    espn = bound(league, polls=3)
+    await run(espn, polls=3)
+
+    first, *_ = attempt_ids(LEAGUE_SOURCE)
+    assert league.asked == POLL * 3
+    assert [
+        (attempt, kind, key)
+        for attempt, kind, key in rows("league_state", "attempt_id, kind, id")
+        if kind != "matchup"
+    ] == [
+        (first, "settings", 0),
+        (first, "status", 0),
+        (first, "team", 1),
+        (first, "team", 2),
+        (first, "roster", 1),
+        (first, "roster", 2),
+        (first, "waiver", 301),
+    ]
+    teams = [json.loads(record) for _, _, record in league_kept("team")]
+    # Nothing that names a member, and nothing of the owner's own.
+    assert {key for record in teams for key in record} == {
+        "id",
+        "name",
+        "waiverRank",
+        "record",
+    }
+    assert next(json.loads(record) for _, _, record in league_kept("roster")) == [
+        {
+            "acquisitionType": "DRAFT",
+            "lineupSlotId": 20,
+            "playerId": 101,
+            "status": "NORMAL",
+        },
+        {
+            "acquisitionType": "DRAFT",
+            "lineupSlotId": 2,
+            "playerId": 102,
+            "status": "NORMAL",
+        },
+    ]
+    assert [json.loads(record) for _, _, record in league_kept("waiver")] == [
+        {"status": "WAIVERS", "waiverProcessDate": CLEARS}
+    ]
+    assert [json.loads(record) for _, _, record in league_kept("matchup")] == [
+        {
+            "id": 1,
+            "matchupPeriodId": 14,
+            "home": {"teamId": 1, "totalPoints": 0.0},
+            "away": {"teamId": 2, "totalPoints": 0.0},
+            "winner": "UNDECIDED",
+        }
+    ]
+    assert [
+        (outcome, changed) for outcome, _, _, _, _, changed in attempts(LEAGUE_SOURCE)
+    ] == [("read", 7), ("read", 0), ("read", 0)]
+
+
+async def test_a_lineup_change_is_kept_with_the_roster_it_changed() -> None:
+    league = League()
+
+    def lineup_change(poll: int) -> None:
+        if poll == 2:
+            league.transactions[14] = [move("a1", 1)]
+            league.rosters[1] = [entry(101, 2), entry(102, 20)]
+
+    espn = bound(league, polls=3)
+    await run(espn, polls=3, between=lineup_change)
+
+    *_, third = attempt_ids(LEAGUE_SOURCE)
+    assert [
+        (attempt, kind, key)
+        for attempt, kind, key in rows("league_state", "attempt_id, kind, id")
+        if attempt >= third
+    ] == [(third, "transaction", "a1"), (third, "roster", 1)]
+    (filed,) = [json.loads(record) for _, _, record in league_kept("transaction")]
+    assert "memberId" not in filed
+
+
+async def test_a_drop_is_kept_with_the_roster_and_the_waivers_it_changed() -> None:
+    league = League()
+
+    def drop(poll: int) -> None:
+        if poll == 2:
+            league.transactions[14] = [move("d1", 1, item="DROP", to_team=0)]
+            league.rosters[1] = [entry(101, 20)]
+            league.waivers = [301, 102]
+
+    espn = bound(league, polls=3)
+    await run(espn, polls=3, between=drop)
+
+    *_, third = attempt_ids(LEAGUE_SOURCE)
+    assert [
+        (attempt, kind, key)
+        for attempt, kind, key in rows("league_state", "attempt_id, kind, id")
+        if attempt >= third
+    ] == [
+        (third, "transaction", "d1"),
+        (third, "roster", 1),
+        (third, "waiver", 102),
+    ]
+
+
+async def test_a_move_filed_for_the_coming_period_is_kept() -> None:
+    league = League()
+    league.transaction_period = 15
+    league.transactions[15] = [move("n1", 2, kind="FREEAGENT", item="ADD")]
+    espn = bound(league, polls=1)
+    await run(espn)
+
+    assert league.asked[:3] == [SMALL, "mTransactions2", "mTransactions2"]
+    assert [key for _, key, _ in league_kept("transaction")] == ["n1"]
+
+
+async def test_an_item_no_longer_pending_is_kept_as_removed() -> None:
+    league = League()
+    league.pending = [
+        move("p1", 2, kind="TRADE_PROPOSAL", item="TRADE", status="PENDING")
+    ]
+
+    def resolved(poll: int) -> None:
+        league.pending = []
+
+    espn = bound(league, polls=2)
+    await run(espn, polls=2, between=resolved)
+
+    first, second = attempt_ids(LEAGUE_SOURCE)
+    assert [
+        (attempt, key, record is None)
+        for attempt, key, record in league_kept("pending")
+    ] == [(first, "p1", False), (second, "p1", True)]
+
+
+async def test_a_waiver_read_that_fails_removes_nobody_from_waivers() -> None:
+    league = League()
+
+    def failing(poll: int) -> None:
+        league.failing = {"kona_player_info": 503} if poll == 1 else {}
+
+    espn = bound(league, polls=3)
+    await run(espn, polls=3, between=failing)
+
+    first, *_ = attempt_ids(LEAGUE_SOURCE)
+    assert [
+        (outcome, json.loads(scope).get("failed"))
+        for outcome, _, _, scope, _, _ in attempts(LEAGUE_SOURCE)
+    ] == [("read", None), ("failed", {"waivers": "transport"}), ("read", None)]
+    assert [
+        (attempt, key, record is None) for attempt, key, record in league_kept("waiver")
+    ] == [(first, 301, False)]
+
+
+async def test_a_roster_read_that_fails_costs_the_rest_nothing() -> None:
+    """The next poll reads the rosters again with everything else."""
+    league = League()
+    league.failing = {"mMatchup": 503}
+
+    def answering(poll: int) -> None:
+        league.failing = {}
+
+    espn = bound(league, polls=2)
+    await run(espn, polls=2, between=answering)
+
+    assert league.asked == POLL * 2
+    first, second = attempt_ids(LEAGUE_SOURCE)
+    assert [
+        (outcome, failure, json.loads(scope).get("failed"))
+        for outcome, failure, _, scope, _, _ in attempts(LEAGUE_SOURCE)
+    ] == [("failed", "transport", {"rosters": "transport"}), ("read", None, None)]
+    assert [(attempt, key) for attempt, key, _ in league_kept("roster")] == [
+        (second, 1),
+        (second, 2),
+    ]
+    assert [(attempt, key) for attempt, key, _ in league_kept("waiver")] == [
+        (first, 301)
+    ]
