@@ -43,6 +43,11 @@ yet, so a statement here says what the model is to do, not what it does now.
   modeled. An offer made to us is an open choice like any other, since we can
   accept it at any time: the position value already includes accepting it if
   that helps, and the odds drop only if it is withdrawn first.
+- An accepted trade takes effect when ESPN processes it: the acceptance time
+  plus the league's review hours, pushed to the end of the scoring period when
+  that would outlast a traded player's kickoff. Until then the old rosters play.
+  No veto is counted unless one is set: the model measures no manager's
+  behavior yet, and estimating a chance of one waits for the realistic setting.
 - Generic over league settings: playoff teams, byes, tiebreakers, divisions and
   the rest come from each league's settings, and nothing is sized for one
   league. An option that takes real work and would probably go unused is
@@ -168,11 +173,6 @@ anything it describes changes it in the same pull request.
   that rewrites the entries it touches rather than raising the figure.
 
 ## Open
-
-- **Trade review period.** An accepted trade takes effect when ESPN processes
-  it: the acceptance time plus the league's review hours, pushed to the end of
-  the scoring period when that would outlast a traded player's kickoff. Until
-  then the old rosters play. Whether to count a chance of a veto is undecided.
 
 - **New information.** Real pickups happen because the world changes, such as an
   injury making a backup valuable. With fixed projections, simulated waivers go

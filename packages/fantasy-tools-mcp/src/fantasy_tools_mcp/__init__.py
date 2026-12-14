@@ -147,6 +147,7 @@ from fantasy_state import (
     SeasonStages,
     Sits,
     UnknownSchema,
+    accepted_trade,
     espn_availability,
     espn_participation,
     open_espn_cache,
@@ -160,6 +161,7 @@ from fantasy_state import (
     scoring,
     season_stages,
     season_weeks,
+    under_review,
     unsupported,
 )
 from fantasy_telemetry import configure, log_file
@@ -543,6 +545,22 @@ class SetRoster:
 
 
 @dataclass(frozen=True)
+class TradeMove:
+    __pydantic_config__ = FORBID_EXTRA
+
+    player_id: int
+    team_id: int | None
+
+
+@dataclass(frozen=True)
+class SetTrade:
+    __pydantic_config__ = FORBID_EXTRA
+
+    moves: Annotated[tuple[TradeMove, ...], Field(min_length=1)]
+    accepted_at: datetime | None = None
+
+
+@dataclass(frozen=True)
 class SetLineup:
     __pydantic_config__ = FORBID_EXTRA
 
@@ -583,6 +601,8 @@ class SetValues:
     __pydantic_config__ = FORBID_EXTRA
 
     rosters: Sequence[SetRoster] | None = None
+    trades: Sequence[SetTrade] | None = None
+    vetoed: Sequence[str] | None = None
     projections: Sequence[SetProjection] | None = None
     statuses: Sequence[SetStatus] | None = None
     lineups: Sequence[SetLineup] | None = None
@@ -3756,6 +3776,29 @@ def build_server(
                 ),
             ),
         ] = None,
+        trades: Annotated[
+            Sequence[SetTrade] | None,
+            Field(
+                description=(
+                    "Trades played out as though accepted at `accepted_at`, now"
+                    " where omitted. Each moves its players to the team named,"
+                    " or to none where `team_id` is null, together from when ESPN"
+                    " would process it: once the league's review hours have"
+                    " passed, or from the next week where that would outlast the"
+                    " kickoff of a player it moves."
+                ),
+            ),
+        ] = None,
+        vetoed: Annotated[
+            Sequence[str] | None,
+            Field(
+                description=(
+                    "Trades already accepted and under review, by their"
+                    " `transaction_id`, played out as vetoed. Any other is played"
+                    " out as ESPN will process it."
+                ),
+            ),
+        ] = None,
         lineups: Annotated[
             Sequence[SetLineup] | None,
             Field(
@@ -3876,15 +3919,17 @@ def build_server(
         scores so far instead.
 
         A set value replaces only what it names, and every later stage follows
-        from it: rosters, projections and who plays decide each team's best
-        lineup unless one is set, lineups decide its score, scores decide each
-        matchup's chance, and matchups decide the season.
+        from it: rosters, trades, projections and who plays decide each team's
+        best lineup unless one is set, lineups decide its score, scores decide
+        each matchup's chance, and matchups decide the season. Trades already
+        accepted count from when ESPN processes them.
 
         Each chance carries `error`, its sampling error from the run count
         alone, and with `against`, its `change` from that run and the change's
         own `change_error`. A player on no roster as read or as set, a starter
-        never on the team that sets him, a week not still to be played, or a
-        matchup its team cannot still play is refused.
+        never on the team that sets him, a week not still to be played, a
+        matchup its team cannot still play, or a vetoed trade not under review
+        is refused.
         """
         started = time.monotonic()
         installation = read_installation()
@@ -3897,6 +3942,9 @@ def build_server(
         schedule = await read_league_schedule(espn, **where)
         teams = await read_teams(espn, **where)
         held = await read_rosters(espn, **where, scoring_period=current)
+        pending = await read_pending_transactions(
+            espn, season=installation.season, league_id=installation.league_id
+        )
         nfl = await read_nfl_season_schedule(espn, season=installation.season)
         later = season_weeks(schedule, current_week=current)
         weekly = await asyncio.gather(
@@ -3909,6 +3957,8 @@ def build_server(
         scenarios = [
             SetValues(
                 rosters=rosters,
+                trades=trades,
+                vetoed=vetoed,
                 projections=projections,
                 statuses=statuses,
                 lineups=lineups,
@@ -3940,9 +3990,22 @@ def build_server(
             roster.team_id: _set_lineup(roster, league.roster.starting_slot_counts)
             for roster in held
         }
+        now = datetime.now(UTC)
 
         def overrides_of(scenario: SetValues) -> Overrides:
             return Overrides(
+                trades=tuple(
+                    accepted_trade(
+                        league,
+                        _once(
+                            ((move.player_id, move.team_id) for move in one.moves),
+                            "a trade's move for player",
+                        ),
+                        one.accepted_at or now,
+                    )
+                    for one in scenario.trades or ()
+                ),
+                vetoed=frozenset(scenario.vetoed or ()),
                 rosters=_once(
                     (
                         ((one.player_id, week), one.team_id)
@@ -4007,7 +4070,6 @@ def build_server(
         joined = await weekly_projections(
             installation, joining_weeks, sorted({player_id for player_id, _ in joining})
         )
-        now = datetime.now(UTC)
         # Only a player set to play scores a week ESPN pulled from him.
         playing = {
             player.player_id: player.default_position_id
@@ -4045,6 +4107,7 @@ def build_server(
             now=now,
             if_plays=if_plays,
             unrostered=dict(zip(joining_weeks, joined, strict=True)),
+            trades=under_review(pending),
         )
         staged = [season_stages(reads, given[0])]
         if against is not None:

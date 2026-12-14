@@ -3,6 +3,7 @@ so an override that lands in the wrong stage, or detail that describes a
 different run, misleads it without any sign."""
 
 import math
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -224,6 +225,89 @@ def test_a_lineup_left_as_set_leaves_a_dropped_starter_s_seat_to_its_others() ->
     assert set(lineup["starters"]) == {101, 103}
 
 
+def teams_by_week(report: dict[str, Any], player_id: int) -> dict[int, int]:
+    return {
+        row["week"]: row["team_id"]
+        for row in report["players"]
+        if row["player_id"] == player_id
+    }
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_trade_moves_both_sides_together_from_the_week_it_lands() -> None:
+    """Player 101's game kicked off an hour ago, so a day's review outlasts it
+    and the trade waits for the week's end."""
+    traded = [{"player_id": 101, "team_id": 2}, {"player_id": 201, "team_id": 1}]
+
+    report = call(
+        trades=[{"moves": traded}],
+        detail=["players"],
+        team_ids=[TEAM_ID, OTHER_TEAM_ID],
+        weeks=[PERIOD, PERIOD + 1],
+    )
+
+    assert teams_by_week(report, 101) == {PERIOD: TEAM_ID, PERIOD + 1: OTHER_TEAM_ID}
+    assert teams_by_week(report, 201) == {PERIOD: OTHER_TEAM_ID, PERIOD + 1: TEAM_ID}
+
+
+def millis(moment: datetime) -> int:
+    return int(moment.timestamp() * 1000)
+
+
+def under_review(transaction_id: str) -> dict[str, Any]:
+    """Players 102 and 202 swapped, accepted and due to process within the
+    hour, before either's game."""
+    now = datetime.now(UTC)
+    return {
+        "id": transaction_id,
+        "teamId": TEAM_ID,
+        "memberId": league_fixture.SWID,
+        "type": "TRADE_ACCEPT",
+        "status": "PENDING",
+        "executionType": "EXECUTE",
+        "scoringPeriodId": PERIOD,
+        "bidAmount": 0,
+        "isLeagueManager": False,
+        "proposedDate": millis(now - timedelta(days=1)),
+        "acceptedDate": millis(now - timedelta(hours=23)),
+        "processDate": millis(now + timedelta(hours=1)),
+        "items": [
+            {
+                "playerId": player_id,
+                "type": "TRADE",
+                "fromTeamId": from_team,
+                "toTeamId": to_team,
+                "fromLineupSlotId": league_fixture.BENCH,
+                "toLineupSlotId": -1,
+            }
+            for player_id, from_team, to_team in (
+                (102, TEAM_ID, OTHER_TEAM_ID),
+                (202, OTHER_TEAM_ID, TEAM_ID),
+            )
+        ],
+    }
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_trade_under_review_plays_out_unless_set_vetoed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(league_fixture, "PENDING", [under_review("t1")])
+
+    played = call(detail=["players"], team_ids=[TEAM_ID, OTHER_TEAM_ID])
+    vetoed = call(
+        vetoed=["t1"],
+        against={},
+        detail=["players"],
+        team_ids=[TEAM_ID, OTHER_TEAM_ID],
+    )
+
+    assert teams_by_week(played, 102) == {PERIOD: OTHER_TEAM_ID}
+    assert teams_by_week(vetoed, 102) == {PERIOD: TEAM_ID}
+    assert teams_by_week(vetoed["against"], 102) == {PERIOD: OTHER_TEAM_ID}
+    assert vetoed["teams"][0]["title"]["change"] != 0.0
+
+
 @pytest.mark.usefixtures("configured")
 def test_a_team_s_path_is_who_it_meets_in_each_playoff_round() -> None:
     report = call(detail=["paths"])
@@ -324,6 +408,29 @@ def test_one_seed_and_run_count_give_the_same_answer() -> None:
         ({"rosters": [{"player_id": 300, "team_id": 7}]}, "team 7 is not in this"),
         ({"rosters": [{"player_id": 101}]}, "Field required"),
         ({"lineups": [{"team_id": 7}]}, "team 7 is not in this league"),
+        ({"vetoed": ["nope"]}, "no trade under review is nope"),
+        (
+            {"against": {"vetoed": ["nope"]}},
+            "in `against`: no trade under review is nope",
+        ),
+        (
+            {"trades": [{"moves": [{"player_id": 999, "team_id": 2}]}]},
+            "player 999 is on no roster, so no trade can move him",
+        ),
+        ({"trades": [{"moves": []}]}, "at least 1 item"),
+        (
+            {
+                "trades": [
+                    {
+                        "moves": [
+                            {"player_id": 102, "team_id": 2},
+                            {"player_id": 102, "team_id": 1},
+                        ]
+                    }
+                ]
+            },
+            "is set more than once",
+        ),
         ({"against": {"roster": []}}, "unexpected_keyword_argument"),
         (
             {"against": {"lineups": [{"team_id": 7}]}},

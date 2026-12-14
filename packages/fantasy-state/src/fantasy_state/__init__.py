@@ -97,10 +97,13 @@ from .season_model import (
     SeasonStages,
     Sits,
     TeamWeek,
+    Trade,
+    accepted_trade,
     pickups,
     played_out_weeks,
     season_stages,
     season_weeks,
+    under_review,
     unsupported,
 )
 from .store import UnknownSchema
@@ -167,10 +170,12 @@ __all__ = [
     "SqliteProjectionObservations",
     "SqliteReadCache",
     "TeamWeek",
+    "Trade",
     "UnknownSchema",
     "WeeklyChange",
     "WeeklyInjuryReport",
     "WeeklyLine",
+    "accepted_trade",
     "bind_league",
     "bound_league",
     "connect",
@@ -207,5 +212,6 @@ __all__ = [
     "season_stages",
     "season_weeks",
     "state_path",
+    "under_review",
     "unsupported",
 ]

@@ -6,13 +6,23 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 
 import pytest
-from espn_fantasy import LeagueSchedule, Matchup, PlayerRead, Roster
+from espn_fantasy import (
+    LeagueSchedule,
+    Matchup,
+    PlayerRead,
+    Roster,
+    Transaction,
+    TransactionItem,
+)
 from fantasy_engine import Position, TeamScore, Winner, matchup_chance, typical_miss
 from fantasy_state import (
     Overrides,
     SeasonStages,
+    Trade,
+    accepted_trade,
     season_stages,
     season_weeks,
+    under_review,
     unsupported,
 )
 from season_league import (
@@ -312,6 +322,17 @@ def test_a_starter_set_cannot_take_a_seat_a_locked_player_holds() -> None:
             Overrides(lineups={(1, 4): frozenset({OTHER.player_id})}),
             "player 21 is never on team 1, as read or as set",
         ),
+        (
+            Overrides(trades=(accepted_trade(league(), {999: 2}, RUN_AT),)),
+            "player 999 is on no roster, so no trade can move him",
+        ),
+        (
+            Overrides(
+                trades=(accepted_trade(league(), {STARTER.player_id: 9}, RUN_AT),)
+            ),
+            "team 9 is not in this league",
+        ),
+        (Overrides(vetoed=frozenset({"t9"})), "no trade under review is t9"),
     ],
 )
 def test_a_set_value_that_matches_nothing_is_refused(
@@ -319,6 +340,120 @@ def test_a_set_value_that_matches_nothing_is_refused(
 ) -> None:
     with pytest.raises(ValueError, match=said):
         staged(overrides)
+
+
+SWAP = {STARTER.player_id: 2, OTHER.player_id: 1}
+"""The starter and the other team's quarterback traded for each other."""
+
+
+def held_by(stages: SeasonStages, week: int) -> dict[int, int]:
+    """Each player's team in a week."""
+    return {
+        player.player.player_id: player.team_id
+        for player in stages.players
+        if player.week == week
+    }
+
+
+def test_a_trade_lands_in_the_week_its_review_ends_before_every_kickoff() -> None:
+    """A day's review from the run ends before Sunday's game, and the trade
+    drops the backup to make room."""
+    trade = accepted_trade(league(), SWAP | {BACKUP.player_id: None}, RUN_AT)
+
+    stages = staged(Overrides(trades=(trade,)))
+
+    for week in (WEEK, 4, 5):
+        assert stages.season.scores[(week, 1)] == qb(15.0)
+        assert stages.season.scores[(week, 2)] == qb(20.0)
+        assert BACKUP.player_id not in held_by(stages, week)
+
+
+def test_a_trade_whose_review_outlasts_a_kickoff_waits_for_the_next_week() -> None:
+    trade = accepted_trade(league(), SWAP, KICKOFF - timedelta(hours=1))
+
+    scores = staged(Overrides(trades=(trade,))).season.scores
+
+    assert (scores[(WEEK, 1)], scores[(WEEK, 2)]) == (qb(20.0), qb(15.0))
+    assert (scores[(4, 1)], scores[(4, 2)]) == (qb(15.0), qb(20.0))
+
+
+def test_a_trade_under_review_plays_out_unless_set_vetoed() -> None:
+    reviewing = replace(
+        reads(),
+        trades=(Trade(SWAP, RUN_AT + timedelta(hours=1), transaction_id="t1"),),
+    )
+
+    played = season_stages(reviewing, None)
+    vetoed = season_stages(reviewing, Overrides(vetoed=frozenset({"t1"})))
+
+    assert played.season.scores[(4, 2)] == qb(20.0)
+    assert vetoed.season.scores[(4, 2)] == qb(15.0)
+
+
+def test_a_player_traded_twice_follows_each_trade_from_where_it_lands() -> None:
+    back = accepted_trade(
+        league(),
+        {STARTER.player_id: 1, OTHER.player_id: 2},
+        KICKOFF + timedelta(days=1),
+    )
+
+    stages = staged(Overrides(trades=(accepted_trade(league(), SWAP, RUN_AT), back)))
+
+    assert held_by(stages, WEEK)[STARTER.player_id] == 2
+    assert held_by(stages, 4)[STARTER.player_id] == 1
+
+
+def test_a_roster_set_after_a_trade_moves_the_player_on_from_his_new_team() -> None:
+    stages = staged(
+        Overrides(
+            trades=(accepted_trade(league(), SWAP, RUN_AT),),
+            rosters={(STARTER.player_id, 5): None},
+            lineups={(2, 4): frozenset({STARTER.player_id})},
+        )
+    )
+
+    assert stages.season.scores[(4, 2)] == qb(20.0)
+    assert stages.season.scores[(5, 2)] == TeamScore(0.0, 0.0)
+
+
+def outstanding(stage: str, *items: TransactionItem) -> Transaction:
+    return Transaction(
+        transaction_id=stage,
+        team_id=1,
+        member_id=None,
+        stage=stage,
+        status="PENDING",
+        execution_type="EXECUTE",
+        scoring_period=WEEK,
+        bid_amount=0,
+        is_league_manager=False,
+        proposed_at=RUN_AT,
+        expires_at=None,
+        accepted_at=RUN_AT,
+        processed_at=RUN_AT + timedelta(days=1),
+        related_transaction_id=None,
+        team_responses={},
+        items=items,
+    )
+
+
+def moved(player_id: int, to_team_id: int, action: str = "TRADE") -> TransactionItem:
+    return TransactionItem(
+        player_id=player_id,
+        action=action,
+        from_team_id=1,
+        to_team_id=to_team_id,
+        from_lineup_slot_id=20,
+        to_lineup_slot_id=20,
+    )
+
+
+def test_trades_under_review_are_the_accepted_ones_outstanding() -> None:
+    accepted = outstanding("TRADE_ACCEPT", moved(11, 2), moved(12, 0, "DROP"))
+
+    (trade,) = under_review([accepted, outstanding("TRADE_PROPOSAL", moved(11, 2))])
+
+    assert trade == Trade({11: 2, 12: None}, RUN_AT + timedelta(days=1), "TRADE_ACCEPT")
 
 
 def test_a_game_s_chance_comes_from_both_teams_scores() -> None:
