@@ -3,7 +3,7 @@
 import httpx
 import pytest
 from conftest import FakeClock, build_client
-from espn_fantasy import read_roster, read_rosters
+from espn_fantasy import read_lineup, read_roster, read_rosters
 from espn_fantasy.rosters import parse_roster, parse_rosters
 from espn_fantasy.transport import EspnUnavailableError
 
@@ -151,6 +151,44 @@ async def test_an_unhonoured_view_is_not_a_team_that_dropped_everybody() -> None
             await read_rosters(http, season=2026, league_id=9998887)
     finally:
         await http.aclose()
+
+
+async def test_a_lineup_is_read_through_the_matchup_view() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"id": 4, "roster": roster_body(4)})
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        lineup = await read_lineup(http, season=2026, league_id=9998887, team_id=4)
+    finally:
+        await http.aclose()
+
+    (request,) = seen
+    assert request.url.path.endswith("/leagues/9998887/teams/4")
+    assert request.url.params.get("view") == "mMatchup"
+    assert lineup.team_id == 4
+
+
+async def test_a_lineup_the_matchup_view_leaves_out_is_read_whole() -> None:
+    views: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        views.append(request.url.params.get("view"))
+        if request.url.params.get("view") == "mMatchup":
+            return httpx.Response(200, json={"id": 4})
+        return httpx.Response(200, json={"id": 4, "roster": roster_body(4)})
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        lineup = await read_lineup(http, season=2026, league_id=9998887, team_id=4)
+    finally:
+        await http.aclose()
+
+    assert views == ["mMatchup", "mRoster"]
+    assert lineup.team_id == 4
 
 
 async def test_one_roster_is_asked_for_through_the_team_sub_resource() -> None:

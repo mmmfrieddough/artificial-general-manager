@@ -3254,3 +3254,23 @@ from before a lineup move, which had just come back `304`, the league's and the
 team's `mMatchup` and the four-view read came back `200` with the move 0.1 to
 0.3 seconds after the write, each under a new `ETag`. So did all three after
 the move was undone.
+
+### 11.21 The events service's reads, and one team's roster without its records
+
+**Observed December 14, 2026**, a little after midnight EST, against a test
+league in week 14 as the manager's team, each read sent twice two seconds apart,
+the second with the first's `ETag` as `If-None-Match`:
+
+| Read | Wire | Decoded | Second read |
+|---|---|---|---|
+| The feed's 25 latest transaction and settings topics, `kona_league_communication` | 3.4 KB | 27.4 KB | `304` |
+| `mSettings` | 1.8 KB | 8.2 KB | `304` |
+| `mTransactions2` for the period | 0.4 KB | 0.8 KB | `304` |
+| `mPendingTransactions` | 0.4 KB | 0.7 KB | `304` |
+| One team's `mRoster` | 85.4 KB | 464 KB | `304` |
+| One team's `mMatchup` | 9.0 KB | 195 KB | `304` |
+
+Every one of them answers `Cache-Control: must-revalidate`. Parsed as one
+team's roster with no week named, the `mMatchup` answer gave the same 16 entries
+as `mRoster` in every field but each player's `draftRanksByRankType` and
+`ownership`, which its player records leave out, as §11.19 found for the league's.
