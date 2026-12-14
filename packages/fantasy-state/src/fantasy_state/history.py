@@ -39,6 +39,15 @@ WEATHER = "weather"
 """The source reading Open-Meteo's forecasts, with no login: each open-air
 game's, hour by hour across its window, and nothing for a game under a roof."""
 
+LEAGUE = "league"
+"""The source reading the bound league, with the installation's login: its
+settings, status, teams, transactions, and pending items, its rosters, and the
+players on its waivers."""
+
+MATCHUPS = "matchups"
+"""The source reading the bound league's matchups, with the installation's
+login: who plays whom in each matchup period, and each score and result."""
+
 PLAYS = "plays"
 """The source reading ESPN's play list for each game, with no login: every
 play, with each player in it and his role, and his own line for a play whose
@@ -172,6 +181,24 @@ MIGRATIONS = (
         """,
         "CREATE INDEX plays_game ON plays (season, game_id, attempt_id)",
     ),
+    (
+        # `id` takes no type, so a team's number and a transaction's id are
+        # each kept as given.
+        """
+        CREATE TABLE league_state (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            league_id  INTEGER NOT NULL,
+            kind       TEXT NOT NULL,
+            id         NOT NULL,
+            record     TEXT
+        )
+        """,
+        """
+        CREATE INDEX league_state_record
+            ON league_state (season, league_id, kind, id, attempt_id)
+        """,
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -192,6 +219,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "injury_reports": (("season", "week", "club"), ("filing",)),
     "forecasts": (("season", "game_id"), ("venue_id", "model", "forecast")),
     "plays": (("season", "game_id", "play_id"), ("play", "lines")),
+    "league_state": (("season", "league_id", "kind", "id"), ("record",)),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a

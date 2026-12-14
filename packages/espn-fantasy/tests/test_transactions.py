@@ -156,9 +156,25 @@ async def test_a_body_espn_sent_nothing_in_is_not_read_as_nothing_pending() -> N
         await http.aclose()
 
 
-def test_a_history_without_its_key_is_a_failure() -> None:
+def test_a_period_with_no_moves_answers_without_its_key() -> None:
+    """As ESPN answered a scoring period nothing was filed in."""
+    assert (
+        parse_transactions({"status": {}, "draftDetail": {}, "scoringPeriodId": 14})
+        == ()
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # The league's own body, which a view ESPN did not honour answers with.
+        {"status": {}, "settings": {"name": "League"}, "teams": [], "members": []},
+        {},
+    ],
+)
+def test_a_history_ESPN_did_not_answer_is_a_failure(body: dict[str, Any]) -> None:
     with pytest.raises(ValueError):
-        parse_transactions({"status": {}, "draftDetail": {}})
+        parse_transactions(body)
 
 
 def test_the_inbox_sorts_by_who_owes_the_answer() -> None:
