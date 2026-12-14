@@ -250,10 +250,6 @@ def test_a_trade_moves_both_sides_together_from_the_week_it_lands() -> None:
     assert teams_by_week(report, 201) == {PERIOD: OTHER_TEAM_ID, PERIOD + 1: TEAM_ID}
 
 
-def millis(moment: datetime) -> int:
-    return int(moment.timestamp() * 1000)
-
-
 def under_review(transaction_id: str) -> dict[str, Any]:
     """Players 102 and 202 swapped, accepted and due to process within the
     hour, before either's game."""
@@ -268,9 +264,9 @@ def under_review(transaction_id: str) -> dict[str, Any]:
         "scoringPeriodId": PERIOD,
         "bidAmount": 0,
         "isLeagueManager": False,
-        "proposedDate": millis(now - timedelta(days=1)),
-        "acceptedDate": millis(now - timedelta(hours=23)),
-        "processDate": millis(now + timedelta(hours=1)),
+        "proposedDate": league_fixture._epoch_millis(now - timedelta(days=1)),
+        "acceptedDate": league_fixture._epoch_millis(now - timedelta(hours=23)),
+        "processDate": league_fixture._epoch_millis(now + timedelta(hours=1)),
         "items": [
             {
                 "playerId": player_id,

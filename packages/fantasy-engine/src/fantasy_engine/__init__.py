@@ -166,6 +166,7 @@ from .trade import (
     WeekGain,
     calculate_roster_surplus,
     evaluate_trade,
+    held_by_kickoff,
     seat_arrivals,
 )
 from .trade_search import (
@@ -316,6 +317,7 @@ __all__ = [
     "enumerate_trade_packages",
     "evaluate_trade",
     "fix_obvious_faults",
+    "held_by_kickoff",
     "join_identity",
     "largest_surprises",
     "lineup_score",

@@ -377,20 +377,12 @@ def evaluate_trade(
             )
 
     exchanged = first.sends | second.sends
+    exchanged_games = {player_id: facts[player_id].game for player_id in exchanged}
     games = {player_id: facts[player_id].game for player_id in moved} | landing_games(
-        {player_id: facts[player_id].game for player_id in exchanged}, review=review
+        exchanged_games, review=review
     )
-    held_by_kickoff = tuple(
-        sorted(
-            player_id
-            for player_id in exchanged
-            if (game := games[player_id]) is not None
-            and not game.reported_locked
-            and game.kickoff is not None
-            and game.kickoff <= now
-        )
-    )
-    if held_by_kickoff:
+    held = held_by_kickoff(exchanged_games, review=review, now=now)
+    if held:
         # A trade already waiting for the period's end has no kickoff left to
         # beat, so only ESPN's own flag locks a player it exchanges.
         games |= {
@@ -409,7 +401,7 @@ def evaluate_trade(
         facts,
         left,
         locks,
-        held_by_kickoff=held_by_kickoff,
+        held_by_kickoff=held,
         now=now,
         trades_close=trades_close,
     )
@@ -429,7 +421,7 @@ def evaluate_trade(
                     f"{team.team_id} receives: {sorted(short)}"
                 )
     coverage_periods = horizon.periods
-    if held_by_kickoff:
+    if held:
         coverage_periods = tuple(
             period for period in horizon.periods if period > horizon.current_period
         )
@@ -447,7 +439,7 @@ def evaluate_trade(
             # No offer exists while a trade is only priced, so id order stands in.
             arriving = sorted(other.sends)
             added = sorted(team.adds)
-            if held_by_kickoff:
+            if held:
                 lineup = current
                 gain = 0.0
             else:
@@ -492,6 +484,25 @@ def evaluate_trade(
             )
         )
     return TradeEvaluation(check=check, teams=tuple(outcomes))
+
+
+def held_by_kickoff(
+    games: Mapping[int, PlayerGame | None], *, review: timedelta, now: datetime
+) -> tuple[int, ...]:
+    """The players a trade exchanges whose game this period has kicked off, or
+    kicks off before the review of the trade accepted at `now` would end, from
+    each one's game this period. ESPN takes such a trade and holds it until the
+    period's games are over."""
+    return tuple(
+        sorted(
+            player_id
+            for player_id, game in landing_games(games, review=review).items()
+            if game is not None
+            and not game.reported_locked
+            and game.kickoff is not None
+            and game.kickoff <= now
+        )
+    )
 
 
 def landing_games(

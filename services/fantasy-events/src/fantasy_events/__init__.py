@@ -33,6 +33,7 @@ from espn_fantasy import (
     read_roster,
     read_teams,
     read_transactions,
+    trades_under_review,
 )
 from espn_fantasy.transport import (
     EspnHttpClient,
@@ -86,7 +87,6 @@ from .events import (
     settings_messages,
     status_changes,
     unannounced,
-    under_review,
     veto_votes,
     vote_subject,
     watched_before,
@@ -257,7 +257,7 @@ async def _poll(
             votes,
             statuses,
             reports,
-            reviewing=under_review(pending or ()),
+            reviewing=trades_under_review(pending or ()),
             credentials=restored,
             report_check=report_check,
             **where,
@@ -373,7 +373,7 @@ async def _read_transaction_changes(
         league_id=installation.league_id,
         max_age=FRESH,
     )
-    reviewing = under_review(pending)
+    reviewing = trades_under_review(pending)
     votes: tuple[VoteCast, ...] = ()
     if not checkpoints.established(sources[VOTES]):
         checkpoints.establish(

@@ -42,8 +42,6 @@ from espn_fantasy.activity import (
 from espn_fantasy.league_activity import offer_ending
 from espn_fantasy.transactions import (
     CANCELED,
-    PENDING,
-    TRADE_ACCEPTED,
     TRADE_DECLINED,
     TRADE_OFFER,
     moves_for,
@@ -309,14 +307,6 @@ def veto_votes(
 
 def vote_subject(record: Transaction, team_id: int) -> str:
     return f"{record.transaction_id}:{team_id}"
-
-
-def under_review(pending: Iterable[Transaction]) -> tuple[Transaction, ...]:
-    return tuple(
-        record
-        for record in pending
-        if record.stage == TRADE_ACCEPTED and record.status == PENDING
-    )
 
 
 def named_players(

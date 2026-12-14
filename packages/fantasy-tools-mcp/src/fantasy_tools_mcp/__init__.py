@@ -3722,10 +3722,9 @@ def build_server(
                 description=(
                     "The team a player is on in place of the rosters as read, in"
                     " the `weeks` named or every week still to be played: a"
-                    " trade, a pickup, or a drop where `team_id` is null. A week"
-                    " in which his game has already locked keeps him where he"
-                    " was, so name a trade's weeks from when ESPN would process"
-                    " it."
+                    " pickup, or a drop where `team_id` is null. A week in which"
+                    " his game has already locked keeps him where he was. A trade"
+                    " is played as one move by `trades`."
                 ),
             ),
         ] = None,
@@ -3763,7 +3762,7 @@ def build_server(
                     " or to none where `team_id` is null, together from when ESPN"
                     " would process it: once the league's review hours have"
                     " passed, or from the next week where that would outlast the"
-                    " kickoff of a player it moves."
+                    " kickoff of a player it exchanges."
                 ),
             ),
         ] = None,
@@ -3964,8 +3963,6 @@ def build_server(
         def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
             return every_week if named is None else named
 
-        now = datetime.now(UTC)
-
         def overrides_of(scenario: SetValues) -> Overrides:
             return Overrides(
                 trades=tuple(
@@ -4039,6 +4036,7 @@ def build_server(
         joined = await weekly_projections(
             installation, joining_weeks, sorted({player_id for player_id, _ in joining})
         )
+        now = datetime.now(UTC)
         # Only a player set to play scores a week ESPN pulled from him.
         playing = {
             player.player_id: player.default_position_id

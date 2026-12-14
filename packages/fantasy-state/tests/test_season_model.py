@@ -399,7 +399,7 @@ def test_a_trade_under_review_plays_out_unless_set_vetoed() -> None:
 def test_a_player_traded_twice_follows_each_trade_from_where_it_lands() -> None:
     back = Trade(
         {STARTER.player_id: 1, OTHER.player_id: 2},
-        KICKOFF + timedelta(days=1),
+        accepted_at=KICKOFF + timedelta(days=1),
     )
 
     stages = staged(Overrides(trades=(Trade(SWAP, accepted_at=RUN_AT), back)))
@@ -478,6 +478,23 @@ def test_a_review_past_a_game_played_this_period_waits_only_for_its_end() -> Non
     )
 
     assert held_by(stages, 4)[STARTER.player_id] == 2
+
+
+def test_a_player_a_trade_drops_does_not_hold_it_back() -> None:
+    """Denver plays twelve hours into the trade's day of review, but only the
+    quarterbacks the trade exchanges set when it lands."""
+    denver = game(WEEK, DENVER, MIAMI, RUN_AT + timedelta(hours=12))
+    trade = Trade(SWAP | {DEFENCE_ON_BYE.player_id: None}, accepted_at=RUN_AT)
+
+    stages = season_stages(
+        replace(
+            reads(), nfl=replace(nfl(), games={**nfl().games, (DENVER, WEEK): denver})
+        ),
+        Overrides(trades=(trade,)),
+    )
+
+    assert held_by(stages, WEEK)[STARTER.player_id] == 2
+    assert DEFENCE_ON_BYE.player_id not in held_by(stages, WEEK)
 
 
 def test_a_player_a_trade_brings_takes_the_seat_left_open() -> None:

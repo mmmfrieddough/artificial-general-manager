@@ -4,7 +4,7 @@ Resolving a transaction never rewrites the record it resolves, so a record's
 own status says the stage it was created at rather than where it stands.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum, auto
@@ -356,6 +356,16 @@ def moves_for(record: Transaction, team_id: int) -> bool:
     return any(
         item.from_team_id == team_id or item.to_team_id == team_id
         for item in record.items
+    )
+
+
+def trades_under_review(pending: Iterable[Transaction]) -> tuple[Transaction, ...]:
+    """Every trade in the league accepted and waiting out its review, from what
+    is outstanding."""
+    return tuple(
+        record
+        for record in pending
+        if record.stage == TRADE_ACCEPTED and record.status == PENDING
     )
 
 
