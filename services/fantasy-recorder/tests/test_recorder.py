@@ -3,6 +3,7 @@ failed read, or stopping, none of which anything would notice until the history
 was read."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -20,7 +21,12 @@ import fantasy_recorder
 import httpx
 import pytest
 from espn_fantasy import CredentialProvider, EspnCredentials
-from espn_fantasy.transport import EspnHttpClient, TransportPolicy
+from espn_fantasy.transport import (
+    CACHE_SOURCE,
+    EspnHttpClient,
+    ReadCache,
+    TransportPolicy,
+)
 from fantasy_data import PageClient
 from fantasy_recorder import (
     MATCHUPS_EVERY,
@@ -51,6 +57,7 @@ from fantasy_state import (
     install_credentials,
     install_profile,
     open_history,
+    open_read_cache,
     read_credentials,
 )
 from fantasy_state import LEAGUE as LEAGUE_SOURCE
@@ -316,7 +323,9 @@ class League:
     """The bound league as ESPN answers its views, read as it stands when
     asked, which a test changes between polls. Each read is noted in `asked`
     by its views joined with `+`, and a team's own roster as `team` and its
-    id. A read noted as a key of `failing` answers with that key's status."""
+    id. A read noted as a key of `failing` answers with that key's status. An
+    answer carries an ETag of its body, and a read sent with the one it still
+    matches is answered `304` and noted in `confirmed` too."""
 
     def __init__(self) -> None:
         self.period = 14
@@ -342,8 +351,23 @@ class League:
         ]
         self.failing: dict[str, int] = {}
         self.asked: list[str] = []
+        self.confirmed: list[str] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        answer = self._answer(request)
+        if answer.status_code != 200:
+            return answer
+        tag = f'"{hashlib.sha256(answer.content).hexdigest()}"'
+        if request.headers.get("If-None-Match") == tag:
+            self.confirmed.append(self.asked[-1])
+            return httpx.Response(304)
+        return httpx.Response(
+            200,
+            content=answer.content,
+            headers={"ETag": tag, "Content-Type": "application/json"},
+        )
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
         views = request.url.params.get_list("view")
         one = request.url.path.removeprefix(LEAGUE_PATH).removeprefix("/teams/")
         asked = f"team {one}" if one else "+".join(views)
@@ -410,10 +434,13 @@ class League:
 
 
 def connect(
-    espn: Espn, credentials: CredentialProvider | None = None
+    espn: Espn,
+    credentials: CredentialProvider | None = None,
+    cache: ReadCache | None = None,
 ) -> Callable[[], EspnHttpClient]:
     return lambda: EspnHttpClient(
         credentials=credentials,
+        cache=cache,
         # No retry, so each queued answer answers one poll, and a burst no
         # test's polls outrun, so none waits on the rate.
         policy=TransportPolicy(max_attempts=1, burst_requests=1000),
@@ -560,9 +587,11 @@ async def run(
     meteo: Meteo | None = None,
     core: Core | None = None,
     between: Callable[[int], None] = lambda poll: None,
+    cache: ReadCache | None = None,
 ) -> list[float]:
     """Serve `polls` polls, calling `between` with each poll's number before
-    the next, and returning each wait between them."""
+    the next, and returning each wait between them. `cache` is what the league's
+    reads go through."""
     waited: list[float] = []
 
     async def sleep(seconds: float) -> None:
@@ -572,7 +601,7 @@ async def run(
     await serve(
         anonymous=connect(espn),
         logged_in=connect(espn, read_credentials),
-        league=connect(espn, read_credentials),
+        league=connect(espn, read_credentials, cache),
         pages=pages(nfl or Nfl(), meteo, core),
         polls=polls,
         sleep=sleep,
@@ -1662,6 +1691,27 @@ def bound(league: League, polls: int) -> Espn:
         simulations=[{}],
         league=league,
     )
+
+
+async def test_a_league_read_espn_confirms_unchanged_keeps_what_it_held(
+    tmp_path: Path,
+) -> None:
+    league = League()
+    espn = bound(league, polls=2)
+
+    await run(
+        espn,
+        polls=2,
+        cache=open_read_cache(tmp_path / "cache.sqlite3", source=CACHE_SOURCE),
+    )
+
+    assert league.confirmed == [SMALL]
+    attempts = [
+        (outcome, changed)
+        for source, outcome, changed in rows("attempts", "source, outcome, changed")
+        if source == LEAGUE_SOURCE
+    ]
+    assert attempts[1:] == [("read", 0)]
 
 
 async def test_a_bound_league_is_kept_and_kept_again_only_where_it_changed() -> None:

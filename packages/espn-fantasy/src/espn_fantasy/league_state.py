@@ -241,13 +241,10 @@ async def read_waiver_pool(
                     "limit": POOL_LIMIT,
                     # ESPN refuses a limit with no order.
                     "sortPercOwned": {"sortPriority": 1, "sortAsc": False},
-                    # As few of each player's stats as ESPN will send.
-                    "filterStatsForTopScoringPeriodIds": {
-                        "value": 1,
-                        "additionalValue": [],
-                    },
-                    # A scoring period no season reaches, so that no rankings
-                    # come, which are most of each player's record.
+                    # A season and a scoring period ESPN holds nothing for, so
+                    # that a player comes without his stats, which change while
+                    # his game is played, or his rankings, most of his record.
+                    "filterStatsForExternalIds": {"value": [1999]},
                     "filterRanksForScoringPeriodIds": {"value": [99]},
                 }
             }

@@ -3211,6 +3211,13 @@ naming `[99]`, left 63 bytes of it. The league template's pool read as the
 recorder sends it, 1,068 players, fell from 1.93 MB on the wire and 12.6 MB
 decoded to 1.48 MB and 6.1 MB. What remains of a record is mostly `outlooks`,
 about 2.5 KB decoded a player on the waiver list and 2 KB in the template.
+`filterStatsForExternalIds` naming `[1999]`, or `filterStatsForSourceIds`
+naming `[9]`, sends no stat line at all, 552,073 bytes for the same 596
+players, where `filterStatsForTopScoringPeriodIds` keeps the current period's.
+Under the same `filterStatus`, `view=players_wl` named the same 596 players in
+21,952 bytes, each entry carrying only `player`: identity, eligibility,
+`ownership.percentOwned`, `lastNewsDate`, and `lastVideoDate`, without
+`status`, `waiverProcessDate`, or `droppedByEliminatedTeam`.
 
 **Which reads revalidate, and how often they change.** Each read sent again four
 seconds later with the `ETag` of its first answer as `If-None-Match` came back
@@ -3230,5 +3237,13 @@ answer, while the Sunday night game was being played:
 | `mMatchupScore` | 10:14 to 10:24 PM | 10 | 4 |
 | The waiver list with the rank filter, 596 players | 10:14 to 10:24 PM | 10 | 1 |
 
-A waiver list answered in full weighed 566 KB on the wire each time. What changed
-in it was not compared.
+A waiver list answered in full weighed 566 KB on the wire each time. Read twice
+a minute apart, at 10:34 and 10:35 PM, it named the same 596 players, and the
+one field that differed was one player's `stats`: the current period's line of
+a player in the game being played.
+
+**A move reaches a conditional read at once.** Sent with the `ETag` of an answer
+from before a lineup move, which had just come back `304`, the league's and the
+team's `mMatchup` and the four-view read came back `200` with the move 0.1 to
+0.3 seconds after the write, each under a new `ETag`. So did all three after
+the move was undone.

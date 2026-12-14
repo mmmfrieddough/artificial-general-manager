@@ -118,9 +118,10 @@ class Unreadable(Exception):
     changed answer would look like."""
 
 
-PART_FAILURES = (EspnTransportError, SourceError, Unreadable)
-"""What one part of a source can fail with while the rest is still read.
-Anything else is a fault in the recorder and fails the whole attempt."""
+PART_FAILURES = (EspnTransportError, SourceError, Unreadable, sqlite3.Error)
+"""What one part of a source can fail with while the rest is still read, the
+file of the cache a read goes through among it. Anything else is a fault in the
+recorder and fails the whole attempt."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,13 +213,16 @@ def _logged_in() -> EspnHttpClient:
 
 
 def _league() -> EspnHttpClient:
-    # Through the installation's cache, so that each read goes with the ETag of
-    # its last answer and costs nothing on the wire while unchanged. Not through
-    # the record beneath it, which would keep a copy of every one.
-    return EspnHttpClient(
-        credentials=read_credentials,
-        cache=open_read_cache(state_path(), source=CACHE_SOURCE),
-    )
+    # Through the installation's cache, so each read goes with the ETag of its
+    # last answer and costs nothing on the wire while unchanged; not through
+    # `open_espn_cache`, whose record would keep a copy of every one. Without
+    # the cache the reads still go, unconditionally.
+    try:
+        cache = open_read_cache(state_path(), source=CACHE_SOURCE)
+    except (UnknownSchema, OSError, sqlite3.Error) as failure:
+        _logger.warning("read cache unopened", extra={"detail": repr(failure)})
+        cache = None
+    return EspnHttpClient(credentials=read_credentials, cache=cache)
 
 
 def _pages() -> PageClient:
