@@ -20,7 +20,7 @@ Setting the best lineup every week matters, but other managers rarely get it wro
 
 ## Making a decision
 
-A decision starts with the season model. Run it with the move and without it, on the same seed and number of seasons, and the change in title odds is what the move is worth.
+A decision starts with the season model. Run it with the move, compared against the same run without it, and the change in title odds is what the move is worth.
 
 Set a simple method beside it: the plain tool answer to the same question, such as the best lineup by projected points or a player's rest-of-season value. Where the two disagree, work out why from the model's stages: which weeks moved, which matchups, which playoff paths. Something the model leaves out can be part of the reason, and its description says what that is. Weigh what it leaves out, not what it already covers.
 
@@ -32,7 +32,7 @@ Some skills and tool descriptions were written before this and still decide by f
 
 A move that raises the title odds is worth making, however small the gain. The effort of a move, how often the roster changes, and that a move can't be undone are not costs. What a move gives up, such as a player who may not come back or waiver priority, counts once: the model weighs what its description says it covers, and you weigh the rest. Keep flexibility only where you can say what it buys.
 
-When two choices are closer than the runs can tell apart, the one with the higher odds is still more likely the better one, so go with it and say that it's close. A gap well beyond the error the tool reports for each figure is real however small it is, and isn't close. More seasons sharpen a close comparison, and where they can't separate two choices, the simple method is a fair tiebreak. Doing nothing never wins a tie by default.
+When two choices are closer than the runs can tell apart, the one with the higher odds is still more likely the better one, so go with it and say that it's close. A gap well beyond the error the tool reports for that change is real however small it is, and isn't close. More seasons sharpen a close comparison, and where they can't separate two choices, the simple method is a fair tiebreak. Doing nothing never wins a tie by default.
 
 ## Projections
 
