@@ -1326,9 +1326,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   register.
 - Output formatting must be deliberate and consistent, since
   Telegram is the only interface. General posture belongs in `SOUL.md` and must
-  stay brief: prefer structure over prose, use the supported Telegram markup
-  subset, and keep monospace blocks readable at phone width. The platform has
-  no table support. Workflow-specific output shape belongs in the skill that
+  stay brief: prefer structure over prose, use the markup Telegram's rich
+  messages support, tables included, and keep monospace blocks readable at
+  phone width. Workflow-specific output shape belongs in the skill that
   produces it, alongside its procedure.
 - Skills are procedures reusable from manual commands, schedules, and events; event payloads must not embed complete workflow instructions.
 - Safety and autonomy policy must have one authoritative version-controlled home and must not be weakened by duplicate skill prose.

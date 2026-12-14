@@ -140,7 +140,7 @@ release's own default is something else.
 | `channels.telegram.streaming.mode` | `progress` puts a temporary draft above the answer carrying what the agent says it is about to do and the tools it calls, then deletes it and sends the answer as its own message. `partial` instead streams the answer itself and cannot carry the commentary at all, which is a mode check in the release rather than a setting. Approvals, media, and errors deliver normally under either |
 | `channels.telegram.reactionLevel` | the default of `minimal` both permits the agent to react and appends a `## Reactions` section to the system prompt telling it to, which the agent has no tool to act on. `off` clears both |
 | `channels.telegram.linkPreview` | a preview card is larger than most of what the agent says, and turning it off also skips entity detection on every outbound message |
-| `channels.telegram.markdown.tables` | the Telegram default resolves to a monospace block, which does not wrap and scrolls sideways on a phone. `bullets` flattens each row into a bold label with one bullet per remaining column |
+| `channels.telegram.richMessages` | `true` sends each reply as a Bot API 10.3 rich message, so headings, collapsible sections, and tables render, and the release tells the agent every turn which markup it supports. Tables keep the release's `block` mode, which becomes a native table here. The release holds rich messages off because some Telegram clients show one as unsupported; the current official apps render them |
 | `channels.telegram.errorPolicy` | `once` sends each distinct channel error one time per cooldown, so an outage does not repeat itself into the conversation. The cooldown stays at the release's four hours |
 
 No acknowledgement reaction is set either, and none fires: the default scope
@@ -149,16 +149,12 @@ is the one piece of this posture held by a setting chosen for another reason,
 and enabling groups would need it stated outright, since a Telegram reaction
 persists with nothing to remove it.
 
-Two further things are deliberately not set. The typing indicator keeps its
-default, which is already silent on injected turns, and
-`agents.defaults.typingMode: "never"` is the lever if the release's
-stuck-indicator defects appear. Rich messages stay off, which is what fixes the
-markup the agent can actually use, and the release holds them off by default
-because clients disagree about rendering them.
+The typing indicator is deliberately not set. It keeps its default, which is
+already silent on injected turns, and `agents.defaults.typingMode: "never"` is
+the lever if the release's stuck-indicator defects appear.
 
-Formatting beyond that is the agent's own, and `SOUL.md` carries it as posture.
-The release tells it every turn to ask the owner to enable rich messages, so
-`SOUL.md` has to answer that; no setting suppresses the line.
+Formatting beyond that is the agent's own. The release's note on every turn
+says which markup renders, so `SOUL.md` carries only what that note leaves out.
 
 The bot's name, descriptions, and photo are not here and not in `openclaw.json`
 at all. They are Telegram account properties that no host configuration
