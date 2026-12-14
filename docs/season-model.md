@@ -40,9 +40,9 @@ yet, so a statement here says what the model is to do, not what it does now.
   reaches both.
 - No simulated trades for other teams; proposals between other teams are not
   visible anyway. Whether our offers are accepted is judged by the agent, not
-  modeled. An offer made to us is an open choice like any other, since we can
-  accept it at any time: the position value already includes accepting it if
-  that helps, and the odds drop only if it is withdrawn first.
+  modeled. An offer made to us is the agent's decision now, made by comparing
+  the run with it accepted against the run without; the run with nothing set
+  leaves it open.
 - An accepted trade takes effect when ESPN processes it: the acceptance time
   plus the league's review hours, pushed to the end of the scoring period when
   that would outlast a traded player's kickoff. Until then the old rosters play.
