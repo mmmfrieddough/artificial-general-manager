@@ -402,9 +402,25 @@ GET sports.core.api.espn.com/v2/sports/football/leagues/nfl/events/{id}/competit
 - Varnish serves the list with `cache-control: max-age={n},
   stale-while-revalidate=7200`, where `n` counts down from 900 on a copy just
   fetched, so the copy served is `900 - n` seconds old.
-- **Untested** until a game is under way: whether the list fills in during the
-  game, how far behind each play it lists it, and the horizon a list is served
-  with then.
+
+**Observed December 13, 2026**, from one installation's history, which read
+each game's list every five minutes through the 13 games of week 14's Sunday.
+
+- The list fills in while the game is played: Bills at Packers listed 40
+  entries at 9:05 PM EST and 71 at 9:40 PM.
+- From a play's `wallclock` to the poll that first listed it took a median of
+  2.7 to 3.4 minutes in each game, 4.9 to 5.2 minutes at the 90th percentile,
+  and at most 9.1 minutes for every play but one. A five-minute poll alone
+  accounts for 2.5 minutes on average, so the list carries a play within about
+  a minute of it, and a game under way is not served the 15-minute copy a
+  finished game is.
+- The one exception was first listed about two hours after its `wallclock`,
+  after its game had ended: a two-point try undone by an offensive holding
+  penalty ("No Play"), Buccaneers at Ravens.
+- ESPN took one entry out of a list during a game, a Giants timeout. Across
+  the 27 games the history held, 986 plays were kept in more than one version,
+  edited after ESPN first listed them.
+- No copy read carried an older newest `modified` stamp than one read before it.
 
 ## 4. Player news
 
