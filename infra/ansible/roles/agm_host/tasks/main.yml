@@ -43,6 +43,30 @@
     update_cache: true
     cache_valid_time: 3600
 
+# At their peaks the gateway, its tool servers, and the two services outgrow
+# the default server type's memory, and without swap the OOM killer takes a
+# tool server, restarting the gateway. Built aside so `creates` never accepts
+# a half-made file; a changed size reaches only a new host.
+- name: Create a swap file
+  ansible.builtin.shell:
+    cmd: >-
+      fallocate --length 2G /swapfile.new
+      && chmod 600 /swapfile.new
+      && mkswap /swapfile.new
+      && mv /swapfile.new /swapfile
+    creates: /swapfile
+
+- name: Use the swap file from boot
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^/swapfile\s'
+    line: /swapfile none swap sw 0 0
+
+- name: Use the swap file now
+  ansible.builtin.command:
+    cmd: swapon --all
+  changed_when: false
+
 # The distribution's Node is not reliably above the release's floor, and the
 # release refuses to start below it rather than degrading.
 - name: Trust the NodeSource signing key
@@ -157,8 +181,8 @@
     dest: "{{ agm_source_dir }}/"
     delete: true
     rsync_opts:
-      # A run from a working checkout must not carry local material onto the
-      # host. `.gitignore` is not the list to point at: it is a language
+      # Any untracked file not excluded here is copied.
+      # `.gitignore` is not the list to point at: it is a language
       # template carrying `build/`, `dist/` and `var/`, so a tracked directory
       # later named one of those would vanish from the host copy.
       - "--exclude=.git"

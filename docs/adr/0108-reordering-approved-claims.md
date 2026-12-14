@@ -1,6 +1,6 @@
 # ADR 0108: Reordering waiver claims the owner already approved needs no further approval
 
-**Status:** Accepted
+**Status:** Superseded by ADR 0128
 **Date:** October 17, 2026
 **Amends:** [ADR 0101](0101-owner-granted-approvals.md)
 

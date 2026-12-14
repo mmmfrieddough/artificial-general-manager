@@ -338,6 +338,18 @@ def _chance(value: float) -> str:
     return f"{value:.0%}"
 
 
+def _streak(record: TeamRecord) -> str | None:
+    if not record.streak_length:
+        return None
+    return f"{record.streak_type[:1]}{record.streak_length}"
+
+
+def _manager(owners: Sequence[str]) -> str | None:
+    # A name made only of `*` is a placeholder and identifies nobody.
+    named = [_text(owner) for owner in owners if owner.strip("* ")]
+    return ", ".join(named) or None
+
+
 def _standing_row(
     team: Team,
     *,
@@ -352,14 +364,19 @@ def _standing_row(
     outlook = team.playoff_outlook
     return {
         "Seed": str(team.playoff_seed),
+        "Team id": str(team.team_id),
         "Team": f"{_text(team.name)}{yours}",
+        "Manager": _manager(team.owners),
         "W-L-T": _record(record),
+        "Games back": f"{record.games_back:g}",
+        "Streak": _streak(record),
         "Points for": _points(record.points_for),
         "Points against": _points(record.points_against),
         "Division": None if division is None else _text(division),
         "Division W-L-T": (None if division is None else _record(team.division_record)),
         "ESPN clinch": None if outlook is None else outlook.clinch,
         "Transaction lock": "on" if team.transaction_locked else None,
+        "Waiver order": str(team.waiver_rank),
         "Playoff chance": None if outlook is None else _chance(outlook.playoff_chance),
         "Most likely final": (
             None if outlook is None else _record(outlook.likely_record)
@@ -382,7 +399,7 @@ def _standings_block(
     league: League | None,
     installation: Installation,
 ) -> list[str]:
-    lines = ["STANDINGS"]
+    lines = ["STANDINGS", "Games back is behind the league's best record."]
     if any(team.playoff_outlook is not None for team in teams):
         lines.append(
             "ESPN clinch is ESPN's own status: UNKNOWN until something is"

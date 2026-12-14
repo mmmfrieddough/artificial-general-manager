@@ -13,6 +13,9 @@ dev = [
     "mypy>=2.3",
     "zizmor>=1.29",
     "pre-commit>=4.6",
+    # actionlint checks workflow scripts with shellcheck only when it finds one
+    # on the PATH, and skips that check without a word otherwise.
+    "shellcheck-py>=0.11",
     # The mechanics build parses `manifest.yaml` by hand, because the deployed
     # plugin ships without dependencies. This is what holds that parser honest.
     "pyyaml>=6",

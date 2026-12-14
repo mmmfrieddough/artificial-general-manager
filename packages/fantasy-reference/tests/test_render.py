@@ -1286,6 +1286,38 @@ def test_no_outlook_is_explained_where_espn_sent_none() -> None:
     assert "ESPN clinch" not in render(snapshot())
 
 
+def test_a_standing_names_the_team_its_manager_and_where_it_sits() -> None:
+    turn = snapshot()
+    assert turn.teams is not None
+    first, second = turn.teams
+    record = replace(first.record, games_back=1.5, streak_type="LOSS", streak_length=2)
+    managed = replace(first, owners=("Pat Doe", "Sam *"), record=record, waiver_rank=3)
+    # A team whose only owner ESPN names by its placeholder, before its first
+    # result.
+    unnamed = replace(
+        second,
+        owners=("*",),
+        record=replace(second.record, streak_type="NONE", streak_length=0),
+    )
+
+    text = render(replace(turn, teams=(managed, unnamed)))
+
+    yours = _yours(text)
+    assert (
+        yours["Team id"],
+        yours["Manager"],
+        yours["Games back"],
+        yours["Streak"],
+        yours["Waiver order"],
+    ) == (str(first.team_id), '"Pat Doe", "Sam *"', "1.5", "L2", "3")
+    theirs = _theirs(text)
+    assert (theirs["Team id"], theirs["Manager"], theirs["Streak"]) == (
+        str(second.team_id),
+        "none",
+        "none",
+    )
+
+
 def test_a_team_espn_has_locked_from_transactions_reads_so_in_the_standings() -> None:
     turn = snapshot()
     assert turn.teams is not None

@@ -8,6 +8,9 @@ does, so removing a worktree releases its league. Run it from inside the
 checkout the claim is for.
 """
 
+# Deferred annotations let the stock python3 on macOS, which is 3.9, run this.
+from __future__ import annotations
+
 import argparse
 import fcntl
 import json

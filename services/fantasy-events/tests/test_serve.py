@@ -90,7 +90,7 @@ def league_body() -> dict[str, Any]:
             "waiverLastExecutionDate": 1787209249760,
         },
         "settings": {
-            "name": "AGM Draft Test 02",
+            "name": "Test League",
             "size": 4,
             "acquisitionSettings": {
                 "acquisitionBudget": 100,
@@ -159,6 +159,9 @@ def teams_body() -> dict[str, Any]:
                         "ties": 0,
                         "pointsFor": 0.0,
                         "pointsAgainst": 0.0,
+                        "gamesBack": 0.0,
+                        "streakType": "WIN",
+                        "streakLength": 1,
                     },
                 },
             }

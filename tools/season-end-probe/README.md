@@ -82,31 +82,25 @@ and a team's standing at the time of a write is its latest `teams` row before it
 
 ## The leagues
 
-Two instances run, one per league, the same in everything but the league and
-its playoff transaction lock.
+One instance runs per league, with `LEAGUE` set to its id. It churns the
+league's rosters daily, so the league is a test league kept out of the pool
+while the probe runs. The league's trade deadline is moved as late as ESPN
+accepts, so that an offer is refused for the team's state or not at all.
 
-`AGM Test League 4`: 12 teams, six of them in the playoffs, which are weeks 15
-to 17, with ESPN's default of no transaction lock. Its rosters are churned
-daily. Its trade deadline was moved as late as ESPN accepts, so that an offer
-is refused for the team's state or not at all. The league is held in the pool
-by a checkout kept for the purpose, `agm-worktrees/season-end-probe-league`;
-removing that checkout gives it back. Issue #582 reads its record.
+ESPN's default is no playoff transaction lock. A second instance, in a league
+with "Lock Transactions for Eliminated Teams During Playoffs" on and a place set
+for "Lock Teams Not Eligible for", records what the lock changes. Issues #582
+and #637 read the 2026 records, and `docs/research/espn-playoff-brackets.md` §5
+says what a run with the lock was set up to settle.
 
-`AGM Playoff Test: Lock` (league `352282561`): eight teams, six of them in the
-playoffs in weeks 15 to 17, with Lock Transactions for Eliminated Teams During
-Playoffs on and Lock Teams Not Eligible for 3rd Place, and the same trade
-deadline. It is outside the pool, so no checkout claims it. The commissioner
-holds seven of its teams and the manager one, since the third account is at
-ESPN's limit of 25 teams and owns none, which is why each account's history is
-read only where it holds a team. Its instance is the unit
-`season-end-probe-lock`, run from `~/season-end-probe-lock/`. Issue #637 reads
-its record, with what `docs/research/espn-playoff-brackets.md` §5 set it up
-for.
+The commissioner account is the league manager and holds a team, and at least
+one other account holds one, for the trade offers to go to. A private league
+answers `401` to an account holding none of its teams, so each account's
+history is read only where it holds a team.
 
 ## Running it as a service
 
-Beside the recorders, as a user unit on a Linux machine whose user has
-lingering enabled:
+As a systemd user unit on any Linux machine whose user has lingering enabled:
 
 ```ini
 # ~/.config/systemd/user/season-end-probe.service
@@ -128,6 +122,6 @@ WantedBy=default.target
 the ping URL of a Healthchecks check with a five-minute period and a
 fifteen-minute grace. It pings after every poll that read the league as every
 account holding a team in it, except while a day's moves are being retried, and
-after a day that ended with a team unfinished, until a day ends clean. The
-second instance's unit, env and check are the same with `season-end-probe-lock`
-in place of `season-end-probe`.
+after a day that ended with a team unfinished, until a day ends clean. A second
+league runs as a second unit, the same but for its name, directory, `env`, and
+check.

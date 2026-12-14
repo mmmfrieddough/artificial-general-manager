@@ -15,17 +15,17 @@ NAMELESS_SWID = "{66666666-7777-8888-9999-000000000000}"
 MEMBERS = [
     {
         "id": SWID,
-        "displayName": "ESPNFAN4873166464",
+        "displayName": "ESPNFAN0000000001",
         "firstName": "John",
         "lastName": "Smith",
     },
     {
         "id": OTHER_SWID,
-        "displayName": "espn42740142",
-        "firstName": "Karen",
+        "displayName": "espn00000001",
+        "firstName": "Pat",
         "lastName": "*",
     },
-    {"id": NAMELESS_SWID, "displayName": "ESPNFAN7990198060"},
+    {"id": NAMELESS_SWID, "displayName": "ESPNFAN0000000002"},
 ]
 
 
@@ -50,6 +50,9 @@ def team_body(
                 "ties": 0,
                 "pointsFor": 418.6,
                 "pointsAgainst": 377.2,
+                "gamesBack": 0.0,
+                "streakType": "WIN",
+                "streakLength": 1,
             },
         },
     }
@@ -77,14 +80,14 @@ def test_owner_names_are_what_espn_holds_rather_than_what_it_generates() -> None
     # not ours to fix into something the member never entered. The padding on
     # the team name is ESPN's too, and that one is stripped.
     shared = team_body(4, seed=1, owners=[SWID, OTHER_SWID, NAMELESS_SWID])
-    shared["name"] = "    Aqua Mafia"
+    shared["name"] = "    Synthetic Squad"
 
     (team,) = parse_teams({"teams": [shared], "members": MEMBERS})
 
     # The third owner is a member ESPN names nothing for, and its generated
     # handle identifies nobody, so it is left out rather than standing in.
-    assert team.owners == ("John Smith", "Karen *")
-    assert team.name == "Aqua Mafia"
+    assert team.owners == ("John Smith", "Pat *")
+    assert team.name == "Synthetic Squad"
 
 
 def test_a_record_keeps_points_scored_apart_from_points_allowed() -> None:
@@ -95,6 +98,18 @@ def test_a_record_keeps_points_scored_apart_from_points_allowed() -> None:
     assert team.playoff_seed == 1
     assert team.waiver_rank == 1
     assert team.owner_ids == (SWID,)
+
+
+def test_a_record_carries_games_back_and_the_streak_as_espn_counts_them() -> None:
+    body = team_body(4, seed=3)
+    record = body["record"]
+    assert isinstance(record, dict)
+    record["overall"] |= {"gamesBack": 2.5, "streakType": "LOSS", "streakLength": 3}
+
+    (team,) = parse_teams({"teams": [body], "members": MEMBERS})
+
+    assert team.record.games_back == 2.5
+    assert (team.record.streak_type, team.record.streak_length) == ("LOSS", 3)
 
 
 async def test_an_unhonoured_view_is_not_a_league_without_records() -> None:

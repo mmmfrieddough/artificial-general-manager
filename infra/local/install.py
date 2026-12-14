@@ -10,7 +10,6 @@ secrets, the state, and the memory files.
 """
 
 import argparse
-import json
 import os
 import shutil
 import subprocess
@@ -20,8 +19,7 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parents[2]
 
 SECRETS_TEMPLATE = """\
-# This installation's own credentials. README.md, "Running an installation",
-# says where each comes from.
+# This installation's own values. README.md says where each comes from.
 TELEGRAM_BOT_TOKEN=
 AGM_OWNER_TELEGRAM_ID=
 # disabled, dry-run, or enabled. Unset is disabled.
@@ -44,21 +42,25 @@ def run(command: list[str], cwd: Path, **environment: str) -> None:
 def install(prefix: Path) -> Path:
     for tool in ("git", "uv", "npm", "node"):
         if shutil.which(tool) is None:
-            raise SystemExit(
-                f"{tool} is not on PATH; CONTRIBUTING.md lists the toolchain"
-            )
+            raise SystemExit(f"{tool} is not on PATH; README.md lists the requirements")
+    # The tracked files alone, so nothing a checkout accumulates is carried.
+    listed = subprocess.run(
+        ["git", "ls-files", "-z"],
+        cwd=REPOSITORY,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    tracked = [name for name in listed.stdout.split("\0") if name]
+    if listed.returncode or not tracked:
+        raise SystemExit(
+            f"git lists no files in {REPOSITORY}; install from a clone made with"
+            " git clone"
+        )
     source = prefix / "source"
     if source.exists():
         shutil.rmtree(source)
-    # The tracked files alone, so nothing a checkout accumulates is carried.
-    tracked = subprocess.run(
-        ["git", "ls-files", "-z"],
-        cwd=REPOSITORY,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.split("\0")
-    for name in filter(None, tracked):
+    for name in tracked:
         target = source / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPOSITORY / name, target)
@@ -85,7 +87,9 @@ def main() -> None:
     parser.add_argument("--prefix", type=Path, default=default_prefix())
     prefix = parser.parse_args().prefix.expanduser().resolve()
     launcher = install(prefix)
-    print(json.dumps({"installed": str(prefix), "launcher": str(launcher)}, indent=2))
+    print(f"\nInstalled to {prefix}")
+    print(f"Next, fill in {prefix / 'secrets.env'}, then start it with:")
+    print(f'  "{launcher}"')
 
 
 if __name__ == "__main__":

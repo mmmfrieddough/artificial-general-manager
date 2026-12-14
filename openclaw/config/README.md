@@ -21,8 +21,8 @@ Whatever brings an installation up writes it every time: the launcher in
 on every deploy. The workspace it names therefore cannot drift from the one that
 run just assembled. Each writes the whole file, so an installation value added
 by hand does not survive the next run. The repository's `README.md` covers
-where the two values come from off a dedicated host, and `infra/README.md`
-covers how the deploy workflow holds them.
+where the bot token and the owner's id come from off a dedicated host, and
+`infra/README.md` covers how the deploy workflow holds them.
 
 The plugin path is here for a plainer reason: `plugins.load.paths` resolves a
 relative entry against the working directory, so the entry has to be absolute
@@ -140,7 +140,7 @@ release's own default is something else.
 | `channels.telegram.streaming.mode` | `progress` puts a temporary draft above the answer carrying what the agent says it is about to do and the tools it calls, then deletes it and sends the answer as its own message. `partial` instead streams the answer itself and cannot carry the commentary at all, which is a mode check in the release rather than a setting. Approvals, media, and errors deliver normally under either |
 | `channels.telegram.reactionLevel` | the default of `minimal` both permits the agent to react and appends a `## Reactions` section to the system prompt telling it to, which the agent has no tool to act on. `off` clears both |
 | `channels.telegram.linkPreview` | a preview card is larger than most of what the agent says, and turning it off also skips entity detection on every outbound message |
-| `channels.telegram.markdown.tables` | the Telegram default resolves to a monospace block, which does not wrap and scrolls sideways on a phone. `bullets` flattens each row into a bold label with one bullet per remaining column |
+| `channels.telegram.richMessages` | `true` sends each reply as a Bot API 10.3 rich message, so headings, collapsible sections, and tables render, and the release tells the agent every turn which markup it supports. Tables keep the release's `block` mode, which becomes a native table here. The release holds rich messages off because some Telegram clients show one as unsupported; the current official apps render them |
 | `channels.telegram.errorPolicy` | `once` sends each distinct channel error one time per cooldown, so an outage does not repeat itself into the conversation. The cooldown stays at the release's four hours |
 
 No acknowledgement reaction is set either, and none fires: the default scope
@@ -149,20 +149,16 @@ is the one piece of this posture held by a setting chosen for another reason,
 and enabling groups would need it stated outright, since a Telegram reaction
 persists with nothing to remove it.
 
-Two further things are deliberately not set. The typing indicator keeps its
-default, which is already silent on injected turns, and
-`agents.defaults.typingMode: "never"` is the lever if the release's
-stuck-indicator defects appear. Rich messages stay off, which is what fixes the
-markup the agent can actually use, and the release holds them off by default
-because clients disagree about rendering them.
+The typing indicator is deliberately not set. It keeps its default, which is
+already silent on injected turns, and `agents.defaults.typingMode: "never"` is
+the lever if the release's stuck-indicator defects appear.
 
-Formatting beyond that is the agent's own, and `SOUL.md` carries it as posture.
-The release tells it every turn to ask the owner to enable rich messages, so
-`SOUL.md` has to answer that; no setting suppresses the line.
+Formatting beyond that is the agent's own. The release's note on every turn
+says which markup renders, so `SOUL.md` says nothing about it.
 
 The bot's name, descriptions, and photo are not here and not in `openclaw.json`
-at all. They are Telegram account properties that no deploy reaches, and
-`tools/telegram-identity/` holds the copy and the run that applies it.
+at all. They are Telegram account properties that no host configuration
+reaches. `tools/telegram-identity/` holds the copy and the run that applies it.
 
 ## The command menu
 
@@ -272,9 +268,8 @@ which sits beneath the cache and resolves the same way.
 live despite `skipBootstrap: true`, which drops the release's starter files
 rather than injection itself. A workspace file over either limit is injected
 truncated while the file on disk stays whole, so the numbers are held still
-rather than allowed to move under the workspace with a release upgrade. The
-total repeats the release's default; the per-file cap is raised above its
-20,000 so the operating contract arrives whole.
+rather than allowed to move under the workspace with a release upgrade. Both
+repeat the release's defaults.
 
 ## Compaction runs after the reply
 
@@ -294,12 +289,12 @@ fits the result to a budget, and audits that its required sections survive,
 where `default` accumulates until a hard cut drops whatever comes last.
 
 The summary is written by `gpt-6-luna` rather than the conversation's own
-model. On the deployed host's history `gpt-5.6-luna` compacted in 55 to 62
-seconds against `gpt-5.6-sol`'s 73 to 93, and on one test-league history
+model. On a long-running installation's history `gpt-5.6-luna` compacted in 55
+to 62 seconds against `gpt-5.6-sol`'s 73 to 93, and on one test-league history
 `gpt-6-luna` took 4.4 seconds where `gpt-5.6-luna` took 4.9. `keepRecentTokens` is 30,000 against the release's 20,000. It is the
 recent history kept word for word, tool results included, and the cut falls on
-a turn boundary, so a turn larger than the budget keeps nothing: the host's
-old history, whose recent turns carried 60,000-character results, kept no
+a turn boundary, so a turn larger than the budget keeps nothing: that installation's
+older history, whose recent turns carried 60,000-character results, kept no
 message at either figure, while a session on the reshaped reads kept its last
 six exchanges at 30,000. Raising it raises what each compaction resets to, so
 compaction comes sooner.
@@ -390,8 +385,8 @@ shortens without saying so.
 
 `maxDiskBytes` is the only bound on the directory's size, since every sweep
 that runs anyway expires files by age. It is the transcript half of a budget
-whose journal half is `services.journald.extraConfig` in the host
-configuration, both sized against the one disk they share. Two things about it
+whose journal half is the host role's journald cap, `agm_journal_max_use`,
+both sized against the one disk they share. Two things about it
 are easy to miss: the suffix is binary, so `6gb` is 6,442,450,944 bytes, and
 the budget is per agent, so a second agent would claim this much again rather
 than share it.
@@ -542,8 +537,8 @@ at thinking `off` whatever `thinkingDefault` says. A release whose catalog
 lists the model makes those fields restatements to remove.
 
 **272,000 is a documented figure, not a measured one.** It is what OpenClaw's
-ChatGPT/Codex catalog is documented to advertise. Nothing has read what this
-subscription actually exposes, because that needs a turn through an
+ChatGPT/Codex catalog is documented to advertise. Nothing has read what a
+ChatGPT subscription actually exposes, because that needs a turn through an
 authenticated route, and this is the value that reading revises.
 
 Verify an edit by reading the tools the provider was actually sent. Which record

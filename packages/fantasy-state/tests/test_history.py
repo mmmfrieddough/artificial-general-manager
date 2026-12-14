@@ -11,12 +11,14 @@ from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
     INJURY_REPORT,
+    PLAYS,
     REST_OF_SEASON,
     SEASON,
     SIMULATION,
     TEMPLATE,
     WEEK,
     Fact,
+    Listing,
     PlayerChange,
     ProjectionChange,
     Run,
@@ -119,6 +121,44 @@ def test_a_restart_compares_against_what_was_kept(tmp_path: Path) -> None:
     second = open_history_store(path)
     assert read(second, 2.0, week(10, 4, '{"53":5}'), details(10, "OUT")) == 0
     second.close()
+
+
+def test_a_key_a_whole_read_no_longer_lists_is_kept_as_removed(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "history.sqlite3"
+    log = open_history_store(path)
+
+    def plays(at: float, *listed: tuple[int, dict[int, str]]) -> None:
+        log.record_attempt(
+            source=PLAYS,
+            started_at=at - 0.5,
+            finished_at=at,
+            outcome="read",
+            facts=[
+                Fact("plays", (2026, game, play), (text, None))
+                for game, played in listed
+                for play, text in played.items()
+            ],
+            listed=[
+                Listing(
+                    "plays", (2026, game), frozenset((2026, game, p) for p in played)
+                )
+                for game, played in listed
+            ],
+        )
+
+    plays(1.0, (501, {1: "catch", 2: "run"}), (502, {1: "sack"}))
+    # Game 502 is not read, so nothing of it is taken out.
+    plays(2.0, (501, {1: "catch"}))
+    plays(3.0, (501, {1: "catch"}))
+
+    assert rows(path, "SELECT attempt_id, game_id, play_id, play FROM plays") == [
+        (1, 501, 1, "catch"),
+        (1, 501, 2, "run"),
+        (1, 502, 1, "sack"),
+        (2, 501, 2, None),
+    ]
 
 
 def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> None:

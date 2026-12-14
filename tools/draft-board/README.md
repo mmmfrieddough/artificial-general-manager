@@ -8,7 +8,7 @@ was ported from, kept as the evidence ADR 0036 and ADR 0037 cite, and it is
 still the only runnable board until the product writes one.
 
 ```bash
-python3 build.py --projections projections-spaghetti-bowl.json --teams 8 \
+python3 build.py --projections sample-projections-2026.json --teams 8 \
     --qb 1 --rb 2 --wr 2 --te 1 --flex 1 --k 1 --dst 1 --bench 7 \
     --top 32 --compare
 python3 build.py ... --emit board.json     # ordered playerIds for draftStrategy
@@ -131,5 +131,6 @@ Pull it from the league-scoped `kona_player_info_edit_draft_strategy` view.
 Projections are league-applied, so they must come from the league being drafted;
 ranks are only format-keyed and are used solely as the price signal.
 
-The committed `projections-spaghetti-bowl.json` is a 2026 snapshot kept as a
-fixture — it is not authoritative and the product reads live.
+The committed `sample-projections-2026.json` is a 2026 preseason snapshot of
+ESPN's projections from an eight-team league, kept as a fixture. It is not
+authoritative and the product reads live.

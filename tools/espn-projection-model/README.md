@@ -17,11 +17,10 @@ python3 regenerate.py history.sqlite3 season-2026.json.gz --moments quiet
 
 Python standard library only. `fetch.py` reads ESPN without credentials and
 writes the season file the other two read; `regenerate.py` also reads a
-projection history, opened read-only: an installation's `history.sqlite3`, or a
-copy of one. The 2026 log from September 27 is in the history that took in the
-standalone recorder's record (ADR 0114), and in copies of it. Each
-regeneration run over the 2026 log takes about fifteen seconds; the fetch, a
-few.
+projection history, opened read-only: one holding a season's weekly projection
+log, such as an installation's `history.sqlite3`. The 2026 log behind the
+results below is not published. Each regeneration run over the 2026 log takes
+about fifteen seconds; the fetch, a few.
 
 - `model.py`: the model (`project_week`), the inversion (`invert`), and the
   least squares they need. Not run on its own.

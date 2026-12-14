@@ -167,9 +167,8 @@ weekly roster pass (WF-07) and also runs on its own, for an owner request.
    validation. Claim submission carries no race, so submit on decision rather
    than near the processing window. The agent compares the claims pending at
    ESPN with the list, asks about any it did not plan, and edits them to
-   match or cancels them all and files the list afresh, then reads them back. Reordering claims the owner already
-   approved needs no approval (§5.6); a different player is a new claim and
-   does.
+   match or cancels them all and files the list afresh, then reads them back.
+   Every change to them, reordering included, needs the owner's approval (§5.6).
 8. The claims pending at ESPN are the plan's only persisted state. Every run
    compares a fresh result with them and stays quiet when they match, treating
    a reorder among near-equal claims as the same conclusion.
@@ -325,7 +324,7 @@ The `bench_review` skill will fill the bench slots week targets leaves.
 1. Receive an event message in the main session.
 2. Reload authoritative state rather than treating the event as complete context.
 3. Select the appropriate specific workflow.
-4. Notify the owner when the owner's action changes.
+4. Notify the owner only when the agent has a point of its own: something for them to do or decide, a change it made, something they asked to hear, or something that stops it working.
 
 ### WF-09 — Scheduled review
 
@@ -403,8 +402,10 @@ Applicable only where the configured review mode is a league vote.
   message always receives an answer. A triggering component cannot know in
   advance whether an outcome merits a message, so the decision must follow
   reasoning rather than precede it.
-- Errors and degraded-source conditions must never be
-  suppressed by the silence mechanism. Silent turns must remain observable
+- A failure that stops the agent working, such as ESPN being unreachable,
+  credentials that stopped working, or a write that failed or may not have
+  landed, must never be suppressed by the silence mechanism. Silent turns
+  must remain observable
   through structured logs. The product must not add a heartbeat, status ping,
   or still-alive message **to the owner's conversation** to compensate for
   expected quiet. This prohibition governs the conversation only. Because
@@ -1325,10 +1326,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   register.
 - Output formatting must be deliberate and consistent, since
   Telegram is the only interface. General posture belongs in `SOUL.md` and must
-  stay brief: prefer structure over prose, use the supported Telegram markup
-  subset, and keep monospace blocks readable at phone width. The platform has
-  no table support. Workflow-specific output shape belongs in the skill that
-  produces it, alongside its procedure.
+  stay brief: prefer structure over prose, and use the markup Telegram's rich
+  messages support, tables included. Workflow-specific output shape belongs in
+  the skill that produces it, alongside its procedure.
 - Skills are procedures reusable from manual commands, schedules, and events; event payloads must not embed complete workflow instructions.
 - Safety and autonomy policy must have one authoritative version-controlled home and must not be weakened by duplicate skill prose.
 - House rules ESPN does not model, knowledge about specific
@@ -1417,7 +1417,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 - Reads, analysis, and notifications may occur autonomously.
 - During early live-write integration/testing, all autonomous writes may be disabled.
-- The repository commits the default stance every installation starts from (ADR 0101). The only writes it makes without asking are those the product carries itself: replacing the draft board (ADR 0051), withdrawing an approved trade offer at the point named when it was approved, reordering waiver claims the owner already approved (ADR 0108), and the disclosed deadline default below. Anything further is granted by the owner, per installation.
+- The repository commits the default stance every installation starts from (ADR 0101). The only writes it makes without asking are withdrawing an approved trade offer at the point named when it was approved, and the disclosed deadline default below (ADR 0128). Anything further is granted by the owner, per installation.
 - Every other write requires the owner's approval, given in conversation for the action in front of them or recorded earlier as described below.
 - The agent must describe the proposed action concretely, including affected players/slots or transaction and FAAB amount where applicable.
 - A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.
@@ -1461,10 +1461,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   permitted whether or not the owner can use that player. An action carrying
   no upside to the owner at all — harm for its own sake — is prohibited.
   Roster dumping, giving away value without competitive return, and
-  post-elimination manipulation are representative prohibited cases; the
-  prohibition binds most clearly after elimination, when no competitive stake
-  remains. Over-applying this requirement is a real failure mode, because a
-  declined move is never surfaced and the refusal is therefore invisible.
+  post-elimination manipulation that helps no result still open to the owner
+  are representative prohibited cases. Elimination from the title leaves the
+  best result still open, such as the consolation bracket, as a stake like any
+  other (ADR 0130). Over-applying this requirement is a real failure mode,
+  because a declined move is never surfaced and the refusal is therefore
+  invisible.
 - Conduct classification is a closed three-tier list with one
   authoritative home in `docs/conduct-policy.md` under ADR 0038. Enumerated
   tier-2 tactics require the owner's confirmation before pursuit, even when the
@@ -1474,12 +1476,11 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   questionable on its own judgment.
 - Conduct confirmation is scoped to the pursuit, not to each
   transaction. A gated tactic is frequently a short campaign, so the conduct
-  question is asked once about the pursuit and every move inside it then follows
-  its ordinary approval and autonomy rules unchanged. A pursuit lasts as long as
-  the condition that raised it, and each gated entry must attach to a condition
-  the system already computes, which serves as trigger and expiry alike.
-  Pursuit confirmation substitutes for no approval and therefore needs no
-  recorded entry. Under-use is
+  question is asked once about the pursuit, and the owner's confirmation is
+  recorded as an approval for later covering the moves inside it (ADR 0130).
+  A pursuit lasts as long as the condition that raised it, and each gated
+  entry must attach to a condition the system already computes, which serves
+  as trigger and expiry alike. Under-use is
   the mirror failure of over-refusal — ambient policy nothing invokes is inert —
   and both must be exercised.
 - Tier 1 must not be enumerated. It is the complement of the
@@ -1569,9 +1570,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - The initial system must not add a custom debounce or transactional outbox without demonstrated need. The same refusal governs the speaking path: notification deduplication must rest on the agent's retained context and on current state, not on a stored record of what was sent.
 - An outbox may be reconsidered if large backlogs, replay inspection, independent source advancement, or strict multi-source ordering becomes necessary.
 - Permanently malformed data should not block useful monitoring forever; the initial handling may remain simple and bounded.
-- The agent must notify when the owner's action changes
-  rather than when a value moves, under the two closed lists and the quiet
-  default ADR 0056 reasons for. The
+- The agent must notify only when it has a point of its own: something for
+  the owner to do or decide, a change it made, something they asked to hear,
+  or something that stops it working, never because something happened or a
+  value moved (ADR 0129). The
   mechanism that makes this implementable is simple: an event turn
   concluding that nothing is notable ends in the silent reply.
 - Independent periodic reconciliation triggers must make the agent reload and analyze the complete relevant current league state, so missed or collapsed incremental updates are eventually reconciled into current recommendations and notifications.
@@ -1989,7 +1991,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   game-day polling.
 - ESPN general NFL reads are relevant-team/player scoped and
   locally cached; Core responses honor the observed 15-minute cache horizon,
-  and the large league-wide ESPN injury payload is not polled.
+  and the large league-wide ESPN injury payload is not polled. The recorder
+  reads every game's play list from the Core host as well, with no local
+  cache, every five minutes while the game is under way and hourly until seven
+  days after its kickoff (ADR 0126).
 - Prefer the owner's OpenAI subscription-backed allowance and
   do not enable routine API-key fallback initially. Instrument usage, quota
   pressure, and any overage/API spend; sustained overage requires an explicit

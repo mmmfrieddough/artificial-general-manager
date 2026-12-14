@@ -42,9 +42,11 @@ Run it when the draft completes, when the owner asks for it afterwards, and agai
 
 The completion check, the pick attribution, the roster reconstruction, the handling of unfilled slots and negative ids, the predicted and actual undrafted sets, the lineup solve, both rankings and their gaps, and the deviation diff are all deterministic. Take them as they come.
 
-Yours is whether a baseline error is big enough to matter next preseason, how to describe a disagreement between the two rankings without asserting which one is right, and whether any of this is worth telling the owner at all.
+Yours is whether a baseline error is big enough to matter next preseason, and how to describe a disagreement between the two rankings without asserting which one is right.
 
 ## Reporting
+
+A finished recap is always sent to the owner, even with nothing in it to act on.
 
 Nothing here carries a deadline. A record that is not yet complete, a projection set too thin to rank on, and a calibration you could not write down each leave the recap unfinished, so say which one stopped it: the record is only there to be read once.
 

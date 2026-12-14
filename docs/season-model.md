@@ -129,7 +129,9 @@ matchup late in the week (`docs/research/espn-projection-accuracy.md`).
   League data (rosters, each player's availability in the league, lineups,
   waiver order, offers to us, transactions, standings, schedule, settings, and
   ESPN's own season simulation) does. Each open-air game's weather forecast
-  needs none, and is kept to measure what weather does to scoring. The injury
+  needs none, and is kept to measure what weather does to scoring. Every
+  game's plays need none either: a play enters the timeline at its own wall
+  clock, and a later correction to it when it was seen. The injury
   report is the evidence for whether a questionable player plays; ESPN's
   simulation is an independent check on our odds.
 - The recorder keeps every attempt each source makes and each value a source

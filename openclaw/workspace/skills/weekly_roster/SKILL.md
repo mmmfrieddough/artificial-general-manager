@@ -27,7 +27,6 @@ The claims pending at ESPN are the only plan that persists. Every run works from
 6. Compare the claims with what is pending, claim by claim on who each adds and drops, and act on it:
 
    - The same claims in the same order, or in an order that differs only among near-equal claims: change nothing and say nothing.
-   - The same claims in a better order: set it with `espn_reorder_waiver_claims`, which is yours to do, and say once that you did.
    - A change the owner's approval covers, given in this conversation or recorded in `APPROVALS.md`, goes ahead, and you say what you changed.
    - Anything else is asked, with the run's time as the deadline. Where no answer comes before the run, nothing changes.
    - Where the owner has not answered what you last asked, reaching the same conclusion says nothing, and reaching a different one says what changed.

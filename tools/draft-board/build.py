@@ -28,7 +28,7 @@ Draft depth is estimated from ESPN's own rank, which behaves like a consensus /
 ADP ordering (9.3). That is a market observation rather than a forecast.
 
 Usage:
-    python3 build.py --projections real-index.json --teams 8 \\
+    python3 build.py --projections sample-projections-2026.json --teams 8 \\
         --qb 1 --rb 2 --wr 2 --te 1 --flex 1 --k 1 --dst 1 --bench 7
     python3 build.py ... --top 32 --compare
     python3 build.py ... --emit board.json     # playerIds, ready for draftStrategy

@@ -1,0 +1,35 @@
+name: dependabot-auto-merge
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    # The pull request's author, which a later push to its branch cannot
+    # change the way it changes the run's actor.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        id: metadata
+      # Moving the OpenClaw pin means reconfirming what the pin holds, so that
+      # pull request waits for a person.
+      - if: ${{ !contains(steps.metadata.outputs.dependency-names, 'openclaw') }}
+        env:
+          PR_ID: ${{ github.event.pull_request.node_id }}
+          GH_TOKEN: ${{ github.token }}
+        # GitHub refuses to enable auto-merge when nothing required is pending,
+        # where `gh pr merge --auto` merges at once, so a pull request whose
+        # check has already passed is left for a person.
+        run: |
+          gh api graphql -f id="$PR_ID" -f query="
+            mutation(\$id: ID!) {
+              enablePullRequestAutoMerge(input: {pullRequestId: \$id, mergeMethod: SQUASH}) {
+                clientMutationId
+              }
+            }"

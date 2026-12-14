@@ -108,7 +108,7 @@ them as a set is not the intended entry point.
 | you are working in `tools/` | that tool's own README, and the research document it cites |
 | you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one, and a wire fact you learn while implementing is appended to the document that owns it |
 | the change touches the mechanics handbook, its modules, or its evidence | `knowledge/espn-mechanics/README.md` — canonical source; `openclaw/plugin/README.md` covers the core it puts in every prompt and the modules the workspace installs, and `just mechanics` rewrites the second |
-| you are running the agent from a checkout | `README.md` |
+| you are running the agent from a checkout | `CONTRIBUTING.md`, "Running the agent" |
 | an outside issue or pull request needs placing, or setup instructions change | `CONTRIBUTING.md` |
 
 Infer the relevant rows from the requested area instead of requiring the user to
@@ -127,7 +127,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   for its directory and returned when that is removed (`CONTRIBUTING.md`, "Test
   leagues"), so live work runs from the task's worktree. A reason not to test that would hold on every run is
   a misreading, not a constraint: find the connection it assumes in
-  `README.md` before acting on it.
+  `CONTRIBUTING.md` before acting on it.
 
 - **`AGENTS.md` means two different things here.** This file is repository
   guidance for coding agents. The `AGENTS.md` named throughout
@@ -149,7 +149,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   observed about the OpenClaw release the project runs on. Read a record there
   when a decision cites it; do not add one, and do not re-derive its subject
   into a new record. A substrate question that comes up now is answered by
-  running the agent locally, which `README.md` covers, and the answer belongs in
+  running the agent locally, which `CONTRIBUTING.md` covers, and the answer belongs in
   the pull request rather than in a new document.
 
 - **`docs/research/` authorizes no feature.** Those documents record what was
@@ -251,7 +251,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   `just agent`, exercise what changed from a second terminal with
   `just message "..."`, and quote the exchange in the pull request. The test
   suite shows the code agrees with itself; the run shows the agent can reach the
-  change at all. `README.md` carries the setup, and the trap above about a
+  change at all. `CONTRIBUTING.md` carries the setup, and the trap above about a
   running gateway caching adapter code is why an adapter change is restarted
   before it is exercised. Where a change genuinely has no path to the agent, say
   so in the pull request in a line rather than leaving the evidence out.
