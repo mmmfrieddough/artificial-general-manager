@@ -11,12 +11,12 @@ No service, tool, or script reads it, only its own tests, and its one use has be
 
 ## Decision
 
-The read cache keeps the latest copy of each document and nothing else. The record beneath it is gone, and its table is dropped from each installation's file. The events service no longer reads the teams to feed it.
+The read cache keeps the latest copy of each document and nothing else. The record beneath it is gone: a new installation's file never has its table, and an existing one keeps the table as it was, neither read nor written, rather than the project carrying a migration whose only job is removing it. The events service no longer reads the teams to feed it.
 
 What an installation keeps of what its sources said is the history, which the recorder writes at a cadence chosen for each source.
 
 ## Consequences
 
 - Each read through the cache is one write fewer, and the owner's login makes one read fewer every five minutes. That read also kept the cache's standings fresh for the reference, which now reads them from ESPN on most turns instead: one short request a turn in place of one every five minutes.
-- An installation's file, which keeps the event checkpoints and when each projection value was first seen, stays the size the record left it, up to 256 MB, with that space free for those tables to reuse. Giving it back would take a rewrite of the file that every open checks for, or a change to how every file migrates, for something that happens once.
-- Documents the history does not keep, such as league-scored player pools, box scores, and the activity feed, are no longer recorded anywhere. Wanting one recorded is a source for the recorder to take on.
+- An existing installation's file keeps the record it wrote, up to 256 MB, until the table is dropped by hand.
+- Nothing the record held goes unkept from here on: the history keeps the template's projected stat lines, which league scoring is computed from, and since ADR 0127 the bound league; the activity feed's topics are kept beside the read cache; and ESPN keeps the feed and box scores itself. A document wanted that none of these keeps is a source for the recorder to take on.
