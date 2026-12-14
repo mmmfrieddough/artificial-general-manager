@@ -236,12 +236,16 @@ def _records(payloads: Any) -> tuple[Transaction, ...]:
 def parse_transactions(payload: Any) -> tuple[Transaction, ...]:
     """Build the transaction history.
 
-    The key is required: a body without it is a view ESPN did not honour rather
-    than a league that has done nothing.
+    ESPN leaves the key out for a scoring period with no moves. A view it did
+    not honour answers with the league's own body instead, which lists the
+    teams, so a body without the key is no moves only where it has no teams.
     """
-    transactions = (payload or {}).get("transactions")
+    body = payload or {}
+    transactions = body.get("transactions")
     if transactions is None:
-        raise ValueError("no transactions")
+        if not body or "teams" in body:
+            raise ValueError("no transactions")
+        return ()
     return _records(transactions)
 
 

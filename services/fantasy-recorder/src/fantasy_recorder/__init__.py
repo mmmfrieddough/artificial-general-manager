@@ -12,7 +12,7 @@ import math
 import signal
 import sqlite3
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from functools import partial
@@ -27,7 +27,15 @@ from espn_fantasy import (
     read_template_projections,
 )
 from espn_fantasy.game_summaries import read_scoreboard
+from espn_fantasy.league_state import (
+    read_league_state,
+    read_matchup_scores,
+    read_moves,
+    read_roster_entries,
+    read_waiver_pool,
+)
 from espn_fantasy.transport import (
+    CACHE_SOURCE,
     EspnHttpClient,
     EspnTransportError,
     EspnUnreadableError,
@@ -53,6 +61,8 @@ from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
     INJURY_REPORT,
+    LEAGUE,
+    MATCHUPS,
     PLAYS,
     POLL_INTERVAL,
     REST_OF_SEASON,
@@ -69,8 +79,10 @@ from fantasy_state import (
     SqliteHistory,
     UnknownSchema,
     open_history,
+    open_read_cache,
     read_credentials,
     read_installation,
+    state_path,
 )
 from fantasy_telemetry import configure, log_file
 
@@ -102,8 +114,9 @@ class Unreadable(Exception):
     changed answer would look like."""
 
 
-PART_FAILURES = (EspnTransportError, SourceError, Unreadable)
-"""What one part of a source can fail with while the rest is still read.
+PART_FAILURES = (EspnTransportError, SourceError, Unreadable, sqlite3.Error)
+"""What one part of a source can fail with while the rest is still read,
+including an error from the file of the read cache a read goes through.
 Anything else is a fault in the recorder and fails the whole attempt."""
 
 
@@ -137,6 +150,7 @@ class LinesRead:
 class Clients:
     anonymous: EspnHttpClient
     logged_in: EspnHttpClient
+    league: EspnHttpClient
     pages: PageClient
     forecasts_read: dict[int, ForecastRead] = field(default_factory=dict)
     """Each game's latest forecast read, given to the history again every poll
@@ -158,8 +172,21 @@ def _anonymous() -> EspnHttpClient:
 
 
 def _logged_in() -> EspnHttpClient:
-    # Not through the cache either, since a simulation read is megabytes too.
+    # Not through the cache either: a simulation read is megabytes too, and
+    # ESPN never confirms one unchanged.
     return EspnHttpClient(credentials=read_credentials)
+
+
+def _league() -> EspnHttpClient:
+    # Through the installation's cache, so each read goes with the ETag of its
+    # last answer and costs nothing on the wire while unchanged; not through
+    # `open_espn_cache`, whose record would keep a copy of every one.
+    try:
+        cache = open_read_cache(state_path(), source=CACHE_SOURCE)
+    except (UnknownSchema, OSError, sqlite3.Error) as failure:
+        _logger.warning("read cache unopened", extra={"detail": repr(failure)})
+        cache = None
+    return EspnHttpClient(credentials=read_credentials, cache=cache)
 
 
 def _pages() -> PageClient:
@@ -173,13 +200,14 @@ async def serve(
     *,
     anonymous: Callable[[], EspnHttpClient] = _anonymous,
     logged_in: Callable[[], EspnHttpClient] = _logged_in,
+    league: Callable[[], EspnHttpClient] = _league,
     pages: Callable[[], PageClient] = _pages,
     polls: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Poll until the process is stopped, or `polls` times where a caller is
     checking."""
-    clients = Clients(anonymous(), logged_in(), pages())
+    clients = Clients(anonymous(), logged_in(), league(), pages())
     history: SqliteHistory | None = None
     # Polls since each source's last attempt, taken from the history once it
     # opens so that a restart keeps each source's pace.
@@ -214,6 +242,7 @@ async def serve(
     finally:
         await clients.anonymous.aclose()
         await clients.logged_in.aclose()
+        await clients.league.aclose()
         await clients.pages.aclose()
         if history is not None:
             history.close()
@@ -368,6 +397,94 @@ async def _read_simulation(clients: Clients) -> Reading:
         scope={"league_id": league_id, "runs": list(runs)},
         entries=len(facts),
         facts=facts,
+    )
+
+
+def _league_facts(
+    season: int, league_id: int, kind: str, records: Mapping[Any, Any]
+) -> tuple[Fact, ...]:
+    return tuple(
+        Fact("league_state", (season, league_id, kind, key), (_spelled(record),))
+        for key, record in records.items()
+    )
+
+
+def _whole(season: int, league_id: int, kind: str, facts: Iterable[Fact]) -> Listing:
+    return Listing(
+        "league_state",
+        (season, league_id, kind),
+        frozenset(fact.key for fact in facts),
+    )
+
+
+async def _read_league(clients: Clients) -> Reading:
+    """The bound league: its settings, status, teams, transactions, and pending
+    items; the closed period's moves, and the coming one's while ESPN files
+    moves there; every roster; and the players on waivers."""
+    installation = read_installation()
+    season, league_id = installation.season, installation.league_id
+    where = {"season": season, "league_id": league_id}
+    reads = clients.league
+    state = await read_league_state(reads, **where)
+    period = state.scoring_period
+    failed: dict[str, Exception] = {}
+    moves = dict(state.moves)
+    # A move filed just before the period turned over is in the one that
+    # closed, and one filed before the next period opens is in that one.
+    others = [period - 1] if period > state.status.get("firstScoringPeriod", 1) else []
+    if (coming := state.status.get("transactionScoringPeriod", period)) > period:
+        others.append(coming)
+    for other in others:
+        try:
+            moves |= await read_moves(reads, **where, scoring_period=other)
+        except PART_FAILURES as failure:
+            failed[f"moves of period {other}"] = failure
+
+    pending = _league_facts(season, league_id, "pending", state.pending)
+    facts = [
+        *_league_facts(season, league_id, "settings", {0: state.settings}),
+        *_league_facts(season, league_id, "status", {0: state.status}),
+        *_league_facts(season, league_id, "team", state.teams),
+        *_league_facts(season, league_id, "transaction", moves),
+        *pending,
+    ]
+    listed = [_whole(season, league_id, "pending", pending)]
+    try:
+        rosters = await read_roster_entries(reads, **where)
+    except PART_FAILURES as failure:
+        failed["rosters"] = failure
+    else:
+        facts += _league_facts(season, league_id, "roster", rosters)
+    try:
+        waivers = await read_waiver_pool(reads, **where, scoring_period=period)
+    except PART_FAILURES as failure:
+        failed["waivers"] = failure
+    else:
+        waiting = _league_facts(season, league_id, "waiver", waivers)
+        facts += waiting
+        listed.append(_whole(season, league_id, "waiver", waiting))
+    return Reading(
+        season=season,
+        scope={"league_id": league_id, "scoring_period": period},
+        entries=len(facts),
+        facts=tuple(facts),
+        failed=failed,
+        listed=tuple(listed),
+    )
+
+
+async def _read_matchups(clients: Clients) -> Reading:
+    """Every matchup of the bound league's season, with its score and result."""
+    installation = read_installation()
+    season, league_id = installation.season, installation.league_id
+    matchups = await read_matchup_scores(
+        clients.league, season=season, league_id=league_id
+    )
+    return Reading(
+        season=season,
+        scope={"league_id": league_id},
+        entries=len(matchups),
+        facts=_league_facts(season, league_id, "matchup", matchups),
     )
 
 
@@ -659,6 +776,8 @@ three hours."""
 SOURCES: Mapping[str, Source] = {
     TEMPLATE: Source(_read_template, every=POLL_INTERVAL),
     SIMULATION: Source(_read_simulation, every=SIMULATION_EVERY),
+    LEAGUE: Source(_read_league, every=POLL_INTERVAL),
+    MATCHUPS: Source(_read_matchups, every=POLL_INTERVAL),
     INJURY_REPORT: Source(_read_injury_report, every=POLL_INTERVAL),
     WEATHER: Source(_read_weather, every=POLL_INTERVAL),
     PLAYS: Source(_read_plays, every=POLL_INTERVAL),
