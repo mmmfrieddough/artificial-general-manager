@@ -1083,6 +1083,13 @@ sent on a **different** view returned `200` rather than `304`, and the
 season-level `proTeamSchedules_wl` read returns `Cache-Control: max-age=300`
 where every league read returns `must-revalidate`.
 
+**Observed December 13, 2026**, without credentials, through the project's own
+transport: the template's pool read (`leaguedefaults/3`, `kona_player_info`,
+every remaining week's projections with the season's and the rest of the
+season's) answered three identical reads six seconds apart with `200`, each
+under a different weak `ETag` and 12.5 MB decoded, so a stored copy of it is
+never confirmed with a `304`.
+
 ### 6.3 Declared cookie lifetime
 
 **Observed**, read from the browser's own cookie record on August 18, 2026,

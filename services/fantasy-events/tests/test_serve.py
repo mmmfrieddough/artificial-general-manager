@@ -778,9 +778,8 @@ async def test_rebinding_to_another_league_does_not_inject_its_whole_history(
 
 
 @pytest.mark.usefixtures("configured")
-async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
-    # Nothing consumes four of these six reads on a quiet poll, so a tidy-up
-    # that drops them fails no test and stops the record accumulating.
+async def test_a_quiet_poll_reads_only_what_its_events_use() -> None:
+    """Each read here is made with the owner's login, most of them on every poll."""
     asked: list[str] = []
 
     await serve(connect=league([EXISTING], asked), deliver=collector([]), polls=1)
@@ -789,11 +788,9 @@ async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
         "kona_league_communication",
         "mTransactions2",
         "mSettings",
-        "mTeam",
-        "mStandings",
         "mPendingTransactions",
         "mRoster",
-        # Which games could be ending, for their projection snapshots.
+        # The NFL's schedule, which says the week the injury report is for.
         "proTeamSchedules_wl",
     }
 

@@ -35,7 +35,6 @@ from espn_fantasy.league_state import (
     read_waiver_pool,
 )
 from espn_fantasy.transport import (
-    CACHE_SOURCE,
     EspnHttpClient,
     EspnTransportError,
     EspnUnreadableError,
@@ -78,11 +77,10 @@ from fantasy_state import (
     Split,
     SqliteHistory,
     UnknownSchema,
+    open_espn_cache,
     open_history,
-    open_read_cache,
     read_credentials,
     read_installation,
-    state_path,
 )
 from fantasy_telemetry import configure, log_file
 
@@ -166,8 +164,9 @@ class Clients:
 
 
 def _anonymous() -> EspnHttpClient:
-    # Not through the installation's cache, whose record beneath it would keep
-    # a copy of each template read, megabytes every poll.
+    # Not through the installation's cache, which would store each template
+    # read, megabytes every poll, for nothing: ESPN tags every answer anew, so
+    # it never confirms a stored copy.
     return EspnHttpClient(credentials=None)
 
 
@@ -179,10 +178,9 @@ def _logged_in() -> EspnHttpClient:
 
 def _league() -> EspnHttpClient:
     # Through the installation's cache, so each read goes with the ETag of its
-    # last answer and costs nothing on the wire while unchanged; not through
-    # `open_espn_cache`, whose record would keep a copy of every one.
+    # last answer and costs nothing on the wire while unchanged.
     try:
-        cache = open_read_cache(state_path(), source=CACHE_SOURCE)
+        cache = open_espn_cache()
     except (UnknownSchema, OSError, sqlite3.Error) as failure:
         _logger.warning("read cache unopened", extra={"detail": repr(failure)})
         cache = None

@@ -168,6 +168,4 @@ def open_client(
 
 
 def open_shared_client() -> PageClient:
-    """The installation's shared cache, with no observation record beneath it,
-    so each page is kept only as its latest copy."""
     return open_client(open_read_cache(state_path(), source=CACHE_SOURCE))
