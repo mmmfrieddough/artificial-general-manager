@@ -12,12 +12,12 @@ import logging
 import sqlite3
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
-from math import sqrt
+from math import copysign, floor, log10, sqrt
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -33,6 +33,7 @@ from espn_fantasy import (
     PlayerRead,
     Roster,
     StatLine,
+    Team,
     TeamWeekKind,
     Transaction,
     read_draft_record,
@@ -87,6 +88,7 @@ from fantasy_engine import (
     SeasonGain,
     Standing,
     Starter,
+    TeamOdds,
     TeamOutcome,
     TradeCheck,
     TradedPlayer,
@@ -106,6 +108,7 @@ from fantasy_engine import (
     calculate_roster_surplus,
     calibrate_baselines,
     compare_lineup_scenarios,
+    compare_seasons,
     enumerate_trade_packages,
     evaluate_trade,
     fix_obvious_faults,
@@ -141,6 +144,7 @@ from fantasy_state import (
     Overrides,
     Participation,
     SeasonReads,
+    SeasonStages,
     Sits,
     UnknownSchema,
     espn_availability,
@@ -574,6 +578,17 @@ class SetMatchup:
     win_chance: Annotated[float, Field(ge=0.0, le=1.0)]
 
 
+@dataclass(frozen=True)
+class SetValues:
+    __pydantic_config__ = FORBID_EXTRA
+
+    rosters: Sequence[SetRoster] | None = None
+    projections: Sequence[SetProjection] | None = None
+    statuses: Sequence[SetStatus] | None = None
+    lineups: Sequence[SetLineup] | None = None
+    matchups: Sequence[SetMatchup] | None = None
+
+
 type SeasonDetail = Literal["players", "lineups", "games", "season", "paths"]
 
 
@@ -584,12 +599,29 @@ class Chance:
 
 
 @dataclass(frozen=True)
+class ChangedChance:
+    chance: float
+    error: float
+    change: float
+    """From the run compared against, on the same seasons."""
+
+    change_error: float
+
+
+@dataclass(frozen=True)
+class ChangedPoints:
+    expected: float
+    change: float
+    change_error: float
+
+
+@dataclass(frozen=True)
 class TeamOddsRow:
     team_id: int
     name: str
-    playoffs: Chance | None
-    bye: Chance | None
-    title: Chance | None
+    playoffs: Chance | ChangedChance | None
+    bye: Chance | ChangedChance | None
+    title: Chance | ChangedChance | None
 
 
 @dataclass(frozen=True)
@@ -629,23 +661,23 @@ class GameRow:
 @dataclass(frozen=True)
 class WinTotal:
     wins: float
-    chance: Chance
+    chance: Chance | ChangedChance
 
 
 @dataclass(frozen=True)
 class SeasonRow:
     team_id: int
-    expected_points: float
+    expected_points: float | ChangedPoints
     wins: tuple[WinTotal, ...]
-    finish: tuple[Chance, ...]
-    advanced: tuple[Chance, ...]
+    finish: tuple[Chance | ChangedChance, ...]
+    advanced: tuple[Chance | ChangedChance, ...]
 
 
 @dataclass(frozen=True)
 class OpponentRow:
     team_id: int
-    met: Chance
-    beaten: Chance
+    met: Chance | ChangedChance
+    beaten: Chance | ChangedChance
 
 
 @dataclass(frozen=True)
@@ -665,6 +697,8 @@ class SeasonModelReport:
     games: tuple[GameRow, ...] | None
     season: tuple[SeasonRow, ...] | None
     paths: tuple[PathRow, ...] | None
+    against: "SeasonModelReport | None" = None
+    """The run compared against, played on the same seasons."""
 
 
 @dataclass(frozen=True)
@@ -1964,23 +1998,68 @@ MAX_RESULT_CHARACTERS = 60_000
 """The longest season model result one call returns, as indented JSON, which is
 how the runtime renders it to the model before cutting it at 64,000."""
 
+MODEL_SECONDS = 50.0
+"""How far into a call the season model may start another season: inside the
+minute the gateway gives a Fantasy Tools call, its `requestTimeoutMs`, with
+room left to send the result."""
 
-def _rounded(chance: float) -> float:
-    """A chance short of certain is never rounded to certain, which would read
-    as settled."""
-    if chance in (0.0, 1.0):
-        return chance
-    return min(max(round(chance, 3), 0.001), 0.999)
+
+def _decimals(error: float, least: int) -> int:
+    """The decimal places that show an error to two significant figures, and
+    the figure it belongs to as far, never fewer than `least`."""
+    if error == 0.0:
+        return least
+    return max(least, 1 - floor(log10(error)))
+
+
+def _rounded(figure: float, places: int = 3, *, most: float = 1.0) -> float:
+    """A figure rounded to `places` with its sign kept, never to none while it
+    is not none and never to `most` while short of it, either of which would
+    read as settled."""
+    if figure == 0.0:
+        return 0.0
+    if abs(figure) == most:
+        return figure
+    least = 10.0**-places
+    return copysign(min(max(round(abs(figure), places), least), most - least), figure)
 
 
 def _chance(share: float, runs: int) -> Chance:
-    """A share of runs, beside its sampling error from the run count alone,
-    which is never rounded to none while the share is short of certain."""
+    """A share of runs, beside its sampling error from the run count alone."""
     if share in (0.0, 1.0):
         return Chance(chance=share, error=0.0)
-    return Chance(
-        chance=_rounded(share),
-        error=max(round(sqrt(share * (1.0 - share) / runs), 3), 0.001),
+    error = sqrt(share * (1.0 - share) / runs)
+    places = _decimals(error, 3)
+    return Chance(chance=_rounded(share, places), error=round(error, places))
+
+
+def _figure(
+    share: float, then: float, error: float, runs: int, *, compared: bool
+) -> Chance | ChangedChance:
+    """A share of runs, and where another run is compared, its change from that
+    run's share of the same seasons, beside the change's own error."""
+    shown = _chance(share, runs)
+    if not compared:
+        return shown
+    places = _decimals(error, 3)
+    return ChangedChance(
+        chance=shown.chance,
+        error=shown.error,
+        change=_rounded(share - then, places),
+        change_error=round(error, places),
+    )
+
+
+def _points(
+    points: float, then: float, error: float, *, compared: bool
+) -> float | ChangedPoints:
+    if not compared:
+        return round(points, 1)
+    places = _decimals(error, 1)
+    return ChangedPoints(
+        expected=round(points, 1),
+        change=_rounded(points - then, places, most=float("inf")),
+        change_error=round(error, places),
     )
 
 
@@ -3703,6 +3782,20 @@ def build_server(
                 ),
             ),
         ] = None,
+        against: Annotated[
+            SetValues | None,
+            Field(
+                description=(
+                    "The values set for a second run to compare this one with,"
+                    " each as the argument of the same name takes it, and `{}`"
+                    " for nothing set. Both are played on the same seasons, so"
+                    " the change between them is mostly the change itself"
+                    " rather than luck, and its error is far smaller than"
+                    " either chance's where the runs agree in most seasons. The"
+                    " result carries that run's own report beside this one."
+                ),
+            ),
+        ] = None,
         through: Annotated[
             Literal["games", "season"],
             Field(
@@ -3753,11 +3846,15 @@ def build_server(
         runs: Annotated[
             int,
             Field(
-                ge=100,
-                le=20_000,
+                ge=1,
                 description=(
-                    "Seasons played out; the default is the reference's. More"
-                    " runs shrink each `error`."
+                    "Seasons to play out; the default is the reference's. More"
+                    " shrink each `error`, and the seasons a smaller count plays"
+                    " are the first of a larger one's, so asking again with"
+                    " more refines the same answer, up to what one call has"
+                    " time for: a call that would run out of time stops early,"
+                    " `runs` says how many it played, and asking it for more"
+                    " plays the same seasons again."
                 ),
             ),
         ] = SEASON_RUNS,
@@ -3765,9 +3862,8 @@ def build_server(
             int,
             Field(
                 description=(
-                    "Fixes each run's luck. Two calls on one seed and run count"
-                    " give every team the same luck, so compare a set value"
-                    " against a call without it made alongside."
+                    "Fixes each season's luck, so one seed gives every team the"
+                    " same luck in every call."
                 ),
             ),
         ] = SEASON_SEED,
@@ -3785,10 +3881,12 @@ def build_server(
         matchup's chance, and matchups decide the season.
 
         Each chance carries `error`, its sampling error from the run count
-        alone. A player on no roster as read or as set, a starter never on the
-        team that sets him, a week not still to be played, or a matchup its team
-        cannot still play is refused.
+        alone, and with `against`, its `change` from that run and the change's
+        own `change_error`. A player on no roster as read or as set, a starter
+        never on the team that sets him, a week not still to be played, or a
+        matchup its team cannot still play is refused.
         """
+        started = time.monotonic()
         installation = read_installation()
         league = await league_of(installation)
         refused = unsupported(league)
@@ -3808,10 +3906,21 @@ def build_server(
         known = {team.team_id for team in teams}
         if unknown := sorted(selected - known):
             raise ValueError(f"team {unknown[0]} is not in this league")
+        scenarios = [
+            SetValues(
+                rosters=rosters,
+                projections=projections,
+                statuses=statuses,
+                lineups=lineups,
+                matchups=matchups,
+            ),
+            *(() if against is None else (against,)),
+        ]
         if through == "games" and (
             playoff := [
                 one.matchup_period
-                for one in matchups or ()
+                for scenario in scenarios
+                for one in scenario.matchups or ()
                 if one.matchup_period > schedule.regular_season_matchup_periods
             ]
         ):
@@ -3831,55 +3940,69 @@ def build_server(
             roster.team_id: _set_lineup(roster, league.roster.starting_slot_counts)
             for roster in held
         }
-        overrides = Overrides(
-            rosters=_once(
-                (
-                    ((one.player_id, week), one.team_id)
-                    for one in rosters or ()
-                    for week in weeks_of(one.weeks)
-                ),
-                "a team for player and week",
-            ),
-            projections=_once(
-                (
-                    ((one.player_id, week), one.points)
-                    for one in projections or ()
-                    for week in weeks_of(one.weeks)
-                ),
-                "a projection for player and week",
-            ),
-            plays=_once(
-                (
-                    ((one.player_id, week), one.plays)
-                    for one in statuses or ()
-                    for week in weeks_of(one.weeks)
-                ),
-                "whether a player plays, for player and week",
-            ),
-            lineups=_once(
-                (
+
+        def overrides_of(scenario: SetValues) -> Overrides:
+            return Overrides(
+                rosters=_once(
                     (
-                        (one.team_id, week),
-                        frozenset(
-                            as_set.get(one.team_id, ())
-                            if one.starters is None
-                            else one.starters
-                        ),
-                    )
-                    for one in lineups or ()
-                    for week in weeks_of(one.weeks)
+                        ((one.player_id, week), one.team_id)
+                        for one in scenario.rosters or ()
+                        for week in weeks_of(one.weeks)
+                    ),
+                    "a team for player and week",
                 ),
-                "a lineup for team and week",
-            ),
-            chances=_once(
-                (
-                    ((one.matchup_period, one.team_id), one.win_chance)
-                    for one in matchups or ()
+                projections=_once(
+                    (
+                        ((one.player_id, week), one.points)
+                        for one in scenario.projections or ()
+                        for week in weeks_of(one.weeks)
+                    ),
+                    "a projection for player and week",
                 ),
-                "a win chance for matchup period and team",
-            ),
-        )
-        joining = pickups(held, overrides.rosters)
+                plays=_once(
+                    (
+                        ((one.player_id, week), one.plays)
+                        for one in scenario.statuses or ()
+                        for week in weeks_of(one.weeks)
+                    ),
+                    "whether a player plays, for player and week",
+                ),
+                lineups=_once(
+                    (
+                        (
+                            (one.team_id, week),
+                            frozenset(
+                                as_set.get(one.team_id, ())
+                                if one.starters is None
+                                else one.starters
+                            ),
+                        )
+                        for one in scenario.lineups or ()
+                        for week in weeks_of(one.weeks)
+                    ),
+                    "a lineup for team and week",
+                ),
+                chances=_once(
+                    (
+                        ((one.matchup_period, one.team_id), one.win_chance)
+                        for one in scenario.matchups or ()
+                    ),
+                    "a win chance for matchup period and team",
+                ),
+            )
+
+        def for_against[T](work: Callable[[], T]) -> T:
+            try:
+                return work()
+            except ValueError as failure:
+                raise ValueError(f"in `against`: {failure}") from failure
+
+        given = [overrides_of(scenarios[0])]
+        if against is not None:
+            given.append(for_against(lambda: overrides_of(against)))
+        joining = {
+            key for overrides in given for key in pickups(held, overrides.rosters)
+        }
         joining_weeks = sorted({week for _, week in joining} & {*every_week})
         joined = await weekly_projections(
             installation, joining_weeks, sorted({player_id for player_id, _ in joining})
@@ -3894,7 +4017,8 @@ def build_server(
             )
             if any(
                 one.plays and one.player_id == player.player_id
-                for one in statuses or ()
+                for scenario in scenarios
+                for one in scenario.statuses or ()
             )
         }
         if_plays: dict[tuple[int, int], float] = {}
@@ -3911,155 +4035,256 @@ def build_server(
                 if_plays = {key: week.points for key, week in found.items()}
             except (OSError, UnknownSchema, sqlite3.Error):
                 pass
-        stages = season_stages(
-            SeasonReads(
-                league=league,
-                schedule=schedule,
-                teams=teams,
-                rosters=held,
-                figures=dict(zip(later, weekly, strict=True)),
-                nfl=nfl,
-                now=now,
-                if_plays=if_plays,
-                unrostered=dict(zip(joining_weeks, joined, strict=True)),
-            ),
-            overrides,
+        reads = SeasonReads(
+            league=league,
+            schedule=schedule,
+            teams=teams,
+            rosters=held,
+            figures=dict(zip(later, weekly, strict=True)),
+            nfl=nfl,
+            now=now,
+            if_plays=if_plays,
+            unrostered=dict(zip(joining_weeks, joined, strict=True)),
         )
+        staged = [season_stages(reads, given[0])]
+        if against is not None:
+            staged.append(for_against(lambda: season_stages(reads, given[1])))
         wanted = set(detail)
-        players = None
-        if "players" in wanted:
-            starting = {
-                (lineup.team_id, lineup.week): {
-                    player.player.player_id for player in lineup.starters
-                }
-                for lineup in stages.lineups
-            }
-            players = tuple(
-                PlayerWeekRow(
-                    **vars(_named(player.player, nfl)),
-                    team_id=player.team_id,
-                    week=player.week,
-                    projection=player.projection,
-                    projection_set=player.projection_set,
-                    spread=None
-                    if player.position is None
-                    else round(lineup_spread([player.starter()]), 1),
-                    sits=player.sits,
-                    started=player.player.player_id
-                    in starting[(player.team_id, player.week)],
-                )
-                for player in stages.players
-                if player.team_id in selected and player.week in shown_weeks
-            )
-        lineup_rows = None
-        if "lineups" in wanted:
-            lineup_rows = tuple(
-                LineupRow(
-                    team_id=lineup.team_id,
-                    week=lineup.week,
-                    starters=tuple(
+
+        def report_of(
+            stages: SeasonStages,
+            played: int,
+            odds: Sequence[TeamOdds] | None,
+            then: Sequence[TeamOdds] | None = None,
+            errors: Sequence[TeamOdds] | None = None,
+        ) -> SeasonModelReport:
+            """One run's report, and where another is compared, each chance's
+            change from it. Without one, a team's own figures stand in for
+            the other run's, and nothing is shown of them."""
+            compared = then is not None
+            then_by_id = {team.team_id: team for team in then or ()}
+            errors_by_id = {team.team_id: team for team in errors or ()}
+
+            def figure(
+                share: float, then: float, error: float
+            ) -> Chance | ChangedChance:
+                return _figure(share, then, error, played, compared=compared)
+
+            players = None
+            if "players" in wanted:
+                starting = {
+                    (lineup.team_id, lineup.week): {
                         player.player.player_id for player in lineup.starters
-                    ),
-                    set=lineup.set,
-                    expected=round(projected_points(starters), 1),
-                    spread=round(lineup_spread(starters), 1),
+                    }
+                    for lineup in stages.lineups
+                }
+                players = tuple(
+                    PlayerWeekRow(
+                        **vars(_named(player.player, nfl)),
+                        team_id=player.team_id,
+                        week=player.week,
+                        projection=player.projection,
+                        projection_set=player.projection_set,
+                        spread=None
+                        if player.position is None
+                        else round(lineup_spread([player.starter()]), 1),
+                        sits=player.sits,
+                        started=player.player.player_id
+                        in starting[(player.team_id, player.week)],
+                    )
+                    for player in stages.players
+                    if player.team_id in selected and player.week in shown_weeks
                 )
-                for lineup in stages.lineups
-                if lineup.team_id in selected and lineup.week in shown_weeks
-                for starters in [[player.starter() for player in lineup.starters]]
-            )
-        games = None
-        if "games" in wanted or through == "games":
-            games = tuple(
-                GameRow(
-                    matchup_period=game.matchup_period,
-                    home_team_id=game.home,
-                    away_team_id=game.away,
-                    home_expected=round(game.home_score.mean, 1),
-                    home_spread=round(game.home_score.spread, 1),
-                    away_expected=round(game.away_score.mean, 1),
-                    away_spread=round(game.away_score.spread, 1),
-                    home_win_chance=_rounded(game.home_win_chance),
-                    set=game.set,
+            lineup_rows = None
+            if "lineups" in wanted:
+                lineup_rows = tuple(
+                    LineupRow(
+                        team_id=lineup.team_id,
+                        week=lineup.week,
+                        starters=tuple(
+                            player.player.player_id for player in lineup.starters
+                        ),
+                        set=lineup.set,
+                        expected=round(projected_points(starters), 1),
+                        spread=round(lineup_spread(starters), 1),
+                    )
+                    for lineup in stages.lineups
+                    if lineup.team_id in selected and lineup.week in shown_weeks
+                    for starters in [[player.starter() for player in lineup.starters]]
                 )
-                for game in stages.games
-                if {game.home, game.away} & selected
-            )
-        odds = (
-            None
-            if through == "games"
-            else season_odds(
-                stages.season,
-                runs=runs,
-                seed=seed,
-                detail=bool(wanted & {"season", "paths"}),
-            )
-        )
-        season_rows = paths = None
-        if odds is not None and "season" in wanted:
-            season_rows = tuple(
-                SeasonRow(
+            games = None
+            if "games" in wanted or through == "games":
+                games = tuple(
+                    GameRow(
+                        matchup_period=game.matchup_period,
+                        home_team_id=game.home,
+                        away_team_id=game.away,
+                        home_expected=round(game.home_score.mean, 1),
+                        home_spread=round(game.home_score.spread, 1),
+                        away_expected=round(game.away_score.mean, 1),
+                        away_spread=round(game.away_score.spread, 1),
+                        home_win_chance=_rounded(game.home_win_chance),
+                        set=game.set,
+                    )
+                    for game in stages.games
+                    if {game.home, game.away} & selected
+                )
+
+            def season_row(team: TeamOdds) -> SeasonRow:
+                other = then_by_id.get(team.team_id, team)
+                error = errors_by_id.get(team.team_id, team)
+                then_wins = dict(other.wins)
+                return SeasonRow(
                     team_id=team.team_id,
-                    expected_points=round(team.points_for, 1),
+                    expected_points=_points(
+                        team.points_for,
+                        other.points_for,
+                        error.points_for,
+                        compared=compared,
+                    ),
                     wins=tuple(
-                        WinTotal(wins=total, chance=_chance(share, runs))
-                        for total, share in team.wins
-                    ),
-                    finish=tuple(_chance(share, runs) for share in team.finish),
-                    advanced=tuple(_chance(share, runs) for share in team.advanced),
-                )
-                for team in odds.teams
-                if team.team_id in selected
-            )
-        if odds is not None and "paths" in wanted:
-            paths = tuple(
-                PathRow(
-                    team_id=team.team_id,
-                    matchup_period=period,
-                    opponents=tuple(
-                        OpponentRow(
-                            team_id=opponent.team_id,
-                            met=_chance(opponent.met, runs),
-                            beaten=_chance(opponent.beaten, runs),
+                        WinTotal(
+                            wins=total,
+                            chance=figure(share, then_wins.get(total, 0.0), gap),
                         )
-                        for opponent in opponents
+                        for (total, share), (_, gap) in zip(
+                            team.wins, error.wins, strict=True
+                        )
+                    ),
+                    finish=tuple(
+                        figure(share, was, gap)
+                        for share, was, gap in zip(
+                            team.finish, other.finish, error.finish, strict=True
+                        )
+                    ),
+                    advanced=tuple(
+                        figure(share, was, gap)
+                        for share, was, gap in zip(
+                            team.advanced, other.advanced, error.advanced, strict=True
+                        )
                     ),
                 )
-                for team in odds.teams
-                if team.team_id in selected
-                for period, opponents in zip(
-                    stages.season.playoff_periods, team.opponents, strict=True
+
+            def path_rows(team: TeamOdds) -> Iterator[PathRow]:
+                other = then_by_id.get(team.team_id, team)
+                error = errors_by_id.get(team.team_id, team)
+                for period, opponents, then_opponents, gaps in zip(
+                    stages.season.playoff_periods,
+                    team.opponents,
+                    other.opponents,
+                    error.opponents,
+                    strict=True,
+                ):
+                    then_met = {one.team_id: one.met for one in then_opponents}
+                    then_beaten = {one.team_id: one.beaten for one in then_opponents}
+                    yield PathRow(
+                        team_id=team.team_id,
+                        matchup_period=period,
+                        opponents=tuple(
+                            OpponentRow(
+                                team_id=opponent.team_id,
+                                met=figure(
+                                    opponent.met,
+                                    then_met.get(opponent.team_id, 0.0),
+                                    gap.met,
+                                ),
+                                beaten=figure(
+                                    opponent.beaten,
+                                    then_beaten.get(opponent.team_id, 0.0),
+                                    gap.beaten,
+                                ),
+                            )
+                            for opponent, gap in zip(opponents, gaps, strict=True)
+                        ),
+                    )
+
+            season_rows = paths = None
+            if odds is not None and "season" in wanted:
+                season_rows = tuple(
+                    season_row(team) for team in odds if team.team_id in selected
                 )
-            )
-        by_id = {} if odds is None else {team.team_id: team for team in odds.teams}
-        report = SeasonModelReport(
-            runs=None if odds is None else runs,
-            seed=None if odds is None else seed,
-            teams=tuple(
-                TeamOddsRow(
+            if odds is not None and "paths" in wanted:
+                paths = tuple(
+                    row
+                    for team in odds
+                    if team.team_id in selected
+                    for row in path_rows(team)
+                )
+            by_id = {} if odds is None else {team.team_id: team for team in odds}
+
+            def odds_row(team: Team) -> TeamOddsRow:
+                odd = by_id.get(team.team_id)
+                if odd is None:
+                    return TeamOddsRow(team.team_id, team.name, None, None, None)
+                other = then_by_id.get(odd.team_id, odd)
+                error = errors_by_id.get(odd.team_id, odd)
+                return TeamOddsRow(
                     team_id=team.team_id,
                     name=team.name,
-                    playoffs=None if odd is None else _chance(odd.playoffs, runs),
-                    bye=None if odd is None else _chance(odd.bye, runs),
-                    title=None if odd is None else _chance(odd.title, runs),
+                    playoffs=figure(odd.playoffs, other.playoffs, error.playoffs),
+                    bye=figure(odd.bye, other.bye, error.bye),
+                    title=figure(odd.title, other.title, error.title),
                 )
-                for team in sorted(teams, key=lambda team: team.team_id)
-                for odd in [by_id.get(team.team_id)]
-            ),
-            players=players,
-            lineups=lineup_rows,
-            games=games,
-            season=season_rows,
-            paths=paths,
-        )
-        size = len(json.dumps(asdict(report), indent=2))
-        if size > MAX_RESULT_CHARACTERS:
-            raise ValueError(
-                f"the result runs to {size:,} characters, more than the"
-                f" {MAX_RESULT_CHARACTERS:,} one call returns: ask for less detail,"
-                " or name fewer teams or weeks"
+
+            return SeasonModelReport(
+                runs=None if odds is None else played,
+                seed=None if odds is None else seed,
+                teams=tuple(
+                    odds_row(team)
+                    for team in sorted(teams, key=lambda team: team.team_id)
+                ),
+                players=players,
+                lineups=lineup_rows,
+                games=games,
+                season=season_rows,
+                paths=paths,
             )
-        return report
+
+        def reported(
+            played: int,
+            first: Sequence[TeamOdds] | None,
+            second: Sequence[TeamOdds] | None,
+            errors: Sequence[TeamOdds] | None,
+        ) -> SeasonModelReport:
+            report = report_of(staged[0], played, first, second, errors)
+            if against is not None:
+                report = replace(report, against=report_of(staged[1], played, second))
+            size = len(json.dumps(asdict(report), indent=2))
+            if size > MAX_RESULT_CHARACTERS:
+                raise ValueError(
+                    f"the result runs to {size:,} characters, more than the"
+                    f" {MAX_RESULT_CHARACTERS:,} one call returns: ask for less"
+                    " detail, or name fewer teams or weeks"
+                )
+            return report
+
+        # Most of a long result is the stages, so it is refused before the
+        # seasons are played rather than after.
+        stages_only = reported(0, None, None, None)
+        if through == "games":
+            return stages_only
+        counted = bool(wanted & {"season", "paths"})
+        deadline = started + MODEL_SECONDS
+        if against is None:
+            alone = await asyncio.to_thread(
+                season_odds,
+                staged[0].season,
+                runs=runs,
+                seed=seed,
+                detail=counted,
+                deadline=deadline,
+            )
+            return reported(alone.runs, alone.teams, None, None)
+        compared = await asyncio.to_thread(
+            compare_seasons,
+            staged[0].season,
+            staged[1].season,
+            runs=runs,
+            seed=seed,
+            detail=counted,
+            deadline=deadline,
+        )
+        return reported(compared.runs, compared.first, compared.second, compared.errors)
 
     @server.tool()
     async def fantasy_enumerate_trade_packages(

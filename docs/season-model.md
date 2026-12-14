@@ -29,7 +29,9 @@ yet, so a statement here says what the model is to do, not what it does now.
   simulating a detail exactly costs more time than its effect on the answers is
   worth. Each shortcut is checked: the run with nothing fixed should match the
   best fixed run, and a fuller run shows what a cost shortcut changes.
-- Deterministic: a fixed seed, so the same inputs give the same outputs.
+- Deterministic: a fixed seed, so the same inputs and number of seasons give
+  the same outputs. A call cut short by its time limit plays as many seasons as
+  the machine manages, so only that count is not fixed.
 - Moves are compared on shared draws, so the difference between two outputs is
   the move and not luck.
 - Matchup chances are an input kept separate from the standings logic.

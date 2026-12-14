@@ -7,12 +7,13 @@ for.
 
 import random
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from itertools import groupby
 from math import fsum, nextafter, sqrt
 from statistics import NormalDist
+from time import monotonic
 
 from .byes import bye_count
 from .win_chance import Starter, lineup_spread, projected_points
@@ -134,8 +135,7 @@ class Season:
     chances: Mapping[tuple[int, int], float] = field(default_factory=dict)
     """A team's chance of winning its matchup in a period, by period and team
     id, set rather than played out: 1 or 0 is a result. A playoff chance holds
-    in whichever matchup the team plays that period, and one no run reaches is
-    refused, since it would change nothing and say nothing."""
+    in whichever matchup the team plays that period."""
 
     def __post_init__(self) -> None:
         playing = [
@@ -212,9 +212,31 @@ class TeamOdds:
 @dataclass(frozen=True, slots=True)
 class SeasonOdds:
     runs: int
+    """The seasons played out, fewer than asked for where the deadline came
+    first."""
+
     seed: int
     teams: tuple[TeamOdds, ...]
     """In team id order."""
+
+
+@dataclass(frozen=True, slots=True)
+class SeasonComparison:
+    """Two seasons played out on the same runs, each run's luck the same in
+    both."""
+
+    runs: int
+    seed: int
+    first: tuple[TeamOdds, ...]
+    """Over every win total and opponent either season reaches, with no chance
+    where only the second does."""
+
+    second: tuple[TeamOdds, ...]
+    """As it plays out alone."""
+
+    errors: tuple[TeamOdds, ...]
+    """The sampling error of each change from `second` to `first`, laid out as
+    `first` is."""
 
 
 @dataclass
@@ -468,13 +490,15 @@ class _Simulation:
             )
         if season.tiebreaker not in TIEBREAKERS:
             raise ValueError(f"'{season.tiebreaker}' is not a seeding tiebreaker")
+        self.playoff_teams = season.playoff_teams
         self.byes = bye_count(season.playoff_teams)
         size = season.playoff_teams + self.byes
-        rounds = size.bit_length() - 1
-        if len(season.playoff_periods) != rounds:
+        self.rounds = size.bit_length() - 1
+        if len(season.playoff_periods) != self.rounds:
             raise ValueError(
-                f"a bracket of {season.playoff_teams} teams plays {rounds} rounds,"
-                f" and the league has {len(season.playoff_periods)} playoff periods"
+                f"a bracket of {season.playoff_teams} teams plays {self.rounds}"
+                f" rounds, and the league has {len(season.playoff_periods)} playoff"
+                " periods"
             )
         self._order = _bracket_order(size)
         periods = sorted(
@@ -482,6 +506,14 @@ class _Simulation:
         )
         self._period_index = {period: index for index, period in enumerate(periods)}
         self._draw_count = len(periods) * team_count
+        self.layout = (
+            tuple(self.teams),
+            tuple(periods),
+            season.playoff_teams,
+            tuple(season.playoff_periods),
+        )
+        """What a run's draws and places are laid out by. Two seasons that share
+        it can be played on the same draws."""
         if season.seeds is not None and sorted(season.seeds) != self.teams:
             raise ValueError("the seeds name a different set of teams")
         self._divisions = [season.divisions[team] for team in self.teams]
@@ -500,8 +532,6 @@ class _Simulation:
             for fixture in season.to_play
             for home, away in [(self.index[fixture.home], self.index[fixture.away])]
         ]
-        self.consulted: set[tuple[int, int]] = set()
-        """The set playoff chances some run has played a matchup with."""
         self._decided_playoffs = {
             (result.period, frozenset((result.home, result.away))): result
             for result in season.playoff_results
@@ -551,7 +581,7 @@ class _Simulation:
         """Where one team's luck in one period sits among a run's draws."""
         return self._period_index[period] * len(self.teams) + self.index[team]
 
-    def _draws(self, run: int) -> tuple[list[float], list[float]]:
+    def draws(self, run: int) -> tuple[list[float], list[float]]:
         """Every number one simulated season uses, in an order set by the
         periods and teams alone, so changing one team's score leaves every
         other draw where it was."""
@@ -572,7 +602,10 @@ class _Simulation:
         return score.mean + score.spread * luck[self._draw(period, team)]
 
     def run(self, run: int) -> _Run:
-        luck, coins = self._draws(run)
+        return self.play(*self.draws(run))
+
+    def play(self, luck: Sequence[float], coins: Sequence[float]) -> _Run:
+        """One season played on a run's draws."""
         seeds = self._season.seeds
         table = self._base
         if seeds is None:
@@ -656,10 +689,12 @@ class _Simulation:
             if decided.winner is Winner.TIE:
                 return higher
             return decided.home if decided.winner is Winner.HOME else decided.away
-        chances = self._season.chances
-        chance = set_chance(self._season, period, one, other) if chances else None
+        chance = (
+            set_chance(self._season, period, one, other)
+            if self._season.chances
+            else None
+        )
         if chance is not None:
-            self.consulted |= {(period, one), (period, other)} & chances.keys()
             margin_luck = _margin_luck(
                 self._team_score(period, one),
                 self._team_score(period, other),
@@ -674,92 +709,306 @@ class _Simulation:
         return one if one_points > other_points else other
 
 
+class _Counts:
+    """A count for each figure `TeamOdds` carries, by team position."""
+
+    def __init__(self, simulation: _Simulation, *, detail: bool) -> None:
+        self.simulation = simulation
+        self.detail = detail
+        count = len(simulation.teams)
+        rounds = range(simulation.rounds)
+        self.places = [[0] * count for _ in range(count)]
+        self.titles = [0] * count
+        self.wins: list[Counter[float]] = [Counter() for _ in range(count)]
+        self.points = [0.0] * count
+        self.advanced = [[0] * len(rounds) for _ in range(count)]
+        self.met: list[list[Counter[int]]] = [
+            [Counter() for _ in rounds] for _ in range(count)
+        ]
+        self.beaten: list[list[Counter[int]]] = [
+            [Counter() for _ in rounds] for _ in range(count)
+        ]
+
+    def playoffs(self, position: int) -> float:
+        raise NotImplementedError
+
+    def byes(self, position: int) -> float:
+        raise NotImplementedError
+
+
+class _Tally(_Counts):
+    """What the runs played so far count."""
+
+    def __init__(self, simulation: _Simulation, *, detail: bool) -> None:
+        super().__init__(simulation, detail=detail)
+        self.runs = 0
+
+    def add(self, outcome: _Run) -> None:
+        index = self.simulation.index
+        self.runs += 1
+        for place, team in enumerate(outcome.seeds):
+            self.places[index[team]][place] += 1
+        self.titles[index[outcome.champion]] += 1
+        if not self.detail:
+            return
+        for position, total in enumerate(outcome.wins):
+            self.wins[position][total] += 1
+            self.points[position] += outcome.points_for[position]
+        for round_index, played in enumerate(outcome.rounds):
+            paths = _Round.of(played)
+            for team in paths.advanced:
+                self.advanced[index[team]][round_index] += 1
+            for counts, opponents in (
+                (self.met, paths.met),
+                (self.beaten, paths.beaten),
+            ):
+                for team, opponent in opponents.items():
+                    counts[index[team]][round_index][opponent] += 1
+
+    def playoffs(self, position: int) -> float:
+        return sum(self.places[position][: self.simulation.playoff_teams])
+
+    def byes(self, position: int) -> float:
+        return sum(self.places[position][: self.simulation.byes])
+
+    def odds(self, *alongside: "_Tally") -> tuple[TeamOdds, ...]:
+        """Each team's share of the runs, over every win total and opponent
+        this tally or one `alongside` reaches."""
+        runs = self.runs
+
+        def share(count: float, *_: float) -> float:
+            return count / runs
+
+        return _laid_out((self, *alongside), share)
+
+
+class _Gaps(_Counts):
+    """For each count two tallies keep, the sum over the runs of the squared
+    difference between the two seasons' values in the same run, which the
+    error of the change between them comes from."""
+
+    def __init__(self, simulation: _Simulation, *, detail: bool) -> None:
+        super().__init__(simulation, detail=detail)
+        count = len(simulation.teams)
+        # Not summed from `places` as in `_Tally`: a run that moves a team
+        # between two playoff places differs there, not in making the playoffs.
+        self._playoffs = [0] * count
+        self._byes = [0] * count
+
+    def add(self, one: _Run, other: _Run) -> None:
+        simulation = self.simulation
+        places = [
+            {team: place for place, team in enumerate(outcome.seeds)}
+            for outcome in (one, other)
+        ]
+        for team, position in simulation.index.items():
+            first, second = places[0][team], places[1][team]
+            if first != second:
+                self.places[position][first] += 1
+                self.places[position][second] += 1
+            field = simulation.playoff_teams
+            self._playoffs[position] += (first < field) != (second < field)
+            self._byes[position] += (first < simulation.byes) != (
+                second < simulation.byes
+            )
+            self.titles[position] += (one.champion == team) != (other.champion == team)
+        if not self.detail:
+            return
+        for position in range(len(simulation.teams)):
+            first_wins, second_wins = one.wins[position], other.wins[position]
+            if first_wins != second_wins:
+                self.wins[position][first_wins] += 1
+                self.wins[position][second_wins] += 1
+            gap = one.points_for[position] - other.points_for[position]
+            self.points[position] += gap * gap
+        for round_index, (first_round, second_round) in enumerate(
+            zip(one.rounds, other.rounds, strict=True)
+        ):
+            first_paths, second_paths = _Round.of(first_round), _Round.of(second_round)
+            for team, position in simulation.index.items():
+                self.advanced[position][round_index] += (
+                    team in first_paths.advanced
+                ) != (team in second_paths.advanced)
+                for counts, first_met, second_met in (
+                    (self.met, first_paths.met, second_paths.met),
+                    (self.beaten, first_paths.beaten, second_paths.beaten),
+                ):
+                    opponents = (first_met.get(team), second_met.get(team))
+                    if opponents[0] != opponents[1]:
+                        for opponent in opponents:
+                            if opponent is not None:
+                                counts[position][round_index][opponent] += 1
+
+    def playoffs(self, position: int) -> float:
+        return self._playoffs[position]
+
+    def byes(self, position: int) -> float:
+        return self._byes[position]
+
+    def errors(self, one: _Tally, other: _Tally) -> tuple[TeamOdds, ...]:
+        """The error of each change from `other`'s figure to `one`'s, laid out
+        as `one.odds(other)` is."""
+        runs = one.runs
+
+        def error(first: float, second: float, squares: float) -> float:
+            change = (first - second) / runs
+            return sqrt(max(squares / runs - change * change, 0.0) / runs)
+
+        return _laid_out((one, other, self), error)
+
+
+def _laid_out(
+    sides: Sequence[_Counts], value: Callable[..., float]
+) -> tuple[TeamOdds, ...]:
+    """Each team's figures, each the `value` of the sides' counts for it, over
+    every win total and opponent any side reaches."""
+    simulation = sides[0].simulation
+    teams = []
+    for position, team in enumerate(simulation.teams):
+        summary = TeamOdds(
+            team_id=team,
+            playoffs=value(*(side.playoffs(position) for side in sides)),
+            bye=value(*(side.byes(position) for side in sides)),
+            title=value(*(side.titles[position] for side in sides)),
+        )
+        if sides[0].detail:
+            summary = replace(
+                summary,
+                wins=tuple(
+                    (total, value(*(side.wins[position][total] for side in sides)))
+                    for total in sorted(
+                        set().union(*(side.wins[position] for side in sides))
+                    )
+                ),
+                points_for=value(*(side.points[position] for side in sides)),
+                finish=tuple(
+                    value(*(side.places[position][place] for side in sides))
+                    for place in range(len(simulation.teams))
+                ),
+                advanced=tuple(
+                    value(*(side.advanced[position][round_index] for side in sides))
+                    for round_index in range(simulation.rounds)
+                ),
+                opponents=tuple(
+                    tuple(
+                        PlayoffOpponent(
+                            team_id=opponent,
+                            met=value(
+                                *(
+                                    side.met[position][round_index][opponent]
+                                    for side in sides
+                                )
+                            ),
+                            beaten=value(
+                                *(
+                                    side.beaten[position][round_index][opponent]
+                                    for side in sides
+                                )
+                            ),
+                        )
+                        for opponent in sorted(
+                            set().union(
+                                *(side.met[position][round_index] for side in sides)
+                            )
+                        )
+                    )
+                    for round_index in range(simulation.rounds)
+                ),
+            )
+        teams.append(summary)
+    return tuple(teams)
+
+
+@dataclass(frozen=True, slots=True)
+class _Round:
+    """Who came through one playoff round of a run, whom each team met in it,
+    and whom each team met and beat."""
+
+    advanced: set[int]
+    met: dict[int, int]
+    beaten: dict[int, int]
+
+    @classmethod
+    def of(
+        cls, played: Sequence[tuple[int | None, int | None, int | None]]
+    ) -> "_Round":
+        met: dict[int, int] = {}
+        beaten: dict[int, int] = {}
+        for one, other, winner in played:
+            if one is None or other is None:
+                continue
+            for team, opponent in ((one, other), (other, one)):
+                met[team] = opponent
+                if winner == team:
+                    beaten[team] = opponent
+        return cls(
+            advanced={winner for _, _, winner in played if winner is not None},
+            met=met,
+            beaten=beaten,
+        )
+
+
 def season_odds(
-    season: Season, *, runs: int, seed: int, detail: bool = False
+    season: Season,
+    *,
+    runs: int,
+    seed: int,
+    detail: bool = False,
+    deadline: float | None = None,
 ) -> SeasonOdds:
     """Play the rest of the season out `runs` times from `seed`.
 
-    The same season, run count and seed always give the same odds. `detail`
-    also counts each team's win totals, expected points, places and playoff
-    path. A season the rules here cannot play out, such as a bracket the
-    league's playoff periods do not fit, is refused rather than answered.
+    The same season, run count and seed always give the same odds, and a run
+    plays the same season whatever the count, so more runs only add to the
+    ones before. `detail` also counts each team's win totals, expected points,
+    places and playoff path. No run starts after `deadline`, a reading of
+    `time.monotonic()`, though the first always does. A season the rules here
+    cannot play out, such as a bracket the league's playoff periods do not
+    fit, is refused rather than answered.
     """
     if runs < 1:
         raise ValueError("at least one run")
     simulation = _Simulation(season, seed=seed)
-    teams, index = simulation.teams, simulation.index
-    rounds = range(len(season.playoff_periods))
-    places = [[0] * len(teams) for _ in teams]
-    titles = [0] * len(teams)
-    wins: list[Counter[float]] = [Counter() for _ in teams]
-    points = [0.0] * len(teams)
-    advanced = [[0] * len(rounds) for _ in teams]
-    met: list[list[Counter[int]]] = [[Counter() for _ in rounds] for _ in teams]
-    beaten: list[list[Counter[int]]] = [[Counter() for _ in rounds] for _ in teams]
+    tally = _Tally(simulation, detail=detail)
     for run in range(runs):
-        outcome = simulation.run(run)
-        for place, team in enumerate(outcome.seeds):
-            places[index[team]][place] += 1
-        titles[index[outcome.champion]] += 1
-        if not detail:
-            continue
-        for position, total in enumerate(outcome.wins):
-            wins[position][total] += 1
-            points[position] += outcome.points_for[position]
-        for round_index, played in enumerate(outcome.rounds):
-            for one, other, winner in played:
-                if winner is not None:
-                    advanced[index[winner]][round_index] += 1
-                if one is None or other is None:
-                    continue
-                for team, opponent in ((one, other), (other, one)):
-                    met[index[team]][round_index][opponent] += 1
-                    if winner == team:
-                        beaten[index[team]][round_index][opponent] += 1
-    unreached = sorted(
-        key
-        for key in season.chances
-        if key[0] in season.playoff_periods and key not in simulation.consulted
-    )
-    if unreached:
-        period, team = unreached[0]
-        raise ValueError(
-            f"team {team} plays no matchup in matchup period {period} in any of"
-            f" the {runs} seasons played out"
-        )
+        if run and deadline is not None and monotonic() >= deadline:
+            break
+        tally.add(simulation.run(run))
+    return SeasonOdds(runs=tally.runs, seed=seed, teams=tally.odds())
 
-    def odds(position: int, team: int) -> TeamOdds:
-        summary = TeamOdds(
-            team_id=team,
-            playoffs=sum(places[position][: season.playoff_teams]) / runs,
-            bye=sum(places[position][: simulation.byes]) / runs,
-            title=titles[position] / runs,
-        )
-        if not detail:
-            return summary
-        return replace(
-            summary,
-            wins=tuple(
-                (total, count / runs) for total, count in sorted(wins[position].items())
-            ),
-            points_for=points[position] / runs,
-            finish=tuple(count / runs for count in places[position]),
-            advanced=tuple(count / runs for count in advanced[position]),
-            opponents=tuple(
-                tuple(
-                    PlayoffOpponent(
-                        team_id=opponent,
-                        met=count / runs,
-                        beaten=beaten[position][round_index][opponent] / runs,
-                    )
-                    for opponent, count in sorted(met[position][round_index].items())
-                )
-                for round_index in rounds
-            ),
-        )
 
-    return SeasonOdds(
-        runs=runs,
+def compare_seasons(
+    first: Season,
+    second: Season,
+    *,
+    runs: int,
+    seed: int,
+    detail: bool = False,
+    deadline: float | None = None,
+) -> SeasonComparison:
+    """Play two versions of one league's season out on the same runs, as
+    `season_odds` plays one, so the change between them is mostly the change
+    itself rather than luck, and give each change's error. Seasons that are
+    not the same league's are refused."""
+    if runs < 1:
+        raise ValueError("at least one run")
+    simulations = (_Simulation(first, seed=seed), _Simulation(second, seed=seed))
+    if simulations[0].layout != simulations[1].layout:
+        raise ValueError("the two seasons are not the same league's")
+    tallies = tuple(_Tally(simulation, detail=detail) for simulation in simulations)
+    gaps = _Gaps(simulations[0], detail=detail)
+    for run in range(runs):
+        if run and deadline is not None and monotonic() >= deadline:
+            break
+        luck, coins = simulations[0].draws(run)
+        outcomes = [simulation.play(luck, coins) for simulation in simulations]
+        for tally, outcome in zip(tallies, outcomes, strict=True):
+            tally.add(outcome)
+        gaps.add(*outcomes)
+    return SeasonComparison(
+        runs=tallies[0].runs,
         seed=seed,
-        teams=tuple(odds(position, team) for position, team in enumerate(teams)),
+        first=tallies[0].odds(tallies[1]),
+        second=tallies[1].odds(),
+        errors=gaps.errors(*tallies),
     )
