@@ -154,7 +154,7 @@ already silent on injected turns, and `agents.defaults.typingMode: "never"` is
 the lever if the release's stuck-indicator defects appear.
 
 Formatting beyond that is the agent's own. The release's note on every turn
-says which markup renders, so `SOUL.md` carries only what that note leaves out.
+says which markup renders, so `SOUL.md` says nothing about it.
 
 The bot's name, descriptions, and photo are not here and not in `openclaw.json`
 at all. They are Telegram account properties that no host configuration
