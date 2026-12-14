@@ -9,14 +9,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from .reads import _league_url, _parsed
-from .transactions import (
-    EXECUTED,
-    ROSTER_CHANGE,
-    MoveStage,
-    Transaction,
-    _records,
-    move_stage,
-)
 from .transport import EspnHttpClient
 
 LEAGUE_STATE = "league_state"
@@ -57,30 +49,13 @@ _NO_SCHEDULE = json.dumps({"schedule": {"filterMatchupPeriodIds": {"value": [0]}
 
 
 @dataclass(frozen=True, slots=True)
-class Moves:
-    records: Mapping[str, Mapping[str, Any]]
-    """Each transaction as ESPN gives it, by id, without the login id of the
-    member who filed it."""
-
-    done: Mapping[str, Transaction]
-    """Those that took effect, by id: a player or a lineup moved, as against
-    an offer, a claim waiting, a cancellation, or a vote."""
-
-    def __or__(self, other: "Moves") -> "Moves":
-        return Moves({**self.records, **other.records}, {**self.done, **other.done})
-
-
-NO_MOVES = Moves({}, {})
-
-
-@dataclass(frozen=True, slots=True)
 class LeagueState:
     scoring_period: int
     settings: Mapping[str, Any]
     status: Mapping[str, Any]
     teams: Mapping[int, Mapping[str, Any]]
-    moves: Moves
-    """The current scoring period's."""
+    moves: Mapping[str, Mapping[str, Any]]
+    """The current scoring period's transactions, by id."""
 
     pending: Mapping[str, Mapping[str, Any]]
     """What is pending for the reading team, by id: offers to it, and its own
@@ -91,37 +66,11 @@ def _without(record: Mapping[str, Any], keys: Collection[str]) -> dict[str, Any]
     return {key: value for key, value in record.items() if key not in keys}
 
 
-def _took_effect(record: Transaction) -> bool:
-    return move_stage(record) is MoveStage.EXECUTED or (
-        record.stage == ROSTER_CHANGE and record.status == EXECUTED
-    )
-
-
-def _moves(payloads: Any) -> Moves:
+def _moves(payloads: Any) -> dict[str, dict[str, Any]]:
     """ESPN leaves the `transactions` key out where there are none."""
-    payloads = list(payloads or ())
-    return Moves(
-        records={
-            payload["id"]: _without(payload, {"memberId"}) for payload in payloads
-        },
-        done={
-            record.transaction_id: record
-            for record in _records(payloads)
-            if _took_effect(record)
-        },
-    )
-
-
-def teams_moved(record: Transaction) -> set[int]:
-    """The teams whose rosters a move changed."""
     return {
-        record.team_id,
-        *(
-            team
-            for item in record.items
-            for team in (item.from_team_id, item.to_team_id)
-        ),
-    } - {0}
+        payload["id"]: _without(payload, {"memberId"}) for payload in payloads or ()
+    }
 
 
 def parse_league_state(payload: Any) -> LeagueState:
@@ -146,13 +95,12 @@ def parse_league_state(payload: Any) -> LeagueState:
 
 
 def parse_roster_entries(payload: Any) -> dict[int, list[dict[str, Any]]]:
-    """Every team's roster in a league's answer, or the one team's in a team's."""
     return {
         team["id"]: sorted(
             (_without(entry, _UNMOVED) for entry in team["roster"]["entries"]),
             key=lambda entry: entry["playerId"],
         )
-        for team in payload.get("teams", [payload])
+        for team in payload["teams"]
     }
 
 
@@ -195,7 +143,7 @@ async def read_league_state(
 
 async def read_moves(
     http: EspnHttpClient, *, season: int, league_id: int, scoring_period: int
-) -> Moves:
+) -> dict[str, dict[str, Any]]:
     """One scoring period's transactions."""
     answer = await http.get_json(
         operation=MOVES,
@@ -208,18 +156,17 @@ async def read_moves(
 
 
 async def read_roster_entries(
-    http: EspnHttpClient, *, season: int, league_id: int, team_id: int | None = None
+    http: EspnHttpClient, *, season: int, league_id: int
 ) -> dict[int, list[dict[str, Any]]]:
-    """Each team's roster, by team, or only `team_id`'s: every player on it
-    with his lineup slot and how and when he came, in player order.
+    """Each team's roster, by team: every player on it with his lineup slot and
+    how and when he came, in player order.
 
     The matchup view carries the same entries as the roster view at a tenth of
     its weight on the wire, its player records holding no stats or outlooks.
     """
-    url = _league_url(season, league_id)
     answer = await http.get_json(
         operation=ROSTER_ENTRIES,
-        url=url if team_id is None else f"{url}/teams/{team_id}",
+        url=_league_url(season, league_id),
         params={"view": "mMatchup"},
         fantasy_filter=_NO_SCHEDULE,
     )

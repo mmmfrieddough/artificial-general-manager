@@ -9,7 +9,6 @@ import httpx
 import pytest
 from conftest import SWID, FakeClock, build_client
 from espn_fantasy.league_state import (
-    NO_MOVES,
     POOL_LIMIT,
     parse_league_state,
     parse_matchup_scores,
@@ -17,7 +16,6 @@ from espn_fantasy.league_state import (
     parse_waiver_pool,
     read_league_state,
     read_roster_entries,
-    teams_moved,
 )
 from espn_fantasy.transport import EspnUnreadableError
 
@@ -81,26 +79,8 @@ def test_the_state_leaves_out_who_owns_each_team_and_who_filed_each_move() -> No
 
     assert state.scoring_period == 14
     assert state.teams == {1: {"id": 1, "name": "John's Supreme Team", "waiverRank": 3}}
-    assert state.moves.records == {"a1": dict(MOVE)}
+    assert state.moves == {"a1": dict(MOVE)}
     assert state.pending == {"p1": {"id": "p1", "type": "TRADE_PROPOSAL", "teamId": 2}}
-
-
-def test_a_lineup_change_takes_effect_for_its_own_team_and_an_offer_for_nobody() -> (
-    None
-):
-    offer = {
-        **MOVE,
-        "id": "o1",
-        "type": "TRADE_PROPOSAL",
-        "status": "PENDING",
-        "items": [
-            {**MOVE["items"][0], "type": "TRADE", "fromTeamId": 1, "toTeamId": 2}
-        ],
-    }
-    state = parse_league_state(league(transactions=[MOVE, offer]))
-
-    assert list(state.moves.done) == ["a1"]
-    assert teams_moved(state.moves.done["a1"]) == {1}
 
 
 def test_a_period_with_no_moves_answers_without_them() -> None:
@@ -109,7 +89,7 @@ def test_a_period_with_no_moves_answers_without_them() -> None:
 
     state = parse_league_state(body)
 
-    assert (state.moves, state.pending) == (NO_MOVES, {})
+    assert (state.moves, state.pending) == ({}, {})
 
 
 @pytest.mark.parametrize(
@@ -188,23 +168,18 @@ async def test_rosters_are_read_through_the_matchup_view_without_its_schedule() 
     def answer(request: httpx.Request) -> httpx.Response:
         asked.append(request)
         roster = {"roster": {"entries": [{"playerId": 4, "lineupSlotId": 20}]}}
-        if request.url.path.endswith("/teams/2"):
-            return httpx.Response(200, json={"id": 2} | roster)
         return httpx.Response(200, json={"teams": [{"id": 1} | roster]})
 
-    http = build_client(answer, clock=FakeClock())
-    league = await read_roster_entries(http, season=2026, league_id=1)
-    team = await read_roster_entries(http, season=2026, league_id=1, team_id=2)
-
-    assert (league, team) == (
-        {1: [{"playerId": 4, "lineupSlotId": 20}]},
-        {2: [{"playerId": 4, "lineupSlotId": 20}]},
+    rosters = await read_roster_entries(
+        build_client(answer, clock=FakeClock()), season=2026, league_id=1
     )
-    for request in asked:
-        assert request.url.params.get_list("view") == ["mMatchup"]
-        assert json.loads(request.headers["X-Fantasy-Filter"]) == {
-            "schedule": {"filterMatchupPeriodIds": {"value": [0]}}
-        }
+
+    assert rosters == {1: [{"playerId": 4, "lineupSlotId": 20}]}
+    (request,) = asked
+    assert request.url.params.get_list("view") == ["mMatchup"]
+    assert json.loads(request.headers["X-Fantasy-Filter"]) == {
+        "schedule": {"filterMatchupPeriodIds": {"value": [0]}}
+    }
 
 
 def test_a_player_on_waivers_is_kept_with_when_he_clears() -> None:

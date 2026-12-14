@@ -753,13 +753,9 @@ Responsibilities:
   the draft's, with when ESPN ran each;
 - every five minutes, for the bound league, with the installation's login, read
   its settings, status, teams, transactions, and what is pending for the
-  owner's team; the rosters of the teams a move changed on the poll that
-  first sees it and the poll after; the players on its waivers once one
-  changes teams or a waiver run passes; and every roster and the waiver list
-  hourly whatever moved and in each new scoring period, keeping no login id and
-  no member's name (ADR 0127);
-- every hour, for the bound league, with the installation's login, read every
-  matchup of its season with its score and result (ADR 0127);
+  owner's team, every roster, the players on its waivers, and every matchup of
+  its season with its score and result, keeping no login id and no member's
+  name (ADR 0127);
 - every five minutes, with no login, read NFL.com's weekly injury report for
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
