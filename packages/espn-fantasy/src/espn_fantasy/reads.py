@@ -94,6 +94,20 @@ asking for the same dataset twice asks ESPN once, short enough that a lineup
 set or a claim filed a minute ago is not missed. A caller needing otherwise
 names its own."""
 
+_NO_RANKINGS = {"filterRanksForScoringPeriodIds": {"value": [99]}}
+"""A player pool filter naming a scoring period no season reaches, so that no
+player comes with his rankings, most of his record."""
+
+_ONLY_SIMULATION = json.dumps(
+    {
+        "players": {"filterIds": {"value": [0]}},
+        "schedule": {"filterMatchupPeriodIds": {"value": [0]}},
+    }
+)
+"""No player has id 0 and no matchup has period 0, which leaves the league's
+players and schedule, most of the widest view, out of a read for its
+simulation."""
+
 BEFORE_WRITE_MAX_AGE = 0.0
 """What the draft's own state is read at, since it decides whether a board
 write may go at all. ESPN has been seen opening a draft ahead of its scheduled
@@ -407,8 +421,12 @@ class SeasonState:
     scoring_period: int
 
 
-async def read_season_state(http: EspnHttpClient) -> SeasonState:
-    answer = await http.get_json(operation=SEASON_STATE, url=READS_BASE)
+async def read_season_state(
+    http: EspnHttpClient, *, max_age: float = DEFAULT_MAX_AGE
+) -> SeasonState:
+    answer = await http.get_json(
+        operation=SEASON_STATE, url=READS_BASE, max_age=max_age
+    )
     return _parsed(SEASON_STATE, answer.payload, _season_state)
 
 
@@ -480,7 +498,8 @@ async def read_template_projections(
             "filterStatsForTopScoringPeriodIds": {
                 "value": 1,
                 "additionalValue": [*weeks.values(), season_id, rest_id],
-            }
+            },
+            **_NO_RANKINGS,
         }
     }
     answer = await http.get_json(
@@ -611,6 +630,7 @@ async def read_season_simulation(
         operation=SEASON_SIMULATION,
         url=_league_url(season, league_id),
         params={"view": "allon"},
+        fantasy_filter=_ONLY_SIMULATION,
     )
 
     def parse(payload: Any) -> SeasonSimulation:
