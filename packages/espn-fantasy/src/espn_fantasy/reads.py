@@ -23,6 +23,7 @@ from .matchups import (
 )
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
 from .players import (
+    _NO_RANKINGS,
     _SOURCE_IDS,
     _SPLIT_IDS,
     Player,
@@ -93,10 +94,6 @@ DEFAULT_MAX_AGE = 60.0
 asking for the same dataset twice asks ESPN once, short enough that a lineup
 set or a claim filed a minute ago is not missed. A caller needing otherwise
 names its own."""
-
-_NO_RANKINGS = {"filterRanksForScoringPeriodIds": {"value": [99]}}
-"""A player pool filter naming a scoring period no season reaches, so that no
-player comes with his rankings, most of his record."""
 
 _ONLY_SIMULATION = json.dumps(
     {
@@ -558,7 +555,12 @@ async def read_template_season(
         url=f"{READS_BASE}/seasons/{season}/segments/0/leaguedefaults/3",
         params={"view": "kona_player_info"},
         fantasy_filter=json.dumps(
-            {"players": {"filterStatus": {"value": ["FREEAGENT", "WAIVERS", "ONTEAM"]}}}
+            {
+                "players": {
+                    "filterStatus": {"value": ["FREEAGENT", "WAIVERS", "ONTEAM"]},
+                    **_NO_RANKINGS,
+                }
+            }
         ),
         max_age=max_age,
     )
