@@ -706,6 +706,36 @@ async def read_roster(
     )
 
 
+async def read_lineup(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
+) -> Roster:
+    """One team's roster as `read_roster` gives it with no week named, through
+    the matchup view at a tenth of the bytes on the wire: the same entries,
+    each player without his ownership or draft ranks.
+
+    Where the matchup view carries no roster, as it may outside the regular
+    season, the roster view answers instead.
+    """
+    answer = await http.get_json(
+        operation=ROSTER,
+        url=f"{_league_url(season, league_id)}/teams/{team_id}",
+        params={"view": "mMatchup"},
+        max_age=max_age,
+    )
+    if not isinstance(answer.payload, dict) or "roster" not in answer.payload:
+        return await read_roster(
+            http, season=season, league_id=league_id, team_id=team_id, max_age=max_age
+        )
+    return _parsed(
+        ROSTER, answer.payload, lambda payload: parse_roster(payload, season=season)
+    )
+
+
 async def read_rosters(
     http: EspnHttpClient,
     *,

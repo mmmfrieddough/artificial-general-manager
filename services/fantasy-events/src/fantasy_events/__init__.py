@@ -26,11 +26,11 @@ from espn_fantasy import (
     check_connection,
     read_activity_until,
     read_league,
+    read_lineup,
     read_nfl_season_schedule,
     read_pending_transactions,
     read_players,
     read_recent_activity,
-    read_roster,
     read_teams,
     read_transactions,
 )
@@ -389,7 +389,7 @@ async def _watched(
     not read and who is watched is unknown."""
     where = {"season": installation.season, "league_id": installation.league_id}
     try:
-        roster = await read_roster(
+        roster = await read_lineup(
             http, **where, team_id=installation.team_id, max_age=FRESH
         )
         read = {entry.player.player_id: entry.player for entry in roster.entries}
