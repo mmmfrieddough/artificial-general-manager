@@ -70,8 +70,8 @@ _logger = logging.getLogger(__name__)
 class Wake:
     message: str
     key: str
-    """Built from the stretch of the history announced, so a retry collapses
-    onto the turn an earlier attempt started."""
+    """Built from where the stretch of the history announced starts and what is
+    said of it, so a retry collapses onto the turn an earlier attempt started."""
 
 
 type Deliver = Callable[[Wake], Awaitable[None]]
@@ -248,6 +248,7 @@ def wake_for(
                 [_report_line(one, names) for one in reports if one.row.week == week],
             )
         )
+    # Without the headings, which say when this was seen and so differ on a retry.
     said = [line for _, lines in sections for line in lines]
     digest = hashlib.sha256("\n".join(said).encode()).hexdigest()
     return Wake(
@@ -659,6 +660,7 @@ def connection_changes(
         if not refused and attempt.failure == REFUSED:
             refused = True
             changes.append((True, attempt.finished_at))
+        # The recorder keeps a scope only for a read that got past the login.
         elif refused and attempt.scope is not None and attempt.failure != REFUSED:
             refused = False
             changes.append((False, attempt.finished_at))
@@ -690,7 +692,7 @@ def _text(value: str) -> str:
 
 def _setting(path: str, value: Any) -> str:
     """A setting's value, a date as a time: ESPN keeps one in milliseconds,
-    under a key that is or ends in `date`."""
+    under a key that is `date` or ends in `Date`."""
     if value is _ABSENT:
         return "nothing"
     if isinstance(value, str):

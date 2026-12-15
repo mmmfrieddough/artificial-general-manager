@@ -88,7 +88,7 @@ def entry(player_id: int, how: str = "DRAFT", at: datetime = NOON) -> dict[str, 
 
 @dataclass
 class RecordedLeague:
-    """The league and the players as ESPN stands, which a test changes between
+    """The league and the players as ESPN has them, which a test changes between
     the recorder's polls. Each poll keeps what changed, as the recorder does."""
 
     history: SqliteHistory

@@ -84,8 +84,6 @@ def test_the_state_leaves_out_who_owns_each_team_and_who_filed_each_move() -> No
 
 
 def test_a_move_espn_s_own_job_filed_keeps_the_job_s_name() -> None:
-    # It stands where a member's login id goes, and is how a lapse is told from
-    # a withdrawal.
     lapse = {**MOVE, "id": "a2", "memberId": "TradeTaskProcessor"}
 
     state = parse_league_state(league(transactions=[{**MOVE, "memberId": SWID}, lapse]))

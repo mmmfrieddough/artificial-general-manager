@@ -132,7 +132,6 @@ def test_claims_lineup_changes_and_what_was_already_kept_wake_nothing(
         "old", "FREEAGENT", team=RIVAL, items=[item(WILSON, "ADD", source=0, to=RIVAL)]
     )
     start = league.poll()
-    # The run reviews a claim it granted, by a check scheduled after it.
     league.transactions["claim"] = record(
         "claim",
         "WAIVER",

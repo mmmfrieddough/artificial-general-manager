@@ -40,8 +40,8 @@ async def serve(
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> None:
-    """Check until the process is stopped, or `checks` times where a caller is
-    checking."""
+    """Check until the process is stopped, or `checks` times where a caller
+    limits it."""
     history: SqliteHistory | None = None
     cursors: SqliteEventCursors | None = None
     made = 0
@@ -91,8 +91,8 @@ async def _check(
     kept = None if cursor is None else history.attempt(cursor.attempt_id)
     if cursor is None or kept is None or kept.finished_at != cursor.finished_at:
         # A league's first read keeps everything already there, so a cursor
-        # starts behind one that read it whole rather than announcing that. One
-        # the history holds no such attempt for was taken in another file.
+        # starts past one that read it whole rather than announcing that. One
+        # whose attempt this history does not hold was taken in another file.
         read = history.last_attempt(source=LEAGUE, at=latest.attempt_id)
         if (
             read is not None

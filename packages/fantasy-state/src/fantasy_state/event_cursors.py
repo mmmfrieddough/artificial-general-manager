@@ -18,8 +18,8 @@ from .durable import open_durable
 class Cursor:
     attempt_id: int
     finished_at: float
-    """When the attempt finished, which tells the history it was taken in from
-    another file holding an attempt of the same id."""
+    """When the attempt finished. Another history file can hold an attempt of
+    the same id, and this tells the two apart."""
 
 
 class SqliteEventCursors:

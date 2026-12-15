@@ -89,8 +89,6 @@ def cursor(league_id: int = LEAGUE_ID) -> int | None:
 async def test_a_first_check_starts_after_what_the_history_already_holds(
     league: RecordedLeague,
 ) -> None:
-    # The league's first read keeps everything already there, and a restart
-    # that took it as news would tell the owner everything the league did.
     pickup(league, "old")
     league.poll()
     announced: list[Wake] = []
@@ -104,7 +102,7 @@ async def test_a_first_check_starts_after_what_the_history_already_holds(
 async def test_a_first_check_waits_for_a_read_of_the_league_in_full(
     league: RecordedLeague,
 ) -> None:
-    # Rosters not yet read would make every player on them arrive at once.
+    # Rosters not yet read would make every player traded onto them arrive at once.
     league.poll(failed={"rosters": "transport"})
     await check(collector([]))
     assert cursor() is None

@@ -1904,7 +1904,6 @@ async def test_a_waiver_read_that_fails_removes_nobody_from_waivers() -> None:
 
 
 async def test_a_league_read_espn_refuses_the_login_for_is_kept_as_refused() -> None:
-    """What the events service reports the stored credentials by."""
     league = League()
     league.failing = {SMALL: 401}
 

@@ -18,7 +18,7 @@ from fantasy_events.gateway import (
 pytestmark = pytest.mark.anyio
 
 OWNER = "12345"
-WAKE = Wake(message="LEAGUE ACTIVITY", key="events:2026:12345:1:2")
+WAKE = Wake(message="LEAGUE ACTIVITY", key="events:12345:1:a-digest")
 
 
 @pytest.fixture
