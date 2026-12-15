@@ -3255,6 +3255,38 @@ team's `mMatchup` and the four-view read came back `200` with the move 0.1 to
 0.3 seconds after the write, each under a new `ETag`. So did all three after
 the move was undone.
 
+### 11.20 The recorder's other reads, and what each costs a poll
+
+**Observed December 13, 2026**, between 11:55 PM and 12:10 AM EST, each read sent
+twice two seconds apart, the second with the first's `ETag` as `If-None-Match`:
+
+| Read | Wire | Decoded | Second read |
+|---|---|---|---|
+| The game's season state, `{READS}` | 0.2 KB | 0.4 KB | `304`, `Cache-Control: max-age=300` |
+| `proTeamSchedules_wl` for the season | 10.4 KB | 106 KB | `304`, `Cache-Control: max-age=300` |
+| The league template's pool as the recorder sends it, 1,068 players | 1,811 KB | 12.0 MB | a new `ETag`, as §6.2 records |
+| The same with `filterRanksForScoringPeriodIds` naming `[99]` | 1,374 KB | 5.7 MB | not sent |
+| A test league's `allon` | 1,976 KB | 12.1 MB | `200` again, under a new `ETag` |
+| The same with `players` filtered by `filterIds` naming `[0]` and `schedule` by `filterMatchupPeriodIds` naming `[0]` | 226 KB | 1.76 MB | `200` again |
+
+The trimmed template named the same 1,068 players as the whole one read a
+second before it, each with the same `fullName`, `proTeamId`,
+`defaultPositionId`, `eligibleSlots`, `injuryStatus`, `lastNewsDate`,
+`ownership`, and `stats`, and an empty `rankings`. The trimmed `allon` carried
+`scheduleSimulations` byte for byte as the whole one did, 5.6 KB of `currentResults` and `draftDayResults`. Of what remains,
+`positionAgainstOpponent` is 1.54 MB decoded, and no filter reaches it: a
+league read's filter knows four keys, which an unknown one draws out with `400`:
+
+```json
+{"messages":["Invalid parameter for 'LeagueFilterParams'."],"cause":"Unrecognized field \"notAFilter\" (class com.espn.fantasy.lm.filter.LeagueApiFilter$LeagueFilterParams), not marked as ignorable (4 known properties: \"players\", \"transactions\", \"communication\", \"schedule\"])\n at [Source: REDACTED (`StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` disabled); line: 1, column: 17] (through reference chain: com.espn.fantasy.lm.filter.LeagueApiFilter$LeagueFilterParams[\"notAFilter\"])"}
+```
+
+An unknown key inside `players` is ignored instead, so the player filter's own
+keys cannot be drawn out the same way. A `communication` filter keeping one topic
+took `allon` down by 6 KB more. `mStandings` carries each team's
+`currentSimulationResults`, a division chance, a mode record, a playoff chance,
+and a rank, but not the simulation runs `scheduleSimulations` holds.
+
 ### 11.21 The events service's reads, and one team's roster without its records
 
 **Observed December 14, 2026**, a little after midnight EST, against a test

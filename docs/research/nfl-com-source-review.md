@@ -117,6 +117,11 @@ week's first practice report, that is the previous week's final filing served
 for the coming week, which fits what Tuesday reads in weeks 5 and 6 of 2026
 returned. That window itself was not captured.
 
+**Observed** December 13, 2026: a reached week's page, week 14's, weighed 75.6 KB
+on the wire and 386 KB decoded, with `Cache-Control: public, max-age=5` and no
+`ETag` or `Last-Modified`, so every read of it is the whole page. A week not yet
+reached costs only its `302`.
+
 ### 3.2 Row shape
 
 **Observed**, structural excerpt from the 2025 `REG1` page, one row, reduced to

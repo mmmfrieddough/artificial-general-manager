@@ -422,6 +422,16 @@ each game's list every five minutes through the 13 games of week 14's Sunday.
   edited after ESPN first listed them.
 - No copy read carried an older newest `modified` stamp than one read before it.
 
+**Observed December 13, 2026, at 11:58 PM EST:** a finished game's whole list,
+189 plays read with `limit=500`, weighed 39.7 KB on the wire and 824 KB decoded,
+with `Cache-Control: max-age=600, stale-while-revalidate=7200` and no `ETag` or
+`Last-Modified`, so a second read cannot be made conditional. Neither the game's
+event nor its competition resource carries a stamp of its own beyond the
+kickoff's `date`: the newest `modified` is in the list alone. Without a `limit`
+the list answers 25 plays a page. The same night the site API's `/scoreboard`
+for one week weighed 22 KB on the wire and 255 to 275 KB decoded, with no
+`ETag` or `Last-Modified` and a `max-age` of 4 to 7 seconds.
+
 ## 4. Player news
 
 ```

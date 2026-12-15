@@ -38,6 +38,7 @@ from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
     EspnUnreadableError,
+    ReadCache,
 )
 from fantasy_data import (
     COVERED,
@@ -149,6 +150,7 @@ class Clients:
     anonymous: EspnHttpClient
     logged_in: EspnHttpClient
     league: EspnHttpClient
+    public: EspnHttpClient
     pages: PageClient
     forecasts_read: dict[int, ForecastRead] = field(default_factory=dict)
     """Each game's latest forecast read, given to the history again every poll
@@ -176,15 +178,26 @@ def _logged_in() -> EspnHttpClient:
     return EspnHttpClient(credentials=read_credentials)
 
 
-def _league() -> EspnHttpClient:
-    # Through the installation's cache, so each read goes with the ETag of its
-    # last answer and costs nothing on the wire while unchanged.
+def _cache() -> ReadCache | None:
+    """The installation's cache, through which a read goes with the ETag of its
+    last answer and costs nothing on the wire while unchanged. Without it the
+    reads still go, unconditionally."""
     try:
-        cache = open_espn_cache()
+        return open_espn_cache()
     except (UnknownSchema, OSError, sqlite3.Error) as failure:
         _logger.warning("read cache unopened", extra={"detail": repr(failure)})
-        cache = None
-    return EspnHttpClient(credentials=read_credentials, cache=cache)
+        return None
+
+
+def _league() -> EspnHttpClient:
+    return EspnHttpClient(credentials=read_credentials, cache=_cache())
+
+
+def _public() -> EspnHttpClient:
+    # Several sources read the season and the NFL's schedule every poll, and
+    # through the cache they share one copy of each, among themselves and with
+    # the installation's other processes.
+    return EspnHttpClient(credentials=None, cache=_cache())
 
 
 def _pages() -> PageClient:
@@ -199,13 +212,14 @@ async def serve(
     anonymous: Callable[[], EspnHttpClient] = _anonymous,
     logged_in: Callable[[], EspnHttpClient] = _logged_in,
     league: Callable[[], EspnHttpClient] = _league,
+    public: Callable[[], EspnHttpClient] = _public,
     pages: Callable[[], PageClient] = _pages,
     polls: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Poll until the process is stopped, or `polls` times where a caller is
     checking."""
-    clients = Clients(anonymous(), logged_in(), league(), pages())
+    clients = Clients(anonymous(), logged_in(), league(), public(), pages())
     history: SqliteHistory | None = None
     # Polls since each source's last attempt, taken from the history once it
     # opens so that a restart keeps each source's pace.
@@ -241,6 +255,7 @@ async def serve(
         await clients.anonymous.aclose()
         await clients.logged_in.aclose()
         await clients.league.aclose()
+        await clients.public.aclose()
         await clients.pages.aclose()
         if history is not None:
             history.close()
@@ -319,11 +334,10 @@ def _failure(failure: Exception) -> str:
 
 
 async def _read_template(clients: Clients) -> Reading:
-    reads = clients.anonymous
-    state = await read_season_state(reads)
+    state = await read_season_state(clients.public)
     season = state.season
     template = await read_template_projections(
-        reads, season=season, first_week=state.scoring_period
+        clients.anonymous, season=season, first_week=state.scoring_period
     )
     splits: dict[tuple[Split, int | None], Mapping[int, ProjectionLine]] = {
         **{(WEEK, week): lines for week, lines in template.weeks.items()},
@@ -497,8 +511,8 @@ async def _games(
     """The season, the time now, and each game kicking off later than `after`
     seconds from now and no later than `until`, by its id, with its week and
     kickoff. Not due with none."""
-    state = await read_season_state(clients.anonymous)
-    schedule = await read_nfl_season_schedule(clients.anonymous, season=state.season)
+    state = await read_season_state(clients.public)
+    schedule = await read_nfl_season_schedule(clients.public, season=state.season)
     now = time.time()
     games = {
         game.game_id: (game.scoring_period, kickoff)

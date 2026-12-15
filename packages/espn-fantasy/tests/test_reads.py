@@ -260,6 +260,10 @@ async def test_the_season_simulation_comes_back_run_by_run_as_espn_sent_it() -> 
         await http.aclose()
 
     assert seen[0].url.params.get_list("view") == ["allon"]
+    assert json.loads(seen[0].headers["X-Fantasy-Filter"]) == {
+        "players": {"filterIds": {"value": [0]}},
+        "schedule": {"filterMatchupPeriodIds": {"value": [0]}},
+    }
     assert "/seasons/2026/segments/0/leagues/9998887" in seen[0].url.path
     assert simulated == SeasonSimulation(
         current=SimulationRun(run_at=1796546437.04, teams={1: leader, 2: trailer}),
