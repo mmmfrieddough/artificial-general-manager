@@ -321,6 +321,8 @@ class FilingChange:
     club: str
     """NFL.com's abbreviation for the club."""
 
+    seen_at: float
+
     before: Mapping[str, list[str]] | None
     """The filing this one replaced, and nothing where the club had filed
     nothing for the week."""
@@ -670,15 +672,17 @@ class SqliteHistory:
             FilingChange(
                 week,
                 club,
+                seen_at,
                 None if before is None else json.loads(before),
                 None if filing is None else json.loads(filing),
             )
-            for week, club, before, filing in self._connection.execute(
-                "SELECT r.week, r.club, (SELECT e.filing FROM injury_reports e"
+            for week, club, seen_at, before, filing in self._connection.execute(
+                "SELECT r.week, r.club, a.finished_at, (SELECT e.filing"
+                "  FROM injury_reports e"
                 "  WHERE e.season = r.season AND e.week = r.week AND e.club = r.club"
                 "  AND e.attempt_id < r.attempt_id"
                 "  ORDER BY e.attempt_id DESC, e.rowid DESC LIMIT 1), r.filing"
-                " FROM injury_reports r"
+                " FROM injury_reports r JOIN attempts a ON a.id = r.attempt_id"
                 " WHERE r.season = ? AND r.attempt_id > ? AND r.attempt_id <= ?"
                 " ORDER BY r.attempt_id, r.rowid",
                 (season, after, until),

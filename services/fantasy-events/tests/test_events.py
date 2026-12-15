@@ -346,6 +346,34 @@ def test_the_deciding_vote_is_the_veto(league: RecordedLeague) -> None:
     ]
 
 
+def test_each_vote_is_counted_as_it_was_cast(league: RecordedLeague) -> None:
+    league.settings["tradeSettings"] = {"vetoVotesRequired": 3}
+    under_review(league)
+    start = league.poll()
+    veto(league, "v1", OWNER, 20)
+    veto(league, "v2", OTHER, 21)
+    under_review(league, vetoed_by=(OWNER, OTHER))
+    league.poll()
+
+    assert [line.split("votes needed")[0][-7:] for line in told(league, start)[1:]] == [
+        "1 of 3 ",
+        "2 of 3 ",
+    ]
+
+
+def test_a_vote_short_of_the_threshold_on_a_trade_that_left_review_says_nothing(
+    league: RecordedLeague,
+) -> None:
+    # The rosters were not read, so whether it executed is not known yet.
+    under_review(league)
+    start = league.poll()
+    veto(league, "v1", OWNER, 20)
+    del league.pending["t1"]
+    league.poll(failed={"rosters": "transport"})
+
+    assert nothing_told(league, start)
+
+
 def test_a_trade_that_left_review_with_its_players_moved_executed(
     league: RecordedLeague,
 ) -> None:
@@ -455,8 +483,8 @@ def test_a_watched_player_s_status_moving_is_announced_from_what_it_was(
 
     assert told(league, start) == [
         f"PLAYER STATUS (ESPN), seen {SEEN_AT}.",
-        f"{WILSON_NAMED}: active → questionable",
-        f"{WILSON_NAMED}: questionable → no designation",
+        f"Mon 2026-12-14 17:15 UTC {WILSON_NAMED}: active → questionable",
+        f"Mon 2026-12-14 17:20 UTC {WILSON_NAMED}: questionable → no designation",
     ]
 
 
@@ -483,8 +511,8 @@ def test_both_sides_of_the_owner_s_trades_and_their_claim_s_target_are_watched(
     league.template()
 
     assert told(league, start)[1:] == [
-        f"{WILSON_NAMED}: active → out",
-        f"{ROBINSON_NAMED}: no designation → out",
+        f"Mon 2026-12-14 17:15 UTC {WILSON_NAMED}: active → out",
+        f"Mon 2026-12-14 17:15 UTC {ROBINSON_NAMED}: no designation → out",
     ]
 
 
@@ -527,20 +555,19 @@ def test_a_watched_player_s_first_row_of_a_week_and_each_change_are_announced(
     first = league.report(15, "NYJ", filed(LIMITED))
     league.report(15, "NYJ", filed(DID_NOT, "Questionable"))
 
+    changed = (
+        f"Mon 2026-12-14 17:20 UTC {WILSON_NAMED}: limited practice, no designation"
+        f' → did not practice, questionable ("{REPORTED}")'
+    )
     assert told(league, start) == [
         f"INJURY REPORT (NFL.com), week 15, seen {SEEN_AT}.",
-        f'{WILSON_NAMED}: limited practice, no designation ("{REPORTED}")',
         (
-            f"{WILSON_NAMED}: limited practice, no designation"
-            f' → did not practice, questionable ("{REPORTED}")'
+            f"Mon 2026-12-14 17:15 UTC {WILSON_NAMED}: limited practice,"
+            f' no designation ("{REPORTED}")'
         ),
+        changed,
     ]
-    assert told(league, first)[1:] == [
-        (
-            f"{WILSON_NAMED}: limited practice, no designation"
-            f' → did not practice, questionable ("{REPORTED}")'
-        ),
-    ]
+    assert told(league, first)[1:] == [changed]
 
 
 def test_a_filing_that_changed_only_for_others_or_left_the_player_out_says_nothing(
@@ -559,18 +586,18 @@ def test_a_filing_that_changed_only_for_others_or_left_the_player_out_says_nothi
     assert nothing_told(league, start)
 
 
-def test_a_refusal_is_said_once_and_its_end_at_the_next_read_that_succeeds(
+def test_a_refusal_is_said_once_and_its_end_at_the_next_read_past_the_login(
     league: RecordedLeague,
 ) -> None:
     start = league.poll()
     refused = league.refused()
     league.refused()
-    # The login worked, but the read did not succeed whole.
+    # The login worked, though a part of the read failed.
     league.poll(failed={"waivers": "transport"})
     league.poll()
 
     restored = (
-        "Mon 2026-12-14 17:30 UTC ESPN opens the league with the stored"
+        "Mon 2026-12-14 17:25 UTC ESPN opens the league with the stored"
         " credentials again."
     )
     assert told(league, start) == [

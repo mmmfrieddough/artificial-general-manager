@@ -5,6 +5,7 @@ A message carries everything about each change it names, with the names and ids
 the tools take, and nothing about the league beyond that.
 """
 
+import hashlib
 import json
 import logging
 from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
@@ -110,6 +111,7 @@ class Executed:
 @dataclass(frozen=True, slots=True)
 class StatusChange:
     player_id: int
+    seen_at: float
     before: str | None
     after: str | None
     """ESPN's token, or nothing where it published none."""
@@ -118,6 +120,7 @@ class StatusChange:
 @dataclass(frozen=True, slots=True)
 class ReportChange:
     player_id: int
+    seen_at: float
     row: WeeklyInjuryReport
     earlier: WeeklyInjuryReport | None
     """The player's row in the filing this one replaced, and nothing where it
@@ -141,8 +144,9 @@ class League:
     offers: list[Transaction]
     ended: tuple[OfferEnded, ...]
     accepted: list[Transaction]
-    votes: list[tuple[Transaction, Transaction]]
-    """Each veto vote, with the trade still under review it was cast against."""
+    votes: list[tuple[Transaction, Transaction, int]]
+    """Each veto vote, with the trade still under review it was cast against
+    and how many teams had voted to veto it once it was cast."""
 
     vetoed: list[tuple[Transaction, Transaction]]
     """Each trade a veto ended, after the vote that decided it."""
@@ -160,7 +164,8 @@ class League:
             *self.offers,
             *(one.record for one in self.ended),
             *self.accepted,
-            *(trade for _, trade in (*self.votes, *self.vetoed)),
+            *(trade for _, trade, _ in self.votes),
+            *(trade for _, trade in self.vetoed),
         ]
         return {
             *(item.player_id for record in records for item in record.items),
@@ -222,27 +227,42 @@ def wake_for(
         veto_votes_required=league.veto_votes_required,
     )
     seen = _when(seen_at)
-    lines = []
+    sections: list[tuple[str, list[str]]] = []
     if connection:
-        lines += [
-            f"ESPN CONNECTION, seen {seen}.",
-            *(_connection_line(refused, at) for refused, at in connection),
-        ]
+        sections.append(
+            (
+                f"ESPN CONNECTION, seen {seen}.",
+                [_connection_line(refused, at) for refused, at in connection],
+            )
+        )
     if league:
-        lines += [f"LEAGUE ACTIVITY, seen {seen}.", *_league_lines(league, names)]
+        sections.append(
+            (f"LEAGUE ACTIVITY, seen {seen}.", _league_lines(league, names))
+        )
     if statuses:
-        lines += [
-            f"PLAYER STATUS (ESPN), seen {seen}.",
-            *(_status_line(one, names) for one in statuses),
-        ]
+        sections.append(
+            (
+                f"PLAYER STATUS (ESPN), seen {seen}.",
+                [_status_line(one, names) for one in statuses],
+            )
+        )
     for week in sorted({one.row.week for one in reports}):
-        lines += [
-            f"INJURY REPORT (NFL.com), week {week}, seen {seen}.",
-            *(_report_line(one, names) for one in reports if one.row.week == week),
-        ]
+        sections.append(
+            (
+                f"INJURY REPORT (NFL.com), week {week}, seen {seen}.",
+                [_report_line(one, names) for one in reports if one.row.week == week],
+            )
+        )
+    said = [line for _, lines in sections for line in lines]
+    digest = hashlib.sha256("\n".join(said).encode()).hexdigest()
     return Wake(
-        message="\n".join([*lines, CLOSING]),
-        key=f"events:{season}:{installation.league_id}:{after}:{until}",
+        message="\n".join(
+            [
+                *(line for heading, lines in sections for line in (heading, *lines)),
+                CLOSING,
+            ]
+        ),
+        key=f"events:{installation.league_id}:{after}:{digest}",
     )
 
 
@@ -282,18 +302,21 @@ def league_changes(
         )
     }
     rosters = state("roster", until)
+    settings = state("settings", until).get(0)
+    before = state("settings", after).get(0)
+    required = (settings or {}).get("tradeSettings", {}).get("vetoVotesRequired")
+    votes = tallied(filed, reviewing_before)
     executed, vetoed = trade_ends(
         {
             key: record
             for key, record in reviewing_before.items()
             if key not in reviewing
         },
-        filed,
+        votes,
+        required=required,
         before=state("roster", after),
         after=rosters,
     )
-    settings = state("settings", until).get(0)
-    before = state("settings", after).get(0)
     return League(
         moves=[
             record
@@ -314,10 +337,9 @@ def league_changes(
             record for key, record in reviewing.items() if key not in reviewing_before
         ],
         votes=[
-            (vote, reviewing[vote.related_transaction_id])
-            for vote in filed
-            if vote.stage == TRADE_VETO_VOTE
-            and vote.related_transaction_id in reviewing
+            (vote, reviewing[vote.related_transaction_id], count)
+            for vote, count in votes
+            if vote.related_transaction_id in reviewing
         ],
         vetoed=vetoed,
         executed=executed,
@@ -332,9 +354,7 @@ def league_changes(
             key: str(record.get("name", "")).strip()
             for key, record in state("team", until).items()
         },
-        veto_votes_required=(settings or {})
-        .get("tradeSettings", {})
-        .get("vetoVotesRequired"),
+        veto_votes_required=required,
     )
 
 
@@ -384,20 +404,48 @@ def offers_ended(
     return tuple(sorted(ended, key=lambda one: one.record.proposed_at))
 
 
+def tallied(
+    filed: Iterable[Transaction], reviewing: Mapping[str, Transaction]
+) -> list[tuple[Transaction, int]]:
+    """Each veto vote among `filed`, oldest first, with how many teams had
+    voted to veto its trade once it was cast, counting from the trade's tally
+    in `reviewing`. A team's latest vote is the one that counts, so one voting
+    again is not counted twice."""
+    voters: dict[str | None, set[int]] = {}
+    counted: list[tuple[Transaction, int]] = []
+    for vote in filed:
+        if vote.stage != TRADE_VETO_VOTE:
+            continue
+        trade = reviewing.get(vote.related_transaction_id or "")
+        teams = voters.setdefault(
+            vote.related_transaction_id,
+            set()
+            if trade is None
+            else {
+                team for team, answer in trade.team_responses.items() if answer == VETO
+            },
+        )
+        teams.add(vote.team_id)
+        counted.append((vote, len(teams)))
+    return counted
+
+
 def trade_ends(
     ended: Mapping[str, Transaction],
-    filed: Iterable[Transaction],
+    votes: Iterable[tuple[Transaction, int]],
     *,
+    required: int | None,
     before: Mapping[int, Any],
     after: Mapping[int, Any],
 ) -> tuple[list[Executed], list[tuple[Transaction, Transaction]]]:
     """The trades executed between two readings of the rosters, and the trades
-    no longer under review that a veto vote among `filed` ended, with the vote
-    that decided each.
+    no longer under review whose veto votes reached the number `required`, with
+    the vote that decided each.
 
     Every team's roster says which of its players arrived by trade, so a trade
     between two other teams is seen executing too, review or not. One left
-    review without either is left unsaid.
+    review without either is left unsaid: a read of the rosters that failed
+    would otherwise tell an execution as a veto.
     """
     held = {
         entry["playerId"]: team for team, entries in before.items() for entry in entries
@@ -409,10 +457,11 @@ def trade_ends(
         if entry.get("acquisitionType") == TRADED
         and held.get(entry["playerId"]) != team
     }
-    votes: dict[str, Transaction] = {}
-    for vote in filed:
-        if vote.stage == TRADE_VETO_VOTE and vote.related_transaction_id is not None:
-            votes[vote.related_transaction_id] = vote
+    deciding = {
+        vote.related_transaction_id: vote
+        for vote, count in votes
+        if required is not None and count >= required
+    }
     executed: list[Executed] = []
     vetoed: list[tuple[Transaction, Transaction]] = []
     for key, trade in ended.items():
@@ -423,8 +472,8 @@ def trade_ends(
         ):
             at = max(arrived.pop(item.player_id)[1] or 0 for item in moved)
             executed.append(Executed(_instant(at), trade.items))
-        elif key in votes:
-            vetoed.append((votes[key], trade))
+        elif key in deciding:
+            vetoed.append((deciding[key], trade))
     # What remains moved in a trade nothing here saw under review, and players
     # ESPN moved together share the time it stamped on each.
     together: dict[int | None, list[TransactionItem]] = {}
@@ -535,7 +584,10 @@ def status_changes(
         ):
             changes.append(
                 StatusChange(
-                    change.player_id, status[change.player_id], change.injury_status
+                    change.player_id,
+                    change.seen_at,
+                    status[change.player_id],
+                    change.injury_status,
                 )
             )
         status[change.player_id] = change.injury_status
@@ -589,7 +641,7 @@ def report_changes(
                 row.participation,
                 row.designation,
             ):
-                changes.append(ReportChange(player_id, row, earlier))
+                changes.append(ReportChange(player_id, filing.seen_at, row, earlier))
     return changes
 
 
@@ -615,8 +667,8 @@ def connection_changes(
 ) -> list[tuple[bool, float]]:
     """Each time ESPN began or stopped refusing the stored credentials, after
     attempt `after` and up to `until`, as whether it now refuses them and when
-    the league read showed it. A refusal is ended only by a read that
-    succeeded."""
+    the league read showed it. A refusal ends at the first read that got past
+    the login, whatever came of the rest of it."""
     last = history.last_attempt(source=LEAGUE, at=after)
     refused = last is not None and last.failure == REFUSED
     changes: list[tuple[bool, float]] = []
@@ -624,7 +676,7 @@ def connection_changes(
         if not refused and attempt.failure == REFUSED:
             refused = True
             changes.append((True, attempt.finished_at))
-        elif refused and attempt.outcome == "read":
+        elif refused and attempt.scope is not None and attempt.failure != REFUSED:
             refused = False
             changes.append((False, attempt.finished_at))
     return changes
@@ -679,8 +731,8 @@ def _league_lines(league: League, names: Names) -> list[str]:
             for record in league.accepted
         ),
         *(
-            (vote.proposed_at, _vote_line(vote, trade, names))
-            for vote, trade in league.votes
+            (vote.proposed_at, _vote_line(vote, trade, count, names))
+            for vote, trade, count in league.votes
         ),
         *(
             (vote.proposed_at, _vetoed_line(vote, trade, names))
@@ -732,7 +784,7 @@ def _vetoed_line(vote: Transaction, trade: Transaction, names: Names) -> str:
 
 def _status_line(change: StatusChange, names: Names) -> str:
     return (
-        f"{_player(names, change.player_id)}:"
+        f"{_when(change.seen_at)} {_player(names, change.player_id)}:"
         f" {_designation(change.before)} → {_designation(change.after)}"
     )
 
@@ -759,8 +811,7 @@ def _offer_line(offer: OfferEnded, names: Names) -> str:
     )
 
 
-def _vote_line(vote: Transaction, trade: Transaction, names: Names) -> str:
-    votes = sum(answer == VETO for answer in trade.team_responses.values())
+def _vote_line(vote: Transaction, trade: Transaction, votes: int, names: Names) -> str:
     required = (
         ""
         if names.veto_votes_required is None
@@ -801,7 +852,7 @@ def _report_line(change: ReportChange, names: Names) -> str:
     if change.earlier is not None:
         said = f"{_report_words(change.earlier)} → {said}"
     reason = "" if row.injury is None else f" ({_text(row.injury)})"
-    return f"{_player(names, change.player_id)}: {said}{reason}"
+    return f"{_when(change.seen_at)} {_player(names, change.player_id)}: {said}{reason}"
 
 
 _PRACTICE_WORDS = {

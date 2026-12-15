@@ -86,9 +86,15 @@ async def _check(
     if latest is None:
         return
     cursor = cursors.cursor(**league)
-    if cursor is None:
+    if (
+        cursor is None
+        or latest < cursor
+        or not history.league_state(**league, kind="settings", at=cursor)
+    ):
         # A league's first read keeps everything already there, so a cursor
-        # starts behind one that read it whole rather than announcing that.
+        # starts behind one that read it whole rather than announcing that. One
+        # the history holds no reading of the league at was left in a history
+        # file since replaced.
         read = history.last_attempt(source=LEAGUE, at=latest)
         if (
             read is not None
@@ -97,7 +103,7 @@ async def _check(
         ):
             cursors.advance(**league, attempt_id=latest)
         return
-    if latest <= cursor:
+    if latest == cursor:
         return
     wake = wake_for(history, installation, after=cursor, until=latest, seen_at=now)
     if wake is None or await _delivered(wake, deliver):

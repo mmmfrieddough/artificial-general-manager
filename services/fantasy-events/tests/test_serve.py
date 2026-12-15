@@ -171,6 +171,54 @@ async def test_a_restart_says_nothing_already_delivered_and_all_that_came_since(
     assert wake.message.count("dropped") == 1
 
 
+def replace_history(league: RecordedLeague, state: Path) -> RecordedLeague:
+    """Another history file put in place of the one the cursor was kept on, as
+    restoring a backup does."""
+    league.history.close()
+    for suffix in ("", "-wal", "-shm"):
+        (state / f"history.sqlite3{suffix}").unlink(missing_ok=True)
+    return RecordedLeague(open_history())
+
+
+async def test_a_history_put_in_place_of_the_cursor_s_is_not_announced_whole(
+    league: RecordedLeague, tmp_path: Path
+) -> None:
+    league.poll()
+    await check(collector([]))
+    restored = replace_history(league, tmp_path)
+    # Another installation's, longer, and holding nothing of this league.
+    for _ in range(3):
+        restored.template()
+    pickup(restored, "old")
+    restored.poll()
+    announced: list[Wake] = []
+
+    await check(collector(announced))
+
+    assert announced == []
+    assert cursor() == restored.latest()
+
+
+async def test_a_history_shorter_than_the_cursor_starts_it_again(
+    league: RecordedLeague, tmp_path: Path
+) -> None:
+    for _ in range(3):
+        league.template()
+    league.poll()
+    await check(collector([]))
+    restored = replace_history(league, tmp_path)
+    restored.poll()
+    await check(collector([]))
+    pickup(restored, "new")
+    restored.poll()
+    announced: list[Wake] = []
+
+    await check(collector(announced))
+
+    [wake] = announced
+    assert "added" in wake.message
+
+
 async def test_rebinding_to_another_league_starts_after_what_it_already_holds(
     league: RecordedLeague,
 ) -> None:

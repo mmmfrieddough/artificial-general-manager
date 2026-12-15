@@ -297,11 +297,11 @@ def test_reads_each_filing_kept_with_the_one_it_replaced(tmp_path: Path) -> None
     filed(3.0, "KC", {"name": row})
 
     assert log.filing_changes(season=2026, after=1, until=3) == (
-        FilingChange(15, "DAL", None, {"name": row}),
-        FilingChange(15, "KC", None, {"name": row}),
+        FilingChange(15, "DAL", 2.0, None, {"name": row}),
+        FilingChange(15, "KC", 3.0, None, {"name": row}),
     )
     assert log.filing_changes(season=2026, after=2, until=3) == (
-        FilingChange(15, "KC", None, {"name": row}),
+        FilingChange(15, "KC", 3.0, None, {"name": row}),
     )
 
 

@@ -337,7 +337,11 @@ _gateway kind subject:
         history = open_history(readonly=True)
         try:
             latest = history.latest_attempt() or 0
-            polls = history.attempts(source=LEAGUE, after=0, until=latest)
+            polls = [
+                poll
+                for poll in history.attempts(source=LEAGUE, after=0, until=latest)
+                if (poll.scope or {}).get("league_id") == installation.league_id
+            ]
             if not polls:
                 sys.exit("the recorder has not read the test league yet")
             # Never from before the league's first read, which keeps everything
