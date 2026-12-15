@@ -130,6 +130,16 @@ does the talking. What it keeps is a failure alert to the owner: a one-shot
 whose command fails is disabled rather than retried, and nothing else would say
 so.
 
+The Gateway reaches Telegram over IPv4 on any host that has it. Telegram's Bot
+API address over IPv6 drops most new connections, and the loss is inside
+Telegram's network rather than the host's. The release keeps the resolver's
+order, which puts IPv6 first on a host that has it, and moves to the next
+address only after 300 ms. `channels.telegram.network` sets `dnsResultOrder` to
+`ipv4first` and turns `autoSelectFamily` off, so the one address tried is IPv4.
+With only `autoSelectFamily` off, that one address would be the IPv6 one. The
+cost is that an IPv4 outage is no longer bridged over IPv6, a path that would
+mostly drop the connection anyway.
+
 ## How the conversation reads
 
 Five values decide what the owner actually sees, and each is set because the

@@ -34,6 +34,8 @@ last_run_availability_time   1796968638   (05:57:18 UTC)
 update_interval_seconds      3600
 ```
 
+On December 13, 2026, a model's `meta.json` carried an `ETag` and a `Last-Modified`, and a second read sent with both came back `304`.
+
 At Tottenham Hotspur Stadium, `ecmwf_ifs`, `ecmwf_ifs025` and `ukmo_global_deterministic_10km` gave every variable above and have run metadata at the same path, each running every six hours; `gfs_seamless` and `icon_global` gave the variables and have none.
 
 **From Open-Meteo's documentation:**

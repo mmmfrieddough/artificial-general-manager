@@ -257,6 +257,10 @@
       "linkPreview": false,
       "richMessages": true,
       "errorPolicy": "once",
+      "network": {
+        "autoSelectFamily": false,
+        "dnsResultOrder": "ipv4first"
+      },
       "commands": {
         "native": false
       },

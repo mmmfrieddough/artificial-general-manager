@@ -582,8 +582,8 @@ async def run(
     cache: ReadCache | None = None,
 ) -> list[float]:
     """Serve `polls` polls, calling `between` with each poll's number before
-    the next, and returning each wait between them. `cache` is what the league's
-    reads go through."""
+    the next, and returning each wait between them. `cache` is what the
+    `league` and `public` clients read through."""
     waited: list[float] = []
 
     async def sleep(seconds: float) -> None:
@@ -594,6 +594,7 @@ async def run(
         anonymous=connect(espn),
         logged_in=connect(espn, read_credentials),
         league=connect(espn, read_credentials, cache),
+        public=connect(espn, None, cache),
         pages=pages(nfl or Nfl(), meteo, core),
         polls=polls,
         sleep=sleep,
@@ -721,7 +722,8 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
                     f"10{YEAR}",
                     f"12{YEAR}",
                 ],
-            }
+            },
+            "filterRanksForScoringPeriodIds": {"value": [99]},
         }
     }
 
@@ -802,7 +804,12 @@ async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
     monkeypatch.setattr(
         fantasy_recorder,
         "serve",
-        lambda: serve(anonymous=connect(espn), pages=pages(Nfl()), sleep=sleep),
+        lambda: serve(
+            anonymous=connect(espn),
+            public=connect(espn),
+            pages=pages(Nfl()),
+            sleep=sleep,
+        ),
     )
     stopping = asyncio.ensure_future(fantasy_recorder._until_stopped())
     await polled.wait()
@@ -1362,6 +1369,19 @@ async def test_a_site_missing_from_the_venue_table_is_named_rather_than_read(
     assert rows("forecasts", "game_id, venue_id, model") == [(501, 99999, None)]
     assert scopes()[0]["unknown_venues"] == [99999]
     assert ("venue without coordinates", None) in warnings(caplog)
+
+
+async def test_the_sources_share_one_read_of_the_season_and_the_schedule(
+    tmp_path: Path,
+) -> None:
+    """The template, the injury report, the weather, and the plays all ask."""
+    espn = Espn(week=14, templates=[{"players": []}])
+
+    await run(
+        espn, cache=open_read_cache(tmp_path / "cache.sqlite3", source=CACHE_SOURCE)
+    )
+
+    assert (len(espn.to(GAME_PATH)), len(espn.to(SCHEDULE_PATH))) == (1, 1)
 
 
 async def test_with_no_game_ahead_the_weather_is_not_due() -> None:

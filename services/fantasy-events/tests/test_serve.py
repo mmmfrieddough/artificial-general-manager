@@ -239,7 +239,7 @@ def league(
                     )
                 ),
             )
-        if "mRoster" in views:
+        if "mMatchup" in views:
             entries = [
                 {
                     "lineupSlotId": 20,
@@ -789,7 +789,7 @@ async def test_a_quiet_poll_reads_only_what_its_events_use() -> None:
         "mTransactions2",
         "mSettings",
         "mPendingTransactions",
-        "mRoster",
+        "mMatchup",
         # The NFL's schedule, which says the week the injury report is for.
         "proTeamSchedules_wl",
     }

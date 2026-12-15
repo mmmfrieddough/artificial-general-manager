@@ -8,6 +8,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .players import _NO_RANKINGS
 from .reads import _league_url, _parsed
 from .transport import EspnHttpClient
 
@@ -188,11 +189,10 @@ async def read_waiver_pool(
                     "limit": POOL_LIMIT,
                     # ESPN refuses a limit with no order.
                     "sortPercOwned": {"sortPriority": 1, "sortAsc": False},
-                    # A season and a scoring period ESPN holds nothing for, so
-                    # that a player comes without his stats, which change while
-                    # his game is played, or his rankings, most of his record.
+                    # A season ESPN holds no stats for, so that a player comes
+                    # without his stats, which change while his game is played.
                     "filterStatsForExternalIds": {"value": [1999]},
-                    "filterRanksForScoringPeriodIds": {"value": [99]},
+                    **_NO_RANKINGS,
                 }
             }
         ),

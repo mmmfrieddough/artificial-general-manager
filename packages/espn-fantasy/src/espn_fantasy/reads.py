@@ -23,6 +23,7 @@ from .matchups import (
 )
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
 from .players import (
+    _NO_RANKINGS,
     _SOURCE_IDS,
     _SPLIT_IDS,
     Player,
@@ -93,6 +94,16 @@ DEFAULT_MAX_AGE = 60.0
 asking for the same dataset twice asks ESPN once, short enough that a lineup
 set or a claim filed a minute ago is not missed. A caller needing otherwise
 names its own."""
+
+_ONLY_SIMULATION = json.dumps(
+    {
+        "players": {"filterIds": {"value": [0]}},
+        "schedule": {"filterMatchupPeriodIds": {"value": [0]}},
+    }
+)
+"""No player has id 0 and no matchup has period 0, which leaves the league's
+players and schedule, most of the widest view, out of a read for its
+simulation."""
 
 BEFORE_WRITE_MAX_AGE = 0.0
 """What the draft's own state is read at, since it decides whether a board
@@ -407,8 +418,12 @@ class SeasonState:
     scoring_period: int
 
 
-async def read_season_state(http: EspnHttpClient) -> SeasonState:
-    answer = await http.get_json(operation=SEASON_STATE, url=READS_BASE)
+async def read_season_state(
+    http: EspnHttpClient, *, max_age: float = DEFAULT_MAX_AGE
+) -> SeasonState:
+    answer = await http.get_json(
+        operation=SEASON_STATE, url=READS_BASE, max_age=max_age
+    )
     return _parsed(SEASON_STATE, answer.payload, _season_state)
 
 
@@ -480,7 +495,8 @@ async def read_template_projections(
             "filterStatsForTopScoringPeriodIds": {
                 "value": 1,
                 "additionalValue": [*weeks.values(), season_id, rest_id],
-            }
+            },
+            **_NO_RANKINGS,
         }
     }
     answer = await http.get_json(
@@ -539,7 +555,12 @@ async def read_template_season(
         url=f"{READS_BASE}/seasons/{season}/segments/0/leaguedefaults/3",
         params={"view": "kona_player_info"},
         fantasy_filter=json.dumps(
-            {"players": {"filterStatus": {"value": ["FREEAGENT", "WAIVERS", "ONTEAM"]}}}
+            {
+                "players": {
+                    "filterStatus": {"value": ["FREEAGENT", "WAIVERS", "ONTEAM"]},
+                    **_NO_RANKINGS,
+                }
+            }
         ),
         max_age=max_age,
     )
@@ -611,6 +632,7 @@ async def read_season_simulation(
         operation=SEASON_SIMULATION,
         url=_league_url(season, league_id),
         params={"view": "allon"},
+        fantasy_filter=_ONLY_SIMULATION,
     )
 
     def parse(payload: Any) -> SeasonSimulation:
@@ -683,6 +705,36 @@ async def read_roster(
         lambda payload: parse_roster(
             payload, season=season, scoring_period=scoring_period
         ),
+    )
+
+
+async def read_lineup(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
+) -> Roster:
+    """One team's roster as `read_roster` gives it with no week named, through
+    the matchup view at a tenth of the bytes on the wire: the same entries,
+    each player without his ownership or draft ranks.
+
+    Where the matchup view carries no roster, as it may outside the regular
+    season, the roster view answers instead.
+    """
+    answer = await http.get_json(
+        operation=ROSTER,
+        url=f"{_league_url(season, league_id)}/teams/{team_id}",
+        params={"view": "mMatchup"},
+        max_age=max_age,
+    )
+    if not isinstance(answer.payload, dict) or "roster" not in answer.payload:
+        return await read_roster(
+            http, season=season, league_id=league_id, team_id=team_id, max_age=max_age
+        )
+    return _parsed(
+        ROSTER, answer.payload, lambda payload: parse_roster(payload, season=season)
     )
 
 
