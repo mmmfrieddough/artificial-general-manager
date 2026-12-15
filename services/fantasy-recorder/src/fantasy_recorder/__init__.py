@@ -36,6 +36,7 @@ from espn_fantasy.league_state import (
 )
 from espn_fantasy.transport import (
     EspnHttpClient,
+    EspnStatusError,
     EspnTransportError,
     EspnUnreadableError,
     ReadCache,
@@ -65,6 +66,7 @@ from fantasy_state import (
     MATCHUPS,
     PLAYS,
     POLL_INTERVAL,
+    REFUSED,
     REST_OF_SEASON,
     SEASON,
     SIMULATION,
@@ -326,6 +328,8 @@ async def _attempt(
 
 
 def _failure(failure: Exception) -> str:
+    if isinstance(failure, EspnStatusError) and failure.status_code == 401:
+        return REFUSED
     if isinstance(failure, EspnUnreadableError | SourceUnreadableError | Unreadable):
         return "unreadable"
     if isinstance(failure, EspnTransportError | SourceError):
@@ -344,11 +348,24 @@ async def _read_template(clients: Clients) -> Reading:
         (SEASON, None): template.season,
         (REST_OF_SEASON, None): template.rest_of_season,
     }
+    failed: dict[str, Exception] = {}
+    clubs: tuple[Fact, ...] = ()
+    try:
+        schedule = await read_nfl_season_schedule(clients.public, season=season)
+    except PART_FAILURES as failure:
+        failed["pro teams"] = failure
+    else:
+        clubs = tuple(
+            Fact("pro_teams", (season, team_id), (team.abbrev,))
+            for team_id, team in schedule.teams.items()
+        )
     return Reading(
         season=season,
         scope={"first_week": state.scoring_period},
         entries=len(template.players),
+        failed=failed,
         facts=(
+            *clubs,
             *(
                 Fact(
                     "projections",

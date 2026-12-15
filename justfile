@@ -220,9 +220,10 @@ reference:
     {{ agm_load_test_credentials }}
     exec "{{ justfile_directory() }}/.venv/bin/fantasy-reference"
 
-# The service keys a repeat on the moves it names, so the same ones again within
-# minutes answer with the earlier turn rather than starting another.
-# Deliver this checkout's test league's latest moves to the agent this checkout is running, as the events service would.
+# The service keys a repeat on the stretch of the history it covers, so the same
+# polls again within minutes answer with the earlier turn rather than starting
+# another.
+# Deliver what the recorder kept over its latest polls of this checkout's test league to the agent this checkout is running, as the events service would.
 event count="1": (_gateway "event" count)
 
 [private]
@@ -322,28 +323,33 @@ _gateway kind subject:
     "$python" - "{{ subject }}" <<'DELIVER'
     import asyncio
     import sys
+    from datetime import UTC, datetime
 
-    from espn_fantasy import read_recent_activity
-    from fantasy_events import open_connection, wake_for
-    from fantasy_events.events import unannounced
+    from fantasy_events.events import wake_for
     from fantasy_events.gateway import configured_delivery
-    from fantasy_state import read_installation
+    from fantasy_state import LEAGUE, open_history, read_installation
 
 
     async def main(count: int) -> None:
         if count < 1:
             sys.exit("give a count of one or more")
         installation = read_installation()
-        where = {"season": installation.season, "league_id": installation.league_id}
-        http = open_connection()
+        history = open_history(readonly=True)
         try:
-            feed = await read_recent_activity(http, **where)
-            changes = unannounced(feed, set())[-count:]
-            if not changes:
-                sys.exit("the test league's feed holds no move the service announces")
-            wake = await wake_for(http, changes, **where)
+            latest = history.latest_attempt() or 0
+            polls = history.attempts(source=LEAGUE, after=0, until=latest)
+            if not polls:
+                sys.exit("the recorder has not read the test league yet")
+            # Never from before the league's first read, which keeps everything
+            # already there.
+            start = polls[max(len(polls) - count - 1, 0)].attempt_id
+            wake = wake_for(
+                history, installation, after=start, until=latest, seen_at=datetime.now(UTC)
+            )
         finally:
-            await http.aclose()
+            history.close()
+        if wake is None:
+            sys.exit("those polls kept nothing the service announces")
         await configured_delivery()(wake)
         print(wake.message)
 

@@ -25,7 +25,7 @@ them."""
 
 TEMPLATE = "template"
 """The source reading ESPN's PPR league template, with no login: every
-player's projections, details and ownership."""
+player's projections, details and ownership, and the NFL's clubs."""
 
 SIMULATION = "simulation"
 """The source reading ESPN's simulation of the bound league's season, with the
@@ -67,6 +67,9 @@ REST_OF_SEASON: Split = "rest_of_season"
 type Outcome = Literal["read", "not_due", "failed"]
 """`not_due` is a source with nothing to read yet, such as the injury report
 out of season."""
+
+REFUSED = "refused"
+"""The failure of an attempt ESPN refused the installation's login for."""
 
 MIGRATIONS = (
     (
@@ -199,6 +202,17 @@ MIGRATIONS = (
             ON league_state (season, league_id, kind, id, attempt_id)
         """,
     ),
+    (
+        """
+        CREATE TABLE pro_teams (
+            attempt_id  INTEGER NOT NULL,
+            season      INTEGER NOT NULL,
+            pro_team_id INTEGER NOT NULL,
+            abbrev      TEXT
+        )
+        """,
+        "CREATE INDEX pro_teams_team ON pro_teams (season, pro_team_id, attempt_id)",
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -220,6 +234,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "forecasts": (("season", "game_id"), ("venue_id", "model", "forecast")),
     "plays": (("season", "game_id", "play_id"), ("play", "lines")),
     "league_state": (("season", "league_id", "kind", "id"), ("record",)),
+    "pro_teams": (("season", "pro_team_id"), ("abbrev",)),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
@@ -290,6 +305,50 @@ class PlayerChange:
     seen_at: float
     position_id: int | None
     injury_status: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class PlayerDetails:
+    name: str | None
+    pro_team_id: int | None
+    position_id: int | None
+    injury_status: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class FilingChange:
+    week: int
+    club: str
+    """NFL.com's abbreviation for the club."""
+
+    before: Mapping[str, list[str]] | None
+    """The filing this one replaced, and nothing where the club had filed
+    nothing for the week."""
+
+    after: Mapping[str, list[str]] | None
+
+
+@dataclass(frozen=True, slots=True)
+class Attempt:
+    attempt_id: int
+    finished_at: float
+    outcome: Outcome
+    failure: str | None
+    scope: Mapping[str, Any] | None
+
+
+_ATTEMPT = "id, finished_at, outcome, failure, scope"
+
+
+def _attempt(row: tuple[Any, ...]) -> Attempt:
+    attempt_id, finished_at, outcome, failure, scope = row
+    return Attempt(
+        attempt_id,
+        finished_at,
+        outcome,
+        failure,
+        None if scope is None else json.loads(scope),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -507,10 +566,15 @@ class SqliteHistory:
         )
 
     def player_changes(
-        self, *, season: int, player_ids: Iterable[int]
+        self,
+        *,
+        season: int,
+        player_ids: Iterable[int],
+        after: int = 0,
+        until: int | None = None,
     ) -> tuple[PlayerChange, ...]:
-        """Each change kept for these players' details this season, oldest
-        first."""
+        """Each change kept for these players' details this season, after
+        attempt `after` and up to `until` where one is given, oldest first."""
         wanted = sorted(set(player_ids))
         marks = ", ".join("?" * len(wanted))
         return tuple(
@@ -520,10 +584,134 @@ class SqliteHistory:
                 " p.injury_status"
                 " FROM players p JOIN attempts a ON a.id = p.attempt_id"
                 f" WHERE p.season = ? AND p.player_id IN ({marks})"
+                " AND p.attempt_id > ? AND p.attempt_id <= COALESCE(?, p.attempt_id)"
                 " ORDER BY p.attempt_id, p.rowid",
-                (season, *wanted),
+                (season, *wanted, after, until),
             )
         )
+
+    def players_at(
+        self, *, season: int, player_ids: Iterable[int], at: int
+    ) -> dict[int, PlayerDetails]:
+        """These players' details as they stood at attempt `at`, by player,
+        leaving out any with none kept by then."""
+        wanted = sorted(set(player_ids))
+        marks = ", ".join("?" * len(wanted))
+        return {
+            player_id: PlayerDetails(*details)
+            for player_id, *details in self._connection.execute(
+                "SELECT p.player_id, p.name, p.pro_team_id, p.position_id,"
+                " p.injury_status FROM players p"
+                " JOIN (SELECT player_id, MAX(attempt_id) AS kept FROM players"
+                f"  WHERE season = ? AND player_id IN ({marks}) AND attempt_id <= ?"
+                "  GROUP BY player_id) latest"
+                " ON latest.player_id = p.player_id AND latest.kept = p.attempt_id"
+                " WHERE p.season = ?",
+                (season, *wanted, at, season),
+            )
+        }
+
+    def pro_teams(self, *, season: int) -> dict[int, str]:
+        """Each NFL club's abbreviation this season, by ESPN's id for it."""
+        return {
+            pro_team_id: abbrev
+            for pro_team_id, abbrev in self._connection.execute(
+                "SELECT pro_team_id, abbrev FROM pro_teams WHERE season = ?"
+                " ORDER BY attempt_id, rowid",
+                (season,),
+            )
+            if abbrev is not None
+        }
+
+    def league_state(
+        self, *, season: int, league_id: int, kind: str, at: int
+    ) -> dict[Any, Any]:
+        """Each record of one kind as it stood at attempt `at`, by its id,
+        leaving out those removed by then."""
+        return {
+            key: json.loads(record)
+            for key, record in self._connection.execute(
+                "SELECT l.id, l.record FROM league_state l"
+                " JOIN (SELECT id, MAX(attempt_id) AS kept FROM league_state"
+                "  WHERE season = ? AND league_id = ? AND kind = ? AND attempt_id <= ?"
+                "  GROUP BY id) latest"
+                " ON latest.id = l.id AND latest.kept = l.attempt_id"
+                " WHERE l.season = ? AND l.league_id = ? AND l.kind = ?",
+                (season, league_id, kind, at, season, league_id, kind),
+            )
+            if record is not None
+        }
+
+    def league_state_added(
+        self, *, season: int, league_id: int, kind: str, after: int, until: int
+    ) -> dict[Any, Any]:
+        """Each record of one kind kept for the first time after attempt
+        `after` and up to `until`, by its id, oldest first."""
+        return {
+            key: json.loads(record)
+            for key, record in self._connection.execute(
+                "SELECT l.id, l.record FROM league_state l"
+                " WHERE l.season = ? AND l.league_id = ? AND l.kind = ?"
+                " AND l.attempt_id > ? AND l.attempt_id <= ? AND l.record IS NOT NULL"
+                " AND NOT EXISTS (SELECT 1 FROM league_state e"
+                "  WHERE e.season = l.season AND e.league_id = l.league_id"
+                "  AND e.kind = l.kind AND e.id = l.id AND e.attempt_id < l.attempt_id)"
+                " ORDER BY l.attempt_id, l.rowid",
+                (season, league_id, kind, after, until),
+            )
+        }
+
+    def filing_changes(
+        self, *, season: int, after: int, until: int
+    ) -> tuple[FilingChange, ...]:
+        """Each club's injury report filing kept after attempt `after` and up
+        to `until`, oldest first, with the one it replaced."""
+        return tuple(
+            FilingChange(
+                week,
+                club,
+                None if before is None else json.loads(before),
+                None if filing is None else json.loads(filing),
+            )
+            for week, club, before, filing in self._connection.execute(
+                "SELECT r.week, r.club, (SELECT e.filing FROM injury_reports e"
+                "  WHERE e.season = r.season AND e.week = r.week AND e.club = r.club"
+                "  AND e.attempt_id < r.attempt_id"
+                "  ORDER BY e.attempt_id DESC, e.rowid DESC LIMIT 1), r.filing"
+                " FROM injury_reports r"
+                " WHERE r.season = ? AND r.attempt_id > ? AND r.attempt_id <= ?"
+                " ORDER BY r.attempt_id, r.rowid",
+                (season, after, until),
+            )
+        )
+
+    def latest_attempt(self) -> int | None:
+        """The latest attempt any source has made."""
+        latest: int | None = self._connection.execute(
+            "SELECT MAX(id) FROM attempts"
+        ).fetchone()[0]
+        return latest
+
+    def attempts(self, *, source: str, after: int, until: int) -> tuple[Attempt, ...]:
+        """The source's attempts after attempt `after` and up to `until`, oldest
+        first."""
+        return tuple(
+            _attempt(row)
+            for row in self._connection.execute(
+                f"SELECT {_ATTEMPT} FROM attempts"
+                " WHERE source = ? AND id > ? AND id <= ? ORDER BY id",
+                (source, after, until),
+            )
+        )
+
+    def last_attempt(self, *, source: str, at: int) -> Attempt | None:
+        """The source's latest attempt at or before attempt `at`."""
+        row = self._connection.execute(
+            f"SELECT {_ATTEMPT} FROM attempts"
+            " WHERE source = ? AND id <= ? ORDER BY id DESC LIMIT 1",
+            (source, at),
+        ).fetchone()
+        return None if row is None else _attempt(row)
 
     def simulation_changes(
         self, *, season: int, league_id: int, team_ids: Iterable[int]

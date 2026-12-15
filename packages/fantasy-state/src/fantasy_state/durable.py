@@ -10,8 +10,9 @@ from pathlib import Path
 from .store import open_database
 
 MIGRATIONS = (
-    # Empty, but counted: a file's schema version is how many entries it has
-    # applied, so removing one would read every file written since as newer.
+    # An empty entry is a retired table's, and still counted: a file's schema
+    # version is how many entries it has applied, so removing one would read
+    # every file written since as newer.
     (),
     (
         """
@@ -26,25 +27,7 @@ MIGRATIONS = (
         ) WITHOUT ROWID
         """,
     ),
-    (
-        # Both key on a source name this schema does not enumerate, so a source
-        # the service starts reading needs no migration of its own.
-        """
-        CREATE TABLE event_sources (
-            source         TEXT NOT NULL,
-            established_at REAL NOT NULL,
-            PRIMARY KEY (source)
-        ) WITHOUT ROWID
-        """,
-        """
-        CREATE TABLE event_checkpoints (
-            source      TEXT NOT NULL,
-            subject     TEXT NOT NULL,
-            recorded_at REAL NOT NULL,
-            PRIMARY KEY (source, subject)
-        ) WITHOUT ROWID
-        """,
-    ),
+    (),
     (
         """
         CREATE TABLE projection_snapshots (
@@ -58,6 +41,16 @@ MIGRATIONS = (
         """,
     ),
     ("DROP TABLE projection_snapshots",),
+    (
+        """
+        CREATE TABLE event_cursors (
+            season     INTEGER NOT NULL,
+            league_id  INTEGER NOT NULL,
+            attempt_id INTEGER NOT NULL,
+            PRIMARY KEY (season, league_id)
+        ) WITHOUT ROWID
+        """,
+    ),
 )
 
 

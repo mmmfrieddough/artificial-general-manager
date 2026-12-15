@@ -121,16 +121,16 @@ a message that arrives over Telegram passes through the plugin's cookie
 install, so ESPN cookies sent this way are not installed.
 
 An event reaches that conversation the way the events service delivers one,
-naming the latest move in this checkout's test league, or the latest few given
-a count:
+naming what the recorder kept over its latest poll of this checkout's test
+league, or over its latest few given a count:
 
 ```console
 just event
 just event 3
 ```
 
-It prints the message it delivered. The service keys a repeat on the moves the
-message names, so the same ones again within a few minutes answer with the
+It prints the message it delivered. The service keys a repeat on the polls the
+message covers, so the same ones again within a few minutes answer with the
 earlier turn rather than starting another.
 
 Telegram is off unless the run asks for it, because every checkout on a machine

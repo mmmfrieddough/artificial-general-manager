@@ -700,11 +700,12 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
         (YEAR, 10, '{"percentChange":0.02,"percentOwned":99.6,"percentStarted":97.1}'),
         (YEAR, 11, None),
     ]
-    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"first_week": 17}', 2, 12)]
+    assert rows("pro_teams", "season, pro_team_id, abbrev") == [(YEAR, 6, "Dal")]
+    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"first_week": 17}', 2, 13)]
     # Every row from one read shares its attempt, which dates them all.
     assert {
         attempt
-        for table in ("projections", "players", "ownership")
+        for table in ("projections", "players", "ownership", "pro_teams")
         for (attempt,) in rows(table, "attempt_id")
     } == {1}
     [template] = espn.to(TEMPLATE_PATH)
@@ -762,7 +763,7 @@ async def test_only_what_changed_is_kept_again() -> None:
         (first, 11),
         (third, 10),
     ]
-    assert [changed for *_, changed in attempts(TEMPLATE)] == [10, 0, 3]
+    assert [changed for *_, changed in attempts(TEMPLATE)] == [11, 0, 3]
 
 
 async def test_a_failed_read_is_kept_and_the_loop_goes_on(
@@ -786,6 +787,22 @@ async def test_a_failed_read_is_kept_and_the_loop_goes_on(
         ("read", None),
     ]
     assert (10, WEEK, '{"53":4.0}') in rows("projections", "player_id, split, stats")
+
+
+async def test_a_schedule_that_cannot_be_read_costs_the_projections_nothing() -> None:
+    espn = Espn(
+        week=18,
+        templates=[{"players": [player(10, stat(f"11{YEAR}18", {"53": 4.0}))]}],
+        games={"settings": {}},
+    )
+    await run(espn)
+
+    assert [
+        (outcome, failure, json.loads(scope).get("failed"))
+        for outcome, failure, _, scope, *_ in attempts(TEMPLATE)
+    ] == [("failed", "unreadable", {"pro teams": "unreadable"})]
+    assert (10, WEEK, '{"53":4.0}') in rows("projections", "player_id, split, stats")
+    assert rows("pro_teams", "pro_team_id") == []
 
 
 async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
@@ -1884,6 +1901,23 @@ async def test_a_waiver_read_that_fails_removes_nobody_from_waivers() -> None:
     assert [
         (attempt, key, record is None) for attempt, key, record in league_kept("waiver")
     ] == [(first, 301, False)]
+
+
+async def test_a_league_read_espn_refuses_the_login_for_is_kept_as_refused() -> None:
+    """What the events service reports the stored credentials by."""
+    league = League()
+    league.failing = {SMALL: 401}
+
+    def answering(poll: int) -> None:
+        league.failing = {SMALL: 503}
+
+    espn = bound(league, polls=2)
+    await run(espn, polls=2, between=answering)
+
+    assert [(outcome, failure) for outcome, failure, *_ in attempts(LEAGUE_SOURCE)] == [
+        ("failed", "refused"),
+        ("failed", "transport"),
+    ]
 
 
 async def test_a_roster_read_that_fails_costs_the_rest_nothing() -> None:

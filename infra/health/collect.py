@@ -21,7 +21,6 @@ from pathlib import Path
 from typing import Any
 
 from espn_fantasy.transport import CACHE_SOURCE
-from fantasy_events import POLL_INTERVAL
 from fantasy_recorder import SERVICE as RECORDER
 from fantasy_recorder import SOURCES as RECORDER_SOURCES
 from fantasy_state import POLL_INTERVAL as RECORDER_POLL_INTERVAL
@@ -48,9 +47,10 @@ in the runtime's scheduler."""
 DISK_ALARM = 0.90
 """Fraction of the filesystem in use past which the owner is paged."""
 
-STALE_AFTER = 6 * POLL_INTERVAL
+STALE_AFTER = 6 * RECORDER_POLL_INTERVAL
 """Seconds without a successful ESPN read past which a bound installation is
-failing to work: six polls lost in a row rather than one slow one."""
+failing to work: six of the recorder's polls lost in a row rather than one slow
+one."""
 
 UNRECORDED_AFTER = 6 * RECORDER_POLL_INTERVAL
 """Seconds without a recorded attempt past which the recorder has stopped
@@ -607,7 +607,7 @@ def failures(facts: Facts) -> list[str]:
         if age > STALE_AFTER:
             reasons.append(
                 f"no ESPN read has succeeded in {_duration(age)}: check"
-                " fantasy-events on the host, and if ESPN refuses the credential"
+                " fantasy-recorder on the host, and if ESPN refuses the credential"
                 " pair, hand the assistant fresh cookies through owner_setup"
             )
     reasons.extend(recorder_failures(facts))

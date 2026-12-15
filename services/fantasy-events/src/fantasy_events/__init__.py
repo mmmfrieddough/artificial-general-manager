@@ -1,491 +1,107 @@
 """The Fantasy Events service.
 
-It polls the league, notices what changed, and hands a message saying so to
-whatever will carry it to the agent.
+It reads what the recorder kept since it last looked, notices what wakes the
+agent, and hands a message saying so to whatever will carry it to the agent.
 """
 
 import asyncio
 import logging
 import sqlite3
-from collections.abc import (
-    Awaitable,
-    Callable,
-    Collection,
-    Container,
-    Iterable,
-    Mapping,
-    Sequence,
-)
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
-from espn_fantasy import (
-    NFL_SCHEDULE_MAX_AGE,
-    ActivityTopic,
-    Player,
-    Transaction,
-    check_connection,
-    read_activity_until,
-    read_league,
-    read_lineup,
-    read_nfl_season_schedule,
-    read_pending_transactions,
-    read_players,
-    read_recent_activity,
-    read_teams,
-    read_transactions,
-    trades_under_review,
-)
-from espn_fantasy.transport import (
-    EspnHttpClient,
-    EspnStatusError,
-    EspnTransportError,
-)
-from fantasy_data import (
-    FINAL_WEEK,
-    PageClient,
-    SourceError,
-    open_shared_client,
-    read_weekly_report,
-)
 from fantasy_state import (
-    Installation,
+    LEAGUE,
     NotConfigured,
-    SqliteEventCheckpoints,
+    SqliteEventCursors,
+    SqliteHistory,
     UnknownSchema,
-    open_checkpoints,
-    open_espn_cache,
-    read_credentials,
+    open_cursors,
+    open_history,
     read_installation,
 )
 from fantasy_telemetry import configure, log_file
 
-from .cadence import in_season, latest_check, report_week
-from .events import (
-    CREDENTIALS,
-    FEED,
-    INJURY_REPORT,
-    OFFERS,
-    REPORT_CHECKS,
-    SETTINGS,
-    STATUS,
-    VOTES,
-    Change,
-    Deliver,
-    Names,
-    OfferEnded,
-    ReportChange,
-    StatusChange,
-    VoteCast,
-    Wake,
-    compose,
-    connection_wake,
-    credentials_change,
-    named_players,
-    offers_ended,
-    passed_over,
-    report_changes,
-    settings_messages,
-    status_changes,
-    unannounced,
-    veto_votes,
-    vote_subject,
-    watched_before,
-    watched_in,
-)
+from .events import Deliver, Wake, wake_for
 from .gateway import SERVICE, DeliveryFailed, configured_delivery
 
-POLL_INTERVAL = 300.0
-"""Seconds between polls. ESPN stamps a waiver run to the millisecond, so this
-has to catch a transition rather than be timed to one."""
-
-FRESH = 0.0
-
-KINDS = (
-    FEED,
-    SETTINGS,
-    OFFERS,
-    VOTES,
-    CREDENTIALS,
-    STATUS,
-    INJURY_REPORT,
-    REPORT_CHECKS,
-)
+CHECK_INTERVAL = 15.0
+"""Seconds between looks at the history, which costs a query: an event waits
+on the recorder's poll that sees it rather than on this."""
 
 _logger = logging.getLogger(__name__)
 
 
-def open_connection() -> EspnHttpClient:
-    return EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
-
-
 async def serve(
     *,
-    connect: Callable[[], EspnHttpClient] = open_connection,
     deliver: Deliver,
-    polls: int | None = None,
+    checks: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-    pages: Callable[[], PageClient] = open_shared_client,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> None:
-    """Poll until the process is stopped, or `polls` times where a caller is
+    """Check until the process is stopped, or `checks` times where a caller is
     checking."""
-    http: EspnHttpClient | None = None
-    football: PageClient | None = None
-    checkpoints: SqliteEventCheckpoints | None = None
-    attempts = 0
+    history: SqliteHistory | None = None
+    cursors: SqliteEventCursors | None = None
+    made = 0
     try:
         while True:
             try:
-                # Here rather than before the loop, because a state file this
-                # build cannot open would otherwise take the process with it.
-                if http is None:
-                    http = connect()
-                if football is None:
-                    football = pages()
-                if checkpoints is None:
-                    checkpoints = open_checkpoints()
-                await _poll(http, football, deliver, checkpoints, now=now())
+                # Here rather than before the loop, because a file this build
+                # cannot open would otherwise take the process with it.
+                if history is None:
+                    history = open_history(readonly=True)
+                if cursors is None:
+                    cursors = open_cursors()
+                await _check(history, cursors, deliver, now=now())
             except NotConfigured as absent:
                 _logger.info(
                     "waiting for an installation", extra={"detail": absent.detail}
                 )
-            except (
-                EspnTransportError,
-                OSError,
-                UnknownSchema,
-                sqlite3.Error,
-            ) as failure:
-                # systemd stops restarting a unit that keeps failing, so a
-                # poll lost to one of these must not take the process with it.
-                _logger.warning("poll failed", extra={"detail": str(failure)})
-            attempts += 1
-            if polls is not None and attempts >= polls:
+            except (OSError, UnknownSchema, sqlite3.Error) as failure:
+                # systemd stops restarting a unit that keeps failing, so a check
+                # lost to one of these must not take the process with it.
+                _logger.warning("check failed", extra={"detail": str(failure)})
+            made += 1
+            if checks is not None and made >= checks:
                 return
-            await sleep(POLL_INTERVAL)
+            await sleep(CHECK_INTERVAL)
     finally:
-        if http is not None:
-            await http.aclose()
-        if football is not None:
-            await football.aclose()
-        if checkpoints is not None:
-            checkpoints.close()
+        if history is not None:
+            history.close()
+        if cursors is not None:
+            cursors.close()
 
 
-def checkpoint_source(kind: str, installation: Installation) -> str:
-    """The checkpoint name for one league's source of `kind`.
-
-    The league and season are in the name because the subjects underneath it
-    are one league's. Rebinding the installation would otherwise find the
-    source established and every subject in the new league unseen, and
-    announce the whole of its recent activity.
-    """
-    return f"{kind}:{installation.season}:{installation.league_id}"
-
-
-async def _poll(
-    http: EspnHttpClient,
-    football: PageClient,
+async def _check(
+    history: SqliteHistory,
+    cursors: SqliteEventCursors,
     deliver: Deliver,
-    checkpoints: SqliteEventCheckpoints,
     *,
     now: datetime,
 ) -> None:
     installation = read_installation()
-    sources = {kind: checkpoint_source(kind, installation) for kind in KINDS}
-    where = {"season": installation.season, "league_id": installation.league_id}
-    credentials = checkpoints.delivered(sources[CREDENTIALS])
-    try:
-        changes, quiet = await _feed_changes(http, checkpoints, sources, **where)
-    except EspnStatusError as failure:
-        refused = credentials_change(credentials, refused=True)
-        if failure.status_code == 401 and refused is not None:
-            # The feed's 401 has an error type of its own that is not known to
-            # mean a stale pair, so the league read decides.
-            checked = await check_connection(
-                http,
-                **where,
-                swid=read_credentials().swid,
-                expected_team_id=installation.team_id,
-            )
-            if checked.health == "invalid":
-                refusal = connection_wake(
-                    refused, seen_at=datetime.now(UTC), detail=checked.detail
-                )
-                if await _delivered(refusal, deliver):
-                    checkpoints.record(sources[CREDENTIALS], refused)
-        raise
-    restored = credentials_change(credentials, refused=False)
-    ended, votes, pending = await _transaction_changes(
-        http, checkpoints, sources, installation
-    )
-    watched = await _watched(http, installation, pending)
-    statuses: tuple[StatusChange, ...] = ()
-    reports: tuple[ReportChange, ...] = ()
-    report_check: str | None = None
-    if watched is not None:
-        players, ids = watched
-        seen = checkpoints.delivered(sources[STATUS])
-        statuses, readings = status_changes(players, seen, watched=ids)
-        # These readings announce nothing, so they are kept whatever delivery
-        # does.
-        for subject in readings:
-            checkpoints.record(sources[STATUS], subject)
-        reports, report_check = await _report_changes(
-            http,
-            football,
-            checkpoints,
-            sources,
-            installation,
-            players,
-            watched=ids,
-            seen_status=seen,
-            now=now,
-        )
-
-    wake: Wake | None = None
-    if changes or ended or votes or statuses or reports:
-        wake = await wake_for(
-            http,
-            changes,
-            ended,
-            votes,
-            statuses,
-            reports,
-            reviewing=trades_under_review(pending or ()),
-            credentials=restored,
-            report_check=report_check,
-            **where,
-        )
-    elif restored is not None:
-        wake = connection_wake(restored, seen_at=datetime.now(UTC))
-    if wake is not None:
-        if not await _delivered(wake, deliver):
-            # Quiet messages are held back with the changes: one recorded ahead
-            # of an undelivered change would stop the next read's paging short
-            # of it.
-            quiet = ()
-        else:
-            for kind, subjects in wake.subjects.items():
-                for subject in subjects:
-                    checkpoints.record(sources[kind], subject)
-    for subject in quiet:
-        checkpoints.record(sources[FEED], subject)
-
-
-async def _feed_changes(
-    http: EspnHttpClient,
-    checkpoints: SqliteEventCheckpoints,
-    sources: Mapping[str, str],
-    *,
-    season: int,
-    league_id: int,
-) -> tuple[tuple[Change, ...], tuple[str, ...]]:
-    """The feed's unannounced changes, and the messages that wake nothing.
-
-    Settings are checkpointed under a source of their own, established the
-    first time the feed is read for them. A feed source established without one
-    takes the settings already in the feed as known rather than as news.
-    """
-    if not checkpoints.established(sources[FEED]):
-        feed = await read_recent_activity(
-            http, season=season, league_id=league_id, max_age=FRESH
-        )
-        checkpoints.establish(
-            sources[FEED],
-            (message.message_id for topic in feed for message in topic.messages),
-        )
-        checkpoints.establish(sources[SETTINGS], settings_messages(feed))
-        return (), ()
-    seen = checkpoints.delivered(sources[FEED]) | checkpoints.delivered(
-        sources[SETTINGS]
-    )
-    feed = await _unread(http, seen, season=season, league_id=league_id)
-    if not checkpoints.established(sources[SETTINGS]):
-        known = settings_messages(feed)
-        checkpoints.establish(sources[SETTINGS], known)
-        seen.update(known)
-    return unannounced(feed, seen), passed_over(feed, seen)
-
-
-async def _transaction_changes(
-    http: EspnHttpClient,
-    checkpoints: SqliteEventCheckpoints,
-    sources: Mapping[str, str],
-    installation: Installation,
-) -> tuple[
-    tuple[OfferEnded, ...], tuple[VoteCast, ...], tuple[Transaction, ...] | None
-]:
-    """The owner's offers that ended, the veto votes cast, and what is pending,
-    from the two transaction views, or none of them where those views could not
-    be read: the feed's own changes go out whatever they do."""
-    try:
-        return await _read_transaction_changes(http, checkpoints, sources, installation)
-    except EspnTransportError as failure:
-        _logger.warning("transaction views unread", extra={"detail": str(failure)})
-        return (), (), None
-
-
-async def _read_transaction_changes(
-    http: EspnHttpClient,
-    checkpoints: SqliteEventCheckpoints,
-    sources: Mapping[str, str],
-    installation: Installation,
-) -> tuple[tuple[OfferEnded, ...], tuple[VoteCast, ...], tuple[Transaction, ...]]:
-    where = {"season": installation.season, "league_id": installation.league_id}
-    league = await read_league(http, **where, max_age=FRESH)
-    # The history answers for one scoring period, and an ending filed just
-    # before the week turned over is in the one that has closed.
-    periods = range(
-        max(league.first_scoring_period, league.current_scoring_period - 1),
-        league.current_scoring_period + 1,
-    )
-    history = [
-        record
-        for period in periods
-        for record in await read_transactions(
-            http, **where, scoring_period=period, max_age=FRESH
-        )
-    ]
-    ended: tuple[OfferEnded, ...] = ()
-    if not checkpoints.established(sources[OFFERS]):
-        checkpoints.establish(
-            sources[OFFERS], (record.transaction_id for record in history)
-        )
-    else:
-        ended = offers_ended(
-            history,
-            checkpoints.delivered(sources[OFFERS]),
-            team_id=installation.team_id,
-        )
-
-    pending = await read_pending_transactions(
-        http,
-        season=installation.season,
-        league_id=installation.league_id,
-        max_age=FRESH,
-    )
-    reviewing = trades_under_review(pending)
-    votes: tuple[VoteCast, ...] = ()
-    if not checkpoints.established(sources[VOTES]):
-        checkpoints.establish(
-            sources[VOTES],
-            (
-                vote_subject(one.record, one.team_id)
-                for one in veto_votes(reviewing, ())
-            ),
-        )
-    else:
-        votes = veto_votes(reviewing, checkpoints.delivered(sources[VOTES]))
-    return ended, votes, pending
-
-
-async def _watched(
-    http: EspnHttpClient,
-    installation: Installation,
-    pending: tuple[Transaction, ...] | None,
-) -> tuple[tuple[Player, ...], Collection[int] | None] | None:
-    """The watched players as read now, and who is watched, or nothing where
-    they could not be read. Without `pending`, the players it would add are
-    not read and who is watched is unknown."""
-    where = {"season": installation.season, "league_id": installation.league_id}
-    try:
-        roster = await read_lineup(
-            http, **where, team_id=installation.team_id, max_age=FRESH
-        )
-        read = {entry.player.player_id: entry.player for entry in roster.entries}
-        others = watched_in(pending or (), team_id=installation.team_id) - read.keys()
-        if others:
-            league = await read_league(http, **where)
-            found = await read_players(
-                http,
-                season=installation.season,
-                league_id=installation.league_id,
-                scoring_period=league.current_scoring_period,
-                player_ids=sorted(others),
-                max_age=FRESH,
-            )
-            read |= {player.player_id: player for player in found.players}
-    except EspnTransportError as failure:
-        _logger.warning("player status unread", extra={"detail": str(failure)})
-        return None
-    return tuple(read.values()), None if pending is None else read.keys() | others
-
-
-async def _report_changes(
-    http: EspnHttpClient,
-    football: PageClient,
-    checkpoints: SqliteEventCheckpoints,
-    sources: Mapping[str, str],
-    installation: Installation,
-    players: Iterable[Player],
-    *,
-    watched: Collection[int] | None,
-    seen_status: Iterable[str],
-    now: datetime,
-) -> tuple[tuple[ReportChange, ...], str | None]:
-    """The watched players' changes on the weekly injury report, and the check
-    that found them, where the latest scheduled check has not been made.
-
-    A check that announces nothing is recorded here, and so is one the page
-    refused, which the next check makes up for. One that announces something
-    is recorded with what it announced, so a refused delivery is offered again
-    from the page this check fetched.
-    """
-    check = latest_check(now)
-    made = check.isoformat()
-    if made in checkpoints.delivered(sources[REPORT_CHECKS]):
-        return (), None
-    try:
-        schedule = await read_nfl_season_schedule(
-            http, season=installation.season, max_age=NFL_SCHEDULE_MAX_AGE
-        )
-    except EspnTransportError as failure:
-        _logger.warning("injury report unscheduled", extra={"detail": str(failure)})
-        return (), None
-    week = report_week(now, schedule)
-    changes: tuple[ReportChange, ...] = ()
-    if in_season(check, schedule) and week is not None and week <= FINAL_WEEK:
-        try:
-            report = await read_weekly_report(
-                football,
-                season=installation.season,
-                week=week,
-                observed_at=now,
-                max_age=(now - check).total_seconds(),
-            )
-        except (SourceError, OSError, sqlite3.Error) as failure:
-            _logger.warning("injury report unread", extra={"detail": str(failure)})
-        else:
-            changes, quiet = report_changes(
-                report,
-                players,
-                checkpoints.delivered(sources[INJURY_REPORT]),
-                watched=watched,
-                settled=watched_before(seen_status),
-                clubs=schedule.teams,
-            )
-            for subject in quiet:
-                checkpoints.record(sources[INJURY_REPORT], subject)
-    if changes:
-        return changes, made
-    checkpoints.record(sources[REPORT_CHECKS], made)
-    return (), None
-
-
-async def _unread(
-    http: EspnHttpClient, seen: Container[str], *, season: int, league_id: int
-) -> tuple[ActivityTopic, ...]:
-    """The feed back to the newest message already recorded, so a backlog
-    longer than one page is not lost behind it."""
-    return await read_activity_until(
-        http,
-        season=season,
-        league_id=league_id,
-        reached=lambda page: any(
-            message.message_id in seen for topic in page for message in topic.messages
-        ),
-        max_age=FRESH,
-    )
+    league = {"season": installation.season, "league_id": installation.league_id}
+    latest = history.latest_attempt()
+    if latest is None:
+        return
+    cursor = cursors.cursor(**league)
+    if cursor is None:
+        # A league's first read keeps everything already there, so a cursor
+        # starts behind one that read it whole rather than announcing that.
+        read = history.last_attempt(source=LEAGUE, at=latest)
+        if (
+            read is not None
+            and read.outcome == "read"
+            and (read.scope or {}).get("league_id") == installation.league_id
+        ):
+            cursors.advance(**league, attempt_id=latest)
+        return
+    if latest <= cursor:
+        return
+    wake = wake_for(history, installation, after=cursor, until=latest, seen_at=now)
+    if wake is None or await _delivered(wake, deliver):
+        cursors.advance(**league, attempt_id=latest)
 
 
 async def _delivered(wake: Wake, deliver: Deliver) -> bool:
@@ -504,61 +120,9 @@ async def _delivered(wake: Wake, deliver: Deliver) -> bool:
     return True
 
 
-async def wake_for(
-    http: EspnHttpClient,
-    changes: tuple[Change, ...],
-    offers: tuple[OfferEnded, ...] = (),
-    votes: tuple[VoteCast, ...] = (),
-    statuses: tuple[StatusChange, ...] = (),
-    reports: tuple[ReportChange, ...] = (),
-    *,
-    reviewing: Sequence[Transaction] = (),
-    credentials: str | None = None,
-    report_check: str | None = None,
-    season: int,
-    league_id: int,
-) -> Wake:
-    """The message announcing what it is given, with every team and player in it
-    named. Without the trades under review, an acceptance goes out without its
-    review end."""
-    league = await read_league(http, season=season, league_id=league_id)
-    teams = await read_teams(http, season=season, league_id=league_id)
-    players = await read_players(
-        http,
-        season=season,
-        league_id=league_id,
-        scoring_period=league.current_scoring_period,
-        player_ids=named_players(changes, offers, votes),
-    )
-    nfl = await read_nfl_season_schedule(
-        http, season=season, max_age=NFL_SCHEDULE_MAX_AGE
-    )
-    return compose(
-        changes,
-        offers,
-        votes,
-        statuses,
-        reports,
-        seen_at=datetime.now(UTC),
-        names=Names(
-            teams={team.team_id: team for team in teams},
-            players={
-                **{one.player.player_id: one.player for one in statuses},
-                **{one.player.player_id: one.player for one in reports},
-                **{player.player_id: player for player in players.players},
-            },
-            pro_teams=nfl.teams,
-            under_review=reviewing,
-            veto_votes_required=league.trade.veto_votes_required,
-        ),
-        credentials=credentials,
-        report_check=report_check,
-    )
-
-
 def main() -> None:
     configure(service=SERVICE, destination=log_file(SERVICE))
-    # Before the loop, and fatal: a service that polls without being able to
-    # speak checkpoints events nobody has heard, and each one it marks is
-    # marked for good.
+    # Before the loop, and fatal: a service that checks without being able to
+    # speak advances past events nobody has heard, and each one is passed for
+    # good.
     asyncio.run(serve(deliver=configured_delivery()))

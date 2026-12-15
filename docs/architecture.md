@@ -62,11 +62,12 @@ OpenClaw Gateway and main agent session
  │                                      └── approved non-ESPN-Fantasy sources
  └── MCP stdio ──> Fantasy Tools MCP ──> fantasy-engine
  ▲
- │ Gateway chat.send(one labelled-text message per poll), best effort
-Fantasy Events ──> shared source libraries and canonical state
+ │ Gateway chat.send(one labelled-text message per look), best effort
+Fantasy Events ──> the recorder's history
+                    ▲
+Fantasy Recorder ───┘
        ├── espn-fantasy ──> ESPN Fantasy league API
-       └── fantasy-data ──> NFL.com weekly reports/current inactives
-                            and optional ESPN NFL data
+       └── fantasy-data ──> NFL.com weekly reports and other approved sources
 ```
 
 All normal user-facing activity converges on the main OpenClaw session. The model is invoked only when conversation, an event, or scheduled work requires a turn.
@@ -121,7 +122,7 @@ Constraints:
 ### 3.2 `espn-fantasy` library
 
 This is the sole custom owner of ESPN Fantasy league-API wire integration used
-by ESPN Fantasy MCP, Fantasy Events, and current-reference preparation.
+by ESPN Fantasy MCP, Fantasy Recorder, and current-reference preparation.
 
 Responsibilities:
 
@@ -144,7 +145,7 @@ Responsibilities:
 Its public application API is semantic and normalized. It must not mirror raw
 ESPN endpoints, but it also must not copy model-facing MCP schemas one-for-one.
 ESPN Fantasy MCP translates concise tool requests and bounded results while
-Fantasy Events and reference preparation call the same use-case-oriented
+Fantasy Recorder and reference preparation call the same use-case-oriented
 library surface directly.
 
 Connection health initially distinguishes `not_configured`, `unknown`, `valid`,
@@ -312,30 +313,22 @@ A long-running asynchronous systemd service.
 
 Responsibilities:
 
-- import and call `espn-fantasy` and, when released, `fantasy-data` directly;
-  it does not call MCP;
-- poll the league activity feed, the owner's pending transactions and
-  transaction history, the league status, and the ESPN status of watched
-  players, and read NFL.com's weekly injury report at its scheduled checks;
-- compare watched state and manage activity cursors;
-- write what each poll found as one labelled-text message;
+- read the history Fantasy Recorder keeps (§3.17) and nothing else: it holds
+  no ESPN login, reads no source itself, and does not call MCP;
+- look at the history every few seconds for what it kept after the bound
+  league's cursor;
+- write what it found as one labelled-text message;
 - deliver events directly to OpenClaw Gateway with `chat.send`;
-- retain the affected source checkpoint after an ordinary delivery failure and retry later;
-- persist canonical source state and health through the shared repository and
-  keep event cursors/delivery checkpoints in SQLite; and
+- advance the cursor once delivery is acknowledged, and keep it after an
+  ordinary delivery failure to retry later; and
 - avoid repeated unchanged notifications.
-
-Events monitors only source surfaces required by defined event logic. It does
-not refresh every dataset merely because that dataset may appear in the
-current fantasy reference.
 
 #### One source per event
 
-ADR 0076 lists the events and where each is read. Every event has exactly one
-detected from one source, so no two views of the same move are ever matched.
-The transaction history is read only for the outcomes of offers to or by the
-owner, which never reach the feed; it answers for one scoring period per
-request, where the feed has no week boundary.
+ADR 0076 lists the events, and ADR 0132 where in the history each is read.
+Every event is detected from one kind of record, so no two views of the same
+move are ever matched: a trade's acceptance comes from the pending view, a veto
+from the vote, and its execution from the rosters.
 
 ### 3.7 Versioned OpenClaw workspace
 
@@ -747,7 +740,8 @@ Responsibilities:
 - every five minutes, from ESPN's PPR league template, with no login, read
   each player's projected stat lines for every week from the current one to
   the last projected, for the season and for the rest of the season, his
-  details, and ESPN's ownership across every league;
+  details, and ESPN's ownership across every league, and each NFL club's
+  abbreviation;
 - every three hours, for the bound league, with the installation's login, read
   ESPN's season simulation: each team's results from the latest run and from
   the draft's, with when ESPN ran each;
@@ -1226,7 +1220,7 @@ authorized owner private Telegram message carrying SWID and espn_s2
   -> installer reads the pair on standard input, stages the complete bundle
   -> authenticated probe; where a league is bound, match team/owner identity
   -> atomically replace the credential pair
-  -> next MCP operation and Fantasy Events poll observe the new file
+  -> next MCP operation and Fantasy Recorder poll observe the new file
   -> owner's message stored with espn_s2 replaced by the outcome
   -> the turn is told the outcome and carries on with setup:
      lists the leagues the pair holds a team in, owner chooses where several,
@@ -1304,7 +1298,8 @@ may throw away: the cache is regenerable from ESPN, and rows kept to answer a
 question about a week that has passed are not. The logical model includes:
 
 - `state_snapshots`: normalized source fingerprint/payload and update time;
-- `source_cursors`: per-source activity/pending cursor and update time;
+- event cursors: how far into the recorder's history each league's events
+  have been delivered;
 - `source_health`: status, non-secret detail, and check time.
 - cache identity/freshness metadata and short expiring refresh leases for
   eligible shared source reads;
@@ -1316,18 +1311,16 @@ question about a week that has passed are not. The logical model includes:
   NFL.com's weekly injury report, each open-air game's weather forecast, and
   each play of every game (§3.17).
   It is a file of its own, written only by the recorder and read by ESPN
-  Fantasy MCP and the health collector. It belongs with the durable half and is
+  Fantasy MCP, Fantasy Events, and the health collector. It belongs with the durable half and is
   not capped: it grows all season, about 200 MB in a season's first 67 days,
   and a cap would lose the record it exists to keep.
-
-The original names `activity_cursors` and `pending_transaction_cursors` are consolidated into the logical `source_cursors` concept; final table names and migrations are implementation contracts, not an ADR.
 
 Required properties:
 
 - atomic canonical/cache and checkpoint updates;
 - shared repository access for source integrations, Events, and reference
   preparation with explicit table/operation ownership;
-- Events ownership of event cursors and delivery checkpoints;
+- Events ownership of its cursors;
 - bounded refresh-lease recovery after process failure;
 - schema migrations as the shape evolves;
 - bounded retention/payload size once measured.
@@ -1560,19 +1553,17 @@ ADRs 0025–0026 select a minimal free source set:
   transaction descriptions, game state, or concise attributed availability
   notes.
 
-Released providers are implemented behind `fantasy-data`, monitored where
-needed by Fantasy Events, assembled into the current reference through shared
+Released providers are implemented behind `fantasy-data`, recorded where
+needed by Fantasy Recorder, assembled into the current reference through shared
 canonical state, and exposed on demand through Fantasy Data MCP. An
 ESPN-operated source belongs here rather than in `espn-fantasy` when it is not
 part of the ESPN Fantasy league API.
 
-During active game weeks, the compact weekly NFL.com page is fetched on demand
-and at fixed checks hourly from 3:15 p.m. to 9:15 p.m. Eastern. Each watched
-player's row is compared with the last one read. The checks do not encode
-every practice-report day/deadline permutation for this small request count.
-The recorder reads the page every five minutes as well, for each week with a
-game in the next seven days, and keeps each club's filing where it changed
-(§3.17).
+During active game weeks, the compact weekly NFL.com page is fetched on
+demand, and the recorder reads it every five minutes for each week with a game
+in the next seven days, keeping each club's filing where it changed (§3.17).
+Fantasy Events compares each watched player's row in a filing the recorder kept
+with his row in the one it replaced.
 
 The current inactive publication is read when a turn's reference is assembled
 or a tool asks for it, and wakes nothing (ADR 0103). Shared refresh
@@ -1728,13 +1719,13 @@ keys.
 The selected NFL.com and ESPN general NFL sources require no provider key, so
 they add egress and untrusted-input boundaries but no deployment secret.
 
-- The ESPN stdio child, Fantasy Events, and Fantasy Recorder each require the
-  same protected mutable credential bundle because each calls the shared
-  library in its own process. Reference preparation also requires narrowly
+- The ESPN stdio child and Fantasy Recorder each require the same protected
+  mutable credential bundle because each calls the shared library in its own
+  process. Fantasy Events needs none: it reads only the recorder's history. Reference preparation also requires narrowly
   scoped access when it performs an ESPN refresh. Fantasy Data, Fantasy Tools,
   and unrelated services cannot read ESPN credentials.
-- Fantasy Data MCP, Events, and reference preparation receive only the
-  provider credentials required by their released non-ESPN-Fantasy sources.
+- Fantasy Data MCP and reference preparation receive only the provider
+  credentials required by their released non-ESPN-Fantasy sources.
   ESPN Fantasy MCP and Fantasy Tools cannot read those keys without a concrete
   shared-source need and a reviewed permission change.
 - The OpenClaw OS identity can launch the ESPN child and access the narrowly
