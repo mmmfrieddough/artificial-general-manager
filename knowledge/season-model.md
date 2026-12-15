@@ -17,7 +17,7 @@ Every team, yours included, is run the same way.
 - Lineups: the highest-projected legal lineup each week, unless one is set. A player whose game has started stays where he is.
 - Injured reserve: no team moves anyone into or out of the slot. A player in it is available to start in any week ESPN projects him, with nobody dropped to make room.
 - Waiver claims, free agents, and drops: no team makes any on its own.
-- Trades: no team makes any on its own, and none is voted on.
+- Trades: no team makes any on its own. One already accepted takes effect when ESPN processes it, and none is vetoed.
 
 ## How a matchup is played
 

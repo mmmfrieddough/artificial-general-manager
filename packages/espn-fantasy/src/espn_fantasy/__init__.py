@@ -112,6 +112,7 @@ from .transactions import (
     moves_a_player,
     resolutions,
     trade_inbox,
+    trades_under_review,
     waiver_claims,
 )
 from .writes import (
@@ -269,6 +270,7 @@ __all__ = [
     "staged_credentials",
     "stat_name",
     "trade_inbox",
+    "trades_under_review",
     "waiver_claims",
     "write_claim_order",
     "write_draft_board",

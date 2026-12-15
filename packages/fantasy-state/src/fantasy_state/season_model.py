@@ -11,11 +11,12 @@ it so far.
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from espn_fantasy import (
     BENCH_SLOT,
+    FREE_AGENCY,
     League,
     LeagueSchedule,
     Matchup,
@@ -25,10 +26,13 @@ from espn_fantasy import (
     PlayerRead,
     Roster,
     Team,
+    Transaction,
+    trades_under_review,
 )
 from fantasy_engine import (
     Fixture,
     LineupCandidate,
+    LineupPlayer,
     LockState,
     PlayerGame,
     Position,
@@ -37,15 +41,17 @@ from fantasy_engine import (
     Starter,
     TeamScore,
     Winner,
+    held_by_kickoff,
     lineup_score,
     matchup_chance,
     optimize_current_lineup,
     player_locks,
+    seat_arrivals,
     set_chance,
 )
 
 from .availability import Participation, espn_availability, espn_participation
-from .engine_terms import POSITIONS, player_game
+from .engine_terms import POSITIONS, player_game, turnover
 from .pulled import pulled
 
 SEASON_RUNS = 2_000
@@ -87,6 +93,44 @@ def played_out_weeks(schedule: LeagueSchedule) -> tuple[int, ...]:
 
 
 @dataclass(frozen=True)
+class Trade:
+    """Players who change team together, when ESPN processes the trade."""
+
+    moves: Mapping[int, int | None]
+    """The team each player goes to, by player id, in the order the trade lists
+    them, and nothing for one the trade drops."""
+
+    accepted_at: datetime | None = None
+    """When it was or is to be accepted, and nothing for now."""
+
+    processed_at: datetime | None = None
+    """When ESPN processes it, which ESPN publishes for a trade under review,
+    and nothing where it is worked out from the acceptance."""
+
+    transaction_id: str | None = None
+    """ESPN's, for a trade already accepted."""
+
+
+def under_review(pending: Iterable[Transaction]) -> tuple[Trade, ...]:
+    """Every trade in the league accepted and waiting out its review, from what
+    is outstanding, each processed when ESPN says it will be."""
+    return tuple(
+        Trade(
+            moves={
+                item.player_id: None
+                if item.to_team_id == FREE_AGENCY
+                else item.to_team_id
+                for item in record.items
+            },
+            accepted_at=record.accepted_at,
+            processed_at=record.processed_at,
+            transaction_id=record.transaction_id,
+        )
+        for record in trades_under_review(pending)
+    )
+
+
+@dataclass(frozen=True)
 class SeasonReads:
     league: League
     schedule: LeagueSchedule
@@ -105,6 +149,9 @@ class SeasonReads:
     unrostered: Mapping[int, PlayerRead] = field(default_factory=dict)
     """A read of the players `pickups` names, for each week it names them in."""
 
+    trades: Sequence[Trade] = ()
+    """The trades under review, which are played out as ESPN processes them."""
+
 
 @dataclass(frozen=True)
 class Overrides:
@@ -119,8 +166,18 @@ class Overrides:
     """Whether a player plays, by player id and week, in place of his
     designation. Playing gives no game to a player whose club has none."""
 
-    lineups: Mapping[tuple[int, int], frozenset[int]] = field(default_factory=dict)
-    """A team's starters, by team id and week, in place of its best lineup."""
+    lineups: Mapping[tuple[int, int], frozenset[int] | None] = field(
+        default_factory=dict
+    )
+    """A team's starters, by team id and week, in place of its best lineup, and
+    nothing for the lineup it has set: its players in starting slots that week,
+    those a trade brought seated where ESPN seats them."""
+
+    trades: Sequence[Trade] = ()
+    """Trades played out beside those under review, as accepted."""
+
+    vetoed: frozenset[str] = frozenset()
+    """Trades under review, by ESPN's transaction id, played out as vetoed."""
 
     chances: Mapping[tuple[int, int], float] = field(default_factory=dict)
     """A team's chance of winning its matchup, by matchup period and team id."""
@@ -252,16 +309,17 @@ def pickups(
 
 def _check(reads: SeasonReads, overrides: Overrides) -> None:
     """Refuses a value set for a week the model does not play out, a team the
-    league does not have, a player on no roster as read or as set, or a starter
+    league does not have, a player on no roster as read or as set, a trade of
+    one on no roster as read, a veto of a trade not under review, or a starter
     never on the team that names him. One set for a week he spends on no
     roster, or off that team, bears on nothing, and stands."""
     weeks = played_out_weeks(reads.schedule)
-    known = {
+    rostered = {
         entry.player.player_id for roster in reads.rosters for entry in roster.entries
     }
-    known.update(
+    known = rostered | {
         player_id for player_id, _ in pickups(reads.rosters, overrides.rosters)
-    )
+    }
     for player_id, week in (
         *overrides.rosters,
         *overrides.projections,
@@ -274,10 +332,20 @@ def _check(reads: SeasonReads, overrides: Overrides) -> None:
     for _, week in overrides.lineups:
         if week not in weeks:
             raise ValueError(f"week {week} is not one the model plays out")
+    for trade in overrides.trades:
+        if moving := sorted(set(trade.moves) - rostered):
+            raise ValueError(
+                f"player {moving[0]} is on no roster as read, and a trade moves"
+                " only players who are"
+            )
+    in_review = {trade.transaction_id for trade in reads.trades}
+    if unknown := sorted(overrides.vetoed - in_review):
+        raise ValueError(f"no trade under review is {unknown[0]}")
     in_league = {team.team_id for team in reads.teams}
     for team_id in (
         *overrides.rosters.values(),
         *(team_id for team_id, _ in overrides.lineups),
+        *(team_id for trade in overrides.trades for team_id in trade.moves.values()),
     ):
         if team_id is not None and team_id not in in_league:
             raise ValueError(f"team {team_id} is not in this league")
@@ -291,9 +359,17 @@ def _check(reads: SeasonReads, overrides: Overrides) -> None:
         for (player_id, _), team_id in overrides.rosters.items()
         if team_id is not None
     )
+    ever_on.update(
+        (team_id, player_id)
+        for trade in (*reads.trades, *overrides.trades)
+        for player_id, team_id in trade.moves.items()
+        if team_id is not None
+    )
     for (team_id, _), named in overrides.lineups.items():
         if missing := sorted(
-            player_id for player_id in named if (team_id, player_id) not in ever_on
+            player_id
+            for player_id in named or ()
+            if (team_id, player_id) not in ever_on
         ):
             raise ValueError(
                 f"player {missing[0]} is never on team {team_id}, as read or as set"
@@ -313,25 +389,157 @@ def _move_waits(reads: SeasonReads, player: Player, week: int) -> bool:
     return lock.state is LockState.LOCKED
 
 
+def _period_at(
+    schedule: NflSeasonSchedule, at: datetime
+) -> tuple[int, datetime] | None:
+    """The scoring period ESPN is on at `at`, and when it turns over."""
+    for period in sorted({week for _, week in schedule.games}):
+        ends = turnover(schedule, period)
+        if ends is not None and ends > at:
+            return period, ends
+    return None
+
+
+def _exchanged(trade: Trade, players: Mapping[int, Player]) -> list[Player]:
+    """The players a trade sends to another team, whose games decide when it
+    lands; a player it drops goes with it."""
+    return [
+        players[player_id]
+        for player_id, team_id in trade.moves.items()
+        if team_id is not None and player_id in players
+    ]
+
+
+def _deadline(
+    reads: SeasonReads, trade: Trade, players: Mapping[int, Player]
+) -> datetime:
+    """When ESPN processes a trade: the end of its review, unless a player it
+    exchanges has a game in the period it is accepted in that kicks off by
+    then, played already or not, and then when that period turns over."""
+    if trade.processed_at is not None:
+        return trade.processed_at
+    accepted = trade.accepted_at or reads.now
+    review = timedelta(hours=reads.league.trade.review_window_hours)
+    period = _period_at(reads.nfl, accepted)
+    if period is not None:
+        week, turns = period
+        games = {
+            player.player_id: player_game(
+                reads.nfl, player, scoring_period=week, locked=False
+            )
+            for player in _exchanged(trade, players)
+        }
+        if held_by_kickoff(games, review=review, now=accepted):
+            return turns
+    return accepted + review
+
+
+def _lands(
+    reads: SeasonReads, deadline: datetime, exchanged: Sequence[Player]
+) -> int | None:
+    """The first week a player the trade exchanges plays in, with none of
+    their games that week locked when it is processed, from which it holds."""
+    for week in played_out_weeks(reads.schedule):
+        locks = player_locks(
+            {
+                player.player_id: player_game(
+                    reads.nfl, player, scoring_period=week, locked=False
+                )
+                for player in exchanged
+            },
+            now=deadline,
+        ).values()
+        states = {lock.state for lock in locks}
+        if states - {LockState.NO_GAME} and LockState.LOCKED not in states:
+            return week
+    return None
+
+
+def _traded(
+    reads: SeasonReads,
+    overrides: Overrides,
+    as_read: Mapping[int, tuple[Player, int, int]],
+) -> dict[tuple[int, int], tuple[int | None, int]]:
+    """The team and slot of each player a trade moves, by player id and week,
+    from the week it lands. Each arrival takes a starting slot left open that
+    he can fill, in the order the trade lists him, or the bench, and a later
+    trade moving him again takes over from its own week."""
+    played = [
+        trade for trade in reads.trades if trade.transaction_id not in overrides.vetoed
+    ]
+    players = {player_id: player for player_id, (player, _, _) in as_read.items()}
+    weeks = played_out_weeks(reads.schedule)
+
+    def seated(player_id: int, slot: int) -> LineupPlayer:
+        return LineupPlayer(
+            player_id, frozenset(players[player_id].eligible_slots), slot, game=None
+        )
+
+    placed: dict[tuple[int, int], tuple[int | None, int]] = {}
+    for deadline, trade in sorted(
+        (
+            (_deadline(reads, trade, players), trade)
+            for trade in (*played, *overrides.trades)
+        ),
+        key=lambda timed: timed[0],
+    ):
+        landing = _lands(reads, deadline, _exchanged(trade, players))
+        if landing is None:
+            continue
+        moving = {
+            player_id: team_id
+            for player_id, team_id in trade.moves.items()
+            if player_id in players
+        }
+        where = {
+            player_id: placed.get((player_id, landing), (team_id, slot))
+            for player_id, (_, team_id, slot) in as_read.items()
+        }
+        seats: dict[int, int] = {}
+        for receiving in {to for to in moving.values() if to is not None}:
+            arrivals = seat_arrivals(
+                [
+                    seated(player_id, slot)
+                    for player_id, (on, slot) in where.items()
+                    if on == receiving and player_id not in moving
+                ],
+                [
+                    seated(player_id, BENCH_SLOT)
+                    for player_id, to in moving.items()
+                    if to == receiving
+                ],
+                starting_slots=reads.league.roster.starting_slot_counts,
+            )
+            seats.update((arrival.player_id, arrival.slot) for arrival in arrivals)
+        for week in weeks[weeks.index(landing) :]:
+            for player_id, team_id in moving.items():
+                placed[(player_id, week)] = (team_id, seats.get(player_id, BENCH_SLOT))
+    return placed
+
+
 def _rosters(
     reads: SeasonReads, overrides: Overrides
 ) -> dict[int, list[tuple[Player, int, int]]]:
     """Each week's players, with the team each is on and the lineup slot he
-    holds there. A player who changes team starts on its bench."""
+    holds there. Trades land first, and a player a set roster moves starts on
+    his new team's bench."""
     as_read = {
-        entry.player.player_id: (roster.team_id, entry)
+        entry.player.player_id: (entry.player, roster.team_id, entry.lineup_slot_id)
         for roster in reads.rosters
         for entry in roster.entries
     }
+    placed = _traded(reads, overrides, as_read)
     held: dict[int, list[tuple[Player, int, int]]] = {}
     for week in played_out_weeks(reads.schedule):
         held[week] = []
-        for player_id, (team_id, entry) in as_read.items():
-            on = overrides.rosters.get((player_id, week), team_id)
-            if on == team_id or _move_waits(reads, entry.player, week):
-                held[week].append((entry.player, team_id, entry.lineup_slot_id))
+        for player_id, (player, team_id, slot) in as_read.items():
+            base, seat = placed.get((player_id, week), (team_id, slot))
+            on = overrides.rosters.get((player_id, week), base)
+            if on == base or _move_waits(reads, player, week):
+                if base is not None:
+                    held[week].append((player, base, seat))
             elif on is not None:
-                held[week].append((entry.player, on, BENCH_SLOT))
+                held[week].append((player, on, BENCH_SLOT))
     unrostered = {
         (player.player_id, week): player
         for week, read in reads.unrostered.items()
@@ -416,11 +624,18 @@ def _lineups(
     held: dict[tuple[int, int], list[PlayerWeek]] = {}
     for player in players:
         held.setdefault((player.team_id, player.week), []).append(player)
+    starting = reads.league.roster.starting_slot_counts
     lineups = []
     for week in played_out_weeks(reads.schedule):
         for team in reads.teams:
             roster = held.get((team.team_id, week), [])
             named = overrides.lineups.get((team.team_id, week))
+            if named is None and (team.team_id, week) in overrides.lineups:
+                named = frozenset(
+                    player.player.player_id
+                    for player in roster
+                    if player.slot in starting
+                )
             # The optimizer refuses a roster with nobody on it.
             if not roster:
                 lineups.append(TeamWeek(team.team_id, week, (), set=named is not None))
@@ -438,7 +653,7 @@ def _lineups(
                     )
                     for player in roster
                 ],
-                starting_slots=reads.league.roster.starting_slot_counts,
+                starting_slots=starting,
                 now=reads.now,
             )
             by_id = {player.player.player_id: player for player in roster}

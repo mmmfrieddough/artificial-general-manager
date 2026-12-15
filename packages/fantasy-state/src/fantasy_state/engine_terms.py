@@ -1,6 +1,8 @@
 """ESPN's records in the terms the engine decides lineups and scores in."""
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from espn_fantasy import (
     POSITION_NAMES,
@@ -19,6 +21,30 @@ POSITIONS: Mapping[int, Position] = {
 }
 """The engine's position for each of ESPN's `defaultPositionId`s. A player
 whose id is missing plays a position the engine does not score."""
+
+
+EASTERN = ZoneInfo("America/New_York")
+"""The clock ESPN's nightly runs and the NFL's injury reports keep."""
+
+RUN_HOUR = 3
+"""The hour of ESPN's nightly run, Eastern."""
+
+
+def turnover(schedule: NflSeasonSchedule, period: int) -> datetime | None:
+    """When ESPN moves the league past `period` and lifts its roster locks:
+    the first Tuesday run after the period's last kickoff."""
+    kickoffs = [
+        game.kickoff
+        for team in schedule.teams
+        if (game := schedule.team_week(team, period).game) and game.kickoff
+    ]
+    if not kickoffs:
+        return None
+    last = max(kickoffs).astimezone(EASTERN)
+    tuesday = (last + timedelta(days=(1 - last.weekday()) % 7)).replace(
+        hour=RUN_HOUR, minute=0, second=0, microsecond=0
+    )
+    return tuesday if tuesday > last else tuesday + timedelta(weeks=1)
 
 
 def player_game(

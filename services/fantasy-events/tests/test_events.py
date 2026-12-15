@@ -5,7 +5,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
-from espn_fantasy import ProTeam
+from espn_fantasy import ProTeam, trades_under_review
 from espn_fantasy.activity import parse_activity
 from espn_fantasy.players import parse_players
 from espn_fantasy.teams import parse_teams
@@ -26,7 +26,6 @@ from fantasy_events.events import (
     report_changes,
     status_changes,
     unannounced,
-    under_review,
     veto_votes,
     watched_in,
 )
@@ -324,7 +323,9 @@ def reviewing(**actions: str) -> Names:
             actions=actions,
         )
     )
-    return replace(NAMES, under_review=under_review(pending), veto_votes_required=2)
+    return replace(
+        NAMES, under_review=trades_under_review(pending), veto_votes_required=2
+    )
 
 
 def line_for(*topics: Any, names: Names = NAMES) -> str:

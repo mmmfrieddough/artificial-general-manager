@@ -85,6 +85,7 @@ from fantasy_state import (
     espn_participation,
     season_stages,
     season_weeks,
+    under_review,
     unsupported,
 )
 
@@ -631,14 +632,18 @@ async def _season(
     teams: Sequence[Team],
     nfl: NflSeasonSchedule,
     rosters: Sequence[Roster] | None,
+    pending: Sequence[Transaction] | None,
     now: datetime,
 ) -> SeasonOutlook:
-    """Played out from every roster and every remaining week's projections."""
+    """Played out from every roster, every trade under review, and every
+    remaining week's projections."""
     refused = unsupported(league)
     if refused is not None:
         return SeasonOutlook(None, refused)
     if rosters is None:
         return SeasonOutlook(None, f"{EVERY_ROSTER} was not read")
+    if pending is None:
+        return SeasonOutlook(None, "the outstanding transactions were not read")
 
     def week_read(week: int) -> Awaitable[PlayerRead | None]:
         return _dataset(
@@ -678,6 +683,7 @@ async def _season(
                 figures=figures,
                 nfl=nfl,
                 now=now,
+                trades=under_review(pending),
             )
         )
         odds = season_odds(stages.season, runs=SEASON_RUNS, seed=SEASON_SEED)
@@ -908,6 +914,7 @@ async def assemble(
                 teams=teams,
                 nfl=nfl,
                 rosters=rosters,
+                pending=pending,
                 now=run_at,
             )
 

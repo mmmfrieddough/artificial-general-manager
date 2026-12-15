@@ -19,7 +19,6 @@ from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 from math import copysign, floor, log10, sqrt
 from typing import Annotated, Any, Literal
-from zoneinfo import ZoneInfo
 
 import httpx
 from espn_fantasy import (
@@ -136,6 +135,7 @@ from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
+    EASTERN,
     POSITIONS,
     SEASON_RUNS,
     SEASON_SEED,
@@ -146,6 +146,7 @@ from fantasy_state import (
     SeasonReads,
     SeasonStages,
     Sits,
+    Trade,
     UnknownSchema,
     espn_availability,
     espn_participation,
@@ -160,6 +161,8 @@ from fantasy_state import (
     scoring,
     season_stages,
     season_weeks,
+    turnover,
+    under_review,
     unsupported,
 )
 from fantasy_telemetry import configure, log_file
@@ -543,6 +546,22 @@ class SetRoster:
 
 
 @dataclass(frozen=True)
+class TradeMove:
+    __pydantic_config__ = FORBID_EXTRA
+
+    player_id: int
+    team_id: int | None
+
+
+@dataclass(frozen=True)
+class SetTrade:
+    __pydantic_config__ = FORBID_EXTRA
+
+    moves: Annotated[tuple[TradeMove, ...], Field(min_length=1)]
+    accepted_at: datetime | None = None
+
+
+@dataclass(frozen=True)
 class SetLineup:
     __pydantic_config__ = FORBID_EXTRA
 
@@ -583,6 +602,8 @@ class SetValues:
     __pydantic_config__ = FORBID_EXTRA
 
     rosters: Sequence[SetRoster] | None = None
+    trades: Sequence[SetTrade] | None = None
+    vetoed: Sequence[str] | None = None
     projections: Sequence[SetProjection] | None = None
     statuses: Sequence[SetStatus] | None = None
     lineups: Sequence[SetLineup] | None = None
@@ -1329,9 +1350,6 @@ so that narrowing it is the caller's choice rather than a cut's side effect."""
 SIT_THRESHOLD = 0.5
 """A player at least as likely to sit as to play is held out of the lineup."""
 
-EASTERN = ZoneInfo("America/New_York")
-"""The clock the NFL files its injury reports by."""
-
 FINAL_REPORT_HOUR = 16
 RESET_HOUR = 15
 """ESPN's Tuesday pass over last week's Out tags has landed by mid-afternoon
@@ -1381,26 +1399,6 @@ STREAMED_POSITIONS = (KICKER_POSITION, DEFENSE_POSITION)
 CLAIM_CAP = 20
 """The most claims a list files. Past it, the claims likeliest never to fire
 are cut."""
-
-RUN_HOUR = 3
-"""The hour of ESPN's nightly run, Eastern."""
-
-
-def _turnover(schedule: NflSeasonSchedule, period: int) -> datetime | None:
-    """When ESPN moves the league past `period` and lifts its roster locks:
-    the first Tuesday run after the period's last kickoff."""
-    kickoffs = [
-        game.kickoff
-        for team in schedule.teams
-        if (game := schedule.team_week(team, period).game) and game.kickoff
-    ]
-    if not kickoffs:
-        return None
-    last = max(kickoffs).astimezone(EASTERN)
-    tuesday = (last + timedelta(days=(1 - last.weekday()) % 7)).replace(
-        hour=RUN_HOUR, minute=0, second=0, microsecond=0
-    )
-    return tuesday if tuesday > last else tuesday + timedelta(weeks=1)
 
 
 def _locked(
@@ -3724,10 +3722,9 @@ def build_server(
                 description=(
                     "The team a player is on in place of the rosters as read, in"
                     " the `weeks` named or every week still to be played: a"
-                    " trade, a pickup, or a drop where `team_id` is null. A week"
-                    " in which his game has already locked keeps him where he"
-                    " was, so name a trade's weeks from when ESPN would process"
-                    " it."
+                    " pickup, or a drop where `team_id` is null. A week in which"
+                    " his game has already locked keeps him where he was. A trade"
+                    " is played as one move by `trades`."
                 ),
             ),
         ] = None,
@@ -3756,13 +3753,37 @@ def build_server(
                 ),
             ),
         ] = None,
+        trades: Annotated[
+            Sequence[SetTrade] | None,
+            Field(
+                description=(
+                    "Trades played out as though accepted at `accepted_at`, now"
+                    " where omitted. Each moves its players to the team named,"
+                    " or to none where `team_id` is null, together from when ESPN"
+                    " would process it: once the league's review hours have"
+                    " passed, or from the next week where that would outlast the"
+                    " kickoff of a player it exchanges."
+                ),
+            ),
+        ] = None,
+        vetoed: Annotated[
+            Sequence[str] | None,
+            Field(
+                description=(
+                    "Trades already accepted and under review, by their"
+                    " `transaction_id`, played out as vetoed. Any other is played"
+                    " out as ESPN will process it."
+                ),
+            ),
+        ] = None,
         lineups: Annotated[
             Sequence[SetLineup] | None,
             Field(
                 description=(
                     "A team's starters in place of its best lineup, in the"
                     " `weeks` named or every week still to be played, and the"
-                    " lineup it has set now where `starters` is omitted. Only the"
+                    " lineup it has set now where `starters` is omitted, with any"
+                    " player a trade brings seated where ESPN seats him. Only the"
                     " players named start, in the seats they fit as the best"
                     " lineup would seat them, around any player whose game has"
                     " locked, who keeps the seat he has. One the seats cannot"
@@ -3876,15 +3897,17 @@ def build_server(
         scores so far instead.
 
         A set value replaces only what it names, and every later stage follows
-        from it: rosters, projections and who plays decide each team's best
-        lineup unless one is set, lineups decide its score, scores decide each
-        matchup's chance, and matchups decide the season.
+        from it: rosters, trades, projections and who plays decide each team's
+        best lineup unless one is set, lineups decide its score, scores decide
+        each matchup's chance, and matchups decide the season. Trades already
+        accepted count from when ESPN processes them.
 
         Each chance carries `error`, its sampling error from the run count
         alone, and with `against`, its `change` from that run and the change's
-        own `change_error`. A player on no roster as read or as set, a starter
-        never on the team that sets him, a week not still to be played, or a
-        matchup its team cannot still play is refused.
+        own `change_error`. A player on no roster as read or as set, a trade of
+        one on no roster as read, a starter never on the team that sets him, a
+        week not still to be played, a matchup its team cannot still play, or a
+        vetoed trade not under review is refused.
         """
         started = time.monotonic()
         installation = read_installation()
@@ -3897,6 +3920,9 @@ def build_server(
         schedule = await read_league_schedule(espn, **where)
         teams = await read_teams(espn, **where)
         held = await read_rosters(espn, **where, scoring_period=current)
+        pending = await read_pending_transactions(
+            espn, season=installation.season, league_id=installation.league_id
+        )
         nfl = await read_nfl_season_schedule(espn, season=installation.season)
         later = season_weeks(schedule, current_week=current)
         weekly = await asyncio.gather(
@@ -3909,6 +3935,8 @@ def build_server(
         scenarios = [
             SetValues(
                 rosters=rosters,
+                trades=trades,
+                vetoed=vetoed,
                 projections=projections,
                 statuses=statuses,
                 lineups=lineups,
@@ -3936,13 +3964,19 @@ def build_server(
         def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
             return every_week if named is None else named
 
-        as_set = {
-            roster.team_id: _set_lineup(roster, league.roster.starting_slot_counts)
-            for roster in held
-        }
-
         def overrides_of(scenario: SetValues) -> Overrides:
             return Overrides(
+                trades=tuple(
+                    Trade(
+                        moves=_once(
+                            ((move.player_id, move.team_id) for move in one.moves),
+                            "a trade's move for player",
+                        ),
+                        accepted_at=one.accepted_at,
+                    )
+                    for one in scenario.trades or ()
+                ),
+                vetoed=frozenset(scenario.vetoed or ()),
                 rosters=_once(
                     (
                         ((one.player_id, week), one.team_id)
@@ -3971,11 +4005,7 @@ def build_server(
                     (
                         (
                             (one.team_id, week),
-                            frozenset(
-                                as_set.get(one.team_id, ())
-                                if one.starters is None
-                                else one.starters
-                            ),
+                            None if one.starters is None else frozenset(one.starters),
                         )
                         for one in scenario.lineups or ()
                         for week in weeks_of(one.weeks)
@@ -4045,6 +4075,7 @@ def build_server(
             now=now,
             if_plays=if_plays,
             unrostered=dict(zip(joining_weeks, joined, strict=True)),
+            trades=under_review(pending),
         )
         staged = [season_stages(reads, given[0])]
         if against is not None:
@@ -4724,7 +4755,7 @@ def build_server(
             default=None,
         )
 
-        turnover = _turnover(schedule, solve.period)
+        turns_over = turnover(schedule, solve.period)
 
         def locked(player_id: int) -> bool:
             return run is not None and _locked(
@@ -4732,7 +4763,7 @@ def build_server(
                 at=run,
                 schedule=schedule,
                 period=solve.period,
-                turnover=turnover,
+                turnover=turns_over,
             )
 
         # A player whose game kicks off before the run clears a week later, so
