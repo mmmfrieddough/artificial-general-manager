@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from fantasy_state import open_event_cursors
+from fantasy_state import Cursor, open_event_cursors
 
 LEAGUE = {"season": 2026, "league_id": 12345}
 
@@ -18,11 +18,11 @@ def test_a_cursor_survives_reopening_the_file_where_it_was_last_advanced(
 ) -> None:
     path = tmp_path / "durable.sqlite3"
     first = open_event_cursors(path)
-    first.advance(**LEAGUE, attempt_id=7)
-    first.advance(**LEAGUE, attempt_id=9)
+    first.advance(**LEAGUE, cursor=Cursor(7, 1.0))
+    first.advance(**LEAGUE, cursor=Cursor(9, 2.0))
     first.close()
 
-    assert open_event_cursors(path).cursor(**LEAGUE) == 9
+    assert open_event_cursors(path).cursor(**LEAGUE) == Cursor(9, 2.0)
 
 
 def test_each_league_and_season_keeps_a_cursor_of_its_own(tmp_path: Path) -> None:
@@ -30,7 +30,7 @@ def test_each_league_and_season_keeps_a_cursor_of_its_own(tmp_path: Path) -> Non
     # off, and announce whatever its first read kept.
     cursors = open_event_cursors(tmp_path / "durable.sqlite3")
 
-    cursors.advance(**LEAGUE, attempt_id=9)
+    cursors.advance(**LEAGUE, cursor=Cursor(9, 2.0))
 
     assert cursors.cursor(season=2026, league_id=54321) is None
     assert cursors.cursor(season=2027, league_id=12345) is None

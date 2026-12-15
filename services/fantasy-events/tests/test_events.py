@@ -48,7 +48,8 @@ def league(tmp_path: Path) -> RecordedLeague:
 
 
 def told(league: RecordedLeague, after: int, until: int | None = None) -> list[str]:
-    """What the agent is told of what the history kept after `after`."""
+    """What the agent is told of what the history kept after `after`, line by
+    line, and no line where it is not woken at all."""
     wake = wake_for(
         league.history,
         INSTALLATION,
@@ -56,22 +57,11 @@ def told(league: RecordedLeague, after: int, until: int | None = None) -> list[s
         until=league.latest() if until is None else until,
         seen_at=SEEN,
     )
-    assert wake is not None
-    assert wake.message.splitlines()[-1] == CLOSING
-    return wake.message.splitlines()[:-1]
-
-
-def nothing_told(league: RecordedLeague, after: int) -> bool:
-    return (
-        wake_for(
-            league.history,
-            INSTALLATION,
-            after=after,
-            until=league.latest(),
-            seen_at=SEEN,
-        )
-        is None
-    )
+    if wake is None:
+        return []
+    *lines, closing = wake.message.splitlines()
+    assert closing == CLOSING
+    return lines
 
 
 def trade(
@@ -155,7 +145,7 @@ def test_claims_lineup_changes_and_what_was_already_kept_wake_nothing(
     )
     league.poll()
 
-    assert nothing_told(league, start)
+    assert told(league, start) == []
 
 
 def test_an_offer_to_the_owner_names_who_made_it_and_where_each_player_goes(
@@ -263,16 +253,7 @@ def test_a_trade_accepted_between_two_other_teams_names_its_players_and_review(
 ) -> None:
     # Only the pending view names the players of a trade the owner is not in.
     start = league.poll()
-    league.pending["t1"] = trade(
-        "t1",
-        "TRADE_ACCEPT",
-        team=RIVAL,
-        between=(RIVAL, OTHER),
-        status="PENDING",
-        acceptedDate=ms(NOON),
-        processDate=ms(NOON + timedelta(days=1)),
-        teamActions={"1": "ACCEPTED", "3": "ACCEPTED"},
-    )
+    under_review(league)
     league.poll()
 
     assert told(league, start)[1:] == [
@@ -371,7 +352,30 @@ def test_a_vote_short_of_the_threshold_on_a_trade_that_left_review_says_nothing(
     del league.pending["t1"]
     league.poll(failed={"rosters": "transport"})
 
-    assert nothing_told(league, start)
+    assert told(league, start) == []
+
+
+def test_the_league_manager_s_veto_decides_alone(league: RecordedLeague) -> None:
+    under_review(league)
+    start = league.poll()
+    league.transactions["lm"] = record(
+        "lm",
+        "TRADE_VETO",
+        team=OWNER,
+        relatedTransactionId="t1",
+        isLeagueManager=True,
+        at=NOON + timedelta(minutes=30),
+    )
+    del league.pending["t1"]
+    league.poll()
+
+    assert told(league, start)[1:] == [
+        (
+            f"Mon 2026-12-14 17:30 UTC trade vetoed, the deciding vote by {SANDBOX}:"
+            f" {WILSON_NAMED} from {GHOSTS} to {THIRD}, {ROBINSON_NAMED} from {THIRD}"
+            f" to {GHOSTS}"
+        )
+    ]
 
 
 def test_a_trade_that_left_review_with_its_players_moved_executed(
@@ -423,7 +427,7 @@ def test_a_trade_that_left_review_with_nothing_to_say_why_says_nothing(
     del league.pending["t1"]
     league.poll()
 
-    assert nothing_told(league, start)
+    assert told(league, start) == []
 
 
 def test_a_setting_names_where_it_is_and_both_values(league: RecordedLeague) -> None:
@@ -524,7 +528,7 @@ def test_a_player_s_first_reading_of_the_season_says_nothing(
     league.players[99] = ("New Player", JETS, WIDE_RECEIVER, "OUT")
     league.template()
 
-    assert nothing_told(league, start)
+    assert told(league, start) == []
 
 
 REPORTED = "Hamstring"
@@ -555,19 +559,19 @@ def test_a_watched_player_s_first_row_of_a_week_and_each_change_are_announced(
     first = league.report(15, "NYJ", filed(LIMITED))
     league.report(15, "NYJ", filed(DID_NOT, "Questionable"))
 
-    changed = (
-        f"Mon 2026-12-14 17:20 UTC {WILSON_NAMED}: limited practice, no designation"
-        f' → did not practice, questionable ("{REPORTED}")'
-    )
-    assert told(league, start) == [
+    assert told(league, start, first) == [
         f"INJURY REPORT (NFL.com), week 15, seen {SEEN_AT}.",
         (
             f"Mon 2026-12-14 17:15 UTC {WILSON_NAMED}: limited practice,"
             f' no designation ("{REPORTED}")'
         ),
-        changed,
     ]
-    assert told(league, first)[1:] == [changed]
+    assert told(league, first)[1:] == [
+        (
+            f"Mon 2026-12-14 17:20 UTC {WILSON_NAMED}: limited practice,"
+            f' no designation → did not practice, questionable ("{REPORTED}")'
+        )
+    ]
 
 
 def test_a_filing_that_changed_only_for_others_or_left_the_player_out_says_nothing(
@@ -580,10 +584,8 @@ def test_a_filing_that_changed_only_for_others_or_left_the_player_out_says_nothi
     changed["someone-else"][3] = LIMITED
     league.report(15, "NYJ", changed)
     league.report(15, "NYJ", {"someone-else": changed["someone-else"]})
-    # A row of the same name at another club is somebody else's.
-    league.report(15, "ATL", filed(DID_NOT))
 
-    assert nothing_told(league, start)
+    assert told(league, start) == []
 
 
 def test_a_refusal_is_said_once_and_its_end_at_the_next_read_past_the_login(

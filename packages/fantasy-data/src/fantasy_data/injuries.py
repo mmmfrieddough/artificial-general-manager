@@ -362,20 +362,36 @@ def _row(
     )
 
 
-def filed_rows(
-    filing: Mapping[str, Sequence[str]],
+def filed_report(
+    filings: Mapping[str, Mapping[str, Sequence[str]] | None],
     *,
     season: int,
     week: int,
-    club: str,
     observed_at: datetime,
-) -> tuple[WeeklyInjuryReport, ...]:
-    """One club's filing as `WeeklyFilings` carries it, as report rows, each
-    keyed by what the filing keys it by."""
+) -> InjuryReport:
+    """The week's report from each club's filing as `WeeklyFilings` carries
+    it, as `parse_weekly_report` reads the page they came from."""
     source = _source(observed_at)
-    return tuple(
+    rows = tuple(
         _row(cells, season=season, week=week, club=club, source=source, key=key)
-        for key, cells in filing.items()
+        for club, filed in filings.items()
+        for key, cells in (filed or {}).items()
+    )
+    return InjuryReport(
+        season=season,
+        week=week,
+        state=(
+            ReportState.PUBLISHED
+            if any(filed is not None for filed in filings.values())
+            else ReportState.NOT_PUBLISHED
+        ),
+        observed_at=observed_at,
+        age=0.0,
+        rows=rows,
+        teams_awaited=tuple(
+            espn_club(club) for club, filed in filings.items() if filed is None
+        ),
+        clubs=frozenset(espn_club(club) for club in filings),
     )
 
 

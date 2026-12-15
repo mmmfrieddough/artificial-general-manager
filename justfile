@@ -336,10 +336,11 @@ _gateway kind subject:
         installation = read_installation()
         history = open_history(readonly=True)
         try:
-            latest = history.latest_attempt() or 0
+            latest = history.latest_attempt()
+            until = 0 if latest is None else latest.attempt_id
             polls = [
                 poll
-                for poll in history.attempts(source=LEAGUE, after=0, until=latest)
+                for poll in history.attempts(source=LEAGUE, after=0, until=until)
                 if (poll.scope or {}).get("league_id") == installation.league_id
             ]
             if not polls:
@@ -348,7 +349,7 @@ _gateway kind subject:
             # already there.
             start = polls[max(len(polls) - count - 1, 0)].attempt_id
             wake = wake_for(
-                history, installation, after=start, until=latest, seen_at=datetime.now(UTC)
+                history, installation, after=start, until=until, seen_at=datetime.now(UTC)
             )
         finally:
             history.close()

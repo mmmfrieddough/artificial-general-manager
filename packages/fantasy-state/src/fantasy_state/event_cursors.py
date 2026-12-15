@@ -8,9 +8,18 @@ delivery is offered again rather than skipped.
 """
 
 import sqlite3
+from dataclasses import dataclass
 from pathlib import Path
 
 from .durable import open_durable
+
+
+@dataclass(frozen=True, slots=True)
+class Cursor:
+    attempt_id: int
+    finished_at: float
+    """When the attempt finished, which tells the history it was taken in from
+    another file holding an attempt of the same id."""
 
 
 class SqliteEventCursors:
@@ -21,20 +30,21 @@ class SqliteEventCursors:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
 
-    def cursor(self, *, season: int, league_id: int) -> int | None:
+    def cursor(self, *, season: int, league_id: int) -> Cursor | None:
         row = self._connection.execute(
-            "SELECT attempt_id FROM event_cursors WHERE season = ? AND league_id = ?",
+            "SELECT attempt_id, finished_at FROM event_cursors"
+            " WHERE season = ? AND league_id = ?",
             (season, league_id),
         ).fetchone()
-        return None if row is None else int(row[0])
+        return None if row is None else Cursor(*row)
 
-    def advance(self, *, season: int, league_id: int, attempt_id: int) -> None:
+    def advance(self, *, season: int, league_id: int, cursor: Cursor) -> None:
         """The caller does this after what it covers has gone, never before."""
         self._connection.execute(
-            "INSERT INTO event_cursors (season, league_id, attempt_id)"
-            " VALUES (?, ?, ?) ON CONFLICT (season, league_id)"
-            " DO UPDATE SET attempt_id = excluded.attempt_id",
-            (season, league_id, attempt_id),
+            "INSERT INTO event_cursors (season, league_id, attempt_id, finished_at)"
+            " VALUES (?, ?, ?, ?) ON CONFLICT (season, league_id) DO UPDATE SET"
+            " attempt_id = excluded.attempt_id, finished_at = excluded.finished_at",
+            (season, league_id, cursor.attempt_id, cursor.finished_at),
         )
 
     def close(self) -> None:

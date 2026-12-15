@@ -316,21 +316,6 @@ class PlayerDetails:
 
 
 @dataclass(frozen=True, slots=True)
-class FilingChange:
-    week: int
-    club: str
-    """NFL.com's abbreviation for the club."""
-
-    seen_at: float
-
-    before: Mapping[str, list[str]] | None
-    """The filing this one replaced, and nothing where the club had filed
-    nothing for the week."""
-
-    after: Mapping[str, list[str]] | None
-
-
-@dataclass(frozen=True, slots=True)
 class Attempt:
     attempt_id: int
     finished_at: float
@@ -608,8 +593,8 @@ class SqliteHistory:
                 f"  WHERE season = ? AND player_id IN ({marks}) AND attempt_id <= ?"
                 "  GROUP BY player_id) latest"
                 " ON latest.player_id = p.player_id AND latest.kept = p.attempt_id"
-                " WHERE p.season = ?",
-                (season, *wanted, at, season),
+                f" WHERE p.season = ? AND p.player_id IN ({marks})",
+                (season, *wanted, at, season, *wanted),
             )
         }
 
@@ -622,7 +607,6 @@ class SqliteHistory:
                 " ORDER BY attempt_id, rowid",
                 (season,),
             )
-            if abbrev is not None
         }
 
     def league_state(
@@ -646,13 +630,13 @@ class SqliteHistory:
 
     def league_state_added(
         self, *, season: int, league_id: int, kind: str, after: int, until: int
-    ) -> dict[Any, Any]:
+    ) -> tuple[Any, ...]:
         """Each record of one kind kept for the first time after attempt
-        `after` and up to `until`, by its id, oldest first."""
-        return {
-            key: json.loads(record)
-            for key, record in self._connection.execute(
-                "SELECT l.id, l.record FROM league_state l"
+        `after` and up to `until`, oldest first."""
+        return tuple(
+            json.loads(record)
+            for (record,) in self._connection.execute(
+                "SELECT l.record FROM league_state l"
                 " WHERE l.season = ? AND l.league_id = ? AND l.kind = ?"
                 " AND l.attempt_id > ? AND l.attempt_id <= ? AND l.record IS NOT NULL"
                 " AND NOT EXISTS (SELECT 1 FROM league_state e"
@@ -661,40 +645,53 @@ class SqliteHistory:
                 " ORDER BY l.attempt_id, l.rowid",
                 (season, league_id, kind, after, until),
             )
-        }
+        )
 
-    def filing_changes(
-        self, *, season: int, after: int, until: int
-    ) -> tuple[FilingChange, ...]:
-        """Each club's injury report filing kept after attempt `after` and up
-        to `until`, oldest first, with the one it replaced."""
-        return tuple(
-            FilingChange(
-                week,
-                club,
-                seen_at,
-                None if before is None else json.loads(before),
-                None if filing is None else json.loads(filing),
-            )
-            for week, club, seen_at, before, filing in self._connection.execute(
-                "SELECT r.week, r.club, a.finished_at, (SELECT e.filing"
-                "  FROM injury_reports e"
-                "  WHERE e.season = r.season AND e.week = r.week AND e.club = r.club"
-                "  AND e.attempt_id < r.attempt_id"
-                "  ORDER BY e.attempt_id DESC, e.rowid DESC LIMIT 1), r.filing"
-                " FROM injury_reports r JOIN attempts a ON a.id = r.attempt_id"
+    def filings_kept(self, *, season: int, after: int, until: int) -> dict[int, float]:
+        """Each week a club's injury report filing was kept for after attempt
+        `after` and up to `until`, with when the latest of them was."""
+        return dict(
+            self._connection.execute(
+                "SELECT r.week, MAX(a.finished_at) FROM injury_reports r"
+                " JOIN attempts a ON a.id = r.attempt_id"
                 " WHERE r.season = ? AND r.attempt_id > ? AND r.attempt_id <= ?"
-                " ORDER BY r.attempt_id, r.rowid",
+                " GROUP BY r.week",
                 (season, after, until),
             )
         )
 
-    def latest_attempt(self) -> int | None:
+    def filings_at(self, *, season: int, week: int, at: int) -> dict[str, Any]:
+        """Each club's injury report filing for a week as it stood at attempt
+        `at`, by NFL.com's abbreviation for the club, and nothing for a club
+        whose heading carried no table."""
+        return {
+            club: None if filing is None else json.loads(filing)
+            for club, filing in self._connection.execute(
+                "SELECT r.club, r.filing FROM injury_reports r"
+                " JOIN (SELECT club, MAX(attempt_id) AS kept FROM injury_reports"
+                "  WHERE season = ? AND week = ? AND attempt_id <= ?"
+                "  GROUP BY club) latest"
+                " ON latest.club = r.club AND latest.kept = r.attempt_id"
+                " WHERE r.season = ? AND r.week = ?",
+                (season, week, at, season, week),
+            )
+        }
+
+    def attempt(self, attempt_id: int) -> Attempt | None:
+        row = self._connection.execute(
+            f"SELECT {_ATTEMPT} FROM attempts WHERE id = ?", (attempt_id,)
+        ).fetchone()
+        return None if row is None else _attempt(row)
+
+    def latest_attempt(self) -> Attempt | None:
         """The latest attempt any source has made."""
-        latest: int | None = self._connection.execute(
-            "SELECT MAX(id) FROM attempts"
-        ).fetchone()[0]
-        return latest
+        row = self._connection.execute(
+            f"SELECT {_ATTEMPT} FROM attempts ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        return None if row is None else _attempt(row)
+
+    # `+source` keeps SQLite off the index by source, which would sort every
+    # attempt the source ever made to find these.
 
     def attempts(self, *, source: str, after: int, until: int) -> tuple[Attempt, ...]:
         """The source's attempts after attempt `after` and up to `until`, oldest
@@ -703,7 +700,7 @@ class SqliteHistory:
             _attempt(row)
             for row in self._connection.execute(
                 f"SELECT {_ATTEMPT} FROM attempts"
-                " WHERE source = ? AND id > ? AND id <= ? ORDER BY id",
+                " WHERE +source = ? AND id > ? AND id <= ? ORDER BY id",
                 (source, after, until),
             )
         )
@@ -712,7 +709,7 @@ class SqliteHistory:
         """The source's latest attempt at or before attempt `at`."""
         row = self._connection.execute(
             f"SELECT {_ATTEMPT} FROM attempts"
-            " WHERE source = ? AND id <= ? ORDER BY id DESC LIMIT 1",
+            " WHERE +source = ? AND id <= ? ORDER BY id DESC LIMIT 1",
             (source, at),
         ).fetchone()
         return None if row is None else _attempt(row)

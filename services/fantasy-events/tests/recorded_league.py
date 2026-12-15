@@ -56,16 +56,17 @@ def record(
     *,
     team: int,
     items: list[dict[str, Any]] | None = None,
-    status: str | None = "EXECUTED",
+    status: str = "EXECUTED",
     at: datetime = NOON,
     **fields: Any,
 ) -> dict[str, Any]:
     """A transaction as ESPN files it, without the member who filed it, which
     the recorder leaves out. `fields` are ESPN's own keys."""
-    body: dict[str, Any] = {
+    return {
         "id": transaction_id,
         "type": stage,
         "teamId": team,
+        "status": status,
         "executionType": "EXECUTE",
         "scoringPeriodId": 15,
         "bidAmount": 0,
@@ -74,9 +75,6 @@ def record(
         "items": items or [],
         **fields,
     }
-    if status is not None:
-        body["status"] = status
-    return body
 
 
 def entry(player_id: int, how: str = "DRAFT", at: datetime = NOON) -> dict[str, Any]:
@@ -123,7 +121,14 @@ class RecordedLeague:
     def latest(self) -> int:
         latest = self.history.latest_attempt()
         assert latest is not None
-        return latest
+        return latest.attempt_id
+
+    def _record(self, source: str, **kept: Any) -> int:
+        self.clock += 300
+        self.history.record_attempt(
+            source=source, started_at=self.clock - 1, finished_at=self.clock, **kept
+        )
+        return self.latest()
 
     def poll(self, *, failed: dict[str, str] | None = None) -> int:
         """One read of the league, `failed` naming any part that failed."""
@@ -139,11 +144,8 @@ class RecordedLeague:
             ]
 
         pending = kept("pending", self.pending)
-        self.clock += 300
-        self.history.record_attempt(
-            source=LEAGUE,
-            started_at=self.clock - 1,
-            finished_at=self.clock,
+        return self._record(
+            LEAGUE,
             outcome="failed" if failed else "read",
             failure=next(iter((failed or {}).values()), None),
             season=SEASON,
@@ -171,27 +173,15 @@ class RecordedLeague:
                 )
             ],
         )
-        return self.latest()
 
     def refused(self) -> int:
         """A read ESPN refused the login for, which keeps nothing."""
-        self.clock += 300
-        self.history.record_attempt(
-            source=LEAGUE,
-            started_at=self.clock - 1,
-            finished_at=self.clock,
-            outcome="failed",
-            failure=REFUSED,
-        )
-        return self.latest()
+        return self._record(LEAGUE, outcome="failed", failure=REFUSED)
 
     def template(self) -> int:
         """One read of every player and of the clubs."""
-        self.clock += 300
-        self.history.record_attempt(
-            source=TEMPLATE,
-            started_at=self.clock - 1,
-            finished_at=self.clock,
+        return self._record(
+            TEMPLATE,
             outcome="read",
             season=SEASON,
             facts=[
@@ -214,15 +204,11 @@ class RecordedLeague:
                 ),
             ],
         )
-        return self.latest()
 
     def report(self, week: int, club: str, filing: dict[str, list[str]] | None) -> int:
         """One read of NFL.com's report, finding a club's filing for a week."""
-        self.clock += 300
-        self.history.record_attempt(
-            source=INJURY_REPORT,
-            started_at=self.clock - 1,
-            finished_at=self.clock,
+        return self._record(
+            INJURY_REPORT,
             outcome="read",
             season=SEASON,
             facts=[
@@ -233,4 +219,3 @@ class RecordedLeague:
                 )
             ],
         )
-        return self.latest()

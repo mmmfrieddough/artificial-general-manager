@@ -44,9 +44,10 @@ MIGRATIONS = (
     (
         """
         CREATE TABLE event_cursors (
-            season     INTEGER NOT NULL,
-            league_id  INTEGER NOT NULL,
-            attempt_id INTEGER NOT NULL,
+            season      INTEGER NOT NULL,
+            league_id   INTEGER NOT NULL,
+            attempt_id  INTEGER NOT NULL,
+            finished_at REAL NOT NULL,
             PRIMARY KEY (season, league_id)
         ) WITHOUT ROWID
         """,

@@ -8,7 +8,7 @@ the tools take, and nothing about the league beyond that.
 import hashlib
 import json
 import logging
-from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
@@ -28,13 +28,14 @@ from espn_fantasy.transactions import (
     happened_at,
     move_stage,
     moves_for,
-    parse_transactions,
+    parse_transaction,
     trade_inbox,
     trades_under_review,
     waiver_claims,
 )
-from fantasy_data import filed_rows
-from fantasy_engine import Identity, join_identity
+from espn_fantasy.writes import ADD_ITEM, FREE_AGENT_TRANSACTION, TRADE_ITEM
+from fantasy_data import InjuryReport, filed_report, find_players
+from fantasy_engine import Identity
 from fantasy_state import (
     LEAGUE,
     REFUSED,
@@ -48,13 +49,12 @@ from fantasy_state import (
     espn_status,
 )
 
-ADDS_AND_DROPS = frozenset({"FREEAGENT", ROSTER_CHANGE})
+ADDS_AND_DROPS = frozenset({FREE_AGENT_TRANSACTION, ROSTER_CHANGE})
 """The stages a team's own add or drop is filed under. A claim a waiver run
 grants is left out: the run is reviewed by a scheduled check instead."""
 
-TRADED = "TRADE"
-"""How a roster entry says its player arrived, and what a trade's item says it
-does with a player it moves between two teams."""
+BY_TRADE = "TRADE"
+"""How a roster entry says its player arrived in a trade."""
 
 VETO = "VETOED"
 
@@ -132,7 +132,6 @@ class Names:
     teams: Mapping[int, str]
     players: Mapping[int, PlayerDetails]
     clubs: Mapping[int, str]
-    veto_votes_required: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +153,6 @@ class League:
     executed: list[Executed]
     settings: list[tuple[str, Any, Any]]
     watched: frozenset[int]
-    teams: Mapping[int, str]
     veto_votes_required: int | None
 
     @property
@@ -202,15 +200,8 @@ def wake_for(
     statuses = status_changes(
         history, season=season, watched=league.watched, after=after, until=until
     )
-    clubs = history.pro_teams(season=season)
     reports = report_changes(
-        history,
-        season=season,
-        watched=history.players_at(season=season, player_ids=league.watched, at=until),
-        clubs=clubs,
-        after=after,
-        until=until,
-        seen_at=seen_at,
+        history, season=season, watched=league.watched, after=after, until=until
     )
     connection = connection_changes(history, after=after, until=until)
     if not (league or statuses or reports or connection):
@@ -221,10 +212,14 @@ def wake_for(
         | {one.player_id for one in reports}
     )
     names = Names(
-        teams=league.teams,
+        teams={
+            team_id: str(record.get("name", "")).strip()
+            for team_id, record in history.league_state(
+                season=season, league_id=installation.league_id, kind="team", at=until
+            ).items()
+        },
         players=history.players_at(season=season, player_ids=mentioned, at=until),
-        clubs=clubs,
-        veto_votes_required=league.veto_votes_required,
+        clubs=history.pro_teams(season=season),
     )
     seen = _when(seen_at)
     sections: list[tuple[str, list[str]]] = []
@@ -289,7 +284,7 @@ def league_changes(
             kind="transaction",
             after=after,
             until=until,
-        ).values()
+        )
     )
     pending = _transactions(state("pending", until).values())
     reviewing = {
@@ -350,10 +345,6 @@ def league_changes(
         ),
         watched=frozenset(entry["playerId"] for entry in rosters.get(team_id, ()))
         | watched_in(pending, team_id=team_id),
-        teams={
-            key: str(record.get("name", "")).strip()
-            for key, record in state("team", until).items()
-        },
         veto_votes_required=required,
     )
 
@@ -365,14 +356,14 @@ def _transactions(payloads: Iterable[Any]) -> list[Transaction]:
     records: list[Transaction] = []
     for payload in payloads:
         try:
-            records.extend(parse_transactions({"transactions": [payload]}))
+            records.append(parse_transaction(payload))
         except (KeyError, TypeError, ValueError) as failure:
             _logger.warning("record unread", extra={"detail": repr(failure)})
     return sorted(records, key=lambda record: record.proposed_at)
 
 
 def offers_ended(
-    records: Iterable[Transaction], *, team_id: int
+    records: Sequence[Transaction], *, team_id: int
 ) -> tuple[OfferEnded, ...]:
     """The offers to or by the owner these records end without a trade, oldest
     first. The owner declining an offer is their own act, and is left out.
@@ -382,14 +373,13 @@ def offers_ended(
     A copy ESPN's trade job writes is a lapse once the offer has expired, and
     ESPN cancelling it for some other reason before then.
     """
-    filed = list(records)
     declined = {
         record.related_transaction_id
-        for record in filed
+        for record in records
         if record.stage == TRADE_DECLINED
     }
     ended: list[OfferEnded] = []
-    for record in filed:
+    for record in records:
         if (
             record.stage != TRADE_OFFER
             or record.status != CANCELED
@@ -439,8 +429,8 @@ def trade_ends(
     after: Mapping[int, Any],
 ) -> tuple[list[Executed], list[tuple[Transaction, Transaction]]]:
     """The trades executed between two readings of the rosters, and the trades
-    no longer under review whose veto votes reached the number `required`, with
-    the vote that decided each.
+    no longer under review that the league manager vetoed or whose veto votes
+    reached the number `required`, with the vote that decided each.
 
     Every team's roster says which of its players arrived by trade, so a trade
     between two other teams is seen executing too, review or not. One left
@@ -454,18 +444,18 @@ def trade_ends(
         entry["playerId"]: (team, entry.get("acquisitionDate"))
         for team, entries in after.items()
         for entry in entries
-        if entry.get("acquisitionType") == TRADED
+        if entry.get("acquisitionType") == BY_TRADE
         and held.get(entry["playerId"]) != team
     }
     deciding = {
         vote.related_transaction_id: vote
         for vote, count in votes
-        if required is not None and count >= required
+        if vote.is_league_manager or (required is not None and count >= required)
     }
     executed: list[Executed] = []
     vetoed: list[tuple[Transaction, Transaction]] = []
     for key, trade in ended.items():
-        moved = [item for item in trade.items if item.action == TRADED]
+        moved = [item for item in trade.items if item.action == TRADE_ITEM]
         if moved and all(
             arrived.get(item.player_id, (None, None))[0] == item.to_team_id
             for item in moved
@@ -481,7 +471,7 @@ def trade_ends(
         together.setdefault(at, []).append(
             TransactionItem(
                 player_id=player_id,
-                action=TRADED,
+                action=TRADE_ITEM,
                 from_team_id=held.get(player_id, 0),
                 to_team_id=team,
                 from_lineup_slot_id=-1,
@@ -498,13 +488,12 @@ def trade_ends(
     return executed, vetoed
 
 
-def watched_in(pending: Iterable[Transaction], *, team_id: int) -> frozenset[int]:
+def watched_in(pending: Sequence[Transaction], *, team_id: int) -> frozenset[int]:
     """Both sides of the owner's pending trades and the targets of their pending
     claims. A drop is left out: the owner's is on the roster already, and one
     the other team files to make room is on neither side."""
-    held = list(pending)
-    inbox = trade_inbox(held, team_id=team_id)
-    claims = [one for one in waiver_claims(held) if one.team_id == team_id]
+    inbox = trade_inbox(pending, team_id=team_id)
+    claims = [one for one in waiver_claims(pending) if one.team_id == team_id]
     return frozenset(
         item.player_id
         for record in (*inbox.incoming, *inbox.outgoing, *inbox.under_review, *claims)
@@ -568,16 +557,19 @@ def status_changes(
     """Each move of a watched player's ESPN status the history kept after
     attempt `after` and up to `until`. A player's first reading of the season
     says nothing."""
+    kept = history.player_changes(
+        season=season, player_ids=watched, after=after, until=until
+    )
+    if not kept:
+        return []
     status = {
         player_id: details.injury_status
         for player_id, details in history.players_at(
-            season=season, player_ids=watched, at=after
+            season=season, player_ids={change.player_id for change in kept}, at=after
         ).items()
     }
     changes: list[StatusChange] = []
-    for change in history.player_changes(
-        season=season, player_ids=watched, after=after, until=until
-    ):
+    for change in kept:
         if (
             change.player_id in status
             and change.injury_status != status[change.player_id]
@@ -598,68 +590,59 @@ def report_changes(
     history: SqliteHistory,
     *,
     season: int,
-    watched: Mapping[int, PlayerDetails],
-    clubs: Mapping[int, str],
+    watched: Collection[int],
     after: int,
     until: int,
-    seen_at: datetime,
 ) -> list[ReportChange]:
-    """Each watched player's row on NFL.com's weekly injury report that a
-    club's filing kept after attempt `after` and up to `until` first carries
-    for the week, or carries with a practice or a designation changed.
+    """Each watched player's row on NFL.com's weekly injury report, for a week
+    a filing was kept for after attempt `after` and up to `until`, that is his
+    first of the week or carries a practice or a designation changed.
 
     A club filing nothing about a player says nothing about his health, and a
     player the join cannot settle on one row is left as he was.
     """
+    kept = history.filings_kept(season=season, after=after, until=until)
+    if not kept:
+        return []
+    clubs = history.pro_teams(season=season)
     identities = {
         player_id: Identity(
             name=details.name,
-            club=club,
+            club=clubs.get(details.pro_team_id or 0),
             position=POSITION_NAMES.get(details.position_id or 0),
         )
-        for player_id, details in watched.items()
-        if details.name and (club := clubs.get(details.pro_team_id or 0)) is not None
+        for player_id, details in history.players_at(
+            season=season, player_ids=watched, at=until
+        ).items()
+        if details.name
     }
     changes: list[ReportChange] = []
-    for filing in history.filing_changes(season=season, after=after, until=until):
-        rows = {
-            side: filed_rows(
-                kept or {},
+    for week, seen_at in sorted(kept.items()):
+        earlier, report = (
+            filed_report(
+                history.filings_at(season=season, week=week, at=at),
                 season=season,
-                week=filing.week,
-                club=filing.club,
-                observed_at=seen_at,
+                week=week,
+                observed_at=datetime.fromtimestamp(seen_at, UTC),
             )
-            for side, kept in (("before", filing.before), ("after", filing.after))
-        }
+            for at in (after, until)
+        )
         for player_id, identity in identities.items():
-            row = _row_for(identity, rows["after"])
+            row = _row_for(identity, report)
             if row is None:
                 continue
-            earlier = _row_for(identity, rows["before"])
-            if earlier is None or (earlier.participation, earlier.designation) != (
+            was = _row_for(identity, earlier)
+            if was is None or (was.participation, was.designation) != (
                 row.participation,
                 row.designation,
             ):
-                changes.append(ReportChange(player_id, filing.seen_at, row, earlier))
+                changes.append(ReportChange(player_id, seen_at, row, was))
     return changes
 
 
-def _row_for(
-    player: Identity, rows: tuple[WeeklyInjuryReport, ...]
-) -> WeeklyInjuryReport | None:
-    """The player's row among his own club's, where his name and position
-    settle on one. A namesake at another club agrees on the name and position
-    alone, which the join would take for him where his own club files none."""
-    filed = [row for row in rows if row.team == player.club]
-    join = join_identity(
-        player,
-        [
-            Identity(name=row.player_name, club=row.team, position=row.position)
-            for row in filed
-        ],
-    )
-    return None if join.matched is None else filed[join.matched.candidate]
+def _row_for(player: Identity, report: InjuryReport) -> WeeklyInjuryReport | None:
+    found = find_players(report, [player])
+    return found.matched[0].row if found.matched else None
 
 
 def connection_changes(
@@ -731,7 +714,10 @@ def _league_lines(league: League, names: Names) -> list[str]:
             for record in league.accepted
         ),
         *(
-            (vote.proposed_at, _vote_line(vote, trade, count, names))
+            (
+                vote.proposed_at,
+                _vote_line(vote, trade, count, league.veto_votes_required, names),
+            )
             for vote, trade, count in league.votes
         ),
         *(
@@ -794,7 +780,7 @@ def _move_line(record: Transaction, names: Names) -> str:
         f"{'dropped' if item.action == DROPPED else 'added'}"
         f" {_player(names, item.player_id)}"
         for item in record.items
-        if item.action in ("ADD", DROPPED)
+        if item.action in (ADD_ITEM, DROPPED)
     )
     return f"{_team(names, record.team_id)}: {moves}"
 
@@ -811,15 +797,17 @@ def _offer_line(offer: OfferEnded, names: Names) -> str:
     )
 
 
-def _vote_line(vote: Transaction, trade: Transaction, votes: int, names: Names) -> str:
-    required = (
-        ""
-        if names.veto_votes_required is None
-        else f"; {votes} of {names.veto_votes_required} votes needed"
-    )
+def _vote_line(
+    vote: Transaction,
+    trade: Transaction,
+    votes: int,
+    required: int | None,
+    names: Names,
+) -> str:
+    tally = "" if required is None else f"; {votes} of {required} votes needed"
     return (
         f"veto vote by {_team(names, vote.team_id)} against a trade under review:"
-        f" {_trade(trade.items, names)}{required}{_review_end(trade, ', ')}"
+        f" {_trade(trade.items, names)}{tally}{_review_end(trade, ', ')}"
     )
 
 

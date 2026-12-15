@@ -80,8 +80,10 @@ async def check(deliver: Deliver, checks: int = 1) -> None:
     await serve(deliver=deliver, checks=checks, sleep=sleep, now=lambda: NOON)
 
 
-def cursor() -> int | None:
-    return open_cursors().cursor(season=SEASON, league_id=LEAGUE_ID)
+def cursor(league_id: int = LEAGUE_ID) -> int | None:
+    """The attempt the league's cursor stands at."""
+    held = open_cursors().cursor(season=SEASON, league_id=league_id)
+    return None if held is None else held.attempt_id
 
 
 async def test_a_first_check_starts_after_what_the_history_already_holds(
@@ -177,7 +179,9 @@ def replace_history(league: RecordedLeague, state: Path) -> RecordedLeague:
     league.history.close()
     for suffix in ("", "-wal", "-shm"):
         (state / f"history.sqlite3{suffix}").unlink(missing_ok=True)
-    return RecordedLeague(open_history())
+    # A backup is of an earlier time, so no attempt in it finished when one of
+    # the same id in this file did.
+    return RecordedLeague(open_history(), clock=league.clock - 86400)
 
 
 async def test_a_history_put_in_place_of_the_cursor_s_is_not_announced_whole(
@@ -238,7 +242,7 @@ async def test_rebinding_to_another_league_starts_after_what_it_already_holds(
     await check(collector(announced))
 
     assert announced == []
-    assert open_cursors().cursor(season=SEASON, league_id=777) == league.latest()
+    assert cursor(777) == league.latest()
 
 
 async def test_a_deployment_with_no_league_yet_waits_instead_of_failing() -> None:

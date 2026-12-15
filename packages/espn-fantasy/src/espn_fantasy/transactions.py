@@ -198,7 +198,8 @@ def _item(payload: Mapping[str, Any]) -> TransactionItem:
     )
 
 
-def _transaction(payload: Mapping[str, Any]) -> Transaction:
+def parse_transaction(payload: Mapping[str, Any]) -> Transaction:
+    """One record as ESPN sends it in any transaction view."""
     member = payload.get("memberId")
     proposed_at = _instant(payload["proposedDate"])
     if proposed_at is None:
@@ -226,7 +227,7 @@ def _transaction(payload: Mapping[str, Any]) -> Transaction:
 
 
 def _records(payloads: Any) -> tuple[Transaction, ...]:
-    records = [_transaction(payload) for payload in payloads]
+    records = [parse_transaction(payload) for payload in payloads]
     # Position in the array is not a stated order, and a history read backwards
     # would put a decline before the offer it answers.
     records.sort(key=lambda record: record.proposed_at)

@@ -21,7 +21,6 @@ from fantasy_state import (
     WEEK,
     Attempt,
     Fact,
-    FilingChange,
     Listing,
     PlayerChange,
     PlayerDetails,
@@ -269,10 +268,12 @@ def test_reads_the_league_as_it_stood_and_what_was_first_kept_since(
     # A record kept again because it changed is not one kept for the first time.
     assert log.league_state_added(
         season=2026, league_id=7, kind="pending", after=1, until=3
-    ) == {"c": {"tally": 1}}
+    ) == ({"tally": 1},)
 
 
-def test_reads_each_filing_kept_with_the_one_it_replaced(tmp_path: Path) -> None:
+def test_reads_the_weeks_filed_for_and_each_filing_as_it_stood(
+    tmp_path: Path,
+) -> None:
     log = open_history_store(tmp_path / "history.sqlite3")
 
     def filed(at: float, club: str, filing: dict[str, list[str]] | None) -> None:
@@ -296,13 +297,13 @@ def test_reads_each_filing_kept_with_the_one_it_replaced(tmp_path: Path) -> None
     filed(2.0, "DAL", {"name": row})
     filed(3.0, "KC", {"name": row})
 
-    assert log.filing_changes(season=2026, after=1, until=3) == (
-        FilingChange(15, "DAL", 2.0, None, {"name": row}),
-        FilingChange(15, "KC", 3.0, None, {"name": row}),
-    )
-    assert log.filing_changes(season=2026, after=2, until=3) == (
-        FilingChange(15, "KC", 3.0, None, {"name": row}),
-    )
+    assert log.filings_kept(season=2026, after=1, until=3) == {15: 3.0}
+    assert log.filings_kept(season=2026, after=3, until=3) == {}
+    assert log.filings_at(season=2026, week=15, at=1) == {"DAL": None}
+    assert log.filings_at(season=2026, week=15, at=3) == {
+        "DAL": {"name": row},
+        "KC": {"name": row},
+    }
 
 
 def test_reads_a_source_s_attempts_and_the_one_standing_at_any(
@@ -319,7 +320,9 @@ def test_reads_a_source_s_attempts_and_the_one_standing_at_any(
     read(log, 2.0)
     league(log, 3.0, "settings", {0: {}})
 
-    assert log.latest_attempt() == 3
+    assert log.latest_attempt() == Attempt(3, 3.0, "read", None, {"league_id": 7})
+    assert log.attempt(1) == Attempt(1, 1.0, "failed", "refused", None)
+    assert log.attempt(4) is None
     assert log.last_attempt(source=LEAGUE, at=2) == Attempt(
         1, 1.0, "failed", "refused", None
     )

@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 
 from fantasy_state import (
     LEAGUE,
+    Cursor,
     NotConfigured,
     SqliteEventCursors,
     SqliteHistory,
@@ -85,29 +86,32 @@ async def _check(
     latest = history.latest_attempt()
     if latest is None:
         return
+    reached = Cursor(latest.attempt_id, latest.finished_at)
     cursor = cursors.cursor(**league)
-    if (
-        cursor is None
-        or latest < cursor
-        or not history.league_state(**league, kind="settings", at=cursor)
-    ):
+    kept = None if cursor is None else history.attempt(cursor.attempt_id)
+    if cursor is None or kept is None or kept.finished_at != cursor.finished_at:
         # A league's first read keeps everything already there, so a cursor
         # starts behind one that read it whole rather than announcing that. One
-        # the history holds no reading of the league at was left in a history
-        # file since replaced.
-        read = history.last_attempt(source=LEAGUE, at=latest)
+        # the history holds no such attempt for was taken in another file.
+        read = history.last_attempt(source=LEAGUE, at=latest.attempt_id)
         if (
             read is not None
             and read.outcome == "read"
             and (read.scope or {}).get("league_id") == installation.league_id
         ):
-            cursors.advance(**league, attempt_id=latest)
+            cursors.advance(**league, cursor=reached)
         return
-    if latest == cursor:
+    if reached == cursor:
         return
-    wake = wake_for(history, installation, after=cursor, until=latest, seen_at=now)
+    wake = wake_for(
+        history,
+        installation,
+        after=cursor.attempt_id,
+        until=latest.attempt_id,
+        seen_at=now,
+    )
     if wake is None or await _delivered(wake, deliver):
-        cursors.advance(**league, attempt_id=latest)
+        cursors.advance(**league, cursor=reached)
 
 
 async def _delivered(wake: Wake, deliver: Deliver) -> bool:

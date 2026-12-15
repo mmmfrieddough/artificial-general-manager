@@ -19,12 +19,12 @@ ADR 0076's events are read from:
 - a trade offered to or by the owner, and its ending without a trade: the owner's transaction records;
 - a trade accepted, with its review end: the trade first kept under review in the pending view;
 - a veto vote: its record, replacing ADR 0090's pending tally;
-- a trade vetoed: the vote recorded as the trade leaves review;
+- a trade vetoed: the league manager's veto, or the vote that brings the votes to the league's threshold, as the trade leaves review;
 - a trade executed: its players arriving by trade on the rosters, whether or not the trade was seen in review;
 - a league setting changed: the settings record, each value that differs;
 - a watched player's ESPN status: the league template's player record;
-- a watched player's NFL.com row: his club's filing as the recorder keeps it, at the first poll after it is filed, in place of the hourly checks;
-- ESPN refusing the stored credentials, and accepting them again: the recorder keeps a league read ESPN refused the login for as refused, and the service reports the first one and the first read that succeeds after it.
+- a watched player's NFL.com row: the week's filings as the recorder keeps them, at the first poll after a club files, in place of the hourly checks;
+- ESPN refusing the stored credentials, and accepting them again: the recorder keeps a league read ESPN refused the login for as refused, and the service reports the first one and the first read after it that got past the login.
 
 The history gains what these need. The template's read keeps each NFL club's abbreviation, which a player is joined to his report row on. A transaction ESPN's own job filed keeps the job's name where a member's login id goes, which is how a lapse is told from a withdrawal; no login id is kept.
 

@@ -28,7 +28,7 @@ from .engine_terms import (
     scoring,
     turnover,
 )
-from .event_cursors import SqliteEventCursors, open_event_cursors
+from .event_cursors import Cursor, SqliteEventCursors, open_event_cursors
 from .history import (
     CURRENT,
     DRAFT_DAY,
@@ -46,7 +46,6 @@ from .history import (
     WEEK,
     Attempt,
     Fact,
-    FilingChange,
     Listing,
     PlayerChange,
     PlayerDetails,
@@ -147,10 +146,10 @@ __all__ = [
     "Attempt",
     "AvailabilityAuthority",
     "AvailabilityFact",
+    "Cursor",
     "EspnAvailability",
     "EspnPlayerStatus",
     "Fact",
-    "FilingChange",
     "Game",
     "GameDesignation",
     "GameScope",

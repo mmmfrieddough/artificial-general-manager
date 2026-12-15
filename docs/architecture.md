@@ -1052,15 +1052,14 @@ and enforcement risk rather than concealing them.
 ### 5.4 Event observation and delivery
 
 ```text
-load last successful source snapshot/cursor
-  -> fetch only the monitored ESPN Fantasy or external source through its shared library
-  -> normalize and diff/process oldest unseen activity
-  -> write everything the poll found as one labelled-text message
+load the bound league's cursor into the recorder's history
+  -> read what the history kept after it, oldest first
+  -> write everything that wakes the agent as one labelled-text message
   -> Gateway chat.send(main session, deliver, system provenance, steer,
      idempotency key)
   -> agent reloads state, decides, and speaks only if warranted
-  -> on ordinary acknowledgement, advance affected checkpoint
-  -> on ordinary failure, retain checkpoint and retry later
+  -> on ordinary acknowledgement, advance the cursor
+  -> on ordinary failure, keep the cursor and retry later
 ```
 
 Every injection asks to steer, so one arriving during a turn joins it rather than waiting for it to end.
@@ -1236,8 +1235,8 @@ without returning credentials. Credential replacement cannot alter that
 binding. A later league change uses a separate explicit owner-confirmed
 reconfiguration path, never an ordinary tool parameter.
 
-On suspected authentication failure, writes stop and event checkpoints do not
-advance. The notification says authentication is no longer working rather
+On suspected authentication failure, writes stop, and what the league does
+meanwhile is announced once the recorder reads it again. The notification says authentication is no longer working rather
 than asserting expiration unless evidence supports it. It explains how to
 retrieve `SWID` and `espn_s2` from ESPN browser storage and, on iPhone, how to
 log into ESPN in Safari and use an existing cookie-inspection extension
