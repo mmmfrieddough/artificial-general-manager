@@ -19,7 +19,7 @@ dev = [
     # The mechanics build parses `manifest.yaml` by hand, because the deployed
     # plugin ships without dependencies. This is what holds that parser honest.
     "pyyaml>=6.0.4",
-    "types-pyyaml>=6.0.12.20261122",
+    "types-pyyaml>=6.0.12.20261206",
 ]
 
 [tool.pytest.ini_options]
