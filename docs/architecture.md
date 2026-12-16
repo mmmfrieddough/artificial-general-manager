@@ -1512,9 +1512,10 @@ stuck-indicator defects appear.
 
 ### 7.3 Model providers
 
-The initial provider is OpenAI, using the GPT it recommends for agentic work,
-available in the pinned release, through the embedded OpenClaw agent runtime
-and the standard reasoning-effort setting. Prefer subscription-backed authentication. Routine
+The initial provider is OpenAI, using its largest GPT while a ChatGPT plan's
+included usage for it is about that of the model OpenAI recommends for agentic
+work, through the embedded OpenClaw agent runtime and the standard
+reasoning-effort setting. Prefer subscription-backed authentication. Routine
 API-key fallback is disabled initially; sustained overage prompts an explicit
 usage and product-value review.
 

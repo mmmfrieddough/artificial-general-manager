@@ -29,16 +29,20 @@ level with Sol and half as much again against the allowance.
 The conversation runs on `gpt-6.3-astra` at the same `medium` thinking.
 `gpt-6-luna` still writes the compaction summary.
 
-The choice rests on Astra's included usage. If it falls back to Astra's credit
-rate, ADR 0105's reason returns, and the agent moves to the current Sol.
+This returns to ADR 0017's choice of OpenAI's largest model, which ADR 0105 had
+narrowed to the one OpenAI recommends for agentic work. The choice rests on
+Astra's included usage: if it falls back to Astra's credit rate, ADR 0105's
+reason returns, and the agent moves to the current Sol.
 
 ## Consequences
 
 - Astra never caches a system prompt sent as instructions, so the prompt is
   read from cache only when OpenClaw's catalog marks the model to send it as
   input. Until the pinned release's own catalog lists the model, that rests on
-  OpenClaw's remote catalog, and the configuration carries the rest of the
-  model's definition. Without the remote catalog every call re-reads the
-  system prompt uncached, at Astra's rate.
+  OpenClaw's remote catalog, which is not pinned, and the configuration carries
+  the rest of the model's definition. Without the remote catalog every call
+  re-reads the system prompt uncached, at Astra's rate. That exposure is
+  accepted rather than guarded: turns still work, and a fetch that fails costs
+  at most six hours of uncached turns before the release tries again.
 - At `medium` Astra rarely reasons: the test turns spent 0 to 21 reasoning
   tokens where both Sols spent hundreds.

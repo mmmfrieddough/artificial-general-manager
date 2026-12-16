@@ -158,3 +158,18 @@ allowance, not only credits. The cached share varied only from 57% to 66%
 across those windows, and in the installation's windows from October 11 at
 19:35 UTC the ratio fell to 0.06 to 0.14, so the meter's scale changed and
 this is an inference rather than a measurement.
+
+## Models that never cache `instructions`
+
+Added December 16, 2026. `gpt-6.2-sol` and `gpt-6.3-astra` never read the
+`instructions` field from cache. Against `openclaw` 2026.9.6, which sends the
+system prompt as `instructions`, every call of an agent turn on either model
+read cache to a fixed shortfall from the previous call's prompt: 21,634 tokens
+on `gpt-6.2-sol` and 21,637 on `gpt-6.3-astra`, the system prompt's size, where
+`gpt-6.1-sol` fell 3 tokens short. Against 2026.11.33, which sends the system
+prompt as an input item for a model its catalog marks
+`compat.cachesInstructions: false`, `gpt-6.3-astra` fell 3 tokens short as
+well. A request whose input carried the system prompt as a `system` message was
+refused with HTTP 400 and `System messages are not allowed`. These are
+**Observed**: agent turns in a development installation on December 15 and 16,
+2026, read from the provider's own `input_tokens` and `cached_tokens`.
