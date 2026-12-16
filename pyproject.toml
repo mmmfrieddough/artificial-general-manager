@@ -5,21 +5,21 @@ members = ["packages/*", "services/*"]
 # Deploy-only, so it stays out of the default sync and off every check run.
 # `requests` and `python-dateutil` are what the pinned Hetzner collection
 # imports.
-deploy = ["ansible-core>=2.20", "requests>=2.32", "python-dateutil>=2.9"]
+deploy = ["ansible-core>=2.22.1", "requests>=2.32", "python-dateutil>=4.0.0"]
 dev = [
-    "pytest>=8",
-    "anyio>=4",
-    "ruff>=0.16",
-    "mypy>=2.3",
-    "zizmor>=1.29",
-    "pre-commit>=4.6",
+    "pytest>=9.2.0",
+    "anyio>=4.16.0",
+    "ruff>=0.17.6",
+    "mypy>=2.4.1",
+    "zizmor>=1.33.1",
+    "pre-commit>=4.7.0",
     # actionlint checks workflow scripts with shellcheck only when it finds one
     # on the PATH, and skips that check without a word otherwise.
     "shellcheck-py>=0.11",
     # The mechanics build parses `manifest.yaml` by hand, because the deployed
     # plugin ships without dependencies. This is what holds that parser honest.
-    "pyyaml>=6",
-    "types-pyyaml>=6",
+    "pyyaml>=6.0.4",
+    "types-pyyaml>=6.0.12.20261122",
 ]
 
 [tool.pytest.ini_options]
