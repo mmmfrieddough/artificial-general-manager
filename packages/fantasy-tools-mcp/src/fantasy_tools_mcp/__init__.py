@@ -141,6 +141,7 @@ from fantasy_state import (
     SEASON_SEED,
     EspnPlayerStatus,
     Installation,
+    NotConfigured,
     Overrides,
     Participation,
     SeasonReads,
@@ -2074,7 +2075,11 @@ def build_server(
     connect: Callable[[], EspnHttpClient] = open_connection,
     site: Callable[[], httpx.AsyncClient] = open_site_client,
 ) -> MCPServer:
-    server = Server(name="fantasy-tools", version=version("fantasy-tools-mcp"))
+    server = Server(
+        name="fantasy-tools",
+        version=version("fantasy-tools-mcp"),
+        anticipated=(ValueError, EspnTransportError, NotConfigured),
+    )
     espn = connect()
     games = site()
 

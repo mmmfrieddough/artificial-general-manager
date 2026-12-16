@@ -29,7 +29,7 @@ from fantasy_data import (
 )
 from fantasy_engine import Identity
 from fantasy_mcp import Server
-from fantasy_state import read_installation
+from fantasy_state import NotConfigured, read_installation
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
@@ -185,7 +185,11 @@ class NflTransactionsView:
 def build_server(
     connect: Callable[[], PageClient] = open_shared_client,
 ) -> MCPServer:
-    server = Server(name="fantasy-data", version=version("fantasy-data-mcp"))
+    server = Server(
+        name="fantasy-data",
+        version=version("fantasy-data-mcp"),
+        anticipated=(ValueError, SourceError, NotConfigured),
+    )
     source = connect()
 
     @server.tool()

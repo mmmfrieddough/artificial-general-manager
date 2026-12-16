@@ -1499,7 +1499,11 @@ def build_server(
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     connect_public: Callable[[], EspnHttpClient] = open_public_connection,
 ) -> MCPServer:
-    server = Server(name="espn-fantasy", version=version("espn-fantasy-mcp"))
+    server = Server(
+        name="espn-fantasy",
+        version=version("espn-fantasy-mcp"),
+        anticipated=(ValueError, EspnTransportError, NotConfigured),
+    )
     espn = connect()
     public: list[EspnHttpClient] = []
     kept = Recent()
