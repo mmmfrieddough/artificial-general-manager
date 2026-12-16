@@ -521,31 +521,29 @@ is what stays identical across servers whether or not one has tools yet.
 
 ## The route's context budget
 
-The model entry carries the model's whole definition, because the pinned
-release's catalog does not list `gpt-6.3-astra`. `contextTokens` is 272,000,
-the active budget the runtime plans against, and so what sets the compaction
-threshold. The rest is the definition later releases ship for the model: its
-1,050,000-token native window, that it reasons, which efforts it accepts and
-that it has no `off` or `minimal`, that it takes images and no temperature, and
-its output limit. A release whose own catalog lists the model makes everything
-but `contextTokens` a restatement to remove. A turn records the thinking level
-it ran at in the session trajectory, which is where to confirm that
-`thinkingDefault` still reaches the model.
+The model entry carries the model's definition as well as its budget, because
+the pinned release's catalog does not list `gpt-6.3-astra`. `contextTokens` is
+272,000, the active budget the runtime plans against, and so what sets the
+compaction threshold. The rest is the definition later releases ship for the
+model, less the compat flags the release takes only from its catalog. A release
+whose own catalog lists the model makes everything but `contextTokens` a
+restatement to remove. A turn records the thinking level it ran at in the
+session trajectory, which is where to confirm that `thinkingDefault` still
+reaches the model.
 
 The model never caches the Responses `instructions` field, so its system prompt
 is read from cache only when the release sends it as an input item instead, and
 only the release's catalog decides that: a `cachesInstructions` in this entry
 does not reach the request. OpenClaw's remote model catalog supplies it, which
-the release fetches after it starts and applies within seconds. Until then, or
-for six hours after a fetch that fails, every model call re-reads the system
-prompt, about 21,600 tokens, uncached. With the remote catalog applied and only
-the budget in this entry, the release sends the system prompt as a `system`
-message, which the route refuses with `System messages are not allowed`, so
-every turn fails.
+the release fetches after it starts, applies within seconds, and keeps for
+later starts. Until then, or for six hours after a first fetch that fails,
+every model call re-reads the whole system prompt uncached. Without the
+definition the release treats the model as one that does not reason and sends
+that prompt as a `system` message, which the route refuses with `System
+messages are not allowed`, so every turn fails.
 
-**272,000 is also the route's own figure for this model.** It is the active
-budget OpenClaw documents for these models, and the subscription route's model
-list, which the release reads to build the model, gives `gpt-6.3-astra` a
+**272,000 is the route's own figure for this model.** The subscription route's
+model list, which the release reads to build the model, gives `gpt-6.3-astra` a
 272,000-token context window.
 
 Verify an edit by reading the tools the provider was actually sent. Which record

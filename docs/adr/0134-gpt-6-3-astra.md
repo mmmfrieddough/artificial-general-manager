@@ -20,9 +20,8 @@ beyond the allowance get no increase.
 The same two owner requests, sent to each model in the test league, reached the
 same decisions on 6.1 Sol, 6.2 Sol, and 6.3 Astra. Astra also drew on the news
 and recent results in its context, which neither Sol did, and needed fewer
-model calls. Priced with the system prompt cached, its turns cost three to four
-times Sol's in credits, which the threefold included usage brings to between
-level with Sol and half as much again against the allowance.
+model calls. With the system prompt cached, its turns drew between level with
+Sol's and half as much again from the allowance.
 
 ## Decision
 
@@ -32,17 +31,16 @@ The conversation runs on `gpt-6.3-astra` at the same `medium` thinking.
 This returns to ADR 0017's choice of OpenAI's largest model, which ADR 0105 had
 narrowed to the one OpenAI recommends for agentic work. The choice rests on
 Astra's included usage: if it falls back to Astra's credit rate, ADR 0105's
-reason returns, and the agent moves to the current Sol.
+reason returns, and the agent moves to the current Sol. Until an extended-stable
+release lists the model, the configuration defines it.
 
 ## Consequences
 
-- Astra never caches a system prompt sent as instructions, so the prompt is
-  read from cache only when OpenClaw's catalog marks the model to send it as
-  input. Until the pinned release's own catalog lists the model, that rests on
-  OpenClaw's remote catalog, which is not pinned, and the configuration carries
-  the rest of the model's definition. Without the remote catalog every call
-  re-reads the system prompt uncached, at Astra's rate. That exposure is
-  accepted rather than guarded: turns still work, and a fetch that fails costs
-  at most six hours of uncached turns before the release tries again.
+- Astra reads its system prompt from cache only when the release sends it as
+  input, which only OpenClaw's catalog can ask for. Until the pinned release
+  lists the model, that rests on OpenClaw's remote catalog, which is not
+  pinned. The exposure is accepted rather than guarded: turns still work
+  without it, and a first fetch that fails costs at most six hours of uncached
+  turns before the release tries again.
 - At `medium` Astra rarely reasons: the test turns spent 0 to 21 reasoning
   tokens where both Sols spent hundreds.
