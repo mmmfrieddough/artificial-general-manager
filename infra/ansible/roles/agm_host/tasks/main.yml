@@ -87,6 +87,19 @@
   ansible.builtin.apt:
     name: nodejs
 
+# Replacing the release's files ends a running gateway, and systemd restarts it
+# on the new release, which then upgrades the state on its own before the repair
+# below can. So the gateway stays stopped from here until the tasks below start
+# it again. A first build has no unit to stop yet.
+- name: Stop the gateway before the release is installed
+  ansible.builtin.command:
+    cmd: systemctl stop openclaw-gateway.service
+  register: agm_gateway_stop
+  changed_when: false
+  failed_when: >-
+    agm_gateway_stop.rc != 0
+    and 'not loaded' not in agm_gateway_stop.stderr
+
 - name: Install the pinned OpenClaw release
   community.general.npm:
     name: openclaw
@@ -373,16 +386,10 @@
     state: started
     daemon_reload: true
 
-# The release reads its credential store and repairs its state only with the
-# state to itself, so every converge stops the gateway here; the tasks below
-# start it again.
-- name: Stop the gateway for the state repair
-  ansible.builtin.systemd_service:
-    name: openclaw-gateway.service
-    state: stopped
-
 # Asked of the release rather than of a table, because the store moves between
-# the agent database and the shared one.
+# the agent database and the shared one. The release reads its store, and
+# repairs its state, only with the state to itself, which the stop before the
+# install gives it.
 - name: Read whether the agent already holds a credential
   become: true
   become_user: "{{ agm_user }}"
