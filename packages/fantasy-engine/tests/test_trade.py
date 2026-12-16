@@ -211,6 +211,7 @@ def evaluate(
     trades_close: datetime = NOVEMBER,
     review: timedelta = timedelta(hours=24),
     facts: tuple[TradedPlayer, ...] = FACTS,
+    position_limits: dict[Position, int] | None = None,
 ) -> TradeEvaluation:
     return evaluate_trade(
         [
@@ -224,6 +225,7 @@ def evaluate(
         horizon=HORIZON,
         starting_slots=STARTING,
         capacity=CAPACITY,
+        position_limits=position_limits or {},
         review=review,
         now=now,
         trades_close=trades_close,
@@ -340,6 +342,49 @@ def test_a_drop_makes_room_for_the_second_player_arriving() -> None:
     assert deep.lineup.total_points == pytest.approx(20.0 + 15.0 + 14.0 + 13.0)
     assert deep.gain == pytest.approx(6.0)
     assert thin.open_spots_after == 2
+
+
+def test_the_side_a_trade_leaves_over_a_limit_is_named_and_still_priced() -> None:
+    # The deep team takes a third receiver where the league allows two. ESPN
+    # refuses that side's offer or its acceptance, and what the package is
+    # worth is still what decides whether to name a receiver to drop.
+    evaluated = evaluate(position_limits={Position.WR: 2})
+    deep, _ = evaluated.teams
+
+    assert problems(evaluated) == [
+        TradeProblem(TradeFault.OVER_POSITION_LIMIT, DEEP, None, Position.WR)
+    ]
+    assert deep.lineup is not None and deep.gain is not None
+
+
+def test_only_a_drop_at_the_position_brings_a_side_back_within_its_limit() -> None:
+    at_position = evaluate(
+        deep=deep_side(sends=frozenset({RB3_A}), drops=frozenset({WR2_A})),
+        position_limits={Position.WR: 2},
+    )
+    elsewhere = evaluate(
+        deep=deep_side(sends=frozenset({RB3_A}), drops=frozenset({RB2_A})),
+        position_limits={Position.WR: 2},
+    )
+
+    assert at_position.check.legal
+    assert problems(elsewhere) == [
+        TradeProblem(TradeFault.OVER_POSITION_LIMIT, DEEP, None, Position.WR)
+    ]
+
+
+def test_a_side_already_over_a_limit_is_refused_a_trade_at_another_position() -> None:
+    # Receiver for receiver leaves the deep team's three runners where they
+    # were, past a limit of two, and ESPN judges the whole roster a side
+    # would be left with.
+    evaluated = evaluate(
+        deep=deep_side(sends=frozenset({WR2_A})),
+        position_limits={Position.RB: 2},
+    )
+
+    assert problems(evaluated) == [
+        TradeProblem(TradeFault.OVER_POSITION_LIMIT, DEEP, None, Position.RB)
+    ]
 
 
 def test_a_player_given_up_two_ways_at_once_is_given_up_neither() -> None:

@@ -113,6 +113,7 @@ from fantasy_engine import (
     fix_obvious_faults,
     lineup_spread,
     optimize_current_lineup,
+    positions_over,
     projected_points,
     rank_available_players,
     rank_rosters,
@@ -129,7 +130,13 @@ from fantasy_engine import (
     waiver_order,
     win_chance,
 )
-from fantasy_engine.claims import BenchPickup, LineupNeed, Step, plan_claims
+from fantasy_engine.claims import (
+    BenchPickup,
+    LineupNeed,
+    PositionLimits,
+    Step,
+    plan_claims,
+)
 from fantasy_engine.sit_chance import sit_chance
 from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
@@ -921,6 +928,9 @@ class LineupReads:
     named_players: Mapping[int, NamedPlayer]
     """Everyone on the roster, injured reserve included."""
 
+    over_limit: tuple[Position, ...]
+    """Each position the roster holds more of than the league allows."""
+
     def slot_id(self, named: str) -> int:
         if named not in self.slot_ids:
             raise ValueError(
@@ -955,6 +965,30 @@ class TransactionReads:
 
     named_players: Mapping[int, NamedPlayer]
     """The roster and every player the transaction names."""
+
+    by_position: Mapping[Position, int]
+    position_limits: Mapping[Position, int]
+
+
+def _by_position(roster: Roster) -> Counter[Position]:
+    """A roster counted the way a position limit counts it: at each player's
+    primary position, injured reserve out."""
+    return Counter(
+        position
+        for entry in roster.entries
+        if entry.lineup_slot_id != INJURED_RESERVE_SLOT
+        and (position := POSITIONS.get(entry.player.default_position_id)) is not None
+    )
+
+
+def _position_limits(league: League) -> Mapping[Position, int]:
+    """The league's limit at each position the engine counts, leaving out a
+    position with none."""
+    return {
+        position: limit
+        for position_id, limit in league.roster.position_limits.items()
+        if limit is not None and (position := POSITIONS.get(position_id)) is not None
+    }
 
 
 def _named(player: Player, schedule: NflSeasonSchedule) -> NamedPlayer:
@@ -1283,6 +1317,16 @@ def _bench_candidate(
     )
 
 
+def _problem_fields(
+    named_players: Mapping[int, NamedPlayer],
+    player_id: int | None,
+    position: Position | None,
+) -> dict[str, Any]:
+    """A problem's player fields, or the position a limit fault names."""
+    fields = _named_fields(named_players, player_id)
+    return fields if position is None else {**fields, "position": position.value}
+
+
 def _check_row(
     named_players: Mapping[int, NamedPlayer], check: TransactionCheck
 ) -> TransactionCheckRow:
@@ -1291,7 +1335,7 @@ def _check_row(
         problems=tuple(
             TransactionProblemRow(
                 fault=problem.fault.value,
-                **_named_fields(named_players, problem.player_id),
+                **_problem_fields(named_players, problem.player_id, problem.position),
             )
             for problem in check.problems
         ),
@@ -1310,7 +1354,7 @@ def _trade_check_row(
             TradeProblemRow(
                 fault=problem.fault.value,
                 team_id=problem.team_id,
-                **_named_fields(named_players, problem.player_id),
+                **_problem_fields(named_players, problem.player_id, problem.position),
             )
             for problem in check.problems
         ),
@@ -1762,6 +1806,7 @@ class SearchReads:
 
     starting: Mapping[int, int]
     capacity: int
+    position_limits: Mapping[Position, int]
     review: timedelta
     trades_close: datetime
     arrivals: tuple[LineupCandidate, ...]
@@ -1780,6 +1825,7 @@ class TradeReads:
 
     starting: Mapping[int, int]
     capacity: int
+    position_limits: Mapping[Position, int]
     review: timedelta
     trades_close: datetime
     named: tuple[TradedPlayer, ...]
@@ -2267,6 +2313,12 @@ def build_server(
             named_players=_named_all(
                 (entry.player for entry in roster.entries), schedule
             ),
+            over_limit=tuple(
+                excess.position
+                for excess in positions_over(
+                    _by_position(roster), _position_limits(league)
+                )
+            ),
         )
 
     async def lineup_of(installation: Installation) -> LineupReads:
@@ -2367,6 +2419,7 @@ def build_server(
                         scoring_period=period,
                         locked=found[player_id].roster_locked,
                     ),
+                    position=POSITIONS.get(found[player_id].default_position_id),
                 )
                 for player_id in wanted
             ),
@@ -2385,6 +2438,8 @@ def build_server(
                 **lineup.named_players,
                 **_named_all(found.values(), schedule),
             },
+            by_position=_by_position(roster),
+            position_limits=_position_limits(league),
         )
 
     async def weekly_projections(
@@ -2502,6 +2557,7 @@ def build_server(
             teams=teams,
             starting=league.roster.starting_slot_counts,
             capacity=league.roster.roster_capacity,
+            position_limits=_position_limits(league),
             review=timedelta(hours=league.trade.review_window_hours),
             trades_close=league.trade.deadline,
             coverage=coverage,
@@ -2709,6 +2765,7 @@ def build_server(
             },
             starting=league.roster.starting_slot_counts,
             capacity=league.roster.roster_capacity,
+            position_limits=_position_limits(league),
             review=timedelta(hours=league.trade.review_window_hours),
             trades_close=league.trade.deadline,
             arrivals=tuple(
@@ -2964,7 +3021,11 @@ def build_server(
                     " in part benches everyone it omits. A seat with a null"
                     " `player_id` is one nobody starts, as `espn_set_lineup`"
                     " spells it, so the same lineup checks here and writes there"
-                    " unchanged."
+                    " unchanged. While the roster holds more of a position than"
+                    " the league allows, ESPN refuses every change that moves"
+                    " somebody until drops there, or a move into injured reserve,"
+                    " bring it back within, and `over_position_limit` names the"
+                    " position."
                 ),
             ),
         ],
@@ -3006,6 +3067,7 @@ def build_server(
             ],
             starting_slots=reads.starting,
             now=datetime.now(UTC),
+            over_limit=reads.over_limit,
         )
         unrostered = sorted(
             {
@@ -3025,7 +3087,9 @@ def build_server(
                 LineupProblemRow(
                     fault=problem.fault.value,
                     slot=reads.named_or_none(problem.slot),
-                    **_named_fields(named_players, problem.player_id),
+                    **_problem_fields(
+                        named_players, problem.player_id, problem.position
+                    ),
                 )
                 for problem in checked.problems
             ),
@@ -3331,7 +3395,10 @@ def build_server(
             Field(
                 description=(
                     "ESPN player ids to drop, as `espn_get_roster` carries them."
-                    " May be empty for an add alone."
+                    " May be empty for an add alone. A position the roster would"
+                    " hold more of than the league allows, injured reserve out,"
+                    " is named under `over_position_limit`, and a drop at that"
+                    " position in the same pair clears it."
                 ),
             ),
         ] = (),
@@ -3369,6 +3436,8 @@ def build_server(
                 RosterChange(name="", add=frozenset(add), drop=frozenset(drop)),
                 rostered=len(reads.lineup.players),
                 capacity=reads.capacity,
+                by_position=reads.by_position,
+                limits=reads.position_limits,
                 now=datetime.now(UTC),
             ),
         )
@@ -3382,7 +3451,8 @@ def build_server(
                     "At least one, each a `name` with the ESPN player ids it"
                     " would `add` and `drop`, adding or dropping somebody. An add"
                     " with no drop is answered the same way, and comes back"
-                    " illegal wherever the roster has no place free."
+                    " illegal wherever the roster has no place free, or would hold"
+                    " more of a position than the league allows."
                 ),
             ),
         ],
@@ -3429,6 +3499,8 @@ def build_server(
             named=reads.named,
             starting_slots=reads.lineup.starting,
             capacity=reads.capacity,
+            by_position=reads.by_position,
+            limits=reads.position_limits,
             now=datetime.now(UTC),
         )
         return RosterChangeReport(
@@ -3504,7 +3576,11 @@ def build_server(
                     " room, and `adds` taken from outside the trade to fill a"
                     " place the exchange leaves open, all by ESPN player id."
                     " Either side may be yours, and neither has to be. A player a"
-                    " side holds on injured reserve is refused."
+                    " side holds on injured reserve is refused. A side the trade"
+                    " leaves holding more of a position than the league allows,"
+                    " injured reserve out, is named under `over_position_limit`:"
+                    " ESPN refuses that side's offer or its acceptance, and a drop"
+                    " at that position clears it."
                 ),
             ),
         ],
@@ -3555,6 +3631,7 @@ def build_server(
             horizon=reads.horizon,
             starting_slots=reads.starting,
             capacity=reads.capacity,
+            position_limits=reads.position_limits,
             review=reads.review,
             now=reads.coverage.now,
             trades_close=reads.trades_close,
@@ -4354,8 +4431,8 @@ def build_server(
 
         `gain` is `fantasy_evaluate_trade`'s own figure for this period alone.
         A negative `gain` beside a falling `exposure` is a trade-off nothing
-        here weighs. `drops_required` is priced nowhere here: name the drops to
-        that tool.
+        here weighs. `drops_required`, from `drops_at` where a limit binds, is
+        priced nowhere here: name the drops to that tool.
 
         A nonzero `truncated` means more was left out, not better. `locked_out`
         counts players whose trade could not land this period; while games are
@@ -4376,6 +4453,7 @@ def build_server(
             horizon=reads.horizon,
             starting_slots=reads.starting,
             capacity=reads.capacity,
+            position_limits=reads.position_limits,
             review=reads.review,
             now=reads.coverage.now,
         )
@@ -4637,7 +4715,8 @@ def build_server(
         `rank` is your place and `order` the league's, first to last.
         `claims_first` marks a team whose claim on the same player beats yours,
         unless it has already won an earlier claim in the run. A team with
-        `open_roster_spots` can claim without giving a player up.
+        `open_roster_spots` can claim without giving a player up, except at a
+        position it holds the league's limit of.
 
         `acquisition_type` is ESPN's own token and says when a player reaches
         waivers, not how a claim is settled.
@@ -4680,7 +4759,9 @@ def build_server(
                     " defense you carry is spent only on a need at his position,"
                     " and a drop whose game this week starts before the run is"
                     " skipped: he stays until ESPN turns the week over at its"
-                    " Tuesday run."
+                    " Tuesday run. A claim at a position you hold the league's"
+                    " limit of gives up the first of yours there instead, as"
+                    " ESPN refuses any other drop."
                 ),
             ),
         ],
@@ -4856,7 +4937,55 @@ def build_server(
             if not any(player_id in held for held in streamed.values())
             and not locked(player_id)
         ]
-        planned = plan_claims(needs, pickups, drops=drops, order=order, cap=CLAIM_CAP)
+
+        limits = _position_limits(league)
+        by_position = _by_position(roster)
+        on_reserve = {
+            entry.player.player_id
+            for entry in roster.entries
+            if entry.lineup_slot_id == INJURED_RESERVE_SLOT
+        }
+        carried = [player_id for held in streamed.values() for player_id in held]
+        counted = {*drop_order, *bench_pickups, *carried}
+        counted |= {player_id for need in needs for player_id in need.targets}
+        planned = plan_claims(
+            needs,
+            pickups,
+            drops=drops,
+            order=order,
+            cap=CLAIM_CAP,
+            position_limits=PositionLimits(
+                positions={
+                    player_id: position
+                    for player_id in counted - on_reserve
+                    if (
+                        position := POSITIONS.get(
+                            players[player_id].default_position_id
+                        )
+                    )
+                    is not None
+                },
+                held=by_position,
+                limits=limits,
+                position_drops=[
+                    player_id for player_id in carried if not locked(player_id)
+                ],
+            ),
+        )
+        for excess in positions_over(by_position, limits):
+            problems.append(
+                f"your roster holds {excess.held} at {excess.position.value}, past"
+                f" the league's limit of {excess.limit}, so ESPN refuses every"
+                " claim that does not bring it back within"
+            )
+        problems.extend(
+            dict.fromkeys(
+                f"{named[left.add].name} is left out: a claim on him would leave"
+                f" {left.position.value} past the league's limit of"
+                f" {limits[left.position]}"
+                for left in planned.left_out
+            )
+        )
 
         for entry in roster.entries:
             if entry.lineup_slot_id != INJURED_RESERVE_SLOT:

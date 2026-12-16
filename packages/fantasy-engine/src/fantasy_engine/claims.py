@@ -8,8 +8,10 @@ with fallbacks, or a pickup with a choice of drops, is therefore several claims,
 and their order decides whether they hold together.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+
+from .position import Position
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,10 +55,43 @@ class Step:
 
 
 @dataclass(frozen=True, slots=True)
+class PositionLimits:
+    """What the league's position limits make of a claim."""
+
+    positions: Mapping[int, Position]
+    """The position each target and drop counts at, by id. A player a limit
+    does not count, one in injured reserve among them, is left out."""
+
+    held: Mapping[Position, int]
+    """The roster counted the same way."""
+
+    limits: Mapping[Position, int]
+    """The most of each position the roster may hold, a position left out
+    having no limit."""
+
+    position_drops: Sequence[int] = ()
+    """Players a claim may give up only for one at his own position, never as
+    one of the drops every claim rolls through."""
+
+
+@dataclass(frozen=True, slots=True)
+class LeftOut:
+    """A claim a position limit stops."""
+
+    chain: str
+    add: int
+    position: Position
+    """Where the roster it leaves would hold more than the league allows."""
+
+
+@dataclass(frozen=True, slots=True)
 class PlannedClaims:
     lines: tuple[ClaimLine, ...]
     cut: tuple[ClaimLine, ...]
     """Lines left out to keep the list to its cap, in the order they went."""
+
+    left_out: tuple[LeftOut, ...]
+    """Claims a position limit stops, which are never filed."""
 
 
 def plan_claims(
@@ -66,6 +101,7 @@ def plan_claims(
     drops: Sequence[int],
     order: Sequence[Step] = (),
     cap: int,
+    position_limits: PositionLimits | None = None,
 ) -> PlannedClaims:
     """The claims for these needs and pickups, tried in `order`.
 
@@ -78,6 +114,14 @@ def plan_claims(
     instead and spends none of `drops`. Past the drops, a claim needs a free
     place. A need split by the order keeps its drop, so its later targets stay
     fallbacks of its first.
+
+    ESPN refuses a claim whose roster would hold more of a position than the
+    league allows, so under `position_limits` a claim stands only where the
+    roster it leaves is within every limit, counting each need and pickup
+    ahead as landing at the positions it targets. One whose first target
+    needs a drop at a position gets the first player there among `drops` and
+    then the `position_drops`, as its own drop kept out of those every other
+    claim rolls through. A claim that still does not stand is left out.
 
     Past `cap` lines, a pickup's lower drops go first, the least valuable
     first and the latest pickup first among them, since each fires only when
@@ -93,6 +137,15 @@ def plan_claims(
             raise ValueError(f"two needs or pickups are both named '{unit.name}'")
         units[unit.name] = unit
     steps = order or [Step(unit=unit.name) for unit in every]
+    own = {unit.name: unit.drop for unit in needs if unit.drop is not None}
+    room_at: dict[str, Mapping[Position, int]] = {}
+    if position_limits is not None:
+        own, room_at = _limit_claims(
+            units, steps, drops=drops, own=own, limits=position_limits
+        )
+    left_out: list[LeftOut] = []
+    reserved = set(own.values())
+    drops = [drop for drop in drops if drop not in reserved]
     started: list[str] = []
     spending = 0
     drop_of: dict[str, int | None] = {}
@@ -100,6 +153,11 @@ def plan_claims(
     lines: list[ClaimLine] = []
 
     def add(chain: str, target: int, drop: int | None) -> None:
+        if chain in room_at and position_limits is not None:
+            over = _over(target, drop, room_at[chain], position_limits.positions)
+            if over is not None:
+                left_out.append(LeftOut(chain=chain, add=target, position=over))
+                return
         lines.append(
             ClaimLine(position=len(lines) + 1, chain=chain, add=target, drop=drop)
         )
@@ -115,6 +173,9 @@ def plan_claims(
             if unit.name in started:
                 raise ValueError(f"the order names pickup '{unit.name}' twice")
             started.append(unit.name)
+            if unit.name in own:
+                add(unit.name, unit.target, own[unit.name])
+                continue
             spending += 1
             reach = drops[: ahead + 1]
             for drop in (*reach, None) if len(reach) <= ahead else reach:
@@ -122,8 +183,8 @@ def plan_claims(
             continue
         if unit.name not in drop_of:
             started.append(unit.name)
-            if unit.drop is not None:
-                drop_of[unit.name] = unit.drop
+            if unit.name in own:
+                drop_of[unit.name] = own[unit.name]
             else:
                 spending += 1
                 drop_of[unit.name] = drops[ahead] if ahead < len(drops) else None
@@ -180,4 +241,89 @@ def plan_claims(
             for position, line in enumerate(kept, start=1)
         ),
         cut=tuple(cut),
+        left_out=tuple(left_out),
     )
+
+
+def _limit_claims(
+    units: Mapping[str, LineupNeed | BenchPickup],
+    steps: Sequence[Step],
+    *,
+    drops: Sequence[int],
+    own: Mapping[str, int],
+    limits: PositionLimits,
+) -> tuple[dict[str, int], dict[str, Mapping[Position, int]]]:
+    """Each need and pickup's own drop where a limit needs one, and the room
+    at each position it starts from, in the order the claims are tried.
+
+    Room is taken where a claim may land and never given back where one may
+    drop, since ESPN judges each claim against the roster as it stands when
+    it is filed.
+    """
+    positions = limits.positions
+    room = {
+        position: limit - limits.held.get(position, 0)
+        for position, limit in limits.limits.items()
+    }
+    own = dict(own)
+    reserved = set(own.values())
+    candidates = [*drops, *limits.position_drops]
+    room_at: dict[str, Mapping[Position, int]] = {}
+    for name in dict.fromkeys(step.unit for step in steps):
+        unit = units.get(name)
+        if unit is None:
+            continue
+        targets = unit.targets if isinstance(unit, LineupNeed) else (unit.target,)
+        lead = positions.get(targets[0])
+        if name not in own:
+            short = [
+                position
+                for position, left in room.items()
+                if left - (position is lead) < 0
+            ]
+            # One drop clears one position, so a claim short at two stands
+            # nowhere and is left to be refused line by line.
+            if len(short) == 1:
+                drop = next(
+                    (
+                        player_id
+                        for player_id in candidates
+                        if player_id not in reserved
+                        and positions.get(player_id) is short[0]
+                    ),
+                    None,
+                )
+                # A drop that still leaves the first target's claim over is
+                # kept for a claim it can clear.
+                if (
+                    drop is not None
+                    and _over(targets[0], drop, room, positions) is None
+                ):
+                    own[name] = drop
+                    reserved.add(drop)
+        room_at[name] = dict(room)
+        freed = positions.get(own[name]) if name in own else None
+        for position in {positions.get(target) for target in targets}:
+            if (
+                position is not None
+                and position is not freed
+                and room.get(position, 0) > 0
+            ):
+                room[position] -= 1
+    return own, room_at
+
+
+def _over(
+    target: int,
+    drop: int | None,
+    room: Mapping[Position, int],
+    positions: Mapping[int, Position],
+) -> Position | None:
+    """The first position this claim would leave over its limit, given the room
+    at each when it is tried, and nothing where it stands."""
+    arriving = positions.get(target)
+    leaving = None if drop is None else positions.get(drop)
+    for position, left in room.items():
+        if left - (position is arriving) + (position is leaving) < 0:
+            return position
+    return None

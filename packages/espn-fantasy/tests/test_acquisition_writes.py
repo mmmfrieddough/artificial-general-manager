@@ -64,6 +64,19 @@ def test_each_bound_on_a_bid_is_named_apart() -> None:
     )
 
 
+def test_a_position_over_its_limit_is_named() -> None:
+    assert (
+        classify_acquisition_write_refusal(
+            typed(
+                409,
+                "TRAN_ROSTER_POSITION_LIMIT_EXCEEDED",
+                "Too many players with default position K (maximum 1).",
+            )
+        )
+        is AcquisitionWriteRefusal.OVER_POSITION_LIMIT
+    )
+
+
 def test_a_claim_on_a_player_not_on_waivers_is_named() -> None:
     assert (
         classify_acquisition_write_refusal(

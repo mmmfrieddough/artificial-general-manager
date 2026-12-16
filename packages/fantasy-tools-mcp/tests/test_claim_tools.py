@@ -129,6 +129,76 @@ def test_the_lineup_need_comes_from_the_solve_and_the_pickup_rolls_behind_it() -
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_claim_at_a_position_held_to_its_limit_gives_up_a_player_there() -> None:
+    # Three runners outside injured reserve against a limit of three. Taking
+    # the least valuable drop, the runner's claim gives up the receiver, and
+    # ESPN refuses it when it is filed.
+    plan = call(
+        league_body(position_limits={"2": 3}),
+        drop_order=[BENCH_RECEIVER, BENCH_RUNNER],
+        bench_pickups=[RECEIVER],
+    )
+
+    assert pairs(plan) == [
+        (RUNNER, BENCH_RUNNER),
+        (FALLBACK_RUNNER, BENCH_RUNNER),
+        (RECEIVER, BENCH_RECEIVER),
+    ]
+    assert plan["problems"] == []
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_claim_with_no_drop_at_a_full_position_is_left_out_and_named() -> None:
+    plan = call(
+        league_body(position_limits={"2": 3}),
+        drop_order=[BENCH_RECEIVER],
+        bench_pickups=[RECEIVER],
+    )
+
+    assert pairs(plan) == [(RECEIVER, BENCH_RECEIVER), (RECEIVER, None)]
+    assert plan["problems"] == [
+        f"Player {player} is left out: a claim on him would leave RB past the"
+        " league's limit of 3"
+        for player in (RUNNER, FALLBACK_RUNNER)
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_order_naming_only_a_claim_the_limit_leaves_out_files_nothing() -> None:
+    # The order leaves the pickup out on purpose, and the planner reads an
+    # empty order as every need and pickup in turn.
+    plan = call(
+        league_body(position_limits={"2": 3}),
+        drop_order=[BENCH_RECEIVER],
+        bench_pickups=[RECEIVER],
+        order=[{"unit": NEED}],
+    )
+
+    assert plan["claims"] == []
+    assert [problem.split(" is left out")[0] for problem in plan["problems"]] == [
+        "Player 302",
+        "Player 303",
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_roster_over_a_limit_files_only_claims_that_drop_there() -> None:
+    # One runner over. A runner claimed keeps it over whatever he drops, and
+    # the receiver dropping a runner brings it back within.
+    plan = call(
+        league_body(position_limits={"2": 2}),
+        drop_order=DROPS,
+        bench_pickups=[RECEIVER],
+    )
+
+    assert pairs(plan) == [(RECEIVER, BENCH_RUNNER)]
+    assert plan["problems"][0] == (
+        "your roster holds 3 at RB, past the league's limit of 2, so ESPN refuses"
+        " every claim that does not bring it back within"
+    )
+
+
+@pytest.mark.usefixtures("configured")
 def test_the_order_moves_a_pickup_first_and_the_need_takes_the_next_drop() -> None:
     plan = call(
         drop_order=DROPS,

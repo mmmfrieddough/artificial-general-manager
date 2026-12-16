@@ -4,6 +4,7 @@ Every failure here answers with a pair that reads as ordinary: one the roster
 has no room for, and one whose drop opens nothing.
 """
 
+from collections import Counter
 from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -13,6 +14,7 @@ from fantasy_engine import (
     Holding,
     LineupCandidate,
     PlayerGame,
+    Position,
     RosterChange,
     RosterChangeComparison,
     TransactionCheck,
@@ -74,26 +76,51 @@ AVAILABLE = (
     candidate(RIVAL, RB_SLOTS, BENCH, 9.0),
 )
 
+POSITIONS = {
+    QB: Position.QB,
+    RB: Position.RB,
+    FLEX_RUNNER: Position.RB,
+    BENCH_RUNNER: Position.RB,
+    RIVAL: Position.RB,
+    WR: Position.WR,
+    BENCH_RECEIVER: Position.WR,
+    UPGRADE: Position.WR,
+    UNPROJECTED: Position.WR,
+    RESERVE: Position.WR,
+}
+HELD = Counter(POSITIONS[player.player_id] for player in ROSTER)
+"""The roster above, injured reserve out."""
+
 FACTS = (
     *(
         TransactionPlayer(
             player_id=player.player_id,
             holding=Holding.ROSTERED,
             game=PlayerGame(kickoff=SUNDAY),
+            position=POSITIONS[player.player_id],
         )
         for player in ROSTER
         if player.player_id != QB
     ),
-    TransactionPlayer(QB, Holding.ROSTERED, PlayerGame(kickoff=THURSDAY)),
-    TransactionPlayer(RESERVE, Holding.INJURED_RESERVE, PlayerGame(kickoff=SUNDAY)),
-    TransactionPlayer(UPGRADE, Holding.AVAILABLE, PlayerGame(kickoff=SUNDAY)),
-    TransactionPlayer(UNPROJECTED, Holding.AVAILABLE, PlayerGame(kickoff=SUNDAY)),
-    TransactionPlayer(RIVAL, Holding.HELD_ELSEWHERE, PlayerGame(kickoff=SUNDAY)),
+    TransactionPlayer(QB, Holding.ROSTERED, PlayerGame(kickoff=THURSDAY), Position.QB),
+    *(
+        TransactionPlayer(
+            player_id, holding, PlayerGame(kickoff=SUNDAY), POSITIONS[player_id]
+        )
+        for player_id, holding in (
+            (RESERVE, Holding.INJURED_RESERVE),
+            (UPGRADE, Holding.AVAILABLE),
+            (UNPROJECTED, Holding.AVAILABLE),
+            (RIVAL, Holding.HELD_ELSEWHERE),
+        )
+    ),
 )
 
 
 def simulate(
-    *changes: RosterChange, roster: tuple[LineupCandidate, ...] = ROSTER
+    *changes: RosterChange,
+    roster: tuple[LineupCandidate, ...] = ROSTER,
+    limits: dict[Position, int] | None = None,
 ) -> RosterChangeComparison:
     return simulate_roster_change(
         roster,
@@ -102,6 +129,8 @@ def simulate(
         named=FACTS,
         starting_slots=STARTING,
         capacity=CAPACITY,
+        by_position=HELD,
+        limits=limits or {},
         now=FRIDAY,
     )
 
@@ -173,6 +202,62 @@ def test_a_player_whose_roster_move_has_locked_can_be_neither_added_nor_dropped(
     assert outcome.lineup is None
 
 
+def test_an_add_at_a_position_held_to_its_limit_needs_a_drop_there() -> None:
+    swap_out_runner, swap_out_receiver = simulate(
+        RosterChange(
+            "for the runner", add=frozenset({UPGRADE}), drop=frozenset({BENCH_RUNNER})
+        ),
+        RosterChange(
+            "for the receiver",
+            add=frozenset({UPGRADE}),
+            drop=frozenset({BENCH_RECEIVER}),
+        ),
+        limits={Position.WR: 2},
+    ).changes
+
+    assert faults(swap_out_runner.check) == [TransactionFault.OVER_POSITION_LIMIT]
+    assert swap_out_runner.check.problems[0].position is Position.WR
+    assert swap_out_receiver.check.legal
+
+
+def test_a_roster_over_a_limit_is_refused_a_move_at_any_other_position() -> None:
+    # A league manager can lower a limit below what a roster holds, and ESPN
+    # then judges every move on the whole roster it leaves.
+    receivers, runners = simulate(
+        RosterChange(
+            "receiver for receiver",
+            add=frozenset({UPGRADE}),
+            drop=frozenset({BENCH_RECEIVER}),
+        ),
+        RosterChange(
+            "receiver for runner",
+            add=frozenset({UPGRADE}),
+            drop=frozenset({BENCH_RUNNER}),
+        ),
+        limits={Position.RB: 2},
+    ).changes
+
+    assert faults(receivers.check) == [TransactionFault.OVER_POSITION_LIMIT]
+    assert receivers.check.problems[0].position is Position.RB
+    assert runners.check.legal
+
+
+def test_a_drop_from_injured_reserve_clears_no_position() -> None:
+    outcome = simulate(
+        RosterChange(
+            "pay for him from the reserve",
+            add=frozenset({UPGRADE}),
+            drop=frozenset({RESERVE}),
+        ),
+        limits={Position.WR: 2},
+    ).changes[0]
+
+    assert faults(outcome.check) == [
+        TransactionFault.OVER_ROSTER_LIMIT,
+        TransactionFault.OVER_POSITION_LIMIT,
+    ]
+
+
 def test_a_player_another_team_holds_is_not_an_add() -> None:
     outcome = simulate(
         RosterChange(
@@ -223,6 +308,8 @@ def test_a_transaction_naming_a_player_it_carries_no_facts_for_is_refused() -> N
             RosterChange("", add=frozenset({999})),
             rostered=len(ROSTER),
             capacity=CAPACITY,
+            by_position=HELD,
+            limits={},
             now=FRIDAY,
         )
 
@@ -236,5 +323,7 @@ def test_a_transaction_that_adds_and_drops_nobody_is_refused() -> None:
             RosterChange("do nothing"),
             rostered=len(ROSTER),
             capacity=CAPACITY,
+            by_position=HELD,
+            limits={},
             now=FRIDAY,
         )

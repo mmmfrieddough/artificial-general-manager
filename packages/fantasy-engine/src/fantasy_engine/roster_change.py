@@ -6,6 +6,7 @@ one up, and what the pair is worth is the difference between the best lineup
 before it and the best lineup after.
 """
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -19,6 +20,7 @@ from .locks import (
     player_locks,
 )
 from .optimizer import LineupCandidate, OptimalLineup, optimize_current_lineup
+from .position import Position, positions_over
 
 
 class Holding(Enum):
@@ -46,6 +48,11 @@ class TransactionPlayer:
     """The game his lock is read from, or nothing where nothing locks him in
     the period. A roster move locks separately from a lineup change, so the
     flag carried here is the platform's roster one."""
+
+    position: Position | None = None
+    """His primary position, which a position limit counts him at. Nothing
+    where the engine does not decode it, and such a player counts toward no
+    limit."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,12 +84,20 @@ class TransactionFault(StrEnum):
     """More players added than the roster has places for once the drops are
     counted."""
 
+    OVER_POSITION_LIMIT = auto()
+    """More players of a position than the league allows once the transaction
+    lands. ESPN judges the whole roster a move leaves, so a roster already over
+    at one position is refused a move at any other."""
+
 
 @dataclass(frozen=True, slots=True)
 class TransactionProblem:
     fault: TransactionFault
     player_id: int | None
     """Nothing where the fault is the roster's rather than a player's."""
+
+    position: Position | None = None
+    """The position over its limit, and nothing under any other fault."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +148,8 @@ def validate_transaction(
     *,
     rostered: int,
     capacity: int,
+    by_position: Mapping[Position, int],
+    limits: Mapping[Position, int],
     now: datetime,
 ) -> TransactionCheck:
     """Whether this transaction can be made from where the roster stands.
@@ -140,7 +157,9 @@ def validate_transaction(
     `named` carries the facts for every player the change adds or drops, and a
     change naming one it does not carry is refused rather than answered.
     `rostered` is how many players the roster holds now and `capacity` how many
-    places it has, both with injured reserve out.
+    places it has, both with injured reserve out. `by_position` is the same
+    roster counted by position and `limits` the most of each position the league
+    allows, a position it leaves out having no limit.
 
     A change that adds and drops nobody is refused rather than answered
     legal: taking no action is the alternative every transaction is priced
@@ -186,20 +205,29 @@ def validate_transaction(
         if locks[player_id].state is LockState.LOCKED
     )
     # An injured reserve drop frees no place: he is held without occupying one.
-    taken = sum(
-        1
+    arriving = [
+        facts[player_id]
         for player_id in change.add - change.drop
         if facts[player_id].holding not in held
-    )
-    freed = sum(
-        1
+    ]
+    leaving = [
+        facts[player_id]
         for player_id in change.drop - change.add
         if facts[player_id].holding is Holding.ROSTERED
-    )
+    ]
     open_spots = capacity - rostered
-    open_spots_after = open_spots + freed - taken
+    open_spots_after = open_spots + len(leaving) - len(arriving)
     if open_spots_after < 0:
         problems.append(TransactionProblem(TransactionFault.OVER_ROSTER_LIMIT, None))
+    after = Counter(by_position)
+    after.update(player.position for player in arriving if player.position)
+    after.subtract(player.position for player in leaving if player.position)
+    problems.extend(
+        TransactionProblem(
+            TransactionFault.OVER_POSITION_LIMIT, None, position=excess.position
+        )
+        for excess in positions_over(after, limits)
+    )
     return TransactionCheck(
         legal=not problems,
         problems=tuple(problems),
@@ -217,6 +245,8 @@ def simulate_roster_change(
     named: Sequence[TransactionPlayer],
     starting_slots: Mapping[int, int],
     capacity: int,
+    by_position: Mapping[Position, int],
+    limits: Mapping[Position, int],
     now: datetime,
 ) -> RosterChangeComparison:
     """Price each complete transaction against taking no action.
@@ -243,7 +273,13 @@ def simulate_roster_change(
     checks = []
     for change in changes:
         check = validate_transaction(
-            named, change, rostered=len(players), capacity=capacity, now=now
+            named,
+            change,
+            rostered=len(players),
+            capacity=capacity,
+            by_position=by_position,
+            limits=limits,
+            now=now,
         )
         if check.legal and not change.add <= pool.keys():
             raise ValueError(
