@@ -575,7 +575,7 @@ def test_a_state_file_the_collector_cannot_read_is_its_own_failure(
     collect: ModuleType, home: None
 ) -> None:
     """Otherwise it reads as stale ESPN reads, and the owner is sent to rotate
-    cookies the events service is using successfully."""
+    cookies the recorder is using successfully."""
     _bind(read_at=NOW - 60)
     state_path().write_bytes(b"not a database")
 

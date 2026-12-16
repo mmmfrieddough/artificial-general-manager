@@ -1,6 +1,6 @@
 # ADR 0090: A veto vote short of the threshold is read from the pending tally
 
-**Status:** Accepted; amends ADR 0076  
+**Status:** Superseded by ADR 0132; amended ADR 0076  
 **Date:** October 13, 2026
 
 ## Context

@@ -1,6 +1,7 @@
 """A history that keeps a change twice, misses one, or loses an attempt reads
 exactly like a right one, and nothing would notice until it was queried."""
 
+import json
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -11,15 +12,18 @@ from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
     INJURY_REPORT,
+    LEAGUE,
     PLAYS,
     REST_OF_SEASON,
     SEASON,
     SIMULATION,
     TEMPLATE,
     WEEK,
+    Attempt,
     Fact,
     Listing,
     PlayerChange,
+    PlayerDetails,
     ProjectionChange,
     Run,
     SimulationChange,
@@ -202,6 +206,139 @@ def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> No
     read(log, 900.0, week(10, 4, None))
     assert log.gaps(source=TEMPLATE, season=2026, longer_than=600.0) == ((2.0, 900.0),)
     assert log.gaps(source=TEMPLATE, season=2026, longer_than=1000.0) == ()
+
+
+def test_reads_players_as_they_stood_and_their_changes_since(tmp_path: Path) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+    read(log, 1.0, details(10, None), details(11, "OUT"))
+    read(log, 2.0, details(10, "QUESTIONABLE", team=4))
+    read(log, 3.0, details(10, "OUT", team=4), details(12, None))
+
+    assert log.players_at(season=2026, player_ids=[10, 11, 12], at=2) == {
+        10: PlayerDetails("Name", 4, 2, "QUESTIONABLE"),
+        11: PlayerDetails("Name", 3, 2, "OUT"),
+    }
+    assert log.player_changes(season=2026, player_ids=[10, 12], after=1, until=2) == (
+        PlayerChange(10, 2, 2.0, 2, "QUESTIONABLE"),
+    )
+    assert log.player_changes(season=2026, player_ids=[10, 12], after=2) == (
+        PlayerChange(10, 3, 3.0, 2, "OUT"),
+        PlayerChange(12, 3, 3.0, 2, None),
+    )
+
+
+def league(log: SqliteHistory, at: float, kind: str, records: dict[Any, Any]) -> None:
+    log.record_attempt(
+        source=LEAGUE,
+        started_at=at - 0.5,
+        finished_at=at,
+        outcome="read",
+        season=2026,
+        scope={"league_id": 7},
+        facts=[
+            Fact("league_state", (2026, 7, kind, key), (json.dumps(record),))
+            for key, record in records.items()
+        ],
+        listed=[
+            Listing(
+                "league_state",
+                (2026, 7, kind),
+                frozenset((2026, 7, kind, key) for key in records),
+            )
+        ],
+    )
+
+
+def test_reads_the_league_as_it_stood_and_what_was_first_kept_since(
+    tmp_path: Path,
+) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+    league(log, 1.0, "pending", {"a": {"tally": 1}, "b": {"tally": 1}})
+    league(log, 2.0, "pending", {"a": {"tally": 2}})
+    league(log, 3.0, "pending", {"a": {"tally": 2}, "c": {"tally": 1}})
+
+    def pending(at: int) -> dict[Any, Any]:
+        return log.league_state(season=2026, league_id=7, kind="pending", at=at)
+
+    assert pending(1) == {"a": {"tally": 1}, "b": {"tally": 1}}
+    # Taken out of a whole read, so no longer standing.
+    assert pending(2) == {"a": {"tally": 2}}
+    assert pending(3) == {"a": {"tally": 2}, "c": {"tally": 1}}
+    assert log.league_state(season=2026, league_id=8, kind="pending", at=3) == {}
+    # A record kept again because it changed is not one kept for the first time.
+    assert log.league_state_added(
+        season=2026, league_id=7, kind="pending", after=1, until=3
+    ) == ({"tally": 1},)
+
+
+def test_reads_the_weeks_filed_for_and_each_filing_as_it_stood(
+    tmp_path: Path,
+) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+
+    def filed(at: float, club: str, filing: dict[str, list[str]] | None) -> None:
+        log.record_attempt(
+            source=INJURY_REPORT,
+            started_at=at - 0.5,
+            finished_at=at,
+            outcome="read",
+            season=2026,
+            facts=[
+                Fact(
+                    "injury_reports",
+                    (2026, 15, club),
+                    (None if filing is None else json.dumps(filing),),
+                )
+            ],
+        )
+
+    row = ["Name", "WR", "Knee", "Limited Participation in Practice", ""]
+    filed(1.0, "DAL", None)
+    filed(2.0, "DAL", {"name": row})
+    filed(3.0, "KC", {"name": row})
+
+    assert log.filings_kept(season=2026, after=1, until=3) == {15: 3.0}
+    assert log.filings_kept(season=2026, after=3, until=3) == {}
+    assert log.filings_at(season=2026, week=15, at=1) == {"DAL": None}
+    assert log.filings_at(season=2026, week=15, at=3) == {
+        "DAL": {"name": row},
+        "KC": {"name": row},
+    }
+
+
+def test_reads_a_source_s_attempts_and_the_one_standing_at_any(
+    tmp_path: Path,
+) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+    log.record_attempt(
+        source=LEAGUE,
+        started_at=0.5,
+        finished_at=1.0,
+        outcome="failed",
+        failure="refused",
+    )
+    read(log, 2.0)
+    league(log, 3.0, "settings", {0: {}})
+
+    assert log.latest_attempt() == Attempt(3, 3.0, "read", None, {"league_id": 7})
+    assert log.attempt(1) == Attempt(1, 1.0, "failed", "refused", None)
+    assert log.attempt(4) is None
+    assert log.last_attempt(source=LEAGUE, at=2) == Attempt(
+        1, 1.0, "failed", "refused", None
+    )
+    assert log.attempts(source=LEAGUE, after=1, until=3) == (
+        Attempt(3, 3.0, "read", None, {"league_id": 7}),
+    )
+    assert open_history_store(tmp_path / "empty.sqlite3").latest_attempt() is None
+
+
+def test_reads_each_club_s_abbreviation_this_season(tmp_path: Path) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+    read(log, 1.0, Fact("pro_teams", (2026, 6), ("Dal",)))
+    read(log, 2.0, Fact("pro_teams", (2026, 6), ("DAL",)))
+    read(log, 3.0, Fact("pro_teams", (2025, 6), ("Old",)))
+
+    assert log.pro_teams(season=2026) == {6: "DAL"}
 
 
 def test_reads_these_players_changes_for_these_weeks(tmp_path: Path) -> None:

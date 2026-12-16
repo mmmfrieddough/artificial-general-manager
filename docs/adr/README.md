@@ -19,7 +19,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0003](0003-native-nixos-vps.md) | Native NixOS VPS provisioned with OpenTofu | Superseded by ADR 0030 |
 | [0004](0004-custom-semantic-espn-integration.md) | Custom semantic ESPN integration hiding undocumented wire details | Accepted; amended by ADR 0044 and ADR 0120 |
 | [0005](0005-agent-facing-mcp-boundaries.md) | Separate agent-facing MCP services; shared libraries internally | Superseded by ADR 0021 |
-| [0006](0006-gateway-event-delivery.md) | Direct best-effort Gateway event delivery with simple checkpoints | Accepted; amended by ADR 0076 |
+| [0006](0006-gateway-event-delivery.md) | Direct best-effort Gateway event delivery with simple checkpoints | Accepted; amended by ADR 0076 and ADR 0132 |
 | [0007](0007-storage-model.md) | Git/OpenClaw/SQLite storage split; no Postgres | Superseded by ADR 0014 |
 | [0008](0008-conversational-approval-and-autonomy.md) | Conversational approval plus a committed autonomous-write allowlist | Accepted |
 | [0009](0009-openclaw-scheduling.md) | OpenClaw cron for assistant work; long-running service for monitoring | Superseded by ADR 0016 |
@@ -89,7 +89,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0073](0073-living-documents-without-identifiers.md) | The documents are living again, and the identifier system is retired | Accepted; amended by ADR 0095 |
 | [0074](0074-opinion-and-ownership-as-counterparty-evidence.md) | Analyst opinion and ESPN's ownership figures are admitted as evidence about managers, never about players | Accepted |
 | [0075](0075-whole-league-reference-in-labelled-facts.md) | The current fantasy reference covers the whole league, written as labelled facts | Accepted; amended by ADR 0110 |
-| [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted; amended by ADR 0089, ADR 0090 and ADR 0103 |
+| [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted; amended by ADR 0089, ADR 0090, ADR 0103, and ADR 0132 |
 | [0077](0077-compact-after-delivery.md) | Compaction runs after the reply is delivered, in safeguard mode | Accepted |
 | [0078](0078-one-session-final-reply-only.md) | Every input reaches one session, and the final reply is the only voice | Accepted |
 | [0079](0079-projection-change-log-for-the-owner.md) | A projection change log kept for the owner, out of the agent's reach | Superseded by ADR 0081 |
@@ -103,7 +103,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0087](0087-compaction-model-and-kept-history.md) | A faster model writes the compaction summary, and more recent history is kept | Accepted; amended by ADR 0105 |
 | [0088](0088-surprise-ranked-by-usual-miss.md) | Recent-result surprises are ranked by the miss usual for the position and projection | Accepted |
 | [0089](0089-waiver-run-reviewed-not-woken.md) | A waiver run is reviewed by its scheduled check, not woken for | Accepted |
-| [0090](0090-veto-votes-from-the-pending-tally.md) | A veto vote short of the threshold is read from the pending tally | Accepted |
+| [0090](0090-veto-votes-from-the-pending-tally.md) | A veto vote short of the threshold is read from the pending tally | Superseded by ADR 0132 |
 | [0091](0091-projections-say-whether-their-game-is-in.md) | Projections say whether their player's last game is in them | Accepted; amended by ADR 0119 |
 | [0092](0092-wake-liveness-from-the-scheduler.md) | The wake's liveness is read from the scheduler's own record | Accepted |
 | [0093](0093-final-whistle-projection-snapshots.md) | The events service snapshots projections at each final whistle | Superseded by ADR 0119 |
@@ -127,7 +127,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0111](0111-lineup-for-this-weeks-win-chance.md) | This week's lineup is also chosen for the chance of winning the matchup | Accepted; amended by ADR 0124 |
 | [0112](0112-trade-jobs-bounded-by-the-deadline.md) | The trade deadline bounds the trade search and gets a search of its own | Accepted; amends ADR 0082 |
 | [0113](0113-a-projection-espn-does-not-publish-is-zero.md) | A projection ESPN does not publish is zero | Accepted; amends ADR 0011; amended by ADR 0122 |
-| [0114](0114-projection-recorder-in-every-installation.md) | The recorder runs in every installation, and the agent may read its history | Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117, ADR 0123, ADR 0125, ADR 0126, and ADR 0127 |
+| [0114](0114-projection-recorder-in-every-installation.md) | The recorder runs in every installation, and the agent may read its history | Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117, ADR 0123, ADR 0125, ADR 0126, ADR 0127, and ADR 0132 |
 | [0115](0115-backup-estimate-on-espns-arithmetic.md) | A ruled-out starter's replacement is estimated on ESPN's projection arithmetic | Accepted; amends ADR 0106 |
 | [0116](0116-tool-descriptions-within-the-runtimes-limit.md) | A tool's description fits what the runtime passes to the model | Accepted |
 | [0117](0117-recorder-reads-espns-season-simulation.md) | The recorder reads ESPN's season simulation, and the agent may read what it kept | Accepted; amends ADR 0114; amended by ADR 0123 |
@@ -140,10 +140,11 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0124](0124-the-season-model-judges-a-decision.md) | A decision is judged by the change it makes to the season model's title odds, beside a simple method, and the agent explains it | Accepted; amends ADR 0099, ADR 0107, and ADR 0111 |
 | [0125](0125-the-recorder-keeps-weather-forecasts.md) | The recorder keeps weather forecasts for open-air games, from Open-Meteo | Accepted; amends ADR 0011, ADR 0025 and ADR 0114 |
 | [0126](0126-the-recorder-keeps-espns-play-by-play.md) | The recorder keeps ESPN's play-by-play | Accepted; amends ADR 0025 and ADR 0114 |
-| [0127](0127-the-recorder-keeps-the-bound-leagues-state.md) | The recorder keeps the bound league's state | Accepted; amends ADR 0114 |
+| [0127](0127-the-recorder-keeps-the-bound-leagues-state.md) | The recorder keeps the bound league's state | Accepted; amends ADR 0114; amended by ADR 0132 |
 | [0128](0128-every-write-asks-but-a-reversible-lineup-at-a-deadline.md) | Every write asks the owner, except a reversible lineup change at a deadline | Accepted; supersedes ADR 0051 and ADR 0108; amends ADR 0101 |
 | [0129](0129-an-unprompted-message-needs-a-point-of-the-agents-own.md) | An unprompted message needs a point of the agent's own | Accepted; amends ADR 0056 |
 | [0130](0130-only-losing-on-purpose-needs-confirmation.md) | Only losing on purpose needs confirmation, and elimination leaves a result to play for | Accepted; amends ADR 0038 |
 | [0131](0131-the-read-cache-keeps-no-record.md) | The read cache keeps no record of what it returned | Accepted |
+| [0132](0132-events-are-read-from-the-recorders-history.md) | Events are read from the recorder's history | Accepted; amends ADR 0006, ADR 0076, ADR 0114, and ADR 0127; supersedes ADR 0090 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -83,6 +83,14 @@ def test_the_state_leaves_out_who_owns_each_team_and_who_filed_each_move() -> No
     assert state.pending == {"p1": {"id": "p1", "type": "TRADE_PROPOSAL", "teamId": 2}}
 
 
+def test_a_move_espn_s_own_job_filed_keeps_the_job_s_name() -> None:
+    lapse = {**MOVE, "id": "a2", "memberId": "TradeTaskProcessor"}
+
+    state = parse_league_state(league(transactions=[{**MOVE, "memberId": SWID}, lapse]))
+
+    assert state.moves == {"a1": dict(MOVE), "a2": lapse}
+
+
 def test_a_period_with_no_moves_answers_without_them() -> None:
     body = league()
     del body["transactions"], body["pendingTransactions"]

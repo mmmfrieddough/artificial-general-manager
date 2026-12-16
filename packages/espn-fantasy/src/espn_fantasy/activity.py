@@ -179,13 +179,7 @@ EVENT_NAMES: Mapping[int, str] = {
 """ESPN's own table, as its web client carries it. The live feed also emits ids
 it leaves out, each a post into league chat."""
 
-ADDED = "TRANSACTION_FREEAGENT_ADD"
 _ROSTER_DROP = "TRANSACTION_ROSTER_DROP"
-DROPPED = frozenset({"TRANSACTION_FREEAGENT_DROP", _ROSTER_DROP})
-"""A drop beside an add, and a drop alone."""
-
-OFFERED = frozenset({"TRANSACTION_TRADE_PROPOSAL", "TRANSACTION_TRADE_PROPOSAL_TRADE"})
-"""The feed files an offer under either id."""
 
 ACCEPTED = "TRANSACTION_TRADE_ACCEPT_TRADE"
 LEAGUE_MANAGER_VETO = "TRANSACTION_TRADE_VETO_LM_TRADE"

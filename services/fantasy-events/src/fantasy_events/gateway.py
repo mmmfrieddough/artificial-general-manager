@@ -2,7 +2,7 @@
 
 The Gateway answers `started` before the model is called and sends the caller
 nothing afterwards, so that acknowledgement is the whole of what delivery can
-observe. A checkpoint advances on it. What happens past it is best effort: an
+observe. A cursor advances on it. What happens past it is best effort: an
 acknowledged turn interrupted by a Gateway restart is not resumed, and nothing
 reports that its work went missing.
 """
@@ -58,7 +58,7 @@ _logger = logging.getLogger(__name__)
 class NotConfigured(Exception):
     """A value delivery cannot be attempted without.
 
-    Not `fantasy_state.NotConfigured`, which the poll loop catches and waits
+    Not `fantasy_state.NotConfigured`, which the check loop catches and waits
     out. A league arrives once the owner connects one; a missing token is the
     deployment being wrong, and this one is meant to reach nobody.
     """
@@ -85,14 +85,7 @@ class GatewayDelivery:
         admitted = await self.inject(
             wake.message, source=SERVICE, key=wake.key, steer=True
         )
-        _logger.info(
-            "event delivered",
-            extra={
-                "key": wake.key,
-                "announced": sum(len(found) for found in wake.subjects.values()),
-                "admitted": admitted,
-            },
-        )
+        _logger.info("event delivered", extra={"key": wake.key, "admitted": admitted})
 
     async def inject(self, message: str, *, source: str, key: str, steer: bool) -> Any:
         """Inject `message` into the owner's session as `source` speaking,
@@ -109,7 +102,7 @@ class GatewayDelivery:
                 return await _request(socket, "chat.send", injection)
         # ValueError covers a frame that is not the JSON text this expects,
         # which arrives here as a decoding failure rather than as a protocol
-        # error and would otherwise leave the poll loop with the process.
+        # error and would otherwise leave the check loop with the process.
         except (WebSocketException, OSError, TimeoutError, ValueError) as failure:
             raise DeliveryFailed(str(failure)) from failure
 

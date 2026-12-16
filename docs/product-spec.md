@@ -1531,10 +1531,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 ### 5.7 Events and notifications
 
 - A long-running watcher wakes the agent for these, and nothing else (ADR 0076,
-  ADR 0089, ADR 0103):
-  - a player added or dropped by any team, the owner's included, read from the
-    league activity feed. Claims a waiver run granted are not among them; the
-    check scheduled after the run reviews what it did;
+  ADR 0089, ADR 0103, ADR 0132), reading each from the recorder's history:
+  - a player added or dropped by any team, the owner's included. Claims a
+    waiver run granted are not among them; the check scheduled after the run
+    reviews what it did;
   - a trade offered to or by the owner; the owner's offer declined, withdrawn
     or lapsed; an offer to the owner withdrawn or lapsed;
   - any trade accepted, with when its review ends, a veto vote, and a trade
@@ -1544,8 +1544,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
     player is one the owner holds, one on either side of a pending trade the
     owner is party to, or the target of the owner's pending claim;
   - a watched player's row in NFL.com's weekly injury report, new that week
-    or with its designation or practice participation changed, read at fixed
-    afternoon checks in game weeks;
+    or with its designation or practice participation changed, read at the
+    recorder's first poll after the club files it;
   - ESPN refusing the stored credentials, and accepting them again.
 - Lineup changes, trade offers between two other teams, game-day
   inactives, player news, editorial content and in-game plays wake nothing,
@@ -1553,10 +1553,11 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   Betting, independent projection, social reporting, Sleeper, and nflverse
   feeds are not planned runtime inputs.
 - Comparing watched state must emit no event when nothing it watches has changed.
-- Activity entries should be processed oldest-unseen-first using a stable source ID when available or a stable normalized hash otherwise.
+- The history is read in the order the recorder kept it, from where the last delivered message ended.
 - An event is labelled text in the reference's format, naming what changed
   with the names and ids the tools take. It carries no analysis and no league
-  state. Each poll sends at most one message, listing everything it found.
+  state. Each look at the history sends at most one message, listing
+  everything it found.
 - The event watcher must deliver directly to the OpenClaw
   Gateway main session using `chat.send`; it must not use MCP resource
   notifications.
@@ -1592,8 +1593,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   and must include iPhone Safari instructions using an existing
   cookie-inspection extension with access limited to ESPN.
 - Successful credential replacement must produce one clear
-  recovery confirmation and allow the MCP adapter and Fantasy Events to use
-  the new atomic bundle without requiring an OpenClaw, MCP, or event-service
+  recovery confirmation and allow the MCP adapter and Fantasy Recorder to use
+  the new atomic bundle without requiring an OpenClaw, MCP, or recorder
   restart.
 
 ### 5.8 Scheduling
@@ -1718,7 +1719,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   authentication disabled, through a dedicated deploy keypair for automated
   access and the owner's key for break-glass access. Source-IP restriction is
   not required, and no overlay network is used.
-- The ESPN stdio child and Fantasy Events may read the same
+- The ESPN stdio child and Fantasy Recorder may read the same
   protected mutable ESPN credential bundle through the shared library.
   Current-reference preparation may receive the same narrow access only when
   it can perform an ESPN refresh. Fantasy Data, Fantasy Tools, and unrelated

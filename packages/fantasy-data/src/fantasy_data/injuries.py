@@ -326,6 +326,75 @@ def _parsed(
     return parser, None
 
 
+def _source(observed_at: datetime) -> SourceAttribution:
+    return SourceAttribution(
+        provider=PROVIDER,
+        authority=AvailabilityAuthority.OFFICIAL_WEEKLY,
+        observed_at=observed_at,
+    )
+
+
+def _row(
+    cells: Sequence[str],
+    *,
+    season: int,
+    week: int,
+    club: str,
+    source: SourceAttribution,
+    key: str | None,
+) -> WeeklyInjuryReport:
+    name, position, injury, practice, game = cells
+    return WeeklyInjuryReport(
+        season=season,
+        week=week,
+        team=espn_club(club),
+        player_name=name,
+        participation=_PRACTICE.get(practice.lower(), PracticeParticipation.UNKNOWN),
+        designation=(
+            GameDesignation.NONE
+            if not game
+            else _DESIGNATION.get(game.lower(), GameDesignation.UNKNOWN)
+        ),
+        source=source,
+        position=position or None,
+        injury=injury or None,
+        source_key=key,
+    )
+
+
+def filed_report(
+    filings: Mapping[str, Mapping[str, Sequence[str]] | None],
+    *,
+    season: int,
+    week: int,
+    observed_at: datetime,
+) -> InjuryReport:
+    """The week's report from each club's filing as `WeeklyFilings` carries
+    it, as `parse_weekly_report` reads the page they came from."""
+    source = _source(observed_at)
+    rows = tuple(
+        _row(cells, season=season, week=week, club=club, source=source, key=key)
+        for club, filed in filings.items()
+        for key, cells in (filed or {}).items()
+    )
+    return InjuryReport(
+        season=season,
+        week=week,
+        state=(
+            ReportState.PUBLISHED
+            if any(filed is not None for filed in filings.values())
+            else ReportState.NOT_PUBLISHED
+        ),
+        observed_at=observed_at,
+        age=0.0,
+        rows=rows,
+        teams_awaited=tuple(
+            espn_club(club) for club, filed in filings.items() if filed is None
+        ),
+        clubs=frozenset(espn_club(club) for club in filings),
+    )
+
+
 def parse_weekly_report(
     document: str, *, season: int, week: int, observed_at: datetime, age: float = 0.0
 ) -> InjuryReport:
@@ -344,30 +413,9 @@ def parse_weekly_report(
             clubs=frozenset(),
         )
 
-    source = SourceAttribution(
-        provider=PROVIDER,
-        authority=AvailabilityAuthority.OFFICIAL_WEEKLY,
-        observed_at=observed_at,
-    )
+    source = _source(observed_at)
     rows = tuple(
-        WeeklyInjuryReport(
-            season=season,
-            week=week,
-            team=espn_club(club),
-            player_name=cells[0],
-            participation=_PRACTICE.get(
-                cells[3].lower(), PracticeParticipation.UNKNOWN
-            ),
-            designation=(
-                GameDesignation.NONE
-                if not cells[4]
-                else _DESIGNATION.get(cells[4].lower(), GameDesignation.UNKNOWN)
-            ),
-            source=source,
-            position=cells[1] or None,
-            injury=cells[2] or None,
-            source_key=slug,
-        )
+        _row(cells, season=season, week=week, club=club, source=source, key=slug)
         for club, cells, slug in parser.rows
     )
     return InjuryReport(

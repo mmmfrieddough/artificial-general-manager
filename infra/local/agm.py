@@ -227,7 +227,7 @@ def serve(env: dict[str, str], port: int) -> int:
 
     signal.signal(signal.SIGINT, stop_on_signal)
     signal.signal(signal.SIGTERM, stop_on_signal)
-    # Fantasy Events delivers on its first poll, so it waits for the Gateway to
+    # Fantasy Events delivers on its first check, so it waits for the Gateway to
     # listen.
     while gateway.poll() is None and not listening(port):
         time.sleep(1)
