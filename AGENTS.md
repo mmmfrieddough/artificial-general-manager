@@ -71,8 +71,9 @@ per-member install step, installs the draft harness's Node dependencies, and
 installs the `pre-commit` hook and `blame.ignoreRevsFile`, so the credential
 scan arrives with the environment rather than with a reminder. `uv`, Node, and
 `just` are installed by hand; everything else that runs below comes from
-`uv.lock`, from a `rev` in `.pre-commit-config.yaml`, or from `package.json`,
-which pins the OpenClaw release every installation installs.
+`uv.lock`, from a `rev` in `.pre-commit-config.yaml`, or from
+`package-lock.json`, which pins the OpenClaw release every installation
+installs.
 
 `just check` runs the format check, the `ruff` lint over every Python file,
 `mypy` in strict mode over the workspace members and the test suites, the

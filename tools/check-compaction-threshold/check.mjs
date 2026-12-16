@@ -11,8 +11,8 @@ const repo = path.resolve(here, "..", "..");
 const dist = path.join(repo, "node_modules", "openclaw", "dist");
 const configPath = path.join(repo, "openclaw", "config", "openclaw.json");
 
-const LOWER_BAND = 0.9;
-const UPPER_BAND = 0.95;
+const LOWER_BAND = 0.7;
+const UPPER_BAND = 0.8;
 
 // The release ships one hashed chunk filename per build, so the modules are
 // found by the source they contain rather than by a name that moves.
@@ -31,13 +31,14 @@ function loadModule(marker) {
 }
 
 // Exports are single letters that change per build, so each one is picked by
-// the body of the function rather than by the name it was exported under.
-function pickExport(module, marker, label) {
+// the function's own name, which the build keeps, rather than by the name it
+// was exported under.
+function pickExport(module, name) {
   const matches = Object.values(module)
-    .filter((value) => typeof value === "function" && value.toString().includes(marker));
+    .filter((value) => typeof value === "function" && value.name === name);
   if (matches.length !== 1) {
     console.error(
-      `compaction threshold: ${matches.length} exports match ${label}, expected 1. ` +
+      `compaction threshold: ${matches.length} exports are named ${name}, expected 1. ` +
       "The release changed the predicate this check runs.",
     );
     process.exit(1);
@@ -48,21 +49,13 @@ function pickExport(module, marker, label) {
 const settingsModule = await loadModule("function resolveEffectiveCompactionMode");
 const compactionModule = await loadModule("function shouldCompact");
 
-const resolveEffectiveCompactionMode = pickExport(
-  settingsModule, 'compaction?.mode === "safeguard"', "resolveEffectiveCompactionMode",
-);
+const resolveEffectiveCompactionMode = pickExport(settingsModule, "resolveEffectiveCompactionMode");
 const applyAgentCompactionSettingsFromConfig = pickExport(
-  settingsModule, "getCompactionReserveTokens()", "applyAgentCompactionSettingsFromConfig",
+  settingsModule, "applyAgentCompactionSettingsFromConfig",
 );
-const isSilentOverflowProneModel = pickExport(
-  settingsModule, "zai-native", "isSilentOverflowProneModel",
-);
-const applyAgentAutoCompactionGuard = pickExport(
-  settingsModule, "shouldDisableAgentAutoCompaction({", "applyAgentAutoCompactionGuard",
-);
-const shouldCompact = pickExport(
-  compactionModule, "contextWindow - settings.reserveTokens", "shouldCompact",
-);
+const isSilentOverflowProneModel = pickExport(settingsModule, "isSilentOverflowProneModel");
+const applyAgentAutoCompactionGuard = pickExport(settingsModule, "applyAgentAutoCompactionGuard");
+const shouldCompact = pickExport(compactionModule, "shouldCompact");
 
 const cfg = JSON.parse(fs.readFileSync(configPath, "utf8"));
 const defaults = cfg.agents?.defaults ?? {};
@@ -129,14 +122,12 @@ const settingsManager = {
   setCompactionEnabled: (value) => { stored.enabled = value; },
   applyOverrides: ({ compaction: overrides }) => { stored = { ...stored, ...overrides }; },
 };
-const applied = applyAgentCompactionSettingsFromConfig({
-  cfg, settingsManager, contextTokenBudget: budget,
-});
-const reserveTokens = applied.compaction.reserveTokens;
+applyAgentCompactionSettingsFromConfig({ cfg, settingsManager, contextTokenBudget: budget });
+const reserveTokens = settingsManager.getCompactionReserveTokens();
 
-// Maintenance compacts at the window less the same reserve. Its own threshold
-// function is not exported, so the agent core's predicate supplies the
-// arithmetic they share.
+// Maintenance compacts at the threshold the agent core's predicate applies: the
+// window less the reserve, capped at three quarters of the window. The predicate
+// is the exported way to reach that arithmetic.
 let firesAt = null;
 const settings = { enabled: true, reserveTokens };
 for (let tokens = 0; tokens <= budget; tokens += 1) {

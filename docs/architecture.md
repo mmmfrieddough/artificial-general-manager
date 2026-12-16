@@ -62,7 +62,7 @@ OpenClaw Gateway and main agent session
  │                                      └── approved non-ESPN-Fantasy sources
  └── MCP stdio ──> Fantasy Tools MCP ──> fantasy-engine
  ▲
- │ Gateway chat.send(one labelled-text message per look), best effort
+ │ Gateway agent(one labelled-text message per look), best effort
 Fantasy Events ──> the recorder's history
                     ▲
 Fantasy Recorder ───┘
@@ -318,7 +318,7 @@ Responsibilities:
 - look at the history every few seconds for what it kept after the bound
   league's cursor;
 - write what it found as one labelled-text message;
-- deliver events directly to OpenClaw Gateway with `chat.send`;
+- deliver events directly to OpenClaw Gateway with its `agent` method;
 - advance the cursor once delivery is acknowledged, and keep it after an
   ordinary delivery failure to retry later; and
 - avoid repeated unchanged notifications.
@@ -520,10 +520,11 @@ supports conversational continuity only.
 Compaction runs in safeguard mode (ADR 0077), after the reply is delivered,
 with its recent-turn preservation, tool-call pairing, and quality guard. A
 faster model writes the summary and about 30,000 recent tokens stay verbatim
-(ADR 0087). The reserve is the pinned release's own, so compaction fires at
-about 92.6% of the 272,000-token route (ADR 0072). A post-compaction baseline
-is the fixed context plus the kept history and summary, at most about a
-quarter of the route, which leaves room for a meaningful next task without
+(ADR 0087). The release compacts at three quarters of the 272,000-token route
+whatever the reserve, and a turn that crosses that line inside a tool loop
+compacts before its next model request instead (ADR 0133). A post-compaction
+baseline is the fixed context plus the kept history and summary, at most about
+a quarter of the route, which leaves room for a meaningful next task without
 compacting after every ordinary exchange.
 
 Do not introduce model-selected manual compaction or a parallel background
@@ -886,8 +887,8 @@ tools/                    # standalone; neither imported nor shipped
 docs/
 pyproject.toml            # workspace root only; no [project] table
 uv.lock
-package.json              # pins the OpenClaw release every installation runs
-package-lock.json
+package.json              # follows OpenClaw's extended-stable dist-tag
+package-lock.json         # pins the OpenClaw release every installation runs
 justfile
 .pre-commit-config.yaml   # the toolchain that is not Python, each hook pinned by rev
 .envrc                    # test-league credentials from outside the tree; .direnv/ is ignored
@@ -1055,24 +1056,21 @@ and enforcement risk rather than concealing them.
 load the bound league's cursor into the recorder's history
   -> read what the history kept after it, oldest first
   -> write everything that wakes the agent as one labelled-text message
-  -> Gateway chat.send(main session, deliver, system provenance, steer,
-     idempotency key)
+  -> Gateway agent(main session, owner's channel and recipient, deliver,
+     system provenance, idempotency key)
   -> agent reloads state, decides, and speaks only if warranted
   -> on ordinary acknowledgement, advance the cursor
   -> on ordinary failure, keep the cursor and retry later
 ```
 
-Every injection asks to steer, so one arriving during a turn joins it rather than waiting for it to end.
+An injection arriving during a turn waits for it to end and then runs as its own turn (ADR 0133).
 
-Injection names the channel and recipient it delivers to. Delivery otherwise
-resolves to the last external channel the session used, so one first created by
-`chat.send` can route replies where nothing is listening and drop them.
-`chat.send` carries `originatingChannel`, `originatingTo`,
-`originatingAccountId`, and `originatingThreadId` for this, alongside an
-`expectedSessionRoutingContract`; they are in the protocol schema at the pinned
-release rather than in its published documentation. Establishing the main
-session from an inbound Telegram message first only makes the fallback happen to
-be right, which is a sequence rather than a guarantee.
+Injection names the channel and recipient it delivers to, with the `agent`
+method's `channel`, `to`, and `deliver`. Delivery otherwise resolves to the last
+external channel the session used, which can route replies where nothing is
+listening and drop them. Establishing the main session from an inbound Telegram
+message first only makes the fallback happen to be right, which is a sequence
+rather than a guarantee.
 
 The precise Gateway acknowledgement and idempotency behavior must be verified for the pinned release, including whether an injection without the delivery flag runs a turn without delivering to Telegram. The design promises best effort, not exactly-once or guaranteed Telegram delivery. It explicitly accepts rare duplicates, missed notifications, and collapsed intermediate snapshot transitions.
 
@@ -1108,8 +1106,8 @@ model does no time arithmetic (ADR 0082).
 The release's scheduler keeps timing, persistence, restart catch-up, run
 history, and failure alerts. Every job is a command job: when it comes due the
 scheduler runs `fantasy-events-inject` on the host, which sends it into
-`agent:main:main` with the same `chat.send` an event uses. A job steers into a
-running turn as an event does and works with that turn's tools and context.
+`agent:main:main` with the same Gateway `agent` call an event uses. A job that
+comes due during a turn waits for it to end, as an event does.
 
 ```text
 repository schedule policy and non-exhaustive baseline purpose catalog
@@ -2318,7 +2316,7 @@ no retroactive scrubbing is planned.
    released capabilities are enabled.
 4. MCP is not the internal protocol; Events and reference preparation import
    the same source application libraries used by the data MCP adapters.
-5. Events enter OpenClaw through Gateway `chat.send` as labelled text, never MCP resources.
+5. Events enter OpenClaw through the Gateway's `agent` method as labelled text, never MCP resources.
 6. The initial system uses no custom debounce and no transactional outbox.
 7. Shared canonical/cache and operational event state use SQLite; portable
    repository knowledge uses Markdown/YAML; owner/league-specific knowledge
@@ -2382,9 +2380,10 @@ no retroactive scrubbing is planned.
     rather than synthetic probes, and its absence — not its content — is what
     alerts the owner.
 29. Deployed Python dependencies are installed on the host from the workspace
-    lockfile, and the OpenClaw release from the version `package.json` pins
-    (ADR 0053). A rebuild therefore depends on the package indexes those
-    versions are published on, which is the cost of retiring the closure.
+    lockfile, and the OpenClaw release from the version `package-lock.json`
+    pins (ADR 0053, ADR 0133). A rebuild therefore depends on the package
+    indexes those versions are published on, which is the cost of retiring the
+    closure.
 30. The agent's configuration is one repository file consumed by every
     installation, however it is run (ADR 0042, ADR 0083), which is where item
     26's positive allowlist lives. No way of running it acquires a second

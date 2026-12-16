@@ -220,7 +220,7 @@ __marimo__/
 .direnv/
 .envrc.local
 
-# The OpenClaw release `package.json` pins, installed rather than tracked
+# The OpenClaw release `package-lock.json` pins, installed rather than tracked
 node_modules/
 
 # ESPN captures and browser profiles

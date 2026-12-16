@@ -23,15 +23,20 @@ Everything comes from the records the runtime writes for a turn, under
 
 | Record | What it supplies |
 | --- | --- |
-| `agents/<agent>/agent/openclaw-agent.sqlite`, `session_nodes` | the session's id, the runtime's own report of what it injected, and the token budget it planned against |
+| `agents/<agent>/agent/openclaw-agent.sqlite`, `session_nodes` | the session's id and the token budget it planned against |
+| the same database, `session_entry_snapshots` | the runtime's own report of what it injected |
 | the same database, `trajectory_runtime_events` | the compiled system prompt, messages, tool schemas, trigger, the owner's words the trigger was built on, and the provider-reported prompt tokens |
 
 The database is opened read-only and not immutable: the store runs in WAL mode,
 and an immutable open ignores the write-ahead log, which is where the turn just
 taken still is. A WAL reader does not block the Gateway writing.
 
-The injection report is read from the session row rather than from the
-trajectory, which truncates the block carrying it.
+The runtime stores a large trajectory event compressed with Brotli, which
+Python's standard library cannot read, so the emitter hands those to `node`.
+Node is the runtime's own, so it is on the path wherever the records are.
+
+The injection report is read from the session's snapshot of it rather than from
+the trajectory, which truncates the block carrying it.
 
 The report names each injected workspace file, its length on disk, and the
 length of the copy that went into the prompt, so the injected copy is cut out
@@ -84,8 +89,11 @@ marker in its place, carrying the length it replaced. The compiled prompt is
 past that cap on every turn, because it carries the plugin's block, so the
 bootstrap reading holds on the runtime's counts alone, the credential search
 reports as not established rather than as passing, and the artifact carries no
-assembled text. Searching a prompt past the cap needs a capture of the request
-itself
+assembled text. An array past an item cap keeps the items up to the cap and a
+marker after them, and the tool list passes that cap on some turns. Nothing
+measured reads the list, since the report sizes the schemas, but that alone
+keeps the assembled text out too. Searching a prompt past the cap needs a
+capture of the request itself
 (`docs/archive/openclaw-assembled-context-and-route-budget.md` §2.1).
 
 There is no wake file to account for. The release stopped reading one, so

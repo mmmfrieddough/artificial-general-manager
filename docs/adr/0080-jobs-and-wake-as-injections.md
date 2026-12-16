@@ -3,7 +3,8 @@
 **Status:** Accepted; supersedes ADR 0047; amends ADR 0029 on what the declared
 entry is, ADR 0078 on the wake and the agent's jobs joining its path, ADR 0064
 on what the plugin contributes, ADR 0019 on the heartbeat, and ADR 0059 on what
-carries the wake; ADR 0082 amends what the scheduling tool takes  
+carries the wake; ADR 0082 amends what the scheduling tool takes; ADR 0133
+amends how a job meets a running turn and retires the heartbeat setting  
 **Date:** September 27, 2026  
 **Evidence:** read from the pinned release's source and run against a local
 gateway, while answering issue #453

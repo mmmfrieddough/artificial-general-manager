@@ -47,7 +47,7 @@ Two background services run beside it. The events service watches the league and
 ## Requirements
 
 - **macOS or Linux.** Windows is not supported.
-- **git, Python 3, [uv](https://docs.astral.sh/uv/), and [Node.js](https://nodejs.org/) 24.16 or later in the 24 line, or 26.1 or later, with npm.** uv installs the Python version AGM runs on.
+- **git, Python 3, [uv](https://docs.astral.sh/uv/), and [Node.js](https://nodejs.org/) 24.22.1 or later in the 24 line, or 26.12.1 or later, with npm.** OpenClaw starts on older patch releases but warns that their TLS may trust certificates signed with compromised keys. uv installs the Python version AGM runs on.
 - **The [Codex CLI](https://github.com/openai/codex), signed in with a ChatGPT account whose plan includes Codex.** The agent's model runs on that plan, and its turns, including the ones it starts on its own, count against the plan's usage limits. An OpenAI API key does not work.
 - **A Telegram account**, and a bot of your own from [@BotFather](https://t.me/BotFather).
 - **An ESPN account with a team in an ESPN fantasy football league.**

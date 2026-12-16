@@ -22,21 +22,25 @@ The model credential is delivered as a seed rather than as the thing that
 authenticates. `secrets.env` is read by systemd as root before the service drops
 privileges, so root may keep it; the credential is read by the agent's own
 process and has to reach the `openclaw` user. So the token pair is written to
-`credentials/oauth.json` under the state directory the unit already owns, in the
-release's own credential format. This release reads that file only as a legacy
-import, which its doctor performs and which `OPENCLAW_NIX_MODE` disables, so the
-deploy runs that migration itself with the mode unset and the gateway stopped,
-against a configuration the `openclaw` user cannot write. The import happens
+`agents/main/agent/auth-profiles.json` under the state directory the unit
+already owns, in the release's own credential format. This release reads that
+file only as a legacy import, which its doctor performs and which
+`OPENCLAW_NIX_MODE` disables, so the deploy runs the doctor's repair itself with
+the mode unset and the gateway stopped. It sets `OPENCLAW_CONFIG_READONLY`
+instead, which keeps the repair to the state: the `openclaw` user cannot write
+the configuration, and the repair fails where it tries. The seed is delivered
 only where the store holds no profile for the provider, so the release owns the
-renewal from then on. The seed and the copy the migration archives beside it
-are both removed afterwards, since a seed left beside a stored profile makes
-the release refuse every turn.
+renewal from then on. The seed and the copy the repair archives beside it are
+both removed afterwards, since a seed left beside a stored profile makes the
+release refuse every turn.
 
-The deploy converges a host on the release it installs and carries none across
-a release change: there is one installation and it is disposable. The release
-migrates its own state on a gateway's first start, writing a backup of each
-database beside it, and an older release refuses a database a newer one has
-migrated, so going back means the pin and those backups together.
+The same repair runs on every converge, seed or not, because it is also how the
+release migrates state an older release wrote, which the gateway refuses to
+start on. A deploy that happens to install a newer release therefore moves the
+host's state with it, and a deploy that does not finds nothing to do. The
+repair writes a backup of each database it migrates beside it, and an older
+release refuses a database a newer one has migrated, so going back means the
+pin and those backups together.
 
 Handing over the Codex CLI's `auth.json` itself does not work here. The release
 no longer reads that file on its own, and a profile pointed at the access token
@@ -54,7 +58,7 @@ the only half the deployment carries. It is rendered twice, as the one sender
 the bot admits and as the one sender treated as the owner, and a wrong or
 absent one presents as a bot that does not answer.
 
-Both files are 0644 in a directory that is 0775, which is load-bearing rather
+Both files are 0644 in a directory that is 0755, which is load-bearing rather
 than incidental. The Gateway opens its configuration as its own user, and a
 directory it cannot enter reads to the release as a configuration that is not
 there. The Gateway refuses to start on that and names it. A command run as that
@@ -62,9 +66,7 @@ user does not refuse: it proceeds on the release's own defaults, so the context
 probe validates the configuration before it asks the Gateway for a turn, and an
 unreadable one is named there rather than reported as a Gateway it cannot
 reach. The bot token beside them keeps its own 0600, since systemd is
-what reads that one. The directory's group is `openclaw`, which may write in
-it because the repair that adopts the credential locks the configuration with
-a file beside it.
+what reads that one.
 
 ## The agent's workspace
 

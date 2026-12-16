@@ -23,22 +23,15 @@ command fails is disabled for good rather than retried."""
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("message", help="what the turn is asked to do")
-    parser.add_argument(
-        "--wait",
-        action="store_true",
-        help="wait for a running turn to end rather than joining it",
-    )
     arguments = parser.parse_args()
-    asyncio.run(
-        _deliver(configured_delivery(), arguments.message, steer=not arguments.wait)
-    )
+    asyncio.run(_deliver(configured_delivery(), arguments.message))
 
 
-async def _deliver(delivery: GatewayDelivery, message: str, *, steer: bool) -> None:
+async def _deliver(delivery: GatewayDelivery, message: str) -> None:
     key = f"{SOURCE}:{uuid.uuid4()}"
     for attempt in range(1, ATTEMPTS + 1):
         try:
-            await delivery.inject(message, source=SOURCE, key=key, steer=steer)
+            await delivery.inject(message, source=SOURCE, key=key)
             return
         except DeliveryFailed as failure:
             if attempt == ATTEMPTS:

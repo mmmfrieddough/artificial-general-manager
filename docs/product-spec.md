@@ -1137,8 +1137,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - OpenClaw must use post-turn threshold compaction after successful
   completed turns, once the reply has been delivered, leaving enough
   headroom above the post-compaction baseline for a representative new task.
-  The reserve is the pinned release's own, which triggers compaction at about
-  92.6% of the selected route's active window.
+  The pinned release triggers compaction at three quarters of the selected
+  route's active window, and compacts a turn that crosses that line inside a
+  tool loop before its next model request.
   The configured compaction mode must be one that carries a post-turn
   trigger.
 - About 30,000 recent transcript tokens and tool-call/result
@@ -1560,7 +1561,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   state. Each look at the history sends at most one message, listing
   everything it found.
 - The event watcher must deliver directly to the OpenClaw
-  Gateway main session using `chat.send`; it must not use MCP resource
+  Gateway main session using its `agent` method; it must not use MCP resource
   notifications.
 - Event injection must name the channel and recipient it
   delivers to, rather than leaving delivery to resolve to the last external
@@ -1605,9 +1606,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   of recurring workflow purposes and deadline constraints, including weekly
   planning, waiver checks and the review after each run, trade searches,
   and lineup checks before each group of kickoffs.
-- Every job must arrive as an injected turn in the main session and steer into a
-  turn already running, as an event does (ADR 0080). The reconciliation tick
-  waits for a running turn to end instead of joining it.
+- Every job must arrive as an injected turn in the main session, as an event
+  does (ADR 0080). One that comes due during a running turn waits for it to end
+  (ADR 0133).
 - Concrete recurring and one-off jobs must be derived and
   maintained at runtime from the authoritative date, league/season phase,
   rules, deadlines, and owner preferences. The repository does not contain a

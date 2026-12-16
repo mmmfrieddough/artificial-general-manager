@@ -21,7 +21,7 @@ with the consequence it carries.
 | `tools.profile` is `minimal` | admits the whole coding surface, and every denial below becomes the only thing holding it out |
 | `tools.toolSearch` is false | gives the model a route to the tools the profile removed |
 | `tools.codeMode` is false | replaces the catalog the model sees with `exec` and `wait`, reaching every tool through code; unset is automatic, which is on for the route's model |
-| `group:runtime`, `group:web`, `group:ui`, `group:agents`, `group:automation`, `subagents`, and `sessions_spawn` are denied | leaves shell, web, browser, workshop, subagent, and native scheduler facilities one profile change away, and puts the Gateway tool in the catalog outright, since the `minimal` profile admits it |
+| `group:runtime`, `group:web`, `group:ui`, `group:agents`, `group:automation`, `subagents`, and `sessions_spawn` are denied | leaves shell, web, browser, skill-library, subagent, and native scheduler facilities one profile change away, and puts the Gateway tool in the catalog outright, since the `minimal` profile admits it |
 | `write` and `apply_patch` are denied | leaves both reachable the moment the profile widens, and `write` can create the dated notes the retrieval tools index |
 | `group:fs` is **not** denied | removes `read` and `edit`, so the agent can no longer write its memory files |
 | `read` and `edit` are allowlisted | the same, from the other side |

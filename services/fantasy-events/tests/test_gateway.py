@@ -1,8 +1,11 @@
 """What the injection carries, and what a refusal does with it."""
 
+import contextlib
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
+from fantasy_events import gateway
 from fantasy_events.events import Wake
 from fantasy_events.gateway import (
     ADMIN_SCOPE,
@@ -30,18 +33,28 @@ def delivery() -> GatewayDelivery:
     return GatewayDelivery(token="a-token", owner=OWNER, url=GATEWAY_URL)
 
 
+async def requests(
+    monkeypatch: pytest.MonkeyPatch, wake: Wake = WAKE
+) -> dict[str, dict[str, Any]]:
+    """The requests delivering `wake` makes of the Gateway, by method."""
+    made: dict[str, dict[str, Any]] = {}
+
+    @contextlib.asynccontextmanager
+    async def opened(url: str) -> AsyncIterator[object]:
+        yield object()
+
+    async def record(socket: object, method: str, params: dict[str, Any]) -> None:
+        made[method] = params
+
+    monkeypatch.setattr(gateway, "connect", opened)
+    monkeypatch.setattr(gateway, "_request", record)
+    await delivery()(wake)
+    return made
+
+
 async def sent(monkeypatch: pytest.MonkeyPatch, wake: Wake = WAKE) -> dict[str, Any]:
     """What delivering `wake` asks the Gateway to do."""
-    target = delivery()
-    asked: list[dict[str, Any]] = []
-
-    async def capture(injection: dict[str, Any]) -> None:
-        asked.append(injection)
-
-    monkeypatch.setattr(target, "_send", capture)
-    await target(wake)
-    (injection,) = asked
-    return injection
+    return (await requests(monkeypatch, wake))["agent"]
 
 
 async def test_the_injection_joins_the_owners_conversation(
@@ -60,23 +73,27 @@ async def test_the_injection_delivers_its_reply_to_the_owner(
     injection = await sent(monkeypatch)
 
     assert injection["deliver"] is True
-    assert injection["originatingChannel"] == "telegram"
-    assert injection["originatingTo"] == OWNER
+    assert injection["channel"] == "telegram"
+    assert injection["to"] == OWNER
 
 
-async def test_the_injection_steers_into_a_running_turn(
+async def test_the_injection_is_the_system_speaking(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Left out, the event waits behind whatever turn is running.
-    assert (await sent(monkeypatch))["queueMode"] == "steer"
+    # Only a turn marked as the system's may end without a reply; the owner's
+    # own turns owe one.
+    assert (await sent(monkeypatch))["inputProvenance"] == {
+        "kind": "internal_system",
+        "sourceTool": "fantasy-events",
+    }
 
 
-def test_a_message_asked_to_wait_does_not_join_a_running_turn() -> None:
-    # Steering anyway would land it in the middle of the owner's conversation,
-    # and nothing would show that it had.
-    injection = delivery()._injection("a message", source="s", key="k", steer=False)
-
-    assert "queueMode" not in injection
+async def test_the_injection_starts_an_agent_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # `chat.send` runs the turn on the Gateway's own channel, where a reply is
+    # owed whatever the provenance, so a quiet event would speak anyway.
+    assert list(await requests(monkeypatch)) == ["connect", "agent"]
 
 
 async def test_the_injection_carries_the_message_and_its_key(
@@ -88,7 +105,7 @@ async def test_the_injection_carries_the_message_and_its_key(
     assert injection["idempotencyKey"] == WAKE.key
 
 
-def test_the_connection_asks_for_the_scope_an_addressed_injection_needs() -> None:
+def test_the_connection_asks_for_the_scope_injected_turns_run_under() -> None:
     assert delivery()._hello()["scopes"] == [ADMIN_SCOPE]
 
 

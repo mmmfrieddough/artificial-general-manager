@@ -20,7 +20,7 @@ PROHIBITED = {
     "group:runtime": "generic shell and elevated execution",
     "group:web": "web search and fetch",
     "group:ui": "the browser and canvas",
-    "group:agents": "the skill workshop and the goal and plan tools",
+    "group:agents": "skill-library authoring and the goal and plan tools",
     "group:automation": (
         "configuration and self-update through the Gateway, and the native "
         "scheduler, which would schedule a second kind of job beside the agent's own"

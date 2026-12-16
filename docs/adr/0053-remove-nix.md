@@ -3,7 +3,7 @@
 **Status:** Accepted; supersedes ADR 0041, amends ADR 0030 and ADR 0031 (what
 configures the host and how it is installed), amends ADR 0042 (the development
 shell and the closure it names), amends ADR 0046 (what makes disk the binding
-constraint)  
+constraint); amended by ADR 0133 on where the pinned version is recorded  
 **Date:** August 29, 2026
 
 ## Context

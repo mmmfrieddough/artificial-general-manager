@@ -1,6 +1,8 @@
 # ADR 0077: Compact after the reply is delivered, in safeguard mode
 
-**Status:** Accepted; supersedes ADR 0055
+**Status:** Accepted; supersedes ADR 0055; amended by ADR 0133, under which a
+turn that crosses the threshold inside a tool loop compacts before its next
+model request
 **Date:** September 26, 2026
 **Evidence:** replays of the deployed host's own session against 2026.9.6
 while answering issue #443

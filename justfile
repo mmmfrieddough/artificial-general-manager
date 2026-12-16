@@ -3,7 +3,7 @@
 # uses is installed with `infra/`, never run from a checkout.
 
 # `uv`, `node`, and `just` are installed by hand; `just install` brings the rest.
-# Node has to clear the OpenClaw release's own floor, which `package.json` names.
+# Node has to clear the OpenClaw release's own floor, which `package-lock.json` names.
 
 # List the recipes.
 default:
@@ -288,8 +288,8 @@ _gateway kind subject:
             await request(socket, "chat.send", {
                 "sessionKey": "main",
                 "message": sys.argv[1],
-                # Makes the turn the owner's Telegram message; without `deliver`
-                # the reply is not sent to Telegram.
+                # Routes the turn as the owner's Telegram conversation; without
+                # `deliver` the reply is not sent to Telegram.
                 "originatingChannel": "telegram",
                 "originatingTo": os.environ["AGM_OWNER_TELEGRAM_ID"],
                 "idempotencyKey": key,

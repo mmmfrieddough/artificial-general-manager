@@ -9,10 +9,12 @@ is absent does not, and needs a capture of the request itself.
 """
 
 import argparse
+import base64
 import contextlib
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -29,6 +31,18 @@ REDACTED = {
     "[Malformed diagnostic JSON redacted]",
     "[Oversized diagnostic JSON redacted]",
 }
+
+# The runtime stores a large trajectory event as Brotli, which the standard
+# library cannot read. Node can, and it is the runtime's own, so it is wherever
+# the records are.
+BROTLI = """
+const { brotliDecompressSync } = require("node:zlib");
+const payloads = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const texts = payloads.map((payload) =>
+  brotliDecompressSync(Buffer.from(payload, "base64")).toString("utf8"),
+);
+process.stdout.write(JSON.stringify(texts));
+"""
 
 
 def _fail(message: str) -> NoReturn:
@@ -96,31 +110,66 @@ def _query(database: Path, statement: str, parameters: tuple[str, ...]) -> list[
     # recent turn still is. WAL readers do not block its writer.
     uri = f"file:{database}?mode=ro"
     with contextlib.closing(sqlite3.connect(uri, uri=True)) as connection:
-        return [row[0] for row in connection.execute(statement, parameters)]
+        return connection.execute(statement, parameters).fetchall()
 
 
 def _session_entry(state_dir: Path, agent: str, key: str) -> dict[str, Any]:
+    """The session row and the injection report the runtime keeps beside it,
+    joined as the runtime's own read of a whole session joins them."""
     database = _database(state_dir, agent)
     rows = _query(
         database,
-        "select entry_json from session_nodes where session_key = ?",
+        "select entry_json, value_json from session_nodes "
+        "left join session_entry_snapshots "
+        "on session_entry_snapshots.session_key = session_nodes.session_key "
+        "and field = 'systemPromptReport' "
+        "where session_nodes.session_key = ?",
         (key,),
     )
     if not rows:
         _fail(f"{database} carries no session {key}")
-    entry: dict[str, Any] = json.loads(rows[0])
+    entry_json, report_json = rows[0]
+    entry: dict[str, Any] = json.loads(entry_json)
+    if report_json is not None:
+        entry["systemPromptReport"] = json.loads(report_json)
     return entry
 
 
-def _records(state_dir: Path, agent: str, session_id: str) -> list[dict[str, Any]]:
-    return [
-        json.loads(row)
-        for row in _query(
-            _database(state_dir, agent),
-            "select event_json from trajectory_runtime_events "
-            "where session_id = ? order by seq",
-            (session_id,),
+def _brotli(payloads: list[bytes]) -> list[str]:
+    if not payloads:
+        return []
+    try:
+        result = subprocess.run(
+            ["node", "-e", BROTLI],
+            input=json.dumps(
+                [base64.b64encode(payload).decode() for payload in payloads]
+            ),
+            capture_output=True,
+            encoding="utf-8",
+            check=True,
         )
+    except FileNotFoundError:
+        _fail("node is not on PATH, and the runtime compresses the records this reads")
+    except subprocess.CalledProcessError as error:
+        _fail(
+            f"node could not decompress the runtime's records: {error.stderr.strip()}"
+        )
+    texts: list[str] = json.loads(result.stdout)
+    return texts
+
+
+def _records(state_dir: Path, agent: str, session_id: str) -> list[dict[str, Any]]:
+    rows = _query(
+        _database(state_dir, agent),
+        "select event_json, event_codec, event_payload "
+        "from trajectory_runtime_events where session_id = ? order by seq",
+        (session_id,),
+    )
+    # A compressed row leaves its text empty, and Brotli is the one codec the
+    # runtime writes.
+    texts = iter(_brotli([payload for _, codec, payload in rows if codec is not None]))
+    return [
+        json.loads(text if codec is None else next(texts)) for text, codec, _ in rows
     ]
 
 
@@ -350,6 +399,7 @@ def _summary(
     metadata: dict[str, Any],
     report: dict[str, Any],
     cut: dict[str, Any] | None,
+    tools_cut: dict[str, Any] | None,
     trigger_recorded: bool,
     budget: dict[str, Any],
     components: list[Component],
@@ -435,6 +485,16 @@ def _summary(
             ),
             "",
         ]
+    if tools_cut is not None:
+        lines += [
+            (
+                f"The runtime recorded {tools_cut['limitItems']} of the "
+                f"{tools_cut['originalLength']} tool schemas against its own item "
+                f"limit ({tools_cut['reason']}), so the assembled text is neither "
+                "searched nor written."
+            ),
+            "",
+        ]
     if not trigger_recorded:
         lines += [
             (
@@ -501,6 +561,7 @@ def main() -> int:
     entry = _session_entry(arguments.state_dir, arguments.agent, arguments.session_key)
     cut: dict[str, Any] | None = None
     trigger_cut: dict[str, Any] | None = None
+    tools_cut: dict[str, Any] | None = None
     try:
         records = _records(arguments.state_dir, arguments.agent, entry["sessionId"])
         compiled = _last(records, "context.compiled")
@@ -520,10 +581,15 @@ def main() -> int:
             if marker and field == "systemPrompt":
                 cut = marker
                 continue
-            # A long trigger passes the same limit. Every other field sits well
-            # under its own cap.
+            # A long trigger passes the same limit.
             if marker and field == "prompt":
                 trigger_cut = marker
+                continue
+            # The tool list passes its item cap on some turns. Nothing below
+            # measures it, since the report sizes the schemas, but the assembled
+            # text would be missing the ones past the cap.
+            if marker and field == "tools":
+                tools_cut = marker
                 continue
             # The marker is the runtime's own and holds no prompt material. The
             # value may, and this text reaches a run log.
@@ -548,7 +614,9 @@ def main() -> int:
         trigger_chars: int | None = trigger_cut["originalChars"]
     else:
         trigger_chars = len(compiled["prompt"]) if trigger_recorded else None
-    assembled = None if cut or not trigger_recorded else _assembled_text(compiled)
+    assembled = (
+        None if cut or tools_cut or not trigger_recorded else _assembled_text(compiled)
+    )
     # The report describes the prompt before a plugin adds to it, and the
     # compiled record describes it after.
     compiled_chars = cut["originalChars"] if cut else len(compiled["systemPrompt"])
@@ -566,6 +634,7 @@ def main() -> int:
         metadata,
         report,
         cut,
+        tools_cut,
         trigger_recorded,
         budget,
         _components(compiled, report, files, contributed, trigger_chars),
