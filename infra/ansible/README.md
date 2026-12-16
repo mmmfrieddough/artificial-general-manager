@@ -109,7 +109,7 @@ workflows carry one installation's overrides (`infra/README.md`).
 | `hetzner_host_extra_ssh_keys` | `[]` | Keys beyond the deploy key's, as `{name, public_key}`. Where the owner's own break-glass key goes |
 | `hetzner_host_ssh_keys` | the two above, the deploy key named `deploy` | Registered with the provider, which matches a key by name and refuses a second one holding the same material, so a name changed here is not a rename. Installed on the server at creation; dropping one does not revoke it |
 | `hetzner_host_location` | `nbg1` | Nuremberg, Germany. Falkenstein and Helsinki price the same tier identically |
-| `hetzner_host_server_type` | `cx23` | 2 vCPU, 4 GB, 40 GB disk. Memory binds first: at their peaks the agent's processes outgrow the 4 GB, and the host role adds a 2 GB swap file out of the disk |
+| `hetzner_host_server_type` | `cx23` | 2 vCPU, 4 GB, 40 GB disk. Memory binds first: at their peaks the agent's processes outgrow the 4 GB, and the host role adds a 2 GB swap file out of the disk. Changing it rescales a server that already exists in place: the run powers it off for a few minutes, and its disk keeps the size it has, so a smaller type stays possible later |
 | `hetzner_host_image` | `ubuntu-26.04` | The image the server keeps. The host role is written against its package set |
 | `hetzner_host_backups` | `true` | Provider-native backups, which protect operator time rather than the data |
 | `hetzner_host_firewall_rules` | inbound SSH | Rules as the collection's `firewall` module takes them. No outbound rule means all egress is allowed |
