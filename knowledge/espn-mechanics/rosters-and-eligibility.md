@@ -17,6 +17,7 @@ evidence:
   - SRC-HC-360000036711
   - SRC-HC-360012409752
   - SRC-HC-4407164936980
+  - SRC-OBS-BENCH-20261215
   - SRC-OBS-CLIENTSTATS-20260901
   - SRC-OBS-DEFAULTS-20260901
   - SRC-OBS-LEAGUE-20260901
@@ -83,7 +84,10 @@ affects previous scoring accordingly [ROST-C09]. Bench and IR slot counts may
 be increased in season but never decreased [ROST-C10].
 
 The default Standard-league roster is sixteen players: nine starting slots and
-seven bench slots [ROST-C11].
+seven bench slots [ROST-C11]. The bench's slot count does not cap it: a
+starting slot can be left empty and its player benched instead, so the bench
+can hold more players than its slot count, up to the roster's total
+[ROST-C21 · observed].
 
 ## Lifecycle and timing
 
@@ -171,3 +175,4 @@ refused [ROST-C20 · observed].
 | ROST-C19 | unresolved | SRC-HC-115003849751 | Whether ESPN can narrow a player's eligibility mid-season is unaddressed; only widening is documented. |
 | ROST-C18 | observed | SRC-HC-115003939432, SRC-HC-115003939192, SRC-HC-115003862972, SRC-OBS-CLIENTSTATS-20260901, SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901 | The kicker slot admits kickers, takes a starter count, and its position takes a roster limit; only the articles omit it. |
 | ROST-C20 | observed | SRC-HC-115003939432, SRC-HC-115003939192, SRC-OBS-SLOTS-20261202 | K, D/ST, TE and QB slot counts stopped at the position limit; K reached 16 with its limit raised; K and TE slot changes were refused after the draft. |
+| ROST-C21 | observed | SRC-OBS-BENCH-20261215 | Ten players in the bench slot against seven bench slots, with three starting slots empty and sixteen players outside the IR slot. |

@@ -57,7 +57,9 @@ affects previous scoring accordingly. Bench and IR slot counts may
 be increased in season but never decreased.
 
 The default Standard-league roster is sixteen players: nine starting slots and
-seven bench slots.
+seven bench slots. The bench's slot count does not cap it: a
+starting slot can be left empty and its player benched instead, so the bench
+can hold more players than its slot count, up to the roster's total.
 
 ## Lifecycle and timing
 

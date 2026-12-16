@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23, November 24, December 2 and December 6, 2026 ·
+**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23, November 24, December 2, December 6, and December 15, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -746,3 +746,16 @@ result and amount. Of two bids of 12, the one from the team ahead in the
 order won, though the other was its team's second claim on the player; only
 the winners were charged, and a bid of 0 under a minimum of 1 was refused when
 filed (WAIV-C31).
+
+---
+
+## O-35: A bench holds more players than its slot count
+
+**Related claims:** `ROST-C21` · **Source:** SRC-OBS-BENCH-20261215
+
+One installation's league, read through ESPN's API on December 15, 2026 after
+the week's last game, showed a team with ten players in the bench slot against
+the league's seven bench slots. Its tight end, kicker, and flex slots were
+empty, and one more player sat in the IR slot, leaving sixteen players outside
+it, the roster's total. The bench's slot count did not cap the bench
+(ROST-C21).

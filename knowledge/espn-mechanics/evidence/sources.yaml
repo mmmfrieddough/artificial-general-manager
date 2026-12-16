@@ -1061,3 +1061,18 @@ sources:
       its team's claims, so it does not show how ties are broken. The league
       did not use Vickrey rules, and the amounts charged cannot tell first from
       second price. Read through ESPN's API, not its web or app screens.
+
+  - id: SRC-OBS-BENCH-20261215
+    title: "A team's lineup slots in one installation's league, read through ESPN's API"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-15
+    revalidate: RM-01
+    retrieval: >-
+      One installation's read of its own team's roster, taken through ESPN's
+      API at 06:26 UTC on December 15, 2026, after the week's last game, beside
+      the league's lineup slot counts from its settings read.
+    limitations: >-
+      One team at one moment, after its games were over. How the lineup came
+      to hold ten bench players, through ESPN's app or a write through its API,
+      was not seen, and no larger count was tried.

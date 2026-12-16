@@ -11,7 +11,15 @@ yet, so a statement here says what the model is to do, not what it does now.
   difference is behavior: our own team always plays optimally, since its moves
   are the ones being decided.
 - Used like a chess engine's evaluation. A move (lineup, pickup, drop, trade) is
-  worth the change in odds it produces.
+  worth the change in odds it produces. In the optimal setting the odds are the
+  position's "objective" state: every team's chances assuming optimal play, as
+  opposed to how managers are expected to actually play, which is the
+  behavioral setting's job.
+- A move is judged as the move followed by the rules inside the simulation. A
+  plan fixed in advance, such as a pickup now and a lineup in a later week, can
+  be set whole and judged in full. An option that pays off only through a later
+  decision is worth what the rules would make of that decision, so a better
+  rule widens what the model can value.
 
 ## Decided
 
@@ -33,21 +41,34 @@ yet, so a statement here says what the model is to do, not what it does now.
   the same outputs. A call cut short by its time limit plays as many seasons as
   the machine manages, so only that count is not fixed.
 - Moves are compared on shared draws, so the difference between two outputs is
-  the move and not luck.
+  the move and not luck. Each random number is tied to what it decides, the run
+  and the game, player, period, or team it is drawn for, never taken in
+  sequence, so two runs that differ by one move share every other draw.
 - Matchup chances are an input kept separate from the standings logic.
+- One method for each thing. Wherever the model and the rest of the system
+  compute the same thing, such as a score's spread, a manager's lineup, or
+  ESPN's next projection update, both run the same code, and the agent can call
+  it on its own as a simple tool. That holds both ways: what the model's
+  managers use is open to the agent, and what the system computes about the
+  real league is what the model runs on simulated values. A faster stand-in
+  inside the simulation is allowed only as a checked shortcut, as above.
 - The matchup win chance the agent reads comes from the model's matchup step,
   with the lineups as set fed in, so a refinement to how matchups are played
   reaches both.
 - No simulated trades for other teams; proposals between other teams are not
-  visible anyway. Whether our offers are accepted is judged by the agent, not
-  modeled. An offer made to us is the agent's decision now, made by comparing
-  the run with it accepted against the run without; the run with nothing set
-  leaves it open.
+  visible anyway (but see Open). Whether our offers are accepted is judged by
+  the agent, not modeled. An offer made to us is the agent's decision now, made
+  by comparing the run with it accepted against the run without; the run with
+  nothing set leaves it open.
 - An accepted trade takes effect when ESPN processes it: the acceptance time
   plus the league's review hours, pushed to the end of the scoring period when
   that would outlast a traded player's kickoff. Until then the old rosters play.
-  No veto is counted unless one is set: the model measures no manager's
-  behavior yet, and estimating a chance of one waits for the realistic setting.
+- No veto is counted unless one is set, in either behavior setting. Optimal
+  managers would veto every trade that hurts them, and a trade both sides like
+  usually hurts most of the rest of the league, so that would block nearly
+  every trade in a league that votes; real vetoes are too rare to measure. The
+  chance a veto stops one of our own trades is the agent's judgment, like
+  whether an offer is accepted.
 - Generic over league settings: playoff teams, byes, tiebreakers, divisions and
   the rest come from each league's settings, and nothing is sized for one
   league. An option that takes real work and would probably go unused is
@@ -57,6 +78,17 @@ yet, so a statement here says what the model is to do, not what it does now.
   simplification. Earlier research often came from quick sessions whose results
   nothing depended on, so each figure is verified before the model's answers
   rest on it.
+- Each change to the model names the effects it should now make visible, such
+  as a drop costing a chance of losing the player once waivers are simulated,
+  and its pull request shows the earlier model missing them and the changed one
+  producing them. A behavior test keeps them where that is cheap.
+- The model is never a black box. Its outputs give the agent what it needs to
+  explain a move: the key thing the move changed, taken back as far as it can
+  still be plainly understood to help, how that compares with the alternative,
+  and, where the move trades one thing for another, enough to explain both
+  sides beside the change in the odds. A change's demonstration includes the
+  agent explaining a decision the change affects, and a change whose results
+  the agent cannot explain fixes that itself.
 
 ## Missing projections and availability
 
@@ -71,26 +103,92 @@ yet, so a statement here says what the model is to do, not what it does now.
   his designation and the injury report.
 - The output lists every player valued at 0 for lack of a projection and every
   player being branched.
+- Availability is one figure for the whole project: the chance a player plays
+  each week, kept apart from his projection. The simulation draws whether he
+  plays from it, while the managers' rules and the agent's simple method read
+  his expected points, the two multiplied.
 - ADR 0113 records that a projection ESPN does not publish is zero, here and
   everywhere else.
 
+## Scores
+
+- Each NFL game is drawn as a unit: both teams' box scores together (drives,
+  plays, the pass and run split, yards, touchdowns, field goals, and
+  turnovers), linked across the two sides, then shared out to the players by
+  their projected targets and carries and scored by the league's rules. A
+  defense scores from what the opposing offense did, and a kicker from his
+  team's field goals and extra points. Teammates and opponents move together
+  because they share a box score rather than through a table of pairs, and the
+  stat lines it produces are what moving projections and games in progress
+  need.
+- The center stays ESPN's: each team total averages the sum of its players'
+  projected stats and each share averages the player's projected share, so
+  every player's expected stats are ESPN's (ADR 0011, as amended by ADR 0106).
+  The rest of the draw, its spread, its lopsided shape, and how players move
+  together, is learned from past seasons' projections and results. A factor
+  earns its place by improving accuracy on held-out seasons, judged on whole
+  distributions and on team totals and matchups, where correlation shows.
+- The baseline to beat is each player drawn on his own around ESPN's
+  projection, linked to the others in his game by measured correlations.
+
+## The week and the world
+
+- A simulated week runs on a clock of events: kickoffs and the locks they set,
+  the nightly runs (waivers, standings, the waiver order), the weekly turnover,
+  practice reports and the inactive list, and trades processing. Each mechanic
+  follows the league's settings and the rules observed in
+  `knowledge/espn-mechanics/`, and managers act at the moments real ones can.
+- Everything from outside the league comes in three parts: what really
+  happens, which nobody sees; what managers can see of it, and when; and how
+  ESPN's figures react. Past data sizes all three, and the check is that what
+  managers see is exactly as informative in the simulation as in the data: a
+  questionable player sits as often as measured, and a player's past misses
+  predict nothing beyond his updated projection.
+- Injuries happen in games and between them. In a game, the chance rises with
+  how much a player plays, and his share passes to his teammates for the rest
+  of it; a missing player's share is split among his teammates as past seasons
+  show. Between games (practice, illness), an injury lands on the week's clock,
+  and when it lands decides what managers can still do about it.
+- Projections move inside each run. ESPN's own update rule runs on each
+  simulated game's stat lines. Each player has a real level his results come
+  from, as likely above his projection as below, with a lasting part, a drift,
+  and jumps from events such as a role change, and ESPN's figure chases it. The
+  part of ESPN's updates the rule does not explain is drawn, and tied to the
+  real level if the data shows it predicts later results.
+
 ## Behavior
 
-Behavior is a setting on one engine, and both outputs are shown and compared.
-The realistic one is the main one, for decisions and predictions alike. Our own
-team is always optimal.
+Behavior is a setting on one engine, with two values, optimal and behavioral,
+and both outputs are shown and compared. The behavioral one leads in the end,
+for decisions above all; the optimal one is the position's "objective" state.
+Our own team is always optimal. The optimal model is made realistic first, and
+the behavioral setting is built last.
 
-- **Optimal:** every team plays by our projections. Best projected legal lineup,
-  injured and bye-week starters replaced from the bench, waivers claimed under
-  the league's priority rules with a greedy rest-of-season roster rule.
-- **Realistic:** each manager follows measured habits, shrunk toward a league
+- **Optimal:** every team plays by our projections, through fast rules.
+  - Lineups: the best projected legal lineup, injured and bye-week starters
+    replaced from the bench.
+  - Pickups and drops: claims filed and the waiver run played by the league's
+    rules, then free agents raced for. A player is valued by his margin over
+    the starting line in each remaining week that counts for the team, times
+    his chance to play, discounted for how far projections can move by then.
+    A week that cannot matter to the team, such as its playoff bye, counts
+    nothing. The same valuation is the agent's simple method. Where the model's
+    own comparisons keep preferring something the rule does not, such as
+    holding a player near the starting line, the rule gains that term.
+  - Injured reserve: an injured player moves into the slot to free a roster
+    spot, and comes out before his kickoff.
+  - Eliminated teams keep playing for the consolation ladder.
+  - Blocking pickups, claiming a free agent an opponent needs, come later and
+    in the playoffs only, where a bench spot has little future value.
+- **Behavioral:** each manager follows measured habits, shrunk toward a league
   baseline while their own record is thin. Candidates: projected points left out
   of the lineup, out players started, response to a lost starter, willingness to
   claim a free agent who projects above a starter. By our projections these
   managers often choose worse lineups and moves. That is not always inattention
   or a lack of effort: some trust other sources or value players differently,
   and choose that way on purpose. Either way, a move that is better by our
-  projections being available does not mean they take it.
+  projections being available does not mean they take it. An eliminated manager
+  may stop playing altogether.
 
 ## Win chance versus points
 
@@ -98,7 +196,8 @@ Maximum expected points is not maximum chance to win a matchup: an underdog
 wants variance, yet points still count through the points-for tiebreaker and
 seeding. Neither is weighed by hand. Our lineup is chosen by its title odds: a
 few candidates (the points lineup, the lineup with the best chance in the
-matchup, and some between) are each fixed for the week and compared on shared
+matchup, some between, and, where losing the matchup could help, the lineup
+with the worst chance) are each fixed for the week and compared on shared
 draws, while every lineup inside the simulation comes from the fast points
 rule, so nothing recurses. A candidate beating the points lineup is evidence
 for improving the fast rule. Telling safer and riskier lineups apart needs the
@@ -146,6 +245,11 @@ matchup late in the week (`docs/research/espn-projection-accuracy.md`).
 - Each player-week projection carries its source: ESPN, an estimate of ESPN's
   pending update, an estimate of a promotion, or an override. Estimates are a
   setting, on by default, and the output lists which players are estimated.
+- A check of the whole model builds up from seasons recorded this way. Past
+  seasons hold each week's projection only as it stood at kickoff, so they
+  check the pieces (scores, how kickoff projections move, availability) but
+  cannot replay a season honestly: a run as of an early week would see later
+  weeks' projections that already knew what that week did not.
 
 ## What the agent is told
 
@@ -174,6 +278,17 @@ anything it describes changes it in the same pull request.
 
 ## Open
 
-- **New information.** Real pickups happen because the world changes, such as an
-  injury making a backup valuable. With fixed projections, simulated waivers go
-  inert after the first week.
+- **Trades between other teams.** Without them, a good player stuck behind
+  better ones on his roster is worth nothing to the model, though he is trade
+  currency. With every team valuing players by the same projections, the only
+  trades both sides like are the ones roster construction makes, and a rule
+  could find swaps that raise both teams' starting points. Held until waivers
+  and moving projections exist: it is the costliest behavior to simulate, and
+  making every trade both sides like would make the optimal league far busier
+  than a real one.
+- **Fitting the rules to the model.** An option that pays off through a later
+  decision is valued only as well as the rules make that decision. Fitting the
+  rules to the model's own choices and running again with the better rules is
+  the general way to widen what the model can value; it comes after the work
+  on the model's fidelity.
+- **The draft** comes later; nothing about it is decided.
