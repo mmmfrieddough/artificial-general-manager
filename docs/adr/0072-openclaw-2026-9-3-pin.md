@@ -3,8 +3,8 @@
 **Status:** Accepted; amends ADR 0018 and ADR 0055 on the compaction reserve,
 ADR 0059 on where the wake's procedure lives, ADR 0047 on the owner entry and
 the scheduler the tick reconciles with, and ADR 0071 on how the delivered
-credential is adopted; amended by ADR 0133 on the compaction trigger and on how
-the delivered credential is adopted
+credential is adopted; amended by ADR 0133 on the compaction trigger, on how
+the delivered credential is adopted, and on the deploy migrating state
 **Date:** September 9, 2026
 **Evidence:** observed against `openclaw` 2026.9.3 from a local run while
 answering issue #408

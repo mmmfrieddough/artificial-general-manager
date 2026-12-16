@@ -113,11 +113,13 @@ The last step sets the bot's name, descriptions, and photo to the copies in
 ### Rotating the model credential
 
 The model credential reaches the host only when its store holds none, which is
-a first build or a host whose profile has been retired by hand. The deploy asks
-the release, and only where the store is empty stops the gateway, writes the
-credential as a seed, runs the repair that adopts it, and removes the seed; the
-gateway starts again with the rest of the converge. The repair refuses to run
-while the gateway holds the state, which is why the stop is part of it.
+a first build or a host whose profile has been retired by hand. Every converge
+stops the gateway and runs the release's state repair; the deploy asks the
+release whether the store holds a profile first, and only where it is empty
+writes the credential as a seed for that repair to adopt, then removes the
+seed. The gateway starts again with the rest of the converge. The repair and
+the question both refuse to run while the gateway holds the state, which is why
+the stop comes first.
 
 From that adoption the store is what authenticates, and the release refreshes
 the access token, rotates the refresh token, and writes both back to the store

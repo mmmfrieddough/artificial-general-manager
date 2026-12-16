@@ -35,7 +35,7 @@ PLATFORM = "You are an assistant.\n# Project Context\n"
 REFERENCE = "CURRENT FANTASY REFERENCE\nScoring period 6."
 
 # The runtime compresses an event past a kibibyte, and on a deployment each one
-# the emitter reads is well past it. The rest stay text.
+# the emitter reads is well past it.
 COMPRESSED = {"trace.metadata", "context.compiled", "model.completed"}
 
 BROTLI = """
@@ -138,6 +138,7 @@ def _state(
         "tools": {"schemaChars": 240, "entries": [{"name": "message"}]},
     }
     records = [
+        # Stored as text, so the emitter reads an uncompressed row too.
         {"type": "session.started", "data": {"trigger": "user"}},
         {
             "type": "trace.metadata",

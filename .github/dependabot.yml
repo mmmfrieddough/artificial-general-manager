@@ -27,9 +27,9 @@ updates:
   # package-lock.json pins the build. Given a dist-tag as the requirement,
   # Dependabot proposes only the build that tag names, for version and security
   # updates alike. Moving the pin is deliberate work: its install-script approval
-  # names the exact version, and the dated records under docs/research/ were
-  # taken against it. This entry's one pull request is where that work starts,
-  # not a routine bump.
+  # names the exact version, and the dated records under docs/research/ describe
+  # the release they were taken against. This entry's one pull request is where
+  # that work starts, not a routine bump.
   - package-ecosystem: npm
     directory: /
     schedule:

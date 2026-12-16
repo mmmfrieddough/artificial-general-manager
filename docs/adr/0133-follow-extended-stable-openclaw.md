@@ -2,8 +2,9 @@
 
 **Status:** Accepted; amends ADR 0053 on where the pinned version is recorded,
 ADR 0071 and ADR 0072 on how the delivered credential is adopted, ADR 0072 on
-the compaction trigger, ADR 0077 on when compaction runs, ADR 0078 and ADR 0080
-on injections joining a running turn, and ADR 0080 on the heartbeat setting
+the compaction trigger and on the deploy carrying no migration, ADR 0077 on when
+compaction runs, ADR 0078 and ADR 0080 on injections joining a running turn,
+and ADR 0080 on the heartbeat setting
 **Date:** December 15, 2026
 **Evidence:** observed against `openclaw` 2026.11.33 from a local run while
 answering issue #555
@@ -62,15 +63,25 @@ extended-stable build and never a main-line one.
   changes the state and nothing else, and the configuration directory no longer
   has to be writable by the agent's group.
 
+**Every deploy runs the release's state repair.** Each release migrates the
+state an older one wrote, refuses to start until it has, and carries every
+migration from older states in its own repair. So every converge stops the
+gateway and runs that repair with the configuration held read-only, seeding a
+credential first where the store holds none. A deploy that happens to install a
+newer release moves the host's state with it, and any other finds nothing to
+do. Nothing in the repository is specific to a release, which is what ADR 0072
+avoided by carrying no migration at all.
+
 ## Consequences
 
 - An event or job that arrives while the owner is mid-conversation is handled
   after that turn rather than inside it, so a job due before a deadline starts
   as late as the turn ahead of it runs long.
-- State written by 2026.9.6 is refused until `openclaw doctor --fix` migrates
-  it, which it does with the configuration held read-only. The repository still
-  describes a host built from nothing; an existing installation is migrated by
-  hand, and going back means restoring a backup taken before the move.
+- An existing installation moves to a newer release by being deployed. Going
+  back means restoring the backups the repair writes beside each database it
+  migrates, since an older release refuses a database a newer one has touched.
+- Every deploy stops the gateway briefly before the repair, as it already
+  restarted it at the end.
 - The release keeps the full assembled prompt out of the session trajectory
   past a fixed size, so the deploy's context artifact establishes what it did on
   2026.9.6 and no more.

@@ -25,20 +25,22 @@ process and has to reach the `openclaw` user. So the token pair is written to
 `agents/main/agent/auth-profiles.json` under the state directory the unit
 already owns, in the release's own credential format. This release reads that
 file only as a legacy import, which its doctor performs and which
-`OPENCLAW_NIX_MODE` disables, so the deploy runs that migration itself with the
-mode unset and the gateway stopped. It sets `OPENCLAW_CONFIG_READONLY` instead,
-which keeps the migration to the state: the `openclaw` user cannot write the
-configuration, and the migration fails where it tries. The import happens
+`OPENCLAW_NIX_MODE` disables, so the deploy runs the doctor's repair itself with
+the mode unset and the gateway stopped. It sets `OPENCLAW_CONFIG_READONLY`
+instead, which keeps the repair to the state: the `openclaw` user cannot write
+the configuration, and the repair fails where it tries. The seed is delivered
 only where the store holds no profile for the provider, so the release owns the
-renewal from then on. The seed and the copy the migration archives beside it
-are both removed afterwards, since a seed left beside a stored profile makes
-the release refuse every turn.
+renewal from then on. The seed and the copy the repair archives beside it are
+both removed afterwards, since a seed left beside a stored profile makes the
+release refuse every turn.
 
-The deploy converges a host on the release it installs and carries none across
-a release change: there is one installation and it is disposable. The release
-migrates its own state on a gateway's first start, writing a backup of each
-database beside it, and an older release refuses a database a newer one has
-migrated, so going back means the pin and those backups together.
+The same repair runs on every converge, seed or not, because it is also how the
+release migrates state an older release wrote, which the gateway refuses to
+start on. A deploy that happens to install a newer release therefore moves the
+host's state with it, and a deploy that does not finds nothing to do. The
+repair writes a backup of each database it migrates beside it, and an older
+release refuses a database a newer one has migrated, so going back means the
+pin and those backups together.
 
 Handing over the Codex CLI's `auth.json` itself does not work here. The release
 no longer reads that file on its own, and a profile pointed at the access token

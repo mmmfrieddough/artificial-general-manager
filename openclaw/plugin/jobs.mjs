@@ -26,18 +26,31 @@ function command(argv) {
   };
 }
 
-export async function convergeWake(cron, everyHours) {
-  await cron.add({
+// The first start after the release migrates its databases reconciles the
+// scheduler before the agent is admitted, and the scheduler refuses writes until
+// it is. Reconciliation is signalled once per start, so the wake is retried
+// rather than left as it was until the next one.
+export async function convergeWake(cron, everyHours, { attempts = 30, delayMs = 10_000 } = {}) {
+  const wake = {
     declarationKey: WAKE_KEY,
     name: "Reconciliation wake",
     description: "Asks the agent to reconcile its scheduled jobs against the league.",
     schedule: { kind: "every", everyMs: everyHours * 60 * 60 * 1000 },
     ...command([INJECT, WAKE_MESSAGE]),
-  });
+  };
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await cron.add(wake);
+      break;
+    } catch (error) {
+      if (attempt >= attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
   // Converging never re-enables a job, and the scheduler disables a recurring
   // one after ten failures in a row, so a repaired wake would otherwise stay off.
-  const wake = (await cron.list({ includeDisabled: true })).find((job) => job.declarationKey === WAKE_KEY);
-  if (wake?.enabled === false) await cron.update(wake.id, { enabled: true });
+  const stored = (await cron.list({ includeDisabled: true })).find((job) => job.declarationKey === WAKE_KEY);
+  if (stored?.enabled === false) await cron.update(stored.id, { enabled: true });
 }
 
 function reply(result) {
