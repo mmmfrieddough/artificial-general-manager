@@ -3,7 +3,7 @@
 # uses is installed with `infra/`, never run from a checkout.
 
 # `uv`, `node`, and `just` are installed by hand; `just install` brings the rest.
-# Node has to clear the OpenClaw release's own floor, which `package.json` names.
+# Node has to clear the OpenClaw release's own floor, which `package-lock.json` names.
 
 # List the recipes.
 default:

@@ -3,6 +3,7 @@ does, and what it guards leaves no other trace: an agent answering normally
 from a policy file it received half of, and a token already in a prompt.
 """
 
+import base64
 import contextlib
 import json
 import os
@@ -32,6 +33,17 @@ PLATFORM = "You are an assistant.\n# Project Context\n"
 
 
 REFERENCE = "CURRENT FANTASY REFERENCE\nScoring period 6."
+
+# The runtime compresses an event past a kibibyte, and on a deployment each one
+# the emitter reads is well past it. The rest stay text.
+COMPRESSED = {"trace.metadata", "context.compiled", "model.completed"}
+
+BROTLI = """
+const { brotliCompressSync } = require("node:zlib");
+const texts = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+const payloads = texts.map((text) => brotliCompressSync(text).toString("base64"));
+process.stdout.write(JSON.stringify(payloads));
+"""
 
 
 def _compiled(
@@ -126,6 +138,7 @@ def _state(
         "tools": {"schemaChars": 240, "entries": [{"name": "message"}]},
     }
     records = [
+        {"type": "session.started", "data": {"trigger": "user"}},
         {
             "type": "trace.metadata",
             "data": {
@@ -140,7 +153,7 @@ def _state(
                     "api": "model-api",
                 },
                 # The trajectory truncates this block, so the report the
-                # emitter reads comes from the session row below.
+                # emitter reads comes from the session's snapshot below.
                 "prompting": "[Truncated]",
             },
         },
@@ -161,7 +174,6 @@ def _state(
     ]
     entry = {
         "sessionId": SESSION_ID,
-        "systemPromptReport": report,
         "contextBudgetStatus": {
             "estimatedPromptTokens": measured,
             "contextTokenBudget": 272_000,
@@ -169,14 +181,38 @@ def _state(
             "effectiveReserveTokens": 20_000,
         },
     }
-    _store(agent / "openclaw-agent.sqlite", entry, records)
+    _store(agent / "openclaw-agent.sqlite", entry, report, records)
     return tmp_path / "state"
 
 
+def _compress(texts: list[str]) -> list[bytes]:
+    result = subprocess.run(
+        ["node", "-e", BROTLI],
+        input=json.dumps(texts),
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return [base64.b64decode(payload) for payload in json.loads(result.stdout)]
+
+
 def _store(
-    database: Path, entry: dict[str, Any], records: list[dict[str, Any]]
+    database: Path,
+    entry: dict[str, Any],
+    report: dict[str, Any],
+    records: list[dict[str, Any]],
 ) -> None:
-    """The per-agent database, carrying only the two tables the emitter reads."""
+    """The per-agent database, carrying only the tables the emitter reads."""
+    texts = [json.dumps(record) for record in records]
+    events = [
+        # A compressed event keeps its text empty, as the runtime's does.
+        (SESSION_ID, seq, "", payload, "br")
+        if record["type"] in COMPRESSED
+        else (SESSION_ID, seq, text, None, None)
+        for seq, (record, text, payload) in enumerate(
+            zip(records, texts, _compress(texts), strict=True)
+        )
+    ]
     with contextlib.closing(sqlite3.connect(database)) as connection:
         connection.executescript(
             """
@@ -185,10 +221,18 @@ def _store(
               current_session_id text not null,
               entry_json text not null
             );
+            create table session_entry_snapshots (
+              session_key text not null,
+              field text not null,
+              value_json text not null,
+              primary key (session_key, field)
+            );
             create table trajectory_runtime_events (
               session_id text not null,
               seq integer not null,
               event_json text not null,
+              event_payload blob,
+              event_codec text,
               primary key (session_id, seq)
             );
             """
@@ -197,12 +241,12 @@ def _store(
             "insert into session_nodes values (?, ?, ?)",
             (SESSION_KEY, SESSION_ID, json.dumps(entry)),
         )
+        connection.execute(
+            "insert into session_entry_snapshots values (?, ?, ?)",
+            (SESSION_KEY, "systemPromptReport", json.dumps(report)),
+        )
         connection.executemany(
-            "insert into trajectory_runtime_events values (?, ?, ?)",
-            [
-                (SESSION_ID, seq, json.dumps(record))
-                for seq, record in enumerate(records)
-            ],
+            "insert into trajectory_runtime_events values (?, ?, ?, ?, ?)", events
         )
         connection.commit()
 
@@ -356,19 +400,35 @@ def test_a_report_naming_no_file_stops_rather_than_passing(tmp_path: Path) -> No
     assert "named no injected file" in result.stderr
 
 
-@pytest.mark.parametrize("field", ["messages", "tools"])
 def test_a_field_the_runtime_cut_to_a_limit_stops_rather_than_passing(
-    tmp_path: Path, field: str
+    tmp_path: Path,
 ) -> None:
     """Past a size or depth cap the runtime leaves a marker where the value was,
     and the measurements here read the value. These otherwise report a whole
     artifact whose every number is wrong.
     """
-    result = _emit(_state(tmp_path, cut_field=field), tmp_path / "artifact.md")
+    result = _emit(_state(tmp_path, cut_field="messages"), tmp_path / "artifact.md")
 
     assert result.returncode == 2
-    assert f"did not record {field} as this reads it" in result.stderr
+    assert "did not record messages as this reads it" in result.stderr
     assert '"truncated": true' in result.stderr
+
+
+def test_a_tool_list_past_the_record_limit_holds_the_assembled_text_back(
+    tmp_path: Path,
+) -> None:
+    """The report sizes the tool schemas, so a cut list changes no measurement,
+    but an assembled text built from it would leave the schemas past the cap
+    unsearched.
+    """
+    output = tmp_path / "artifact.md"
+    result = _emit(_state(tmp_path, cut_field="tools"), output)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS injected size equals raw size" in result.stdout
+    assert "NOT ESTABLISHED no credential value or fragment" in result.stdout
+    assert "recorded 64 of the 300 tool schemas" in result.stdout
+    assert "Everything the owner settled." not in output.read_text(encoding="utf-8")
 
 
 def test_a_cut_system_prompt_reports_what_it_cannot_establish(tmp_path: Path) -> None:

@@ -56,9 +56,10 @@ curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates"
 
 A wrong or absent id presents as a bot that does not answer.
 
-`agents.defaults.heartbeat.every` is `0m`, which turns the release's own
-heartbeat off: left unset it wakes the agent every thirty minutes. The
-reconciliation wake is a scheduled job instead, which the section below covers.
+The release has no heartbeat setting. Its periodic check is an ordinary
+scheduled job that only its interactive setup creates, which no installation
+runs. The reconciliation wake is a scheduled job instead, which the section
+below covers.
 
 `commands.ownerAllowFrom` names the owner's own Telegram entry, which is why it
 is an installation value. It is not a second access control:
@@ -78,11 +79,10 @@ overridden by it.
 
 The release's scheduler keeps the agent's jobs, and every one is a command job:
 when it comes due, the scheduler runs `fantasy-events-inject` on the host, which
-sends the job into the owner's session with the same `chat.send` an event uses.
-The command inherits the Gateway's environment, which is where it finds the
-token, the owner, and the port. A job the agent schedules steers into a running
-turn. The wake waits for one to end instead, since nothing in reconciliation is
-urgent enough to interrupt the owner.
+sends the job into the owner's session with the same Gateway `agent` call an
+event uses. The command inherits the Gateway's environment, which is where it
+finds the token, the owner, and the port. A job or wake that comes due while a
+turn is running waits for that turn to end, as an event does.
 
 The agent makes its jobs with the `jobs` tool, which `agm-context` contributes
 and `tools.alsoAllow` names. The same plugin keeps the wake in the scheduler,
@@ -101,29 +101,26 @@ A turn's final reply is the only thing that reaches the owner. The messaging
 tool is denied rather than merely left off the allowlist, because the release
 adds it back to some turns.
 
-An owner message on Telegram answers back to Telegram. A Gateway `chat.send`
-answers back to the connection that called it, which for the events service
-has already closed, so an event reaches the owner only because the call sets
-`deliver` together with `originatingChannel` and `originatingTo`. The Gateway
-accepts those only from a connection holding `operator.admin`. Without
-`deliver` the reply is dropped, unless the call happened to queue behind a busy
-turn, when the follow-up runner routes it to the originating channel instead.
+An owner message on Telegram answers back to Telegram. The events service and
+the job injector start their turns through the Gateway's `agent` method, which
+answers back to the connection that called it, and that connection has already
+closed; an injected turn reaches the owner only because the call names
+`channel` and `to` and sets `deliver`.
 
 The Gateway requires a visible reply on any turn it treats as the owner
 speaking. When the agent ends such a turn in `NO_REPLY` after calling a tool,
 the release runs a finalization with no system prompt and no tools, and sends
-what that writes. `systemInputProvenance` with kind `internal_system` marks an
+what that writes. `inputProvenance` with kind `internal_system` marks an
 injection as the system speaking, which makes the reply optional, so a
-`NO_REPLY` ending sends nothing.
+`NO_REPLY` ending sends nothing. That holds only for a turn on the owner's
+channel: one started through `chat.send` runs on the Gateway's own internal
+channel, where the release requires a result whatever the provenance, and
+writes one itself when the agent declines.
 
-`queueMode: "steer"` is what lets an injection join a turn already running in
-the session; only the explicit request takes `chat.send`'s steering path.
-Steering does not run the other way: an owner message arriving during an
-injected turn waits for it to end, because the two turns' tool authority
-differs in the runtime policy key, which `chat.send` derives from the calling
-client's id. Steering skips the running turn's unstarted tool calls, and the
-release records each skip as a failed tool, so an injection steered into
-another injection's turn has a reply forced out of it.
+An injection that arrives while a turn is running waits for that turn to end
+and then runs as its own. The `agent` method has no way to join a running turn,
+and `chat.send`, which has one, would force a reply out of every injection that
+meant to stay silent.
 
 A scheduled job's own delivery is `none`, since the turn its command starts
 does the talking. What it keeps is a failure alert to the owner: a one-shot
@@ -484,12 +481,14 @@ the release added `gateway` to the `minimal` profile, so denying
 `group:automation`, which holds it, is what keeps configuration and self-update
 out of the catalog.
 
-Three sets of entries name tools instead of groups, each for its own reason.
-The `sessions` group holds `session_status`, which the `minimal` profile carries
-and the agent keeps, so denying the group would take that with it; all six
-siblings are named, because a profile widened to `coding` admitted four of them
-that only the profile had been holding out. The filesystem group is the case
-above, where the group denial cannot be used at all, so `write` and
+Three sets of entries name tools instead of groups, each for its own reason. The
+`sessions` group holds `session_status`, which the `minimal` profile carries and
+the agent keeps, so denying the group would take that with it; every sibling is
+named, because a profile widened to `coding` admitted four of them that only the
+profile had been holding out. One sibling bites today: the `minimal` profile
+also carries `presence`, which reports who is connected to the Gateway, their
+devices, IP addresses, and approximate location. The filesystem group is the
+case above, where the group denial cannot be used at all, so `write` and
 `apply_patch` are named in its place. And `dir_fetch`, `dir_list`, `file_fetch`,
 `file_write`, and `node_inference` belong to bundled plugins rather than to a
 core group at all: the file-transfer plugin contributes a filesystem write path
@@ -538,13 +537,10 @@ present, so it is the one that sets the compaction threshold; `contextWindow` is
 recorded beside it because the native window and the effective budget are
 different facts and the plan tracks them separately.
 
-The pinned release does not know `gpt-6.1-sol`, so the entry carries the rest
-of the definition later releases ship for it: that the model reasons, which
-efforts it accepts and that it has no `off`, that it takes images and no
-temperature, its output limit, and its Code Mode preference. Without them the
-runtime treats it as a text-only model with no reasoning and runs every turn
-at thinking `off` whatever `thinkingDefault` says. A release whose catalog
-lists the model makes those fields restatements to remove.
+The rest of the model's definition comes from the release's catalog: that it
+reasons, which efforts it accepts, that it takes images, and its output limit.
+A turn records the thinking level it ran at in the session trajectory, which is
+where to confirm that `thinkingDefault` still reaches the model.
 
 **272,000 is a documented figure, not a measured one.** It is what OpenClaw's
 ChatGPT/Codex catalog is documented to advertise. Nothing has read what a

@@ -1,9 +1,10 @@
 ---
-# Read from `package.json` so the release the host installs and the release a
-# local run installs cannot drift apart.
+# Read from `package-lock.json` so the release the host installs and the release
+# a local run installs cannot drift apart. `package.json` names a dist-tag, which
+# would install whatever the tag points to at deploy time.
 agm_openclaw_version: >-
-  {{ (lookup('file', playbook_dir + '/../../package.json') | from_json)
-     .dependencies.openclaw }}
+  {{ (lookup('file', playbook_dir + '/../../package-lock.json') | from_json)
+     .packages['node_modules/openclaw'].version }}
 
 # From the environment rather than `-e`, which would put them in the process
 # arguments of every task.

@@ -32,9 +32,7 @@ export async function convergeWake(cron, everyHours) {
     name: "Reconciliation wake",
     description: "Asks the agent to reconcile its scheduled jobs against the league.",
     schedule: { kind: "every", everyMs: everyHours * 60 * 60 * 1000 },
-    // Waits for a turn already running rather than joining it: nothing in
-    // reconciliation is urgent enough to interrupt the owner's conversation.
-    ...command([INJECT, "--wait", WAKE_MESSAGE]),
+    ...command([INJECT, WAKE_MESSAGE]),
   });
   // Converging never re-enables a job, and the scheduler disables a recurring
   // one after ten failures in a row, so a repaired wake would otherwise stay off.

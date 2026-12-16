@@ -118,6 +118,18 @@
       "sessions_list",
       "sessions_send",
       "sessions_yield",
+      "sessions",
+      "sessions_create",
+      "sessions_search",
+      "conversations_list",
+      "conversations_send",
+      "conversations_turn",
+      "agents_wait",
+      "github_identity_status",
+      "github_publish",
+      "suggest_task",
+      "dismiss_task",
+      "presence",
       "dir_fetch",
       "dir_list",
       "file_fetch",
@@ -172,9 +184,6 @@
       "startupContext": {
         "enabled": false
       },
-      "heartbeat": {
-        "every": "0m"
-      },
       "compaction": {
         "mode": "safeguard",
         "model": "openai/gpt-6-luna",
@@ -191,13 +200,6 @@
   "memory": {
     "search": {
       "provider": "none"
-    }
-  },
-  "skills": {
-    "workshop": {
-      "autonomous": {
-        "mode": "off"
-      }
     }
   },
   "session": {
@@ -218,18 +220,8 @@
           {
             "id": "gpt-6.1-sol",
             "name": "gpt-6.1-sol",
-            "reasoning": true,
-            "input": ["text", "image"],
             "contextWindow": 1050000,
-            "contextTokens": 272000,
-            "maxTokens": 128000,
-            "thinkingLevelMap": { "off": null, "minimal": "low", "xhigh": "xhigh", "max": "max" },
-            "compat": {
-              "supportsReasoningEffort": true,
-              "supportedReasoningEfforts": ["low", "medium", "high", "xhigh", "max"],
-              "supportsTemperature": false,
-              "codeMode": "preferred"
-            }
+            "contextTokens": 272000
           }
         ]
       }

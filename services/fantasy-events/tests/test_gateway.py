@@ -60,23 +60,19 @@ async def test_the_injection_delivers_its_reply_to_the_owner(
     injection = await sent(monkeypatch)
 
     assert injection["deliver"] is True
-    assert injection["originatingChannel"] == "telegram"
-    assert injection["originatingTo"] == OWNER
+    assert injection["channel"] == "telegram"
+    assert injection["to"] == OWNER
 
 
-async def test_the_injection_steers_into_a_running_turn(
+async def test_the_injection_is_the_system_speaking(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Left out, the event waits behind whatever turn is running.
-    assert (await sent(monkeypatch))["queueMode"] == "steer"
-
-
-def test_a_message_asked_to_wait_does_not_join_a_running_turn() -> None:
-    # Steering anyway would land it in the middle of the owner's conversation,
-    # and nothing would show that it had.
-    injection = delivery()._injection("a message", source="s", key="k", steer=False)
-
-    assert "queueMode" not in injection
+    # Only a turn marked as the system's may end without a reply; the owner's
+    # own turns owe one.
+    assert (await sent(monkeypatch))["inputProvenance"] == {
+        "kind": "internal_system",
+        "sourceTool": "fantasy-events",
+    }
 
 
 async def test_the_injection_carries_the_message_and_its_key(
@@ -88,7 +84,7 @@ async def test_the_injection_carries_the_message_and_its_key(
     assert injection["idempotencyKey"] == WAKE.key
 
 
-def test_the_connection_asks_for_the_scope_an_addressed_injection_needs() -> None:
+def test_the_connection_asks_for_the_scope_injected_turns_run_under() -> None:
     assert delivery()._hello()["scopes"] == [ADMIN_SCOPE]
 
 

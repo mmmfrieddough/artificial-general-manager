@@ -2,7 +2,8 @@
 
 **Status:** Accepted; holds ADR 0031's single-action deploy intact, which is
 what rules out the alternative below; how the seed is adopted, and how a stored
-credential is replaced, amended by ADR 0072
+credential is replaced, amended by ADR 0072; how the seed is delivered and
+adopted, amended again by ADR 0133
 **Date:** September 15, 2026
 **Evidence:** measured against the pinned release on the deployed host after the
 model route failed in service

@@ -146,5 +146,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0130](0130-only-losing-on-purpose-needs-confirmation.md) | Only losing on purpose needs confirmation, and elimination leaves a result to play for | Accepted; amends ADR 0038 |
 | [0131](0131-the-read-cache-keeps-no-record.md) | The read cache keeps no record of what it returned | Accepted |
 | [0132](0132-events-are-read-from-the-recorders-history.md) | Events are read from the recorder's history | Accepted; amends ADR 0006, ADR 0076, ADR 0114, and ADR 0127; supersedes ADR 0090 |
+| [0133](0133-follow-extended-stable-openclaw.md) | The pin follows OpenClaw's extended-stable release and moves to 2026.11.33, and injections follow a running turn to keep their silence | Accepted; amends ADR 0053, ADR 0071, ADR 0072, ADR 0078, and ADR 0080 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -1,7 +1,7 @@
 """Carrying an event to the agent through the OpenClaw Gateway.
 
-The Gateway answers `started` before the model is called and sends the caller
-nothing afterwards, so that acknowledgement is the whole of what delivery can
+The Gateway answers `accepted` before the model is called, and the connection
+closes on that answer, so the acknowledgement is the whole of what delivery can
 observe. A cursor advances on it. What happens past it is best effort: an
 acknowledged turn interrupted by a Gateway restart is not resumed, and nothing
 reports that its work went missing.
@@ -45,8 +45,8 @@ PROTOCOL = 4
 """The newest gateway protocol this client was written against."""
 
 ADMIN_SCOPE = "operator.admin"
-"""What the Gateway requires before it accepts an injection naming its own
-originating channel."""
+"""The scope an injected turn runs under, and so the authority the agent acts
+with on an event."""
 
 REQUEST_TIMEOUT = 30.0
 """Admission happens before the model is called, so a request waits on the
@@ -82,24 +82,21 @@ class GatewayDelivery:
         # The key collapses a repeat while the run is live and returns the
         # finished result afterwards. It does not survive a Gateway restart, so
         # a retry spanning one runs the turn a second time.
-        admitted = await self.inject(
-            wake.message, source=SERVICE, key=wake.key, steer=True
-        )
+        admitted = await self.inject(wake.message, source=SERVICE, key=wake.key)
         _logger.info("event delivered", extra={"key": wake.key, "admitted": admitted})
 
-    async def inject(self, message: str, *, source: str, key: str, steer: bool) -> Any:
+    async def inject(self, message: str, *, source: str, key: str) -> Any:
         """Inject `message` into the owner's session as `source` speaking,
         returning once the Gateway has admitted it. Retrying under the same
-        `key` collapses onto a turn an earlier attempt already started."""
-        return await self._send(
-            self._injection(message, source=source, key=key, steer=steer)
-        )
+        `key` collapses onto a turn an earlier attempt already started. A turn
+        already running in the session ends first, and this one follows it."""
+        return await self._send(self._injection(message, source=source, key=key))
 
     async def _send(self, injection: dict[str, Any]) -> Any:
         try:
             async with connect(self._url) as socket:
                 await _request(socket, "connect", self._hello())
-                return await _request(socket, "chat.send", injection)
+                return await _request(socket, "agent", injection)
         # ValueError covers a frame that is not the JSON text this expects,
         # which arrives here as a decoding failure rather than as a protocol
         # error and would otherwise leave the check loop with the process.
@@ -121,10 +118,8 @@ class GatewayDelivery:
             "auth": {"token": self._token},
         }
 
-    def _injection(
-        self, message: str, *, source: str, key: str, steer: bool
-    ) -> dict[str, Any]:
-        injection = {
+    def _injection(self, message: str, *, source: str, key: str) -> dict[str, Any]:
+        return {
             # The release's alias for the agent's main session, which is where
             # the owner's own messages land, so an event joins that conversation
             # rather than starting a second one beside it.
@@ -132,22 +127,17 @@ class GatewayDelivery:
             "message": message,
             # Without `deliver` the Gateway replies down this connection, which
             # has closed by then. The channel and recipient are where it goes
-            # instead.
-            "originatingChannel": CHANNEL,
-            "originatingTo": self._owner,
+            # instead. The turn has to run on the owner's channel: one started
+            # on the Gateway's own internal channel owes a visible result, and
+            # the release writes one itself when the agent declines.
+            "channel": CHANNEL,
+            "to": self._owner,
             "deliver": True,
             # Marks the turn as the system speaking rather than the owner, which
-            # is what lets it end in silence: the Gateway otherwise requires a
-            # visible answer and writes one itself when the agent declines.
-            "systemInputProvenance": {"kind": "internal_system", "sourceTool": source},
+            # is what lets it end in silence.
+            "inputProvenance": {"kind": "internal_system", "sourceTool": source},
             "idempotencyKey": key,
         }
-        if steer:
-            # Joins a turn already running in the session. `chat.send` steers
-            # only on this explicit request; left out, the message waits for
-            # that turn to end.
-            injection["queueMode"] = "steer"
-        return injection
 
 
 async def _request(

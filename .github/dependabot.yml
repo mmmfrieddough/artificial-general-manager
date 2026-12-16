@@ -23,10 +23,13 @@ updates:
     groups:
       python:
         patterns: ["*"]
-  # The root package.json pins the OpenClaw release, and moving that pin is
-  # deliberate work: its install-script approval names the exact version, and
-  # the dated records under docs/research/ were taken against it. This entry's
-  # one pull request is where that work starts, not a routine bump.
+  # The root package.json names OpenClaw's extended-stable dist-tag and
+  # package-lock.json pins the build. Given a dist-tag as the requirement,
+  # Dependabot proposes only the build that tag names, for version and security
+  # updates alike. Moving the pin is deliberate work: its install-script approval
+  # names the exact version, and the dated records under docs/research/ were
+  # taken against it. This entry's one pull request is where that work starts,
+  # not a routine bump.
   - package-ecosystem: npm
     directory: /
     schedule:
