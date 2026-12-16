@@ -37,6 +37,9 @@
     ssh_keys: "{{ hetzner_host_ssh_keys | map(attribute='name') | list }}"
     firewalls:
       - "{{ hetzner_host_name }}"
+    # The provider changes a server's type only while it is powered off, and
+    # `force` lets this task power it off to do that.
+    force: true
   register: hetzner_host_server
 
 # A run log can be public where the file is not, so a caller that asks for the
