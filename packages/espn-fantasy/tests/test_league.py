@@ -14,6 +14,7 @@ pytestmark = pytest.mark.anyio
 
 
 SLOT_COUNTS = {"0": 1, "2": 2, "16": 1, "20": 7}
+POSITION_LIMITS = {"0": 0, "1": 4, "2": 8, "3": 8, "4": 3, "5": 3, "6": -1, "16": 3}
 
 
 def league_body(
@@ -58,6 +59,7 @@ def league_body(
                 "isUsingUndroppableList": True,
                 "lineupLocktimeType": "INDIVIDUAL_GAME",
                 "lineupSlotCounts": lineup_slot_counts,
+                "positionLimits": POSITION_LIMITS,
                 "rosterLocktimeType": "INDIVIDUAL_GAME",
             },
             "scheduleSettings": {
@@ -152,6 +154,12 @@ def test_a_real_limit_survives_the_sentinel_check() -> None:
     assert league.acquisition.season_acquisition_limit == 6
     assert league.acquisition.matchup_acquisition_limit == 2
     assert league.trade.max_trades == 3
+
+
+def test_a_position_limit_keeps_a_cap_of_zero_and_drops_the_sentinel() -> None:
+    limits = parse_league(league_body()).roster.position_limits
+
+    assert limits == {0: 0, 1: 4, 2: 8, 3: 8, 4: 3, 5: 3, 6: None, 16: 3}
 
 
 def test_the_trade_deadline_reads_as_a_moment_rather_than_a_count() -> None:

@@ -284,6 +284,45 @@ def test_two_players_for_one_leaves_a_full_roster_short_of_a_place() -> None:
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_side_left_over_a_limit_is_named_whichever_positions_move() -> None:
+    # Three runners outside injured reserve against a limit of two. A runner
+    # sent fits only because the one in reserve is not counted, and receiver
+    # for receiver leaves all three, which ESPN refuses until one is dropped.
+    limited = league_body(position_limits={"2": 2})
+    receivers = [
+        {"team_id": OTHER_TEAM_ID, "sends": [RIVAL_BENCH_RECEIVER]},
+    ]
+
+    runner_sent = swap(league=limited)
+    receiver_sent = call(
+        "fantasy_evaluate_trade",
+        limited,
+        sides=[{"team_id": TEAM_ID, "sends": [BENCH_RECEIVER]}, *receivers],
+    )
+    runner_dropped = call(
+        "fantasy_evaluate_trade",
+        limited,
+        sides=[
+            {"team_id": TEAM_ID, "sends": [BENCH_RECEIVER], "drops": [BENCH_RUNNER]},
+            *receivers,
+        ],
+    )
+
+    assert runner_sent["check"]["legal"]
+    assert receiver_sent["check"]["problems"] == [
+        {
+            "fault": "over_position_limit",
+            "team_id": TEAM_ID,
+            "player_id": None,
+            "name": None,
+            "position": "RB",
+            "pro_team": None,
+        }
+    ]
+    assert runner_dropped["check"]["legal"]
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_player_on_injured_reserve_is_held_outside_the_roster_and_refused() -> None:
     # ESPN carries the injured reserve place beside the roster's own, so he is
     # held and occupies none of it. Answered as an ordinary trade this prices a
@@ -372,6 +411,7 @@ def test_the_search_offers_a_bench_runner_for_the_receiver_it_can_start() -> Non
     assert package["counterparty"]["sends"] == [RIVAL_FLEX_RECEIVER]
     assert package["owner"]["gain"] == pytest.approx((185 - 90) / WEEKS)
     assert package["counterparty"]["gain"] == pytest.approx((100 - 185) / WEEKS)
+    assert package["owner"]["drops_at"] == package["counterparty"]["drops_at"] == []
     assert report["owner_thin"] == ["QB", "WR"]
     assert report["counterparties"][0]["team_id"] == OTHER_TEAM_ID
     assert report["counterparties"][0]["thin"] == ["QB", "RB"]

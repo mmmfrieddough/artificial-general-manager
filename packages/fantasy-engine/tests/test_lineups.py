@@ -16,6 +16,7 @@ from fantasy_engine import (
     Move,
     Placement,
     PlayerGame,
+    Position,
     binding_deadline,
     validate_lineup_change,
 )
@@ -183,6 +184,30 @@ def test_a_proposal_that_moves_nobody_has_no_moves_and_no_deadline() -> None:
     assert checked.legal
     assert checked.moves == ()
     assert checked.deadline == binding_deadline([])
+
+
+def test_a_roster_over_a_limit_may_move_nobody_until_a_roster_move_clears_it() -> None:
+    swap = (*without(WR3, RB3), Placement(slot=FLEX, player_id=RB3))
+
+    moved = validate_lineup_change(
+        ROSTER,
+        swap,
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+        over_limit=(Position.RB,),
+    )
+    kept = validate_lineup_change(
+        ROSTER,
+        CURRENT,
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+        over_limit=(Position.RB,),
+    )
+
+    assert moved.problems == (
+        LineupProblem(LineupFault.OVER_POSITION_LIMIT, None, None, Position.RB),
+    )
+    assert kept.legal
 
 
 def test_a_seat_left_empty_is_reported_and_is_not_a_fault() -> None:

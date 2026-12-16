@@ -248,13 +248,16 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   (`docs/testing-strategy.md` §5).
 
 - **A change is shown working in the development installation.** Start it with
-  `just agent`, exercise what changed from a second terminal with
-  `just message "..."`, and quote the exchange in the pull request. The test
-  suite shows the code agrees with itself; the run shows the agent can reach the
-  change at all. `CONTRIBUTING.md` carries the setup, and the trap above about a
-  running gateway caching adapter code is why an adapter change is restarted
-  before it is exercised. Where a change genuinely has no path to the agent, say
-  so in the pull request in a line rather than leaving the evidence out.
+  `just agent`, open a fresh conversation from a second terminal with
+  `just message "/new"`, since earlier turns colour the answer, and then ask
+  what an owner would: a question or a decision the change is what makes
+  right, naming no tool. Quote the exchange in the pull request. The test suite
+  shows the code agrees with itself; the run shows whether the agent finds the
+  change and uses it. `CONTRIBUTING.md` carries the setup, and the trap above
+  about a running gateway caching adapter code is why an adapter change is
+  restarted before it is exercised. Where a change genuinely has no path to the
+  agent, say so in the pull request in a line rather than leaving the evidence
+  out.
 
 - **A change to what the reference renders quotes the blocks it changes before
   and after**, rendered close enough together that the change is the only real

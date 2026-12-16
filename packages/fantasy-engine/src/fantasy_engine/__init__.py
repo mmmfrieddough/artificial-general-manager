@@ -75,7 +75,7 @@ from .optimizer import (
     fix_obvious_faults,
     optimize_current_lineup,
 )
-from .position import Position
+from .position import Position, PositionExcess, positions_over
 from .roster_change import (
     ChangeOutcome,
     Holding,
@@ -249,6 +249,7 @@ __all__ = [
     "PoolValue",
     "Position",
     "PositionCoverage",
+    "PositionExcess",
     "PositionMarket",
     "ProjectedWeek",
     "RankDisagreement",
@@ -328,6 +329,7 @@ __all__ = [
     "out_of_bye_race",
     "owner_pick_numbers",
     "player_locks",
+    "positions_over",
     "projected_points",
     "rank_available_players",
     "rank_rosters",

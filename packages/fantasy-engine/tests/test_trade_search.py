@@ -140,6 +140,7 @@ def search(
     locked: frozenset[int] = frozenset(),
     now: datetime = FRIDAY,
     review: timedelta = timedelta(hours=24),
+    position_limits: dict[Position, int] | None = None,
 ) -> PackageSearch:
     rosters = mine + theirs
     coverage = tuple(covering(player) for player in rosters)
@@ -155,6 +156,7 @@ def search(
         ),
         starting_slots=STARTING,
         capacity=CAPACITY,
+        position_limits=position_limits or {},
         review=review,
         now=now,
         bounds=bounds,
@@ -175,6 +177,26 @@ def test_the_best_package_is_priced_on_the_roster_it_leaves_each_side() -> None:
     assert best.counterparty.gain == pytest.approx(0.0)
     assert found.owner_thin == (Position.QB, Position.WR)
     assert found.counterparties[0].thin == (Position.QB, Position.RB)
+
+
+def test_a_package_leaving_a_side_over_a_limit_names_the_drop_it_needs() -> None:
+    # The owner takes a third receiver where the league allows two. Only a
+    # receiver dropped beside the trade clears it, and a drop of any player,
+    # which is all a free place needs, would not.
+    best = search(position_limits={Position.WR: 2}).packages[0]
+
+    assert best.owner.drops_required == 1
+    assert best.owner.drops_at == (Position.WR,)
+    assert best.counterparty.drops_at == ()
+
+
+def test_a_package_bringing_a_side_back_within_its_limit_needs_no_drop() -> None:
+    # The owner already holds three runners against a limit of two, and every
+    # package sending one leaves it within the limit.
+    found = search(position_limits={Position.RB: 2})
+
+    assert found.packages
+    assert all(package.owner.drops_required == 0 for package in found.packages)
 
 
 def test_a_package_the_counterparty_gains_nothing_from_is_never_offered() -> None:

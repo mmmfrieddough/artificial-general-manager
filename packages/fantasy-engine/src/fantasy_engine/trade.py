@@ -31,7 +31,7 @@ from .locks import (
     player_locks,
 )
 from .optimizer import LineupCandidate, OptimalLineup, optimize_current_lineup
-from .position import Position
+from .position import Position, PositionExcess, positions_over
 from .scarcity import CoveragePlayer, team_coverage
 
 
@@ -189,6 +189,11 @@ class TradeFault(StrEnum):
     """More players arriving on one side than it has places for once what it
     gives up is counted."""
 
+    OVER_POSITION_LIMIT = auto()
+    """One side would hold more players of a position than the league allows.
+    ESPN judges the whole roster a side would be left with, so a side already
+    over at one position is refused a trade at any other."""
+
     PAST_DEADLINE = auto()
     """The league has stopped accepting trades."""
 
@@ -201,6 +206,9 @@ class TradeProblem:
 
     player_id: int | None
     """Nothing where the fault is a roster's rather than a player's."""
+
+    position: Position | None = None
+    """The position over its limit, and nothing under any other fault."""
 
 
 UNPRICEABLE = frozenset(
@@ -303,6 +311,7 @@ def evaluate_trade(
     horizon: Horizon,
     starting_slots: Mapping[int, int],
     capacity: int,
+    position_limits: Mapping[Position, int],
     review: timedelta,
     now: datetime,
     trades_close: datetime,
@@ -315,9 +324,10 @@ def evaluate_trade(
     the trade brings starts from before he is seated. `season_arrivals` is the
     same players week by week over `season_periods`, the weeks after this one
     to the league's last. `capacity` is how many places a roster carries,
-    `review` how long the league reviews an accepted trade, and `trades_close`
-    the instant the league stops accepting trades, compared against `now`
-    directly, so both are aware or both are naive.
+    `position_limits` the most of each position a roster may hold, a position
+    it leaves out having none, `review` how long the league reviews an accepted
+    trade, and `trades_close` the instant the league stops accepting trades,
+    compared against `now` directly, so both are aware or both are naive.
 
     Each side is answered on the roster it would be left holding: the best
     lineup that roster can be set to, and what that lineup is projected for
@@ -396,10 +406,21 @@ def evaluate_trade(
         team.team_id: _places_left(team, other, facts, capacity=capacity)
         for team, other in sides
     }
+    positions = {
+        player.player_id: player.position
+        for player in (*first.coverage, *second.coverage, *horizon.arriving)
+    }
+    over = {
+        team.team_id: _positions_over(
+            team, other, facts, positions, limits=position_limits
+        )
+        for team, other in sides
+    }
     check = _check(
         teams,
         facts,
         left,
+        over,
         locks,
         held_by_kickoff=held,
         now=now,
@@ -672,6 +693,27 @@ def _coverage_changes(
     )
 
 
+def _moves(
+    team: TradeTeam, other: TradeTeam, facts: Mapping[int, TradedPlayer]
+) -> tuple[list[int], list[int]]:
+    """The players this side would lose and gain once the trade lands.
+
+    Only a move the rosters support counts, so a side sending somebody it does
+    not hold is short a place rather than credited with one.
+    """
+    leaving = [
+        player_id
+        for player_id in team.sends | team.drops
+        if facts[player_id].held_by == team.team_id
+    ]
+    arriving = [
+        player_id
+        for player_id in other.sends
+        if facts[player_id].held_by == other.team_id
+    ] + [player_id for player_id in team.adds if facts[player_id].held_by is None]
+    return leaving, arriving
+
+
 def _places_left(
     team: TradeTeam,
     other: TradeTeam,
@@ -679,26 +721,37 @@ def _places_left(
     *,
     capacity: int,
 ) -> int:
-    """Places this side would hold nobody in once the trade lands.
+    """Places this side would hold nobody in once the trade lands."""
+    leaving, arriving = _moves(team, other, facts)
+    return capacity - len(team.players) + len(leaving) - len(arriving)
 
-    Only a move the rosters support counts, so a side sending somebody it does
-    not hold is short a place rather than credited with one.
-    """
-    freed = sum(
-        1
-        for player_id in team.sends | team.drops
-        if facts[player_id].held_by == team.team_id
+
+def _positions_over(
+    team: TradeTeam,
+    other: TradeTeam,
+    facts: Mapping[int, TradedPlayer],
+    positions: Mapping[int, Position],
+    *,
+    limits: Mapping[Position, int],
+) -> tuple[PositionExcess, ...]:
+    """The positions this side would hold over the league's limit once the
+    trade lands, counted over its whole roster with injured reserve out."""
+    leaving, arriving = _moves(team, other, facts)
+    held = Counter(player.position for player in team.coverage)
+    held.subtract(
+        positions[player_id] for player_id in leaving if player_id in positions
     )
-    taken = sum(
-        1 for player_id in other.sends if facts[player_id].held_by == other.team_id
-    ) + sum(1 for player_id in team.adds if facts[player_id].held_by is None)
-    return capacity - len(team.players) + freed - taken
+    held.update(
+        positions[player_id] for player_id in arriving if player_id in positions
+    )
+    return positions_over(held, limits)
 
 
 def _check(
     teams: Sequence[TradeTeam],
     facts: Mapping[int, TradedPlayer],
     left: Mapping[int, int],
+    over: Mapping[int, tuple[PositionExcess, ...]],
     locks: Mapping[int, PlayerLock],
     *,
     held_by_kickoff: tuple[int, ...],
@@ -736,6 +789,15 @@ def _check(
             problems.append(
                 TradeProblem(TradeFault.OVER_ROSTER_LIMIT, team.team_id, None)
             )
+        problems.extend(
+            TradeProblem(
+                TradeFault.OVER_POSITION_LIMIT,
+                team.team_id,
+                None,
+                position=excess.position,
+            )
+            for excess in over[team.team_id]
+        )
     return TradeCheck(
         legal=not problems,
         problems=tuple(problems),

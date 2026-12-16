@@ -83,6 +83,19 @@ def test_an_over_seated_slot_is_the_one_condition_espn_s_client_enumerates() -> 
     )
 
 
+def test_a_roster_over_a_position_limit_is_named_apart_from_a_full_slot() -> None:
+    assert (
+        classify_lineup_write_refusal(
+            typed(
+                409,
+                "TRAN_ROSTER_POSITION_LIMIT_EXCEEDED",
+                "Too many players with default position RB (maximum 5).",
+            )
+        )
+        is LineupWriteRefusal.OVER_POSITION_LIMIT
+    )
+
+
 def test_ownership_and_a_missing_address_are_told_apart() -> None:
     assert (
         classify_lineup_write_refusal(

@@ -7,6 +7,7 @@ bites is counted, because a search that quietly dropped the answer reads
 exactly like one that found nothing.
 """
 
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -14,7 +15,7 @@ from itertools import combinations
 
 from .locks import LockState, PlayerGame, player_locks
 from .optimizer import LineupCandidate, optimize_current_lineup
-from .position import Position
+from .position import Position, positions_over
 from .scarcity import NEAR_MISS, CoveragePlayer, team_coverage
 from .trade import Horizon, calculate_roster_surplus, landing_games, price_exchange
 
@@ -76,8 +77,13 @@ class PackageSide:
 
     drops_required: int
     """Players this side has to drop to fit what arrives, and zero where it has
-    the places. Nothing here prices the drop: which player goes is a decision
-    of its own, and the exact evaluation prices the package with him named."""
+    the places and no position the package leaves over the league's limit.
+    Nothing here prices the drop: which player goes is a decision of its own,
+    and the exact evaluation prices the package with him named."""
+
+    drops_at: tuple[Position, ...]
+    """Positions some of those drops have to come from, one for each player a
+    position would hold over its limit: only a drop there clears it."""
 
     exposure: int
     """How far this roster sits from having somebody spare at every position
@@ -160,6 +166,7 @@ def enumerate_trade_packages(
     horizon: Horizon,
     starting_slots: Mapping[int, int],
     capacity: int,
+    position_limits: Mapping[Position, int],
     review: timedelta,
     now: datetime,
     bounds: SearchBounds = WORKING_BOUNDS,
@@ -169,8 +176,9 @@ def enumerate_trade_packages(
     `arrivals` carries every player a package could move, on the bench, where
     each starts from before the roster receiving him seats him, and
     `horizon.arriving` the same players as the weeks ahead find them.
-    `capacity` is how many places a roster carries, and `review` how long the
-    league reviews an accepted trade.
+    `capacity` is how many places a roster carries, `position_limits` the most
+    of each position a roster may hold, a position it leaves out having none,
+    and `review` how long the league reviews an accepted trade.
 
     Each side offers only players at a position the other is thin at, which is
     the survey's reading of where a roster is vulnerable rather than a guess
@@ -235,11 +243,19 @@ def enumerate_trade_packages(
             generated += 1
             # The counterparty refuses far more often than the owner, so it is
             # asked first.
-            yours = _screen(theirs, out=receives, into=sends, horizon=horizon)
+            yours = _screen(
+                theirs,
+                out=receives,
+                into=sends,
+                horizon=horizon,
+                limits=position_limits,
+            )
             if yours is None:
                 refused_counterparty += 1
                 continue
-            ours = _screen(mine, out=sends, into=receives, horizon=horizon)
+            ours = _screen(
+                mine, out=sends, into=receives, horizon=horizon, limits=position_limits
+            )
             if ours is None:
                 refused_owner += 1
                 continue
@@ -325,6 +341,8 @@ class _Asset:
     cells: frozenset[tuple[Position, int]]
     """Positions and weeks he could be started in there, which is the depth he
     arrives with."""
+
+    position: Position
 
     arrival: LineupCandidate
     """Him on the bench, where he starts from before the roster receiving him
@@ -476,6 +494,7 @@ def _shortlist(
                     starting_slots=starting_slots,
                     now=now,
                 ),
+                position=giver.position[player_id],
                 arrival=arriving[player_id],
             )
         )
@@ -547,6 +566,7 @@ class _Half:
     never ordered below one that is not."""
 
     drops_required: int
+    drops_at: tuple[Position, ...]
     exposure_after: int
     deeper: bool
 
@@ -565,6 +585,7 @@ def _screen(
     out: Sequence[_Asset],
     into: Sequence[_Asset],
     horizon: Horizon,
+    limits: Mapping[Position, int],
 ) -> _Half | None:
     """Read this side of the package without solving a lineup for it.
 
@@ -587,13 +608,26 @@ def _screen(
             counts[cell] = counts.get(cell, 0) + 1
     after = _exposure(counts, horizon)
     arriving = sum(asset.value for asset in into)
-    drops = max(0, len(into) - len(out) - read.open_spots)
+    held = Counter(read.position.values())
+    for asset in out:
+        held[asset.position] -= 1
+    for asset in into:
+        held[asset.position] += 1
+    # A drop at a position over its limit also frees a place, so the drops a
+    # package needs are the larger of the two shortfalls rather than their sum.
+    drops_at = tuple(
+        excess.position
+        for excess in positions_over(held, limits)
+        for _ in range(excess.held - excess.limit)
+    )
+    drops = max(0, len(into) - len(out) - read.open_spots, len(drops_at))
     deeper = not drops and after < read.exposure
     if not deeper and arriving <= 0:
         return None
     return _Half(
         ceiling=arriving,
         drops_required=drops,
+        drops_at=drops_at,
         exposure_after=after,
         deeper=deeper,
     )
@@ -627,6 +661,7 @@ def _exact(
         sends=tuple(sorted(departing)),
         gain=gain,
         drops_required=half.drops_required,
+        drops_at=half.drops_at,
         exposure=read.exposure,
         exposure_after=half.exposure_after,
     )
@@ -686,7 +721,8 @@ def _spread(packages: Sequence[TradePackage], limit: int) -> list[TradePackage]:
 
 def _outclassed(package: TradePackage, other: TradePackage) -> bool:
     """Whether a smaller package leaves the owner at least as well off, in
-    points and in depth.
+    points and in depth, asking neither side for more drops at a limited
+    position.
 
     The counterparty gains from the smaller one already or it would not have
     been kept, so a larger one that does nothing more for the owner only gives
@@ -696,17 +732,22 @@ def _outclassed(package: TradePackage, other: TradePackage) -> bool:
         _assets(other) < _assets(package)
         and other.owner.gain >= package.owner.gain
         and other.owner.exposure_after <= package.owner.exposure_after
+        and len(other.owner.drops_at) <= len(package.owner.drops_at)
+        and len(other.counterparty.drops_at) <= len(package.counterparty.drops_at)
     )
 
 
 def _as_good(one: TradePackage, other: TradePackage) -> bool:
     """Whether `one` leaves both sides at least as well off as `other`, in
-    points and in depth, since a side gains in either."""
+    points and in depth, since a side gains in either, and asks neither for
+    more drops at a limited position."""
     return (
         one.owner.gain >= other.owner.gain
         and one.counterparty.gain >= other.counterparty.gain
         and one.owner.exposure_after <= other.owner.exposure_after
         and one.counterparty.exposure_after <= other.counterparty.exposure_after
+        and len(one.owner.drops_at) <= len(other.owner.drops_at)
+        and len(one.counterparty.drops_at) <= len(other.counterparty.drops_at)
     )
 
 

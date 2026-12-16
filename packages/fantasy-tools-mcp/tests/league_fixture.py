@@ -112,6 +112,7 @@ def league_body(
     lineup_slot_counts: dict[str, int] | None = None,
     size: int = 2,
     acquisition: dict[str, Any] | None = None,
+    position_limits: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     return {
         "id": LEAGUE_ID,
@@ -151,6 +152,8 @@ def league_body(
             "rosterSettings": {
                 "lineupSlotCounts": lineup_slot_counts
                 or {"0": 1, "2": 1, "23": 1, "20": 2, "21": 1},
+                "positionLimits": {"1": 4, "2": 8, "3": 8, "4": 3, "5": 3, "16": 3}
+                | (position_limits or {}),
                 "lineupLocktimeType": "INDIVIDUAL_GAME",
                 "rosterLocktimeType": "INDIVIDUAL_GAME",
                 "isUsingUndroppableList": True,
