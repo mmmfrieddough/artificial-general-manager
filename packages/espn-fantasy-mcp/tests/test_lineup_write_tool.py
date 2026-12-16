@@ -1,4 +1,4 @@
-"""What the lineup write tool would send, and what it names when it comes back."""
+"""What the lineup writes would send, and what they name when they come back."""
 
 import json
 from collections.abc import Callable
@@ -46,6 +46,9 @@ BENCHED_BACK = 401
 RESERVED_BACK = 402
 FILED = "bb95c842-0000-0000-0000-000000000000"
 
+UNNAMED = 22
+"""A slot ESPN defines and `LINEUP_SLOT_NAMES` does not name."""
+
 
 ROSTER_BODY = roster_body(
     {
@@ -59,6 +62,7 @@ PLAYERS_BODY = named_players_body(
     {
         STARTING_BACK: ("Sol Starter", 2, KANSAS_CITY),
         BENCHED_BACK: ("Ben Benched", 2, KANSAS_CITY),
+        RESERVED_BACK: ("Rex Reserved", 2, KANSAS_CITY),
     }
 )
 
@@ -69,7 +73,9 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(WRITE_MODE_VARIABLE, "enabled")
 
 
-def answering(write: httpx.Response) -> MockHandler:
+def answering(
+    write: httpx.Response, league: dict[str, Any] = LEAGUE_BODY
+) -> MockHandler:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
             return write
@@ -80,7 +86,7 @@ def answering(write: httpx.Response) -> MockHandler:
             return httpx.Response(200, json=ROSTER_BODY)
         if view == "kona_player_info":
             return httpx.Response(200, json=PLAYERS_BODY)
-        return httpx.Response(200, json=LEAGUE_BODY)
+        return httpx.Response(200, json=league)
 
     return handler
 
@@ -89,7 +95,9 @@ def accepted() -> MockHandler:
     return answering(httpx.Response(200, json={"id": FILED, "type": "ROSTER"}))
 
 
-def call(handler: MockHandler, **arguments: Any) -> CallToolResult:
+def invoke(
+    tool: str, handler: MockHandler, arguments: dict[str, Any]
+) -> CallToolResult:
     def connect() -> EspnHttpClient:
         return EspnHttpClient(
             credentials=read_credentials,
@@ -98,9 +106,17 @@ def call(handler: MockHandler, **arguments: Any) -> CallToolResult:
             telemetry=lambda record: None,
         )
 
-    result = anyio.run(build_server(connect).call_tool, "espn_set_lineup", arguments)
+    result = anyio.run(build_server(connect).call_tool, tool, arguments)
     assert isinstance(result, CallToolResult)
     return result
+
+
+def call(handler: MockHandler, **arguments: Any) -> CallToolResult:
+    return invoke("espn_set_lineup", handler, arguments)
+
+
+def move(handler: MockHandler, *moves: dict[str, Any]) -> CallToolResult:
+    return invoke("espn_move_players", handler, {"moves": list(moves)})
 
 
 def structured(handler: MockHandler, **arguments: Any) -> Any:
@@ -308,3 +324,103 @@ def test_the_member_espn_files_the_change_under_is_the_installed_account(
 
     (submitted,) = [request for request in seen if request.method == "POST"]
     assert json.loads(submitted.content)["memberId"] == SWID
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_swap_through_injured_reserve_goes_as_one_transaction() -> None:
+    seen: list[httpx.Request] = []
+    write = accepted()
+
+    def recording(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return write(request)
+
+    result = move(
+        recording,
+        {"player_id": BENCHED_BACK, "slot": "IR"},
+        {"player_id": RESERVED_BACK, "slot": "Bench"},
+    )
+
+    assert not result.is_error, result.content
+    (submitted,) = [request for request in seen if request.method == "POST"]
+    assert [
+        (item["playerId"], item["fromLineupSlotId"], item["toLineupSlotId"])
+        for item in json.loads(submitted.content)["items"]
+    ] == [
+        (BENCHED_BACK, BENCH, INJURED_RESERVE),
+        (RESERVED_BACK, INJURED_RESERVE, BENCH),
+    ]
+    assert result.structured_content == {
+        "outcome": "accepted",
+        "moves": [
+            {
+                "player_id": BENCHED_BACK,
+                "name": "Ben Benched",
+                "position": "RB",
+                "pro_team": "KC",
+                "from_slot": "Bench",
+                "to_slot": "IR",
+            },
+            {
+                "player_id": RESERVED_BACK,
+                "name": "Rex Reserved",
+                "position": "RB",
+                "pro_team": "KC",
+                "from_slot": "IR",
+                "to_slot": "Bench",
+            },
+        ],
+        "transaction_id": FILED,
+        "reason": None,
+        "detail": None,
+    }
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_move_to_a_slot_the_league_does_not_field_is_refused_before_sending() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            raise AssertionError("a write left the process")
+        return accepted()(request)
+
+    with pytest.raises(ToolError, match="fields no TE"):
+        move(handler, {"player_id": BENCHED_BACK, "slot": "TE"})
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_sent_to_two_slots_is_refused_rather_than_resolved_to_one() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            raise AssertionError("a write left the process")
+        return accepted()(request)
+
+    with pytest.raises(ToolError, match="moved twice"):
+        move(
+            handler,
+            {"player_id": BENCHED_BACK, "slot": "IR"},
+            {"player_id": BENCHED_BACK, "slot": "RB"},
+        )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_slot_with_no_name_is_reached_by_the_spelling_the_roster_shows() -> None:
+    seen: list[httpx.Request] = []
+    write = answering(
+        httpx.Response(200, json={"id": FILED, "type": "ROSTER"}),
+        league=league_body(
+            scoring_period=PERIOD,
+            lineup_slot_counts={"0": 1, "2": 1, "20": 5, "21": 1, str(UNNAMED): 1},
+        ),
+    )
+
+    def recording(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return write(request)
+
+    result = move(recording, {"player_id": BENCHED_BACK, "slot": f"slot {UNNAMED}"})
+
+    assert not result.is_error, result.content
+    (submitted,) = [request for request in seen if request.method == "POST"]
+    assert [
+        item["toLineupSlotId"] for item in json.loads(submitted.content)["items"]
+    ] == [UNNAMED]

@@ -160,6 +160,7 @@ from .writes import (
     AcquisitionWrite,
     AcquisitionWriteReason,
     BoardWrite,
+    LineupWrite,
     LineupWriteReason,
     TradeWrite,
     TradeWriteReason,
@@ -170,6 +171,7 @@ from .writes import (
     submit_draft_board,
     submit_lineup,
     submit_roster_move,
+    submit_slot_moves,
     submit_trade_answer,
     submit_trade_proposal,
     submit_waiver_claim,
@@ -637,6 +639,10 @@ class _LeagueNames:
     seats: Mapping[str, int]
     """How many of each of those the league fields, by the same name."""
 
+    fielded: Mapping[str, int]
+    """Every slot the league fields, the bench and injured reserve among them,
+    by the name a roster shows it under."""
+
     nfl: NflSeasonSchedule
     current_scoring_period: int
     season_periods: range
@@ -887,6 +893,12 @@ class SlotPlacement:
     slot: str
     player_id: int | None
     """Nothing where the seat is to be left empty, which the platform accepts."""
+
+
+@dataclass(frozen=True)
+class SlotMove:
+    player_id: int
+    slot: str
 
 
 @dataclass(frozen=True)
@@ -2523,6 +2535,11 @@ def build_server(
                 slot_name(slots, slot): count
                 for slot, count in sorted(league.roster.starting_slot_counts.items())
             },
+            fielded={
+                slot_name(slots, slot): slot
+                for slot, count in sorted(league.roster.lineup_slot_counts.items())
+                if count
+            },
             nfl=nfl,
             current_scoring_period=league.current_scoring_period,
             season_periods=range(
@@ -3475,6 +3492,27 @@ def build_server(
             mode=configured_write_mode(),
         )
 
+    async def lineup_result(
+        installation: Installation, names: _LeagueNames, write: LineupWrite
+    ) -> LineupResult:
+        players = await named_after_write(
+            installation, (move.player_id for move in write.moves)
+        )
+        return LineupResult(
+            outcome=write.outcome,
+            moves=tuple(
+                LineupChange(
+                    **vars(_named(players, move.player_id)),
+                    from_slot=slot_name(names.slots, move.from_slot_id),
+                    to_slot=slot_name(names.slots, move.to_slot_id),
+                )
+                for move in write.moves
+            ),
+            transaction_id=write.transaction_id,
+            reason=write.reason,
+            detail=write.detail,
+        )
+
     @server.tool()
     async def espn_set_lineup(
         placements: Annotated[
@@ -3489,7 +3527,7 @@ def build_server(
                     " A lineup missing a seat is refused, so a partial one cannot"
                     " bench the players it forgot; everyone rostered and not"
                     " placed is benched. Naming a player on injured reserve is"
-                    " refused: activating him is a roster move."
+                    " refused: `espn_move_players` moves him out."
                 ),
             ),
         ],
@@ -3547,23 +3585,64 @@ def build_server(
             placements=placed,
             mode=configured_write_mode(),
         )
-        players = await named_after_write(
-            installation, (move.player_id for move in write.moves)
-        )
-        return LineupResult(
-            outcome=write.outcome,
-            moves=tuple(
-                LineupChange(
-                    **vars(_named(players, move.player_id)),
-                    from_slot=slot_name(names.slots, move.from_slot_id),
-                    to_slot=slot_name(names.slots, move.to_slot_id),
-                )
-                for move in write.moves
+        return await lineup_result(installation, names, write)
+
+    @server.tool()
+    async def espn_move_players(
+        moves: Annotated[
+            Sequence[SlotMove],
+            Field(
+                min_length=1,
+                description=(
+                    "Each player to move, once, and the slot he goes to, named as"
+                    " `espn_get_roster` names slots, `Bench` and `IR` among them."
+                ),
             ),
-            transaction_id=write.transaction_id,
-            reason=write.reason,
-            detail=write.detail,
+        ],
+    ) -> LineupResult:
+        """Move players on your roster between slots, injured reserve included.
+
+        Each player named goes to his slot from wherever he stands now, and
+        everyone else stays where he is. `espn_set_lineup` sets the whole
+        starting lineup instead.
+
+        The moves go as one transaction, which ESPN judges whole, each move
+        against the roster the others leave. So a change refused in halves
+        goes in one call: an eligible player into a full IR slot beside its
+        occupant coming out, or a starter into IR beside whoever takes his
+        seat. ESPN refuses what it does not allow, such as a player not
+        eligible for IR or one already locked, and `detail` carries its words.
+
+        The `moves` that come back are what the change does, each player named
+        beside his `player_id`, and a dry run reports them having sent nothing.
+        After `unacknowledged`, read the roster back. `not_submitted` with
+        `reason` `already_set` means everyone named already stands where asked.
+        """
+        installation = read_installation()
+        credentials = read_credentials()
+        names = await league_names(installation, holders=False)
+        unknown = sorted({move.slot for move in moves} - names.fielded.keys())
+        if unknown:
+            raise ValueError(
+                f"this league fields no {', '.join(unknown)}; "
+                f"its slots are {', '.join(names.fielded)}"
+            )
+        destinations: dict[int, int] = {}
+        for move in moves:
+            if move.player_id in destinations:
+                raise ValueError(f"player {move.player_id} is moved twice")
+            destinations[move.player_id] = names.fielded[move.slot]
+        write = await submit_slot_moves(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            team_id=installation.team_id,
+            scoring_period=names.current_scoring_period,
+            member_id=credentials.swid,
+            destinations=destinations,
+            mode=configured_write_mode(),
         )
+        return await lineup_result(installation, names, write)
 
     async def trade_result(
         installation: Installation, write: TradeWrite

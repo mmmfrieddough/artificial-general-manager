@@ -2973,8 +2973,8 @@ def build_server(
 
         Your roster, this league's starting slots, each player's eligibility,
         and the kickoff his lock is read from are all read here, against the
-        scoring period in progress. A player on injured reserve is activated by
-        a roster move rather than placed by a lineup change and is left out.
+        scoring period in progress. A player on injured reserve is left out:
+        `espn_move_players` moves him, where a lineup change does not.
 
         `legal` is false where any problem is named. A player kept in the
         starting slot he holds is not moved, so neither his eligibility for it

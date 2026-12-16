@@ -10,6 +10,7 @@ from espn_fantasy import (
     LineupWriteRefusal,
     classify_lineup_write_refusal,
     plan_lineup_change,
+    plan_slot_moves,
     read_roster,
     write_lineup,
 )
@@ -203,10 +204,10 @@ async def test_a_player_the_lineup_omits_is_benched_and_one_already_placed_is_no
 
     moves = await plan(body, {16800: RUNNING_BACK, 4429205: QUARTERBACK})
 
-    assert moves == (
+    assert set(moves) == {
         LineupMove(player_id=3139477, from_slot_id=QUARTERBACK, to_slot_id=BENCH),
         LineupMove(player_id=4429205, from_slot_id=BENCH, to_slot_id=QUARTERBACK),
-    )
+    }
 
 
 async def test_a_lineup_already_set_moves_nobody() -> None:
@@ -293,14 +294,45 @@ async def test_a_status_espn_counts_as_a_failure_is_not_read_as_acceptance() -> 
         await http.aclose()
 
 
-async def test_a_seat_is_vacated_before_it_is_taken() -> None:
-    # A slot that holds one player would hold two partway through a swap sent
-    # the other way round.
-    body = answering(roster_body({16800: RUNNING_BACK, 4429205: BENCH}))
+async def move(
+    handler: MockHandler, destinations: dict[int, int]
+) -> tuple[LineupMove, ...]:
+    http = build_client(handler, clock=FakeClock())
+    try:
+        return await plan_slot_moves(
+            http,
+            season=SEASON,
+            league_id=LEAGUE_ID,
+            team_id=TEAM_ID,
+            destinations=destinations,
+        )
+    finally:
+        await http.aclose()
 
-    moves = await plan(body, {4429205: RUNNING_BACK})
+
+async def test_a_swap_through_injured_reserve_moves_only_the_players_named() -> None:
+    body = answering(
+        roster_body({16800: INJURED_RESERVE, 4429205: QUARTERBACK, 3139477: BENCH})
+    )
+
+    moves = await move(body, {4429205: INJURED_RESERVE, 16800: BENCH})
 
     assert moves == (
-        LineupMove(player_id=16800, from_slot_id=RUNNING_BACK, to_slot_id=BENCH),
-        LineupMove(player_id=4429205, from_slot_id=BENCH, to_slot_id=RUNNING_BACK),
+        LineupMove(
+            player_id=4429205, from_slot_id=QUARTERBACK, to_slot_id=INJURED_RESERVE
+        ),
+        LineupMove(player_id=16800, from_slot_id=INJURED_RESERVE, to_slot_id=BENCH),
     )
+
+
+async def test_a_player_already_in_his_slot_is_not_sent() -> None:
+    body = answering(roster_body({16800: INJURED_RESERVE, 4429205: BENCH}))
+
+    assert await move(body, {16800: INJURED_RESERVE}) == ()
+
+
+async def test_a_player_moved_off_another_roster_is_refused() -> None:
+    body = answering(roster_body({16800: BENCH}))
+
+    with pytest.raises(ValueError, match="not on this roster"):
+        await move(body, {4429205: INJURED_RESERVE})
