@@ -4,12 +4,14 @@ game, read from the history of its projections.
 ESPN takes a game in at the first full pass that starts after the game ends:
 a run of rewrites to the weeks still to come that touches most kickers and
 D/ST lines. That pass moves the club's shares and volume. Its rates move at
-the first pass that re-rates the league's defences, its typed level when a
-pass re-types club levels, and the touchdown number of the defence it faced
-when a pass moves the defences' numbers off their common rescaling. A club
-taken in after the week's review, as the Monday-night game's are on Tuesday,
-is reviewed by the pass that takes it in. Most full passes re-rate every
-kicker's skill against the league's kicks, and the history shows which did.
+the first pass that re-rates the league's defences, and its typed level and
+the touchdown number of the defence it faced at the week's review, the pass
+that moves the defences' numbers off their common rescaling. That review often
+types no club level afresh, and an earlier pass that does type one has
+reviewed the clubs' levels already. A club taken in after the week's review, as
+the Monday-night game's are on Tuesday, is reviewed by the pass that takes it
+in. Most full passes re-rate every kicker's skill against the league's kicks,
+and the history shows which did.
 """
 
 from collections.abc import Callable, Iterable
@@ -130,8 +132,8 @@ def kickers_rerated(before: Ratings, after: Ratings) -> bool:
 
 
 def retyped(before: Ratings, after: Ratings, taken_in: Iterable[int]) -> bool:
-    """Whether ESPN reviewed typed club levels between the two: a level typed
-    afresh for a club whose game the pass did not take in."""
+    """Whether ESPN visibly reviewed typed club levels between the two: a level
+    typed afresh for a club whose game the pass did not take in."""
     taken = set(taken_in)
     old, new = _levels(before), _levels(after)
     return any(
@@ -248,7 +250,7 @@ def steps(
                 pending[club] = Pending(
                     shares=False,
                     rates=not any(p.start >= first.start for p in rates),
-                    typed_level=not reviews,
+                    typed_level=not (reviews or defence_reviews),
                     typed_defence=not defence_reviews,
                 )
     return Steps(
