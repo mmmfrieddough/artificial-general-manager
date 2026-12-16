@@ -33,18 +33,28 @@ def delivery() -> GatewayDelivery:
     return GatewayDelivery(token="a-token", owner=OWNER, url=GATEWAY_URL)
 
 
+async def requests(
+    monkeypatch: pytest.MonkeyPatch, wake: Wake = WAKE
+) -> dict[str, dict[str, Any]]:
+    """The requests delivering `wake` makes of the Gateway, by method."""
+    made: dict[str, dict[str, Any]] = {}
+
+    @contextlib.asynccontextmanager
+    async def opened(url: str) -> AsyncIterator[object]:
+        yield object()
+
+    async def record(socket: object, method: str, params: dict[str, Any]) -> None:
+        made[method] = params
+
+    monkeypatch.setattr(gateway, "connect", opened)
+    monkeypatch.setattr(gateway, "_request", record)
+    await delivery()(wake)
+    return made
+
+
 async def sent(monkeypatch: pytest.MonkeyPatch, wake: Wake = WAKE) -> dict[str, Any]:
     """What delivering `wake` asks the Gateway to do."""
-    target = delivery()
-    asked: list[dict[str, Any]] = []
-
-    async def capture(injection: dict[str, Any]) -> None:
-        asked.append(injection)
-
-    monkeypatch.setattr(target, "_send", capture)
-    await target(wake)
-    (injection,) = asked
-    return injection
+    return (await requests(monkeypatch, wake))["agent"]
 
 
 async def test_the_injection_joins_the_owners_conversation(
@@ -83,20 +93,7 @@ async def test_the_injection_starts_an_agent_turn(
 ) -> None:
     # `chat.send` runs the turn on the Gateway's own channel, where a reply is
     # owed whatever the provenance, so a quiet event would speak anyway.
-    methods: list[str] = []
-
-    @contextlib.asynccontextmanager
-    async def opened(url: str) -> AsyncIterator[object]:
-        yield object()
-
-    async def record(socket: object, method: str, params: dict[str, Any]) -> Any:
-        methods.append(method)
-
-    monkeypatch.setattr(gateway, "connect", opened)
-    monkeypatch.setattr(gateway, "_request", record)
-    await delivery()(WAKE)
-
-    assert methods == ["connect", "agent"]
+    assert list(await requests(monkeypatch)) == ["connect", "agent"]
 
 
 async def test_the_injection_carries_the_message_and_its_key(

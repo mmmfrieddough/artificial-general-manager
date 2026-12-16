@@ -520,12 +520,11 @@ supports conversational continuity only.
 Compaction runs in safeguard mode (ADR 0077), after the reply is delivered,
 with its recent-turn preservation, tool-call pairing, and quality guard. A
 faster model writes the summary and about 30,000 recent tokens stay verbatim
-(ADR 0087). The release compacts at three quarters of the 272,000-token
-route whatever the reserve, and a turn that crosses that line inside a tool
-loop compacts before its next model request instead (ADR 0133). A
-post-compaction baseline
-is the fixed context plus the kept history and summary, at most about a
-quarter of the route, which leaves room for a meaningful next task without
+(ADR 0087). The release compacts at three quarters of the 272,000-token route
+whatever the reserve, and a turn that crosses that line inside a tool loop
+compacts before its next model request instead (ADR 0133). A post-compaction
+baseline is the fixed context plus the kept history and summary, at most about
+a quarter of the route, which leaves room for a meaningful next task without
 compacting after every ordinary exchange.
 
 Do not introduce model-selected manual compaction or a parallel background

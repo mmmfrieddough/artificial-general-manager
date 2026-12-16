@@ -220,7 +220,6 @@
           {
             "id": "gpt-6.1-sol",
             "name": "gpt-6.1-sol",
-            "contextWindow": 1050000,
             "contextTokens": 272000
           }
         ]

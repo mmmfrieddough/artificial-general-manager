@@ -521,28 +521,21 @@ is what stays identical across servers whether or not one has tools yet.
 
 ## The route's context budget
 
-The model entry carries both budget fields, and they mean different things:
+The model entry carries one budget field: `contextTokens` is 272,000, the
+active budget the runtime plans against, and so what sets the compaction
+threshold. The release's catalog supplies the rest of the model's definition:
+its 1,050,000-token native window, that it reasons, which efforts it accepts,
+that it takes images, and its output limit. A turn records the thinking level it
+ran at in the session trajectory, which is where to confirm that
+`thinkingDefault` still reaches the model.
 
-| Field | Value | What it is |
-| --- | ---: | --- |
-| `contextWindow` | 1,050,000 | the model's native window, as OpenAI documents it |
-| `contextTokens` | 272,000 | the active budget the runtime plans against |
+Without the field the budget comes from the catalog as well, and on the
+subscription route the release plans against 500,000, which it calls an
+estimate for when nothing more specific is known.
 
-Neither is optional in practice. With both absent the runtime budgets 200,000,
-which is a fallback rather than anything about this route, and compaction then
-fires at 200,000 minus the reserve. `contextTokens` is what wins when both are
-present, so it is the one that sets the compaction threshold; `contextWindow` is
-recorded beside it because the native window and the effective budget are
-different facts and the plan tracks them separately.
-
-The rest of the model's definition comes from the release's catalog: that it
-reasons, which efforts it accepts, that it takes images, and its output limit.
-A turn records the thinking level it ran at in the session trajectory, which is
-where to confirm that `thinkingDefault` still reaches the model.
-
-**272,000 is a documented figure, not a measured one.** It is what OpenClaw's
-ChatGPT/Codex catalog is documented to advertise. Nothing has read what a
-ChatGPT subscription actually exposes, because that needs a turn through an
+**272,000 is a documented figure, not a measured one.** It is the active budget
+OpenClaw documents for these models. Nothing has read what a ChatGPT
+subscription actually exposes, because that needs a turn through an
 authenticated route, and this is the value that reading revises.
 
 Verify an edit by reading the tools the provider was actually sent. Which record

@@ -90,7 +90,27 @@ class GatewayDelivery:
         returning once the Gateway has admitted it. Retrying under the same
         `key` collapses onto a turn an earlier attempt already started. A turn
         already running in the session ends first, and this one follows it."""
-        return await self._send(self._injection(message, source=source, key=key))
+        return await self._send(
+            {
+                # The release's alias for the agent's main session, which is where
+                # the owner's own messages land, so an event joins that conversation
+                # rather than starting a second one beside it.
+                "sessionKey": "main",
+                "message": message,
+                # Without `deliver` the Gateway replies down this connection, which
+                # has closed by then. The channel and recipient are where it goes
+                # instead. The turn has to run on the owner's channel: one started
+                # on the Gateway's own internal channel owes a visible result, and
+                # the release writes one itself when the agent declines.
+                "channel": CHANNEL,
+                "to": self._owner,
+                "deliver": True,
+                # Marks the turn as the system speaking rather than the owner, which
+                # is what lets it end in silence.
+                "inputProvenance": {"kind": "internal_system", "sourceTool": source},
+                "idempotencyKey": key,
+            }
+        )
 
     async def _send(self, injection: dict[str, Any]) -> Any:
         try:
@@ -116,27 +136,6 @@ class GatewayDelivery:
             "role": "operator",
             "scopes": [ADMIN_SCOPE],
             "auth": {"token": self._token},
-        }
-
-    def _injection(self, message: str, *, source: str, key: str) -> dict[str, Any]:
-        return {
-            # The release's alias for the agent's main session, which is where
-            # the owner's own messages land, so an event joins that conversation
-            # rather than starting a second one beside it.
-            "sessionKey": "main",
-            "message": message,
-            # Without `deliver` the Gateway replies down this connection, which
-            # has closed by then. The channel and recipient are where it goes
-            # instead. The turn has to run on the owner's channel: one started
-            # on the Gateway's own internal channel owes a visible result, and
-            # the release writes one itself when the agent declines.
-            "channel": CHANNEL,
-            "to": self._owner,
-            "deliver": True,
-            # Marks the turn as the system speaking rather than the owner, which
-            # is what lets it end in silence.
-            "inputProvenance": {"kind": "internal_system", "sourceTool": source},
-            "idempotencyKey": key,
         }
 
 

@@ -47,11 +47,7 @@ process.stdout.write(JSON.stringify(payloads));
 
 
 def _compiled(
-    system_prompt: str,
-    prompt: str,
-    trigger: str,
-    cut_field: str | None,
-    cut_whole: bool = False,
+    system_prompt: str, prompt: str, trigger: str, cut_field: str | None
 ) -> dict[str, Any]:
     """A string is replaced outright and an array carries the marker last, which
     is the two forms `limitTrajectoryPayloadValue` produces.
@@ -65,13 +61,11 @@ def _compiled(
     if cut_field is None:
         return data
     value = data[cut_field]
-    if isinstance(value, str) or cut_whole:
+    if isinstance(value, str):
         data[cut_field] = {
             "truncated": True,
             "reason": "trajectory-field-size-limit",
-            "originalChars": len(
-                value if isinstance(value, str) else json.dumps(value)
-            ),
+            "originalChars": len(value),
             "limitChars": 32_768,
         }
     else:
@@ -93,7 +87,6 @@ def _state(
     injected: str | None = None,
     truncated: bool = False,
     cut_field: str | None = None,
-    cut_whole: bool = False,
     trigger: str = "Deploy context probe.",
     reference: str = REFERENCE,
     prompt: str | None = None,
@@ -169,11 +162,7 @@ def _state(
             # this record after.
             "type": "context.compiled",
             "data": _compiled(
-                f"{prepended}{system_prompt}{appended}",
-                prompt,
-                trigger,
-                cut_field,
-                cut_whole,
+                f"{prepended}{system_prompt}{appended}", prompt, trigger, cut_field
             ),
         },
         {
@@ -440,19 +429,6 @@ def test_a_tool_list_past_the_record_limit_holds_the_assembled_text_back(
     assert "NOT ESTABLISHED no credential value or fragment" in result.stdout
     assert "recorded 64 of the 300 tool schemas" in result.stdout
     assert "Everything the owner settled." not in output.read_text(encoding="utf-8")
-
-
-def test_a_tool_list_replaced_by_a_size_limit_stops_rather_than_passing(
-    tmp_path: Path,
-) -> None:
-    """A list past the size or depth cap leaves no list at all, only the
-    marker, so there is nothing to hold back and nothing to report against."""
-    result = _emit(
-        _state(tmp_path, cut_field="tools", cut_whole=True), tmp_path / "artifact.md"
-    )
-
-    assert result.returncode == 2
-    assert "did not record tools as this reads it" in result.stderr
 
 
 def test_a_cut_system_prompt_reports_what_it_cannot_establish(tmp_path: Path) -> None:

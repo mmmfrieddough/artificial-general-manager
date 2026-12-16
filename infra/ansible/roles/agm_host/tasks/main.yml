@@ -373,6 +373,13 @@
     state: started
     daemon_reload: true
 
+# The release reads its credential store only with the state to itself, so
+# every converge stops the gateway here; the tasks below start it again.
+- name: Stop the gateway for the credential read
+  ansible.builtin.systemd_service:
+    name: openclaw-gateway.service
+    state: stopped
+
 # Asked of the release rather than of a table, because the store moves between
 # the agent database and the shared one.
 - name: Read whether the agent already holds a credential
@@ -388,18 +395,13 @@
   changed_when: false
 
 # A first build, or a host whose profile was retired by hand. The repair is the
-# only automated way the release installs an OAuth credential, and it refuses
-# to run while the gateway holds the state. The release treats a seed beside a
-# store that already holds a profile as a pending migration and refuses turns,
-# so the seed is on disk only while the repair runs.
+# only automated way the release installs an OAuth credential. The release
+# treats a seed beside a store that already holds a profile as a pending
+# migration and refuses turns, so the seed is on disk only while the repair
+# runs.
 - name: Adopt the delivered credential on a host that holds none
   when: "'Profiles: (none)' in agm_credential_list.stdout"
   block:
-    - name: Stop the gateway for the repair
-      ansible.builtin.systemd_service:
-        name: openclaw-gateway.service
-        state: stopped
-
     # Carrying no expiry has the repair refresh it as soon as it is adopted, so
     # the access token delivered here does not have to be fresh.
     - name: Deliver the seed the repair adopts
@@ -434,12 +436,25 @@
         OPENCLAW_SERVICE_REPAIR_POLICY: external
         PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
       register: agm_credential_adoption
-      # A seed it has imported before is archived without being imported
-      # again, and the run still exits 0. A host whose profile was retired by
-      # hand meets that when the secret was not replaced.
+      failed_when: agm_credential_adoption.rc != 0
+
+    # The repair archives a seed it has imported before without importing it
+    # again, and still exits 0. A host whose profile was retired by hand meets
+    # that when the secret was not replaced, so the store is read again.
+    - name: Read the adopted credential
+      become: true
+      become_user: "{{ agm_user }}"
+      ansible.builtin.command:
+        cmd: /usr/bin/openclaw models auth --agent main list
+      environment:
+        OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+        OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+        PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+      register: agm_credential_adopted
+      changed_when: false
       failed_when: >-
-        agm_credential_adoption.rc != 0
-        or 'Migrated auth profile JSON' not in agm_credential_adoption.stdout
+        agm_credential_adopted.rc != 0
+        or 'Profiles: (none)' in agm_credential_adopted.stdout
   always:
     # The adoption archives the seed beside itself, and a failed one leaves it
     # in place; either would otherwise leave a copy of the credential at rest.
