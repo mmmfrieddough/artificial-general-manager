@@ -1,5 +1,5 @@
-"""The coming lines read from the wrong moment, or missing a week, a club or a
-game."""
+"""The coming lines read from the wrong moment or from too few later weeks, or
+missing a week, a club or a game."""
 
 import copy
 from collections.abc import Callable, Iterable
@@ -10,22 +10,22 @@ from fantasy_engine.projection_steps import FULL, OVER, Change, Ratings
 from fantasy_engine.projection_update import Game, Pending
 from projection_league import CLUBS, RB1, league, player, published, schedule
 
-WEEK = 3
+WEEK = 2
 
 
-def played_games(season: Season) -> dict[int, dict[int, Game]]:
+def played_games(season: Season, played: int = WEEK) -> dict[int, dict[int, Game]]:
     """Every club's games through the played week, with more drives in it than
     in the weeks before."""
     games: dict[int, dict[int, Game]] = {}
     for week, pairs in schedule().items():
         for home, away in pairs:
             for club, opponent in ((home, away), (away, home)):
-                if week <= WEEK:
+                if week <= played:
                     games.setdefault(club, {})[week] = Game(
                         week=week,
                         opponent=opponent,
                         over_at=season.game[(club, week)][2] + OVER,
-                        drives=14 if week == WEEK else 11,
+                        drives=14 if week == played else 11,
                         passing_tds=2,
                         rushing_tds=1,
                         other_tds=0,
@@ -43,9 +43,21 @@ def played_games(season: Season) -> dict[int, dict[int, Game]]:
     return games
 
 
-def moment(season: Season) -> float:
+def moment(season: Season, played: int = WEEK) -> float:
     """An hour after the played week's first game is over."""
-    return season.game[(1, WEEK)][2] + OVER + 3600.0
+    return season.game[(1, played)][2] + OVER + 3600.0
+
+
+def full_pass(season: Season, week: int, at: float) -> list[Change]:
+    """A pass rewriting enough kickers and D/STs for it to count as full, with
+    its kickers added to a league that has eight."""
+    kickers = [9000 + k for k in range(FULL)]
+    season.positions.update(dict.fromkeys(kickers, K))
+    return [
+        Change(rewritten, week, at)
+        for k, kicker in enumerate(kickers)
+        for rewritten in (kicker, DST_BASE - 1 - k)
+    ]
 
 
 def coming(
@@ -54,11 +66,12 @@ def coming(
     games: dict[int, dict[int, Game]],
     kept: dict[tuple[int, float], Ratings | None],
     rewrites: Iterable[Change] = (),
+    played: int = WEEK,
 ) -> Coming | None:
     return coming_lines(
         season,
-        WEEK,
-        moment(season),
+        played,
+        moment(season, played),
         rewrites,
         state_at,
         games=games,
@@ -89,7 +102,7 @@ def test_every_week_after_the_played_one_comes_back_moved_by_its_games() -> None
     assert found is not None
     assert found.week == WEEK
     assert found.pending == {club: Pending(True, True, True, True) for club in CLUBS}
-    assert {week for _, week in found.lines} == {4, 5, 6}
+    assert {week for _, week in found.lines} == {3, 4, 5, 6}
     assert any(season.pos(player) == K for player, _ in found.lines)
     # 14 drives in the played game against 11 before move the club levels.
     assert any(
@@ -104,9 +117,6 @@ def test_every_week_after_the_played_one_comes_back_moved_by_its_games() -> None
 
 def test_a_pass_not_yet_settled_is_predicted_from_the_lines_before_it() -> None:
     season, inputs = league()
-    # Kickers enough for a pass that rewrites every one to count as full.
-    kickers = [9000 + k for k in range(FULL)]
-    season.positions.update(dict.fromkeys(kickers, K))
     rerated = copy.deepcopy(inputs)
     for defence in rerated["defs"].values():
         defence["dR"] += 0.05
@@ -116,11 +126,9 @@ def test_a_pass_not_yet_settled_is_predicted_from_the_lines_before_it() -> None:
     first = now - 300.0
     # A pass seen over two reads, the kickers and D/STs at the first and the
     # rest at `now`, which may not be its last.
-    written = [
-        Change(rewritten, WEEK + 1, first)
-        for k, kicker in enumerate(kickers)
-        for rewritten in (kicker, DST_BASE - 1 - k)
-    ] + [Change(player(club, RB1), WEEK + 1, now) for club in CLUBS]
+    written = full_pass(season, WEEK + 1, first) + [
+        Change(player(club, RB1), WEEK + 1, now) for club in CLUBS
+    ]
 
     unwritten = coming(season, lambda at: before, games, {})
     moved = coming(season, lambda at: after, games, {})
@@ -131,6 +139,28 @@ def test_a_pass_not_yet_settled_is_predicted_from_the_lines_before_it() -> None:
     assert unwritten is not None and moved is not None and found is not None
     assert moved.lines != unwritten.lines
     assert found.lines == unwritten.lines
+
+
+def test_three_later_weeks_give_the_steps_by_their_timing_and_no_lines() -> None:
+    season, inputs = league()
+    played = 3
+    games = played_games(season, played)
+    asked: list[float] = []
+
+    def state_at(at: float) -> State:
+        asked.append(at)
+        return published(season, inputs)
+
+    before = coming(season, state_at, games, {}, played=played)
+    # Taken in by a pass that cannot be read: never landed, only unknown.
+    intake = full_pass(season, played + 1, moment(season, played) - 300.0)
+    after = coming(season, state_at, games, {}, intake, played=played)
+
+    assert before is not None and after is not None
+    assert before.pending == {club: Pending(True, True, True, True) for club in CLUBS}
+    assert after.pending == dict.fromkeys(CLUBS)
+    assert before.lines == after.lines == {}
+    assert asked == []
 
 
 def test_a_club_missing_a_game_has_no_steps() -> None:

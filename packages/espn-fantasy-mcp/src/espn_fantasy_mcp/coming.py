@@ -25,7 +25,7 @@ from espn_fantasy import (
 )
 from espn_fantasy.game_summaries import GameSummary, read_game_summary, read_scoreboard
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
-from fantasy_engine.coming_projections import Coming, coming_lines
+from fantasy_engine.coming_projections import Coming, coming_lines, readable
 from fantasy_engine.projection_model import (
     DST,
     QB,
@@ -252,7 +252,8 @@ async def coming_projections(
     """What ESPN can be expected to publish once it has taken in every game
     over by `now`, the time of the history's latest read, or nothing before
     any game of the season is over or where its lines do not read back into
-    the model."""
+    the model. Too near the season's end to read its lines, it holds only the
+    steps still to come."""
     ended = over(nfl, now)
     if not ended:
         return None
@@ -312,12 +313,14 @@ async def coming_projections(
         for key, line in template.results.items()
         if key[1] <= week and line.pro_team_id
     }
+    # The pregame projections and the fumbles serve only the estimate.
+    estimating = readable(model_season, week)
     # Each player's projection for the played week as it stood at his club's
     # kickoff, which the history keeps: ESPN's stored projection for the week
     # is the one it last wrote, often after kickoff.
     kickoffs: dict[float, set[int]] = {}
     for g, kickoff in ended:
-        if g.scoring_period == week:
+        if estimating and g.scoring_period == week:
             kickoffs.setdefault(kickoff, set()).update((g.home_team_id, g.away_team_id))
     pregame: dict[int, tuple[int, Stats]] = {}
     for kickoff, clubs in kickoffs.items():
@@ -329,7 +332,7 @@ async def coming_projections(
                     line.pro_team_id,
                     {s: float(v) for s, v in line.stats.items()},
                 )
-    fumbles = await _fumble_history(http, season)
+    fumbles = await _fumble_history(http, season) if estimating else {}
 
     def state_at(at: float) -> State | None:
         lines = history.weekly_lines(
