@@ -6,7 +6,7 @@ from enum import StrEnum, auto
 from typing import Literal
 
 from .draft import parse_draft_board
-from .league import BENCH_SLOT, INJURED_RESERVE_SLOT
+from .league import BENCH_SLOT
 from .reads import ACTIVITY as ACTIVITY_READ
 from .reads import (
     BEFORE_WRITE_MAX_AGE,
@@ -205,41 +205,6 @@ class LineupMove:
     to_slot_id: int
 
 
-async def plan_lineup_change(
-    http: EspnHttpClient,
-    *,
-    season: int,
-    league_id: int,
-    team_id: int,
-    placements: Mapping[int, int],
-) -> tuple[LineupMove, ...]:
-    """What setting this team to `placements` would move, against the roster now.
-
-    `placements` is the whole started lineup, each player against the slot he
-    is to start in; every other rostered player is benched. A player on injured
-    reserve stays there, since moving one out is `plan_slot_moves`'s rather
-    than a lineup change's, and naming him is refused rather than silently
-    dropped.
-
-    Nothing is checked for legality: the placements come from
-    somewhere that establishes it, and ESPN refuses what is left.
-    """
-    held = await _held_slots(http, season=season, league_id=league_id, team_id=team_id)
-    reserved = sorted(
-        player_id
-        for player_id in placements
-        if held.get(player_id) == INJURED_RESERVE_SLOT
-    )
-    if reserved:
-        raise ValueError(f"on injured reserve: {reserved}")
-    benched = {
-        player_id: BENCH_SLOT
-        for player_id, slot in held.items()
-        if slot != INJURED_RESERVE_SLOT
-    }
-    return _moves(held, {**benched, **placements})
-
-
 async def plan_slot_moves(
     http: EspnHttpClient,
     *,
@@ -253,19 +218,13 @@ async def plan_slot_moves(
 
     `destinations` names each player to move against the slot he is to hold,
     injured reserve and the bench among them. Nobody else moves, and a player
-    already in his slot is left out. Nothing is checked for legality: ESPN
-    refuses what it does not allow.
+    already in his slot is left out. ESPN weighs one transaction's items
+    together rather than in turn, so they keep the order given.
+
+    The slot each player leaves is read fresh: a stale reading describes a
+    lineup that has since moved. Nothing is checked for legality: ESPN refuses
+    what it does not allow.
     """
-    held = await _held_slots(http, season=season, league_id=league_id, team_id=team_id)
-    return _moves(held, destinations)
-
-
-async def _held_slots(
-    http: EspnHttpClient, *, season: int, league_id: int, team_id: int
-) -> dict[int, int]:
-    """Each rostered player against the slot he holds, read fresh: a move names
-    the slot its player leaves, and a stale reading describes a lineup that has
-    since moved."""
     roster = await read_roster(
         http,
         season=season,
@@ -273,15 +232,7 @@ async def _held_slots(
         team_id=team_id,
         max_age=BEFORE_WRITE_MAX_AGE,
     )
-    return {entry.player.player_id: entry.lineup_slot_id for entry in roster.entries}
-
-
-def _moves(
-    held: Mapping[int, int], destinations: Mapping[int, int]
-) -> tuple[LineupMove, ...]:
-    """Each player sent from the slot he holds to his destination. ESPN weighs
-    one transaction's items together rather than in turn, so they keep the
-    order given."""
+    held = {entry.player.player_id: entry.lineup_slot_id for entry in roster.entries}
     unrostered = sorted(set(destinations) - set(held))
     if unrostered:
         raise ValueError(f"not on this roster: {unrostered}")

@@ -634,7 +634,6 @@ endpoint.
 The planned semantic write surface is:
 
 ```text
-espn_set_lineup
 espn_move_players
 espn_add_free_agent
 espn_drop_player

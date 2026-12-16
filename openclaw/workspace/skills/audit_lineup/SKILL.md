@@ -34,7 +34,7 @@ Run it when the owner asks, when a lineup check comes due, and whenever somethin
 
 8. Ask for the write. The deadline is when everything has to be finished rather than when it may start, so the owner's time to answer is inside it and not after it. Run the legality check again immediately before sending: an approval that took ten minutes to arrive was given against a league ten minutes ago, and a kickoff inside that window is what turns an approved change into an illegal one.
 
-9. Send the lineup whole, once, and send one the check or the optimizer produced. Read the roster back where it was accepted and where the outcome never came back: accepted is ESPN's account of what it did, and the account is not the state. A refusal leaves the lineup as it was and a write that never left leaves it the same way, so there is nothing to verify in either.
+9. Send the change once with `espn_move_players`, as the `moves` the check just returned: each player to his `to_slot`, the bench where that is null. Read the roster back where it was accepted and where the outcome never came back: accepted is ESPN's account of what it did, and the account is not the state. A refusal leaves the lineup as it was and a write that never left leaves it the same way, so there is nothing to verify in either.
 
    Read the reason before calling an unsent write a fault. The lineup already standing as you asked is one of them and needs nothing further; the adapter holding back and writes being switched off are the two that leave a lineup you still have to set.
 

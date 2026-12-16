@@ -264,14 +264,13 @@ class RosterRankingRow:
 class SlotPlacement:
     slot: str
     player_id: int | None
-    """Nothing where the seat is to be left empty. `espn_set_lineup` requires
-    every seat to be named, so a lineup built for it reads here unchanged."""
+    """Nothing where the seat is to be left empty."""
 
 
 @dataclass(frozen=True)
 class PlacedPlayer(NamedPlayer):
-    """A seat as an answer fills it, which `espn_set_lineup` and
-    `fantasy_validate_lineup_change` both take as it stands."""
+    """A seat as an answer fills it, which `fantasy_validate_lineup_change`
+    takes as it stands."""
 
     slot: str
 
@@ -3019,13 +3018,11 @@ def build_server(
                     " `espn_get_league_settings` and `espn_get_roster` name it."
                     " A rostered player left out is benched, so a lineup passed"
                     " in part benches everyone it omits. A seat with a null"
-                    " `player_id` is one nobody starts, as `espn_set_lineup`"
-                    " spells it, so the same lineup checks here and writes there"
-                    " unchanged. While the roster holds more of a position than"
-                    " the league allows, ESPN refuses every change that moves"
-                    " somebody until drops there, or a move into injured reserve,"
-                    " bring it back within, and `over_position_limit` names the"
-                    " position."
+                    " `player_id` is one nobody starts. While the roster holds"
+                    " more of a position than the league allows, ESPN refuses"
+                    " every change that moves somebody until drops there, or a"
+                    " move into injured reserve, bring it back within, and"
+                    " `over_position_limit` names the position."
                 ),
             ),
         ],
@@ -3041,12 +3038,12 @@ def build_server(
         starting slot he holds is not moved, so neither his eligibility for it
         nor his lock is checked.
 
-        `moves` is what the proposal changes, and `deadline` is when those
-        moves have to be made by: the earliest lock still ahead among the
-        players moved, with the ones already locked named beside it. While any
-        moved player's kickoff is unpublished the instant is an upper bound and
-        he is named under `unscheduled`. A proposal that moves nobody has no
-        moves and no deadline.
+        `moves` is what the proposal changes, a null slot being the bench, and
+        `deadline` is when those moves have to be made by: the earliest lock
+        still ahead among the players moved, with the ones already locked named
+        beside it. While any moved player's kickoff is unpublished the instant
+        is an upper bound and he is named under `unscheduled`. A proposal that
+        moves nobody has no moves and no deadline.
 
         `vacant` names each seat the proposal leaves empty. The platform
         accepts that, so it is a fact about the lineup rather than a problem.

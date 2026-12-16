@@ -9,7 +9,6 @@ from espn_fantasy import (
     LineupMove,
     LineupWriteRefusal,
     classify_lineup_write_refusal,
-    plan_lineup_change,
     plan_slot_moves,
     read_roster,
     write_lineup,
@@ -186,69 +185,8 @@ async def test_an_answer_naming_no_transaction_leaves_the_outcome_unknown() -> N
         await http.aclose()
 
 
-async def plan(
-    handler: MockHandler, placements: dict[int, int]
-) -> tuple[LineupMove, ...]:
-    http = build_client(handler, clock=FakeClock())
-    try:
-        return await plan_lineup_change(
-            http,
-            season=SEASON,
-            league_id=LEAGUE_ID,
-            team_id=TEAM_ID,
-            placements=placements,
-        )
-    finally:
-        await http.aclose()
-
-
 def answering(body: dict[str, object]) -> MockHandler:
     return lambda request: httpx.Response(200, json=body)
-
-
-async def test_a_player_the_lineup_omits_is_benched_and_one_already_placed_is_not() -> (
-    None
-):
-    # Sending an item for a player already where he is asked to be would move
-    # nobody and still ask ESPN to revalidate him.
-    body = answering(
-        roster_body({16800: RUNNING_BACK, 4429205: BENCH, 3139477: QUARTERBACK})
-    )
-
-    moves = await plan(body, {16800: RUNNING_BACK, 4429205: QUARTERBACK})
-
-    assert set(moves) == {
-        LineupMove(player_id=3139477, from_slot_id=QUARTERBACK, to_slot_id=BENCH),
-        LineupMove(player_id=4429205, from_slot_id=BENCH, to_slot_id=QUARTERBACK),
-    }
-
-
-async def test_a_lineup_already_set_moves_nobody() -> None:
-    body = answering(roster_body({16800: RUNNING_BACK, 4429205: BENCH}))
-
-    assert await plan(body, {16800: RUNNING_BACK}) == ()
-
-
-async def test_injured_reserve_is_left_where_it_is_rather_than_benched() -> None:
-    # Benching a reserved player is a roster move ESPN gates on its own rules,
-    # and it would go out unasked on every lineup change while he sat there.
-    body = answering(roster_body({16800: RUNNING_BACK, 4429205: INJURED_RESERVE}))
-
-    assert await plan(body, {16800: RUNNING_BACK}) == ()
-
-
-async def test_placing_a_reserved_player_is_refused_rather_than_dropped() -> None:
-    body = answering(roster_body({16800: RUNNING_BACK, 4429205: INJURED_RESERVE}))
-
-    with pytest.raises(ValueError, match="injured reserve"):
-        await plan(body, {16800: RUNNING_BACK, 4429205: QUARTERBACK})
-
-
-async def test_a_player_this_team_does_not_hold_is_refused() -> None:
-    body = answering(roster_body({16800: RUNNING_BACK}))
-
-    with pytest.raises(ValueError, match="not on this roster"):
-        await plan(body, {4429205: QUARTERBACK})
 
 
 async def test_the_slot_a_player_leaves_comes_from_a_read_taken_for_this_write() -> (
@@ -268,12 +206,12 @@ async def test_the_slot_a_player_leaves_comes_from_a_read_taken_for_this_write()
             http, season=SEASON, league_id=LEAGUE_ID, team_id=TEAM_ID, max_age=600.0
         )
         clock.now += 30.0
-        moves = await plan_lineup_change(
+        moves = await plan_slot_moves(
             http,
             season=SEASON,
             league_id=LEAGUE_ID,
             team_id=TEAM_ID,
-            placements={16800: RUNNING_BACK},
+            destinations={16800: RUNNING_BACK},
         )
     finally:
         await http.aclose()
