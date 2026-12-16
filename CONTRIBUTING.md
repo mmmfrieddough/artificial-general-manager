@@ -120,6 +120,10 @@ only to the Gateway this checkout started, and refuses when there is none. Only
 a message that arrives over Telegram passes through the plugin's cookie
 install, so ESPN cookies sent this way are not installed.
 
+`just message "/new"` starts a fresh conversation instead, and returns once the
+Gateway has taken it, so a turn sent after it answers from nothing earlier
+turns said.
+
 An event reaches that conversation the way the events service delivers one,
 naming what the recorder kept over its latest poll of this checkout's test
 league, or over its latest few given a count:
