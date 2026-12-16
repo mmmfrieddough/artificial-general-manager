@@ -1,8 +1,11 @@
 """What the injection carries, and what a refusal does with it."""
 
+import contextlib
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
+from fantasy_events import gateway
 from fantasy_events.events import Wake
 from fantasy_events.gateway import (
     ADMIN_SCOPE,
@@ -73,6 +76,27 @@ async def test_the_injection_is_the_system_speaking(
         "kind": "internal_system",
         "sourceTool": "fantasy-events",
     }
+
+
+async def test_the_injection_starts_an_agent_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # `chat.send` runs the turn on the Gateway's own channel, where a reply is
+    # owed whatever the provenance, so a quiet event would speak anyway.
+    methods: list[str] = []
+
+    @contextlib.asynccontextmanager
+    async def opened(url: str) -> AsyncIterator[object]:
+        yield object()
+
+    async def record(socket: object, method: str, params: dict[str, Any]) -> Any:
+        methods.append(method)
+
+    monkeypatch.setattr(gateway, "connect", opened)
+    monkeypatch.setattr(gateway, "_request", record)
+    await delivery()(WAKE)
+
+    assert methods == ["connect", "agent"]
 
 
 async def test_the_injection_carries_the_message_and_its_key(

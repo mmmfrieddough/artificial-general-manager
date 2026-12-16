@@ -288,8 +288,8 @@ _gateway kind subject:
             await request(socket, "chat.send", {
                 "sessionKey": "main",
                 "message": sys.argv[1],
-                # Makes the turn the owner's Telegram message; without `deliver`
-                # the reply is not sent to Telegram.
+                # Routes the turn as the owner's Telegram conversation; without
+                # `deliver` the reply is not sent to Telegram.
                 "originatingChannel": "telegram",
                 "originatingTo": os.environ["AGM_OWNER_TELEGRAM_ID"],
                 "idempotencyKey": key,

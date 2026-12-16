@@ -2,8 +2,8 @@
 
 **Status:** Accepted; amends ADR 0053 on where the pinned version is recorded,
 ADR 0071 and ADR 0072 on how the delivered credential is adopted, ADR 0072 on
-the compaction trigger, ADR 0078 and ADR 0080 on injections joining a running
-turn, and ADR 0080 on the heartbeat setting
+the compaction trigger, ADR 0077 on when compaction runs, ADR 0078 and ADR 0080
+on injections joining a running turn, and ADR 0080 on the heartbeat setting
 **Date:** December 15, 2026
 **Evidence:** observed against `openclaw` 2026.11.33 from a local run while
 answering issue #555
@@ -18,8 +18,8 @@ line with security, reliability, and model-support fixes backported.
 
 ## Decision
 
-**Follow `extended-stable`.** `package.json` names the dist-tag and
-`package-lock.json` pins the build, which is what the host installs. Dependabot
+**Follow `extended-stable`.** The package manifest names the dist-tag and the
+lockfile pins the build, which is what the host installs. Dependabot
 proposes the build a dist-tag names when the requirement is that tag, for
 version and security updates alike, so its pull request is always the next
 extended-stable build and never a main-line one.
@@ -39,7 +39,10 @@ extended-stable build and never a main-line one.
 - **Compaction fires at three quarters of the route budget**, 204,000 of
   272,000 tokens, whatever the reserve. The cap is a constant in the release
   rather than a setting, and declaring a different `contextTokens` to move it is
-  ruled out for the reason ADR 0072 gives.
+  ruled out for the reason ADR 0072 gives. A turn that crosses it inside a tool
+  loop now compacts before its next model request rather than after delivery;
+  no setting short of turning compaction off reaches that, and it cannot hold a
+  written reply, since no request follows the final answer.
 - **The heartbeat and Skill Workshop settings are gone.** Configuration
   validation rejects both keys. The release's periodic check is now an ordinary
   scheduled job that only its interactive setup creates, and Skill Workshop is a
@@ -62,7 +65,8 @@ extended-stable build and never a main-line one.
 ## Consequences
 
 - An event or job that arrives while the owner is mid-conversation is handled
-  after that turn rather than inside it.
+  after that turn rather than inside it, so a job due before a deadline starts
+  as late as the turn ahead of it runs long.
 - State written by 2026.9.6 is refused until `openclaw doctor --fix` migrates
   it, which it does with the configuration held read-only. The repository still
   describes a host built from nothing; an existing installation is migrated by

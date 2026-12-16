@@ -587,8 +587,14 @@ def main() -> int:
                 continue
             # The tool list passes its item cap on some turns. Nothing below
             # measures it, since the report sizes the schemas, but the assembled
-            # text would be missing the ones past the cap.
-            if marker and field == "tools":
+            # text would be missing the ones past the cap. Any other limit on
+            # it leaves no list to read at all.
+            if (
+                marker
+                and field == "tools"
+                and isinstance(value, list)
+                and marker.get("reason") == "trajectory-array-size-limit"
+            ):
                 tools_cut = marker
                 continue
             # The marker is the runtime's own and holds no prompt material. The

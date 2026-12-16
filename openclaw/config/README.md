@@ -306,15 +306,13 @@ message at either figure, while a session on the reshaped reads kept its last
 six exchanges at 30,000. Raising it raises what each compaction resets to, so
 compaction comes sooner.
 
-There is no reserve to set. The release stopped accepting
-`compaction.reserveTokens`, raises the runtime's own figure to a floor of
-20,000, and caps it at a quarter of the route budget, so compaction fires at
-252,000 of 272,000 rather than at the 222,000 a 50,000 reserve used to
-produce. `reserveTokensFloor` is gone with it. Understating `contextTokens` is
-what would move the trigger back down, and it is not done here: the ratio is
-the budget less 20,000 over the budget, so an 85% trigger needs a declared
-budget near half the route's, which buys the number by making the field stop
-meaning what it says.
+There is no reserve or trigger to set. The release stopped accepting
+`compaction.reserveTokens`, and it compacts at three quarters of the route
+budget whatever the reserve, so compaction fires at 204,000 of 272,000. A turn
+that crosses that line inside a tool loop compacts before its next model
+request rather than after delivery. Declaring a different `contextTokens` is
+what would move the trigger, and it is not done here: it buys the number by
+making the field stop meaning what it says.
 
 ## Old tool results are trimmed
 
