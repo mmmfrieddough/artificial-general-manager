@@ -26,8 +26,8 @@ from espn_fantasy_mcp.writes import (
     WriteMode,
     configured_write_mode,
     submit_draft_board,
-    submit_lineup,
     submit_roster_move,
+    submit_slot_moves,
     submit_trade_answer,
     submit_trade_proposal,
     submit_waiver_claim,
@@ -197,19 +197,21 @@ def lineup_handler(write: httpx.Response) -> MockHandler:
     return handler
 
 
-async def set_lineup(
-    handler: MockHandler, mode: WriteMode, placements: dict[int, int] | None = None
+async def move(
+    handler: MockHandler, mode: WriteMode, destinations: dict[int, int] | None = None
 ) -> LineupWrite:
     http = build_client(handler)
     try:
-        return await submit_lineup(
+        return await submit_slot_moves(
             http,
             season=2026,
             league_id=9998887,
             team_id=4,
             scoring_period=5,
             member_id="{SWID}",
-            placements={16800: 2} if placements is None else placements,
+            destinations={16800: 2, 4429205: 20}
+            if destinations is None
+            else destinations,
             mode=mode,
         )
     finally:
@@ -227,30 +229,28 @@ async def test_a_disabled_installation_does_not_even_read() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise AssertionError("a request left the process")
 
-    assert await set_lineup(handler, "disabled") == LineupWrite(
+    assert await move(handler, "disabled") == LineupWrite(
         outcome="not_submitted", reason="disabled"
     )
 
 
 @pytest.mark.anyio
 async def test_a_dry_run_reports_the_change_it_would_have_sent() -> None:
-    assert await set_lineup(read_only, "dry_run") == LineupWrite(
+    assert await move(read_only, "dry_run") == LineupWrite(
         outcome="not_submitted", moves=(STARTED, BENCHED), reason="dry_run"
     )
 
 
 @pytest.mark.anyio
 async def test_a_lineup_already_set_is_not_reported_as_a_change_that_was_made() -> None:
-    settled = await set_lineup(read_only, "enabled", placements={4429205: 2})
+    settled = await move(read_only, "enabled", destinations={4429205: 2})
 
     assert settled == LineupWrite(outcome="not_submitted", reason="already_set")
 
 
 @pytest.mark.anyio
 async def test_an_accepted_change_carries_what_espn_filed_it_under() -> None:
-    accepted = await set_lineup(
-        lineup_handler(httpx.Response(200, json=FILED)), "enabled"
-    )
+    accepted = await move(lineup_handler(httpx.Response(200, json=FILED)), "enabled")
 
     assert accepted == LineupWrite(
         outcome="accepted", moves=(STARTED, BENCHED), transaction_id=FILED["id"]
@@ -261,7 +261,7 @@ async def test_an_accepted_change_carries_what_espn_filed_it_under() -> None:
 async def test_a_refusal_carries_espn_s_own_words_where_it_cannot_name_the_type() -> (
     None
 ):
-    refused = await set_lineup(
+    refused = await move(
         lineup_handler(
             httpx.Response(
                 409,
@@ -289,7 +289,7 @@ async def test_a_change_that_never_got_an_answer_is_not_reported_as_failed() -> 
             return httpx.Response(200, json=ROSTER_BODY)
         raise httpx.ReadTimeout("gave up waiting")
 
-    assert await set_lineup(handler, "enabled") == LineupWrite(
+    assert await move(handler, "enabled") == LineupWrite(
         outcome="unacknowledged", moves=(STARTED, BENCHED)
     )
 
