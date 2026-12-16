@@ -77,6 +77,11 @@ class RosterStructure:
     """`LINEUP_SLOT_NAMES` whatever the league fields: ESPN sends no names
     beside the counts above."""
 
+    position_limits: Mapping[int, int | None]
+    """The most players of each position a roster may hold, keyed by ESPN's
+    `defaultPositionId` rather than by slot. Nothing where the league sets no
+    limit."""
+
     lineup_lock: str
     """ESPN's own token for when a started player locks."""
 
@@ -261,6 +266,10 @@ def _roster(payload: Mapping[str, Any]) -> RosterStructure:
             int(slot): count for slot, count in payload["lineupSlotCounts"].items()
         },
         lineup_slot_names=LINEUP_SLOT_NAMES,
+        position_limits={
+            int(position): _limit(limit)
+            for position, limit in payload["positionLimits"].items()
+        },
         lineup_lock=payload["lineupLocktimeType"],
         roster_lock=payload["rosterLocktimeType"],
         uses_undroppable_list=payload["isUsingUndroppableList"],

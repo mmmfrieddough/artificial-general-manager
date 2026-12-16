@@ -214,6 +214,11 @@ def _league_block(league: League, now: datetime) -> list[str]:
         f"First-round byes: {bye_count(league.playoff_team_count)}",
         f"Starting lineup: {_slots(league, starting)}",
         f"Held without starting: {_slots(league, held)}",
+        "Position limits: "
+        + ", ".join(
+            f"{name} {_limit(roster.position_limits.get(position))}"
+            for position, name in POSITION_NAMES.items()
+        ),
         f"Lineup lock: {roster.lineup_lock}",
         f"Roster lock: {roster.roster_lock}",
         "Undroppable list: "

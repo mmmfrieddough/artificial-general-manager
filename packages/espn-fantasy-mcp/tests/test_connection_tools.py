@@ -63,6 +63,7 @@ LEAGUE_BODY: dict[str, Any] = {
         },
         "rosterSettings": {
             "lineupSlotCounts": {"0": 1, "20": 7},
+            "positionLimits": {"1": 4},
             "lineupLocktimeType": "INDIVIDUAL_GAME",
             "rosterLocktimeType": "INDIVIDUAL_GAME",
             "isUsingUndroppableList": True,

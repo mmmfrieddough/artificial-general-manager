@@ -151,6 +151,7 @@ def league_body(
             "rosterSettings": {
                 "lineupSlotCounts": lineup_slot_counts
                 or {"0": 1, "2": 1, "23": 1, "20": 2, "21": 1},
+                "positionLimits": {"1": 4, "2": 8, "3": 8, "4": 3, "5": 3, "16": 3},
                 "lineupLocktimeType": "INDIVIDUAL_GAME",
                 "rosterLocktimeType": "INDIVIDUAL_GAME",
                 "isUsingUndroppableList": True,

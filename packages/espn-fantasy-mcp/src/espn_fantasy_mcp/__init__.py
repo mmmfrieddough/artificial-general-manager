@@ -227,6 +227,7 @@ class ScoringLine:
 @dataclass(frozen=True)
 class LineupRules:
     slots: Mapping[str, int]
+    position_limits: Mapping[str, int | None]
     lineup_lock: str
     roster_lock: str
     uses_undroppable_list: bool
@@ -279,6 +280,10 @@ def _lineup_rules(roster: RosterStructure) -> LineupRules:
             slot_name(roster.lineup_slot_names, slot): count
             for slot, count in roster.lineup_slot_counts.items()
             if count
+        },
+        position_limits={
+            name: roster.position_limits.get(position)
+            for position, name in POSITION_NAMES.items()
         },
         lineup_lock=roster.lineup_lock,
         roster_lock=roster.roster_lock,
