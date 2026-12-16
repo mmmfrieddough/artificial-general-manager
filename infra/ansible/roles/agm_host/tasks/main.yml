@@ -83,9 +83,12 @@
     filename: nodesource
     update_cache: true
 
+# The newest patch of the major `.nvmrc` names, as CI takes it, so a security
+# fix in Node reaches a host on its next deploy rather than only a new one.
 - name: Install Node
   ansible.builtin.apt:
     name: nodejs
+    state: latest
 
 # Replacing the release's files ends a running gateway, and systemd restarts it
 # on the new release, which then upgrades the state on its own before the repair
