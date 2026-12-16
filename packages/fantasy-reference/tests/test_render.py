@@ -1218,6 +1218,12 @@ def test_a_playoff_matchup_says_which_bracket_it_is_in() -> None:
     assert not any(line.startswith("Bracket:") for line in regular)
 
 
+def test_the_league_s_position_limits_sit_in_its_block() -> None:
+    lines = _section(render(snapshot()), "LEAGUE").splitlines()
+
+    assert "Position limits: QB 4, RB 8, WR 8, TE 3, K 1, D/ST no limit" in lines
+
+
 def test_a_trade_deadline_still_ahead_names_its_day() -> None:
     lines = _section(render(snapshot()), "LEAGUE").splitlines()
 

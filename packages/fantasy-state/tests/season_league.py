@@ -58,6 +58,7 @@ def league() -> League:
         roster=RosterStructure(
             lineup_slot_counts={QB: 1, DEFENCE: 1, BENCH: 2},
             lineup_slot_names={QB: "QB", DEFENCE: "D/ST", BENCH: "Bench"},
+            position_limits={1: 4, 16: 3},
             lineup_lock="INDIVIDUAL_GAME",
             roster_lock="INDIVIDUAL_GAME",
             uses_undroppable_list=True,

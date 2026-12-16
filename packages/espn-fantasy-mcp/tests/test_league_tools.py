@@ -262,6 +262,20 @@ def test_the_lineup_is_the_slots_this_league_fields() -> None:
 
 
 @pytest.mark.usefixtures("configured")
+def test_the_position_limits_name_each_position_espn_keys_them_by() -> None:
+    # ESPN keys a limit by position id, a different space from the slots
+    # beside it: position 4 is a tight end where slot 4 is a receiver.
+    assert structured("espn_get_league_settings")["lineup"]["position_limits"] == {
+        "position 0": 0,
+        "QB": 4,
+        "RB": 8,
+        "TE": 3,
+        "K": 1,
+        "position 6": None,
+    }
+
+
+@pytest.mark.usefixtures("configured")
 def test_the_tiebreakers_reach_the_agent_with_what_they_compare(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
