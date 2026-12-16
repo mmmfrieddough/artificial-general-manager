@@ -38,20 +38,16 @@ def coming_lines(
     fumble_history: Mapping[int, tuple[float, float]],
     kept: MutableMapping[tuple[int, float], Ratings | None],
 ) -> Coming | None:
-    """The lines once ESPN has taken in `week`'s games, from its lines at `now`
-    and the history before, or nothing where those lines do not read back
-    into the model. `state_at` gives every weekly line live at a time, and
-    `kept` holds what `steps` read of each earlier moment of each played week
-    between calls."""
+    """The lines once ESPN has taken in `week`'s games, from its lines at `now`,
+    or before a pass not yet settled then, and the history before, or nothing
+    where those lines do not read back into the model. `state_at` gives every
+    weekly line live at a time, and `kept` holds what `steps` read of each
+    earlier moment of each played week between calls."""
     weeks = list(range(week + 1, season.last_week + 1))
 
     def inverted(at: float) -> Inversion | None:
         state = state_at(at)
         return None if state is None or not weeks else invert(season, state, weeks)
-
-    current = inverted(now)
-    if current is None:
-        return None
 
     def ratings_at(at: float) -> Ratings | None:
         if (week, at) not in kept:
@@ -66,6 +62,9 @@ def coming_lines(
         return kept[(week, at)]
 
     found = steps(season, week, now, full_passes(rewrites, season), ratings_at)
+    current = inverted(found.at)
+    if current is None:
+        return None
     missing = {
         club
         for (club, w), (_, _, kickoff) in season.game.items()
