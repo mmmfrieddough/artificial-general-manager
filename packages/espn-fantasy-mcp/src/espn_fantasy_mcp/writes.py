@@ -5,7 +5,7 @@ state rather than a misconfiguration, and silence has to mean no writes.
 """
 
 import os
-from collections.abc import Coroutine, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -28,6 +28,7 @@ from espn_fantasy import (
     file_waiver_claim,
     plan_lineup_change,
     plan_roster_move,
+    plan_slot_moves,
     plan_trade,
     propose_trade,
     read_league,
@@ -148,7 +149,67 @@ async def submit_lineup(
     placements: Mapping[int, int],
     mode: WriteMode,
 ) -> LineupWrite:
-    """Set the lineup once, and name what happened to it.
+    """Set the lineup once, and name what happened to it."""
+    return await _submit_moves(
+        http,
+        lambda: plan_lineup_change(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            placements=placements,
+        ),
+        season=season,
+        league_id=league_id,
+        team_id=team_id,
+        scoring_period=scoring_period,
+        member_id=member_id,
+        mode=mode,
+    )
+
+
+async def submit_slot_moves(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    scoring_period: int,
+    member_id: str,
+    destinations: Mapping[int, int],
+    mode: WriteMode,
+) -> LineupWrite:
+    """Move these players once, and name what happened to them."""
+    return await _submit_moves(
+        http,
+        lambda: plan_slot_moves(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            destinations=destinations,
+        ),
+        season=season,
+        league_id=league_id,
+        team_id=team_id,
+        scoring_period=scoring_period,
+        member_id=member_id,
+        mode=mode,
+    )
+
+
+async def _submit_moves(
+    http: EspnHttpClient,
+    plan: Callable[[], Awaitable[tuple[LineupMove, ...]]],
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    scoring_period: int,
+    member_id: str,
+    mode: WriteMode,
+) -> LineupWrite:
+    """Send what `plan` makes of the roster as one transaction, once.
 
     A dry run plans against the same fresh read and stops there, so what comes
     back is the change that would have been submitted. Having nothing to do
@@ -158,13 +219,7 @@ async def submit_lineup(
     if mode == "disabled":
         return LineupWrite(outcome="not_submitted", reason=mode)
     try:
-        moves = await plan_lineup_change(
-            http,
-            season=season,
-            league_id=league_id,
-            team_id=team_id,
-            placements=placements,
-        )
+        moves = await plan()
     except EspnCooldownError:
         return LineupWrite(outcome="not_submitted", reason="cooling_down")
     if not moves:

@@ -1615,15 +1615,33 @@ counts as failures; the implementation reports `accepted` only when both hold,
 and it reported `accepted`. The exact field list was not captured, since writes
 do not pass through the read cache that records bodies.
 
+**Exercised against the wire on December 15, 2026**, from 22:07 to 22:12
+Eastern, from the ordinary manager account holding team 4 of
+`AGM Test League 2` (league `284568511`), in week 15 with none of the week's
+games started, so nobody was locked. Each transaction sent the player taking a
+seat ahead of the one leaving it, and ESPN executed all six, so **it weighs a
+transaction's items as one set** rather than in the order they are sent:
+
+| Items, in the order sent | Result |
+|---|---|
+| Brock Purdy, bench to QB; Drake Maye, designated `OUT`, QB to IR | `200 EXECUTED` |
+| Maye, IR to QB; Purdy, QB to bench | `200 EXECUTED` |
+| Chuba Hubbard, bench to RB; Ashton Jeanty, RB to bench | `200 EXECUTED` |
+| Jeanty, bench to RB; Hubbard, RB to bench | `200 EXECUTED` |
+| Jeanty, RB to FLEX; Jaylen Warren, FLEX to RB | `200 EXECUTED` |
+| Warren, RB to FLEX; Jeanty, FLEX to RB | `200 EXECUTED` |
+
+Read back three seconds after each, every player stood where the items put
+him. The first row is also an `OUT` player entering the IR slot on a Tuesday
+evening, before the week's first practice report, and the second a player
+leaving IR straight for a starting seat with a roster place free.
+
 **Still untested:** whether a refusal can arrive as a `200` carrying a failed
 `status` rather than as a `4xx`, which ESPN's own client would report as a
 success since it reads the HTTP status alone; what `details[].type` a lock, an
 ineligible slot and an over-seated slot produce, none of which this run
-provoked; whether ESPN weighs the items as one set or in the order they are
-sent, which §7.7's accepted claim listing its `ADD` before the `DROP` that made
-room for it is evidence for the first, and which this run does not separate
-because it sent the vacate first; and whether `fromLineupSlotId` is validated
-against the slot the player holds or ignored.
+provoked; and whether `fromLineupSlotId` is validated against the slot the
+player holds or ignored.
 
 ### 7.9 Offer retention, the approval vote, and the review deadline in season
 

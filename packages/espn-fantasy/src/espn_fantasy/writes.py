@@ -217,14 +217,55 @@ async def plan_lineup_change(
 
     `placements` is the whole started lineup, each player against the slot he
     is to start in; every other rostered player is benched. A player on injured
-    reserve stays there, since activating one is a roster move rather than a
-    lineup change, and naming him is refused rather than silently dropped.
+    reserve stays there, since moving one out is `plan_slot_moves`'s rather
+    than a lineup change's, and naming him is refused rather than silently
+    dropped.
 
-    Each move carries the slot the player is leaving, so the roster is read
-    fresh here: a stale reading describes a lineup that has since moved.
     Nothing is checked for legality: the placements come from
     somewhere that establishes it, and ESPN refuses what is left.
     """
+    held = await _held_slots(http, season=season, league_id=league_id, team_id=team_id)
+    reserved = sorted(
+        player_id
+        for player_id in placements
+        if held.get(player_id) == INJURED_RESERVE_SLOT
+    )
+    if reserved:
+        raise ValueError(f"on injured reserve: {reserved}")
+    benched = {
+        player_id: BENCH_SLOT
+        for player_id, slot in held.items()
+        if slot != INJURED_RESERVE_SLOT
+    }
+    return _moves(held, {**benched, **placements})
+
+
+async def plan_slot_moves(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    destinations: Mapping[int, int],
+) -> tuple[LineupMove, ...]:
+    """What moving each of these players to his slot would send, against the
+    roster now.
+
+    `destinations` names each player to move against the slot he is to hold,
+    injured reserve and the bench among them. Nobody else moves, and a player
+    already in his slot is left out. Nothing is checked for legality: ESPN
+    refuses what it does not allow.
+    """
+    held = await _held_slots(http, season=season, league_id=league_id, team_id=team_id)
+    return _moves(held, destinations)
+
+
+async def _held_slots(
+    http: EspnHttpClient, *, season: int, league_id: int, team_id: int
+) -> dict[int, int]:
+    """Each rostered player against the slot he holds, read fresh: a move names
+    the slot its player leaves, and a stale reading describes a lineup that has
+    since moved."""
     roster = await read_roster(
         http,
         season=season,
@@ -232,25 +273,23 @@ async def plan_lineup_change(
         team_id=team_id,
         max_age=BEFORE_WRITE_MAX_AGE,
     )
-    held = {entry.player.player_id: entry.lineup_slot_id for entry in roster.entries}
-    unrostered = sorted(set(placements) - set(held))
+    return {entry.player.player_id: entry.lineup_slot_id for entry in roster.entries}
+
+
+def _moves(
+    held: Mapping[int, int], destinations: Mapping[int, int]
+) -> tuple[LineupMove, ...]:
+    """Each player sent from the slot he holds to his destination. ESPN weighs
+    one transaction's items together rather than in turn, so they keep the
+    order given."""
+    unrostered = sorted(set(destinations) - set(held))
     if unrostered:
         raise ValueError(f"not on this roster: {unrostered}")
-    reserved = sorted(
-        player_id for player_id in placements if held[player_id] == INJURED_RESERVE_SLOT
+    return tuple(
+        LineupMove(player_id=player_id, from_slot_id=held[player_id], to_slot_id=slot)
+        for player_id, slot in destinations.items()
+        if held[player_id] != slot
     )
-    if reserved:
-        raise ValueError(f"on injured reserve: {reserved}")
-    moves = [
-        LineupMove(player_id=player_id, from_slot_id=from_slot, to_slot_id=to_slot)
-        for player_id, from_slot in held.items()
-        if from_slot != INJURED_RESERVE_SLOT
-        and (to_slot := placements.get(player_id, BENCH_SLOT)) != from_slot
-    ]
-    # Whoever leaves a seat goes ahead of whoever takes one, so a swap never
-    # reads as two players in a slot that holds one.
-    moves.sort(key=lambda move: (move.to_slot_id != BENCH_SLOT, move.player_id))
-    return tuple(moves)
 
 
 async def _post_transaction(

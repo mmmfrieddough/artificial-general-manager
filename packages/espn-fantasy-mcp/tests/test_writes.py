@@ -235,7 +235,7 @@ async def test_a_disabled_installation_does_not_even_read() -> None:
 @pytest.mark.anyio
 async def test_a_dry_run_reports_the_change_it_would_have_sent() -> None:
     assert await set_lineup(read_only, "dry_run") == LineupWrite(
-        outcome="not_submitted", moves=(BENCHED, STARTED), reason="dry_run"
+        outcome="not_submitted", moves=(STARTED, BENCHED), reason="dry_run"
     )
 
 
@@ -253,7 +253,7 @@ async def test_an_accepted_change_carries_what_espn_filed_it_under() -> None:
     )
 
     assert accepted == LineupWrite(
-        outcome="accepted", moves=(BENCHED, STARTED), transaction_id=FILED["id"]
+        outcome="accepted", moves=(STARTED, BENCHED), transaction_id=FILED["id"]
     )
 
 
@@ -276,7 +276,7 @@ async def test_a_refusal_carries_espn_s_own_words_where_it_cannot_name_the_type(
 
     assert refused == LineupWrite(
         outcome="refused",
-        moves=(BENCHED, STARTED),
+        moves=(STARTED, BENCHED),
         reason=LineupWriteRefusal.UNCLASSIFIED,
         detail="Player is locked.",
     )
@@ -290,7 +290,7 @@ async def test_a_change_that_never_got_an_answer_is_not_reported_as_failed() -> 
         raise httpx.ReadTimeout("gave up waiting")
 
     assert await set_lineup(handler, "enabled") == LineupWrite(
-        outcome="unacknowledged", moves=(BENCHED, STARTED)
+        outcome="unacknowledged", moves=(STARTED, BENCHED)
     )
 
 
