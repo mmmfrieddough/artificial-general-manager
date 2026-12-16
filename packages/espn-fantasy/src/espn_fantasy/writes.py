@@ -162,6 +162,11 @@ class LineupWriteRefusal(StrEnum):
     SLOT_FULL = auto()
     """More players in a slot than the league seats there."""
 
+    OVER_POSITION_LIMIT = auto()
+    """The roster holds more players of a position than the league allows,
+    which ESPN refuses any lineup change for until drops there, or a move into
+    injured reserve, bring it back within."""
+
     NOT_TEAM_OWNER = auto()
     NOT_FOUND = auto()
     UNCLASSIFIED = auto()
@@ -172,6 +177,7 @@ class LineupWriteRefusal(StrEnum):
 _LINEUP_REFUSAL_BY_TYPE = {
     "TRAN_ROSTER_SLOT_LIMIT_EXCEEDED": LineupWriteRefusal.SLOT_FULL,
     "TRAN_ROSTER_SLOT_LIMIT_EXCEEDED_LM": LineupWriteRefusal.SLOT_FULL,
+    "TRAN_ROSTER_POSITION_LIMIT_EXCEEDED": LineupWriteRefusal.OVER_POSITION_LIMIT,
     "AUTH_UNAUTHORIZED_FOR_TEAM": LineupWriteRefusal.NOT_TEAM_OWNER,
     "GENERAL_NOT_FOUND": LineupWriteRefusal.NOT_FOUND,
 }
@@ -349,9 +355,10 @@ class TradeWriteRefusal(StrEnum):
     """Why a trade write did not land."""
 
     ROSTER_LIMIT = auto()
-    """More players of a position than the league rosters. The receiving side
-    is the one that breaches it, so this answers an acceptance as readily as an
-    offer."""
+    """More players of a position than the league allows on the roster a side
+    would be left with, counted over the whole roster: the proposer's when it
+    offers and the accepter's when it accepts, so a side already over a limit
+    is refused a trade at any position."""
 
     NOT_TEAM_OWNER = auto()
     NOT_FOUND = auto()
@@ -613,6 +620,11 @@ class AcquisitionWriteRefusal(StrEnum):
 
     OVER_BUDGET = auto()
     BELOW_MINIMUM_BID = auto()
+    OVER_POSITION_LIMIT = auto()
+    """More players of a position than the league allows on the roster this
+    would leave, refused when filed. A drop at that position in the same move
+    clears it."""
+
     NOT_TEAM_OWNER = auto()
     NOT_FOUND = auto()
     UNCLASSIFIED = auto()
@@ -624,6 +636,7 @@ _ACQUISITION_REFUSAL_BY_TYPE = {
     "TRAN_PLAYER_NOT_WAIVERS": AcquisitionWriteRefusal.NOT_ON_WAIVERS,
     "TRAN_ACQUISITION_BUDGET_EXCEEDED": AcquisitionWriteRefusal.OVER_BUDGET,
     "TRAN_ACQUISITION_BUDGET_MINIMUM": AcquisitionWriteRefusal.BELOW_MINIMUM_BID,
+    "TRAN_ROSTER_POSITION_LIMIT_EXCEEDED": AcquisitionWriteRefusal.OVER_POSITION_LIMIT,
     "AUTH_UNAUTHORIZED_FOR_TEAM": AcquisitionWriteRefusal.NOT_TEAM_OWNER,
     "GENERAL_NOT_FOUND": AcquisitionWriteRefusal.NOT_FOUND,
 }

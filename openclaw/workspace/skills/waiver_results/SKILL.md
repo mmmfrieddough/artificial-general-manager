@@ -16,7 +16,7 @@ A run's results wake nothing, so this check is how the team learns what the run 
 
 3. For each need and pickup, find who came in, who was lost and why, and which fallback ran.
 
-4. Carry out the follow-ups the approvals cover, in this order: an outright add the plan put after the run in place of a claim, and a free agent for a need that came up empty, found by running `fantasy_find_week_targets` afresh, each where the league opens a free-agent window after a run and the player is still there; the injured reserve move once a stash has landed; any placeholder add; any pending claim re-pointed to drop the placeholder. The lineup is the lineup checks' to set.
+4. Carry out the follow-ups the approvals cover, in this order: an outright add the plan put after the run in place of a claim, and a free agent for a need that came up empty, found by running `fantasy_find_week_targets` afresh, each where the league opens a free-agent window after a run and the player is still there; the injured reserve move once a stash has landed; any placeholder add; any pending claim re-pointed to drop the placeholder. An add at a position you hold the league's limit of has to drop a player of that position, so check each pair with `fantasy_validate_transaction` first. The lineup is the lineup checks' to set.
 
 5. Remove each approval once it is spent, or once its condition can no longer happen.
 

@@ -71,6 +71,29 @@ def test_the_empty_seats_are_the_ones_that_score() -> None:
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_roster_over_a_limit_is_refused_every_change_that_moves_somebody() -> None:
+    # Three runners outside injured reserve and one in it. At a limit of three
+    # the one in reserve is not counted and the swap stands; at two the roster
+    # is over.
+    swap = [*CURRENT[:2], {"slot": "FLEX", "player_id": 104}]
+
+    within = check(swap, league_body(position_limits={"2": 3}))
+    over = check(swap, league_body(position_limits={"2": 2}))
+
+    assert within["legal"]
+    assert over["problems"] == [
+        {
+            "fault": "over_position_limit",
+            "player_id": None,
+            "name": None,
+            "position": "RB",
+            "pro_team": None,
+            "slot": None,
+        }
+    ]
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_player_whose_game_has_started_cannot_be_moved() -> None:
     # The kickoff comes from the NFL schedule this tool reads; no agent-facing
     # read publishes one, so a check fed from the agent's own reads could only

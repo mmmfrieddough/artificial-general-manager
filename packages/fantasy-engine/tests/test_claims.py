@@ -9,10 +9,13 @@ word about either.
 from collections.abc import Sequence
 
 import pytest
+from fantasy_engine import Position
 from fantasy_engine.claims import (
     BenchPickup,
     ClaimLine,
+    LeftOut,
     LineupNeed,
+    PositionLimits,
     Step,
     plan_claims,
 )
@@ -151,3 +154,71 @@ def test_a_pickup_past_the_drops_also_claims_into_a_free_place() -> None:
     # Where the tight end lands and the runner does not, the runner's free
     # place is still there for the pickup.
     assert pairs(planned.lines)[-2:] == [(WIDE, KEEPER), (WIDE, None)]
+
+
+def test_a_pickup_at_a_full_position_gives_up_a_player_there() -> None:
+    # ESPN refuses the claim dropping anyone else, so the receiver kept for it
+    # is out of the drops the next pickup rolls through.
+    limits = PositionLimits(
+        positions={WIDE: Position.WR, BACKUP: Position.WR, DEEP: Position.RB},
+        held={Position.WR: 3},
+        limits={Position.WR: 3},
+    )
+
+    planned = plan_claims(
+        [],
+        [BENCH_WIDE, BENCH_DEEP],
+        drops=(KEEPER, SPARE, BACKUP),
+        cap=20,
+        position_limits=limits,
+    )
+
+    assert pairs(planned.lines) == [(WIDE, BACKUP), (DEEP, KEEPER)]
+
+
+def test_a_claim_the_room_fits_alone_does_not_count_on_room_an_earlier_one_took() -> (
+    None
+):
+    limits = PositionLimits(
+        positions={WIDE: Position.WR, DEEP: Position.WR, BACKUP: Position.WR},
+        held={Position.WR: 2},
+        limits={Position.WR: 3},
+    )
+
+    planned = plan_claims(
+        [],
+        [BENCH_WIDE, BENCH_DEEP],
+        drops=(KEEPER, SPARE, BACKUP),
+        cap=20,
+        position_limits=limits,
+    )
+
+    assert pairs(planned.lines) == [(WIDE, KEEPER), (DEEP, BACKUP)]
+
+
+def test_a_fallback_at_another_full_position_is_left_out_and_named() -> None:
+    # The need's drop is a runner, which clears no receiver's place.
+    limits = PositionLimits(
+        positions={RUNNER_UP: Position.WR, KEEPER: Position.RB},
+        held={Position.WR: 2},
+        limits={Position.WR: 2},
+    )
+
+    planned = plan_claims([TE], [], drops=DROPS, cap=20, position_limits=limits)
+
+    assert pairs(planned.lines) == [(STAR, KEEPER), (DEPTH, KEEPER)]
+    assert planned.left_out == (LeftOut("TE", RUNNER_UP, Position.WR),)
+
+
+def test_a_roster_over_a_limit_files_only_claims_that_drop_there() -> None:
+    limits = PositionLimits(
+        positions={KEEPER: Position.RB, SPARE: Position.RB, WIDE: Position.WR},
+        held={Position.RB: 3},
+        limits={Position.RB: 2},
+    )
+
+    planned = plan_claims(
+        [], [BENCH_WIDE], drops=(BACKUP, KEEPER), cap=20, position_limits=limits
+    )
+
+    assert pairs(planned.lines) == [(WIDE, KEEPER)]

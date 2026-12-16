@@ -14,11 +14,11 @@ import anyio
 import league_fixture
 import pytest
 from fantasy_tools_mcp import build_server
-from league_fixture import LATE_TEAM, connection, install, player
+from league_fixture import LATE_TEAM, connection, install, league_body, player
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 
-LOCKED_QUARTERBACK, RUNNER, FLEX_RUNNER = 101, 102, 103
+LOCKED_QUARTERBACK, RUNNER, FLEX_RUNNER, BENCH_RUNNER = 101, 102, 103, 104
 BENCH_RECEIVER, RESERVE_RUNNER = 105, 106
 RIVAL_RECEIVER = 204
 FREE_RUNNER = 302
@@ -53,8 +53,8 @@ def upgrade_available(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def call(tool: str, **arguments: Any) -> Any:
-    result = anyio.run(build_server(connection()).call_tool, tool, arguments)
+def call(tool: str, league: dict[str, Any] | None = None, **arguments: Any) -> Any:
+    result = anyio.run(build_server(connection(league)).call_tool, tool, arguments)
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content
@@ -89,6 +89,35 @@ def test_dropping_the_player_on_injured_reserve_frees_no_place() -> None:
 
     assert checked["open_spots_after"] == -1
     assert not checked["legal"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_add_at_a_position_held_to_its_limit_needs_a_drop_there() -> None:
+    # Three runners outside injured reserve against a limit of three. Counting
+    # the one in reserve, the roster is already over and the runner-for-runner
+    # pair reads as refused too.
+    limited = league_body(position_limits={"2": 3})
+
+    for_receiver = call(
+        "fantasy_validate_transaction",
+        limited,
+        add=[FREE_RUNNER],
+        drop=[BENCH_RECEIVER],
+    )
+    for_runner = call(
+        "fantasy_validate_transaction", limited, add=[FREE_RUNNER], drop=[BENCH_RUNNER]
+    )
+
+    assert for_receiver["problems"] == [
+        {
+            "fault": "over_position_limit",
+            "player_id": None,
+            "name": None,
+            "position": "RB",
+            "pro_team": None,
+        }
+    ]
+    assert for_runner["legal"]
 
 
 @pytest.mark.usefixtures("configured")

@@ -2,9 +2,9 @@
 
 A lineup change is legal when every player it moves lands in a slot ESPN
 lists him as eligible for, no slot holds more players than the league seats
-there, and nobody who has locked is moved. Each of those is a fact the caller
-supplies, and a slot id is matched against the league's and never read as
-anything else.
+there, nobody who has locked is moved, and the roster holds no position over
+the league's limit. Each of those is a fact the caller supplies, and a slot id
+is matched against the league's and never read as anything else.
 """
 
 from collections import Counter
@@ -21,6 +21,7 @@ from .locks import (
     binding_deadline,
     player_locks,
 )
+from .position import Position
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,10 @@ class LineupFault(StrEnum):
     LOCKED = auto()
     """Moved after locking, out of his slot or into one."""
 
+    OVER_POSITION_LIMIT = auto()
+    """The roster holds more players of a position than the league allows, and
+    ESPN refuses it every lineup change until a roster move clears that."""
+
 
 @dataclass(frozen=True, slots=True)
 class LineupProblem:
@@ -76,6 +81,9 @@ class LineupProblem:
     """The slot the placement named. For a locked player it is the starting
     slot the proposal puts him in, and nothing where it leaves him out of
     the started slots."""
+
+    position: Position | None = None
+    """The position over its limit, and nothing under any other fault."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +129,7 @@ def validate_lineup_change(
     *,
     starting_slots: Mapping[int, int],
     now: datetime,
+    over_limit: Sequence[Position] = (),
 ) -> LineupValidation:
     """Whether the roster can be set to `placements` from where it stands.
 
@@ -128,7 +137,8 @@ def validate_lineup_change(
     proposed lineup: every started player and his slot. A rostered player it
     leaves out is not started. The moves are what it changes, and their
     deadline is the earliest lock among the players moved rather than among
-    the whole roster.
+    the whole roster. `over_limit` is each position the roster holds over the
+    league's limit, which faults any change that moves somebody.
 
     `now` is compared against the kickoffs directly, so all of them are aware
     or all are naive.
@@ -181,6 +191,13 @@ def validate_lineup_change(
         for move in moves
         if locks[move.player_id].state is LockState.LOCKED
     )
+    if moves:
+        problems.extend(
+            LineupProblem(
+                LineupFault.OVER_POSITION_LIMIT, None, None, position=position
+            )
+            for position in over_limit
+        )
     return LineupValidation(
         legal=not problems,
         problems=tuple(problems),
