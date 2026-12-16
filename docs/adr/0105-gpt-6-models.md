@@ -1,7 +1,7 @@
 # ADR 0105: The agent runs on GPT-6.1 Sol, and GPT-6 Luna writes the compaction summary
 
 **Status:** Accepted; amends ADR 0017 on which GPT model runs and ADR 0087 on
-which model writes the summary
+which model writes the summary; model choice amended by ADR 0134
 **Date:** October 17, 2026
 **Evidence:** turns and compactions in the test league against `openclaw`
 2026.9.6 on the ChatGPT subscription route
