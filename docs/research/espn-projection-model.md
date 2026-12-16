@@ -563,6 +563,21 @@ for no change (T1 -0.193, 7 of 8 weeks) and by 0.424 to kickoff against 0.694
 (T1 -0.175, 6 of 7); D/ST, whose points allowed include the opposing kicker's,
 by 0.306 post-game against 0.311 without the kicker rules.
 
+**Observed, December 15.** The reading of the history took the clubs' typed
+levels as reviewed only once a pass was seen typing one afresh, which the review
+does not always do, so in a week whose review typed none every club read as
+still owing it until the next week's games. Over one installation's history from
+week 4 to week 14, one full pass a week moved 13 to 29 defences off the common
+rescaling, and no other full pass moved more than five. That pass typed a club
+level afresh in weeks 5, 7, 10, 11, and 13; in weeks 6, 8, and 12 only earlier
+passes did, on the Friday or the Sunday, and only week 6's included a full pass;
+in weeks 4, 9, and 14 no pass did. In no week did a level change after it for a
+club the changing pass did not take in. The review therefore shows in the
+defences, and the reading now takes the clubs' levels as reviewed at the pass
+that moves them, as well as at an earlier full pass seen typing one afresh, so
+that a level typed before the review is not expected again. Week 14's review
+came with Monday night's game on Tuesday, December 15, at 9:39 AM EST.
+
 ## 10. The backup promotion rebuilt on the model
 
 **Method.** `espn-backup-promotion.md` estimates, with fitted points

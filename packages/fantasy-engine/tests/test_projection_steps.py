@@ -185,6 +185,28 @@ def test_each_step_lands_with_the_pass_that_carries_it() -> None:
     assert after_all.last_kicker_rerating == rating.start
 
 
+def test_a_review_that_types_no_club_level_afresh_still_reviews_the_levels() -> None:
+    over = KICKOFF + OVER
+    intake = Pass(over + 3600.0, over + 3700.0)
+    review = Pass(over + 7200.0, over + 7300.0)
+    d = {c: 0.1 * (c % 7) - 0.3 for c in CLUBS}
+    rated = {c: 0.01 * c for c in CLUBS}
+    after_intake = inputs(LEVELS, d, rated)
+    # Every club's level as it was, the defences' numbers moved.
+    after_review = inputs(LEVELS, {c: v + 0.1 * (c % 2) for c, v in d.items()}, rated)
+    states = {
+        intake.start - BEFORE: inputs(LEVELS, d, ZERO),
+        intake.end + SETTLED: after_intake,
+        review.start - BEFORE: after_intake,
+    }
+
+    def at(t: float) -> Inputs | None:
+        return states.get(t, after_review)
+
+    found = steps(season(), WEEK, review.end + 600.0, [intake, review], at)
+    assert found.pending[1] == Pending(False, False, False, False)
+
+
 def test_a_club_taken_in_after_the_weeks_review_is_reviewed_as_it_is_taken_in() -> None:
     over = KICKOFF + OVER
     intake = Pass(over + 3600.0, over + 3700.0)

@@ -294,6 +294,10 @@ _gateway kind subject:
                 "originatingTo": os.environ["AGM_OWNER_TELEGRAM_ID"],
                 "idempotencyKey": key,
             })
+            # A session command starts no turn, so nothing answers it.
+            if sys.argv[1].split()[:1] in (["/new"], ["/reset"]):
+                print("(a fresh conversation)")
+                return
             # A message sent while a turn runs is answered by that turn or a later
             # one, not under the run id chat.send returns, so the reply is followed
             # from the message itself, which the transcript keys by ours.
