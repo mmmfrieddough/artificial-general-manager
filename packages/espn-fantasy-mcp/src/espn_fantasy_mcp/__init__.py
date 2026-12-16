@@ -282,8 +282,8 @@ def _lineup_rules(roster: RosterStructure) -> LineupRules:
             if count
         },
         position_limits={
-            _position(position): limit
-            for position, limit in roster.position_limits.items()
+            name: roster.position_limits.get(position)
+            for position, name in POSITION_NAMES.items()
         },
         lineup_lock=roster.lineup_lock,
         roster_lock=roster.roster_lock,
@@ -1953,8 +1953,8 @@ def build_server(
         ranking, `points` is not per unit.
 
         `lineup.slots` omits a slot the league does not field. Only `QB` and
-        `OP` start a quarterback; `FLEX` takes none. A slot, position, or
-        category shown as `slot 22` or `stat 240` is undecoded and unknown.
+        `OP` start a quarterback; `FLEX` takes none. A slot or category shown
+        as `slot 22` or `stat 240` is undecoded and unknown.
 
         `acquisition.acquisition_type` alone says whether the league runs
         waivers: the budget and minimum bid stay filled even where
