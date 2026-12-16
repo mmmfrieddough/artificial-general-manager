@@ -160,7 +160,7 @@ class Pending:
 
 @dataclass(frozen=True, slots=True)
 class Played:
-    """The league's games and results as of the moment predicted from.
+    """The league's games and results as of `now`.
 
     `last_intake`, `last_rerating` and `last_kicker_rerating` are when the
     last pass that took games in, the last one that re-rated the defences and

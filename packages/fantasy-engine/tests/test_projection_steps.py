@@ -180,6 +180,10 @@ def test_each_step_lands_with_the_pass_that_carries_it() -> None:
     assert after_shares.pending[1] == Pending(False, True, True, True)
     assert after_rates.pending[1] == Pending(False, False, True, True)
     assert after_all.pending[1] == Pending(False, False, False, False)
+    # A pass under way at the moment asked about is read from before it.
+    assert before_any.at == share_only.start - 60.0
+    assert after_shares.at == rating.start - BEFORE
+    assert after_all.at == review.end + 600.0
     assert after_rates.last_intake == rating.start
     assert after_rates.last_rerating == rating.start
     assert after_all.last_kicker_rerating == rating.start

@@ -70,6 +70,10 @@ class Pass:
 class Steps:
     """What a moment's lines hold of the played week's games."""
 
+    at: float
+    """The moment: `now`, or just before a pass not yet settled then, which may
+    still be writing its lines."""
+
     pending: dict[int, Pending | None]
     """By club whose game is over, the steps still to come, or nothing where
     the history cannot tell."""
@@ -254,6 +258,7 @@ def steps(
                     typed_defence=not defence_reviews,
                 )
     return Steps(
+        at=min([now, *(p.start - BEFORE for p in passes if p not in done)]),
         pending=pending,
         held=held,
         last_intake=done[-1].start if done else None,
