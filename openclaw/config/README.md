@@ -521,22 +521,30 @@ is what stays identical across servers whether or not one has tools yet.
 
 ## The route's context budget
 
-The model entry carries one budget field: `contextTokens` is 272,000, the
-active budget the runtime plans against, and so what sets the compaction
-threshold. The release's catalog supplies the rest of the model's definition:
-its 1,050,000-token native window, that it reasons, which efforts it accepts,
-that it takes images, and its output limit. A turn records the thinking level it
-ran at in the session trajectory, which is where to confirm that
-`thinkingDefault` still reaches the model.
+The model entry carries the model's definition as well as its budget, because
+the pinned release's catalog does not list `gpt-6.3-astra`. `contextTokens` is
+272,000, the active budget the runtime plans against, and so what sets the
+compaction threshold. The rest is the definition later releases ship for the
+model, less the compat flags the release takes only from its catalog. A release
+whose own catalog lists the model makes everything but `contextTokens` a
+restatement to remove. A turn records the thinking level it ran at in the
+session trajectory, which is where to confirm that `thinkingDefault` still
+reaches the model.
 
-Without the field the budget comes from the catalog as well, and on the
-subscription route the release plans against 500,000, which it calls an
-estimate for when nothing more specific is known.
+The model never caches the Responses `instructions` field, so its system prompt
+is read from cache only when the release sends it as an input item instead, and
+only the release's catalog decides that: a `cachesInstructions` in this entry
+does not reach the request. OpenClaw's remote model catalog supplies it, which
+the release fetches after it starts, applies within seconds, and keeps for
+later starts. Until then, or for six hours after a first fetch that fails,
+every model call re-reads the whole system prompt uncached. Without the
+definition the release treats the model as one that does not reason and sends
+that prompt as a `system` message, which the route refuses with `System
+messages are not allowed`, so every turn fails.
 
-**272,000 is a documented figure, not a measured one.** It is the active budget
-OpenClaw documents for these models. Nothing has read what a ChatGPT
-subscription actually exposes, because that needs a turn through an
-authenticated route, and this is the value that reading revises.
+**272,000 is the route's own figure for this model.** The subscription route's
+model list, which the release reads to build the model, gives `gpt-6.3-astra` a
+272,000-token context window.
 
 Verify an edit by reading the tools the provider was actually sent. Which record
 depends on what the edit changed. Whether a tool is present or absent is

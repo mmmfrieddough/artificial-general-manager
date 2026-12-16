@@ -118,7 +118,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0102](0102-espn-cookies-outside-the-transcript.md) | The owner's ESPN cookies are installed before their message's turn and masked before any transcript write | Accepted |
 | [0103](0103-inactives-wake-nothing.md) | Game-day inactives wake nothing; the weekly report does | Accepted |
 | [0104](0104-polling-interval-paces-a-repeated-request.md) | ESPN's polling interval paces a repeated request, not the next page | Accepted |
-| [0105](0105-gpt-6-models.md) | The agent runs on GPT-6.1 Sol, and GPT-6 Luna writes the compaction summary | Accepted |
+| [0105](0105-gpt-6-models.md) | The agent runs on GPT-6.1 Sol, and GPT-6 Luna writes the compaction summary | Accepted; amended by ADR 0134 |
 | [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted; amended by ADR 0115 and ADR 0119 |
 | [0107](0107-weekly-roster-pass.md) | The weekly roster pass composes skills that also run alone, and its only state is the claims pending at ESPN | Accepted; amended by ADR 0124 |
 | [0108](0108-reordering-approved-claims.md) | Reordering waiver claims the owner already approved needs no further approval | Superseded by ADR 0128 |
@@ -147,5 +147,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0131](0131-the-read-cache-keeps-no-record.md) | The read cache keeps no record of what it returned | Accepted |
 | [0132](0132-events-are-read-from-the-recorders-history.md) | Events are read from the recorder's history | Accepted; amends ADR 0006, ADR 0076, ADR 0114, and ADR 0127; supersedes ADR 0090 |
 | [0133](0133-follow-extended-stable-openclaw.md) | The pin follows OpenClaw's extended-stable release and moves to 2026.11.33, every deploy runs the release's state repair, and injections follow a running turn to keep their silence | Accepted; amends ADR 0053, ADR 0071, ADR 0072, ADR 0077, ADR 0078, and ADR 0080 |
+| [0134](0134-gpt-6-3-astra.md) | The agent runs on GPT-6.3 Astra | Accepted; amends ADR 0105 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
