@@ -167,17 +167,13 @@ def kick_off_in(monkeypatch: pytest.MonkeyPatch, delay: timedelta) -> None:
     monkeypatch.setattr(league_fixture, "AHEAD", datetime.now(UTC) + delay)
 
 
-def report_practice(tmp_path: Path, player_id: int, practice: str, reason: str) -> None:
+def report_practice(
+    tmp_path: Path, player_id: int, practice: str, reason: str, game: str
+) -> None:
     """The late club files his last practice on the week's report, as the
-    recorder keeps it."""
+    recorder keeps it; only the final filing carries a game status."""
     filing = {
-        f"player-{player_id}": [
-            f"Player {player_id}",
-            "RB",
-            reason,
-            practice,
-            "Questionable",
-        ]
+        f"player-{player_id}": [f"Player {player_id}", "RB", reason, practice, game]
     }
     with closing(open_history_store(tmp_path / "history.sqlite3")) as history:
         now = datetime.now(UTC).timestamp()
@@ -197,27 +193,31 @@ def report_practice(tmp_path: Path, player_id: int, practice: str, reason: str) 
 def test_a_questionable_starter_counts_and_is_listed_in_doubt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Far enough ahead that no practice report is out.
+    kick_off_in(monkeypatch, timedelta(days=6))
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
 
     targets = call("fantasy_find_week_targets")
 
     (doubt,) = targets["doubts"]
-    # His club has no game before this one, so he missed nothing; the
-    # timing of the week's reports decides between the rates.
+    # His club has no game before this one, so he missed nothing.
     assert doubt["player_id"] == RUNNER
-    assert doubt["chance"] in (0.4, 0.18, 0.15)
+    assert doubt["chance"] == pytest.approx(0.4)
     assert doubt["basis"].startswith("questionable, played his club's last game")
     assert doubt["in_lineup"]
     assert RUNNER in seats(targets)
 
 
 @pytest.mark.parametrize(
-    ("practice", "reason", "chance"),
+    ("practice", "reason", "game", "chance"),
     [
-        ("Did Not Participate In Practice", "Hamstring", 0.45),
-        ("Did Not Participate In Practice", "Illness", 0.25),
-        ("Limited Participation in Practice", "Hamstring", 0.16),
-        ("Full Participation in Practice", "Hamstring", 0.05),
+        ("Did Not Participate In Practice", "Hamstring", "Questionable", 0.5),
+        ("Did Not Participate In Practice", "Illness", "Questionable", 0.18),
+        ("Did Not Participate In Practice", "Hamstring, Illness", "Questionable", 0.5),
+        ("Limited Participation in Practice", "Hamstring", "Questionable", 0.16),
+        ("Full Participation in Practice", "Hamstring", "Questionable", 0.05),
+        # The final filing has not been kept yet, so the line is midweek's.
+        ("Did Not Participate In Practice", "Hamstring", "", 0.21),
     ],
 )
 @pytest.mark.usefixtures("configured")
@@ -226,11 +226,12 @@ def test_a_questionable_starters_last_practice_on_the_final_report_sets_his_chan
     tmp_path: Path,
     practice: str,
     reason: str,
+    game: str,
     chance: float,
 ) -> None:
     kick_off_in(monkeypatch, timedelta(hours=3))
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
-    report_practice(tmp_path, RUNNER, practice, reason)
+    report_practice(tmp_path, RUNNER, practice, reason, game)
 
     (doubt,) = call("fantasy_find_week_targets")["doubts"]
 

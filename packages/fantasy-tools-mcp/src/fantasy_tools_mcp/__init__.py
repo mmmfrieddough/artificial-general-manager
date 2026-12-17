@@ -150,6 +150,7 @@ from fantasy_state import (
     SEASON_RUNS,
     SEASON_SEED,
     EspnPlayerStatus,
+    GameDesignation,
     Installation,
     NotConfigured,
     Overrides,
@@ -1482,9 +1483,9 @@ def _practice_lines(
     week: int,
     now: datetime,
 ) -> dict[int, PracticeLine]:
-    """Each player's last practice on the week's injury report as the recorder
-    kept it, for those it lists with one. Nothing where the record cannot be
-    read, and the chance then goes without it."""
+    """Each player's last practice on the week's final injury report as the
+    recorder kept it, for those it lists with one. Nothing where the record
+    cannot be read, and the chance then goes without it."""
     try:
         with closing(open_history(readonly=True)) as history:
             latest = history.latest_attempt()
@@ -1506,9 +1507,14 @@ def _practice_lines(
         if not found.matched:
             continue
         row = found.matched[0].row
+        # A filing before the final one carries no game status, and the rates
+        # were measured on the final line.
+        if row.designation in (GameDesignation.NONE, GameDesignation.UNKNOWN):
+            continue
         if (participation := _PRACTICE.get(row.participation)) is not None:
+            reason = (row.injury or "").split(",")[0]
             lines[player.player_id] = PracticeLine(
-                participation, illness="illness" in (row.injury or "").lower()
+                participation, illness="illness" in reason.lower()
             )
     return lines
 
@@ -3295,9 +3301,19 @@ def build_server(
         }
         now = datetime.now(UTC)
 
+        listed = {
+            candidate.player_id: candidate.projection for candidate in reads.players
+        }
+
         def withdrawn(player: Player) -> bool:
-            projection = player.pregame_projection(season=season, scoring_period=period)
-            return projection is None or not projection.points or projection.points <= 0
+            if player.player_id in listed:
+                points = listed[player.player_id]
+            else:
+                projection = player.pregame_projection(
+                    season=season, scoring_period=period
+                )
+                points = None if projection is None else projection.points
+            return not points or points <= 0
 
         questionable = [
             player
@@ -3321,6 +3337,9 @@ def build_server(
             missed = _missed_last_game(player, schedule, season=season, week=period)
             after_bye = _after_bye(player, schedule, week=period)
             pulled = withdrawn(player)
+            # Nobody can add a player ESPN does not project to start him.
+            if pulled and player.player_id not in listed:
+                return None
             first = _first_report_out(game.kickoff, now=now)
             report = _final_report_out(game.kickoff, now=now)
             reset = _reset_done(game.kickoff, now=now)
@@ -3383,9 +3402,11 @@ def build_server(
                 for player in pool
                 if not player.on_team_id
             ],
+            # One with no line is never seated, so holding him out decides nothing.
             plays={
                 player_id: chance < SIT_THRESHOLD
                 for player_id, (chance, _) in chances.items()
+                if not withdrawn(players[player_id])
             },
             starting_slots=reads.starting,
             now=now,
@@ -3433,11 +3454,12 @@ def build_server(
         `fallbacks` are his claim chain, each with the best total then; they
         assume every other target is had.
 
-        `doubts` lists the players who may sit and matter here, a starter of
-        yours whose line ESPN withdrew among them, each with his `chance` of
-        sitting and, as `basis`, the evidence it was worked from. One at 0.5 or
-        more is held out whatever ESPN tags him, and `in_lineup` is false for
-        one held out who would start if he played.
+        `doubts` lists the players who may sit and matter here: those the
+        lineup counts or would start if they played, and any starter of yours
+        in doubt whose line ESPN withdrew. Each carries his `chance` of sitting
+        and, as `basis`, the evidence it was worked from. One at 0.5 or more is
+        held out whatever ESPN tags him, and `in_lineup` says whether the
+        lineup counts him.
         """
         installation = read_installation()
         solve = await week_solve(installation)

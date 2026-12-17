@@ -54,6 +54,8 @@ def chance(
         ("OUT", BEFORE_FIRST_REPORT, {"missed": True}, 0.9),
         ("OUT", MIDWEEK, {"line_withdrawn": True}, 0.98),
         ("OUT", AFTER_REPORT, {}, None),
+        # A game early in the week has its final report before ESPN's pass.
+        ("OUT", {**AFTER_REPORT, "reset_done": False}, {"missed": True}, None),
         ("DOUBTFUL", MIDWEEK, {}, 0.75),
         ("DOUBTFUL", MIDWEEK, {"line_withdrawn": True}, 0.89),
         ("DOUBTFUL", AFTER_REPORT, {"position": Position.QB}, 0.98),
@@ -73,8 +75,9 @@ def chance(
             0.76,
         ),
         ("QUESTIONABLE", AFTER_REPORT, {"practice": LIMITED}, 0.16),
-        ("QUESTIONABLE", AFTER_REPORT, {"practice": SAT_OUT}, 0.45),
-        ("QUESTIONABLE", AFTER_REPORT, {"practice": SAT_OUT_ILL}, 0.25),
+        ("QUESTIONABLE", AFTER_REPORT, {"practice": SAT_OUT}, 0.5),
+        ("QUESTIONABLE", AFTER_REPORT, {"practice": SAT_OUT_ILL}, 0.18),
+        ("QUESTIONABLE", AFTER_REPORT, {"practice": SAT_OUT_ILL, "missed": True}, 0.75),
         ("QUESTIONABLE", AFTER_REPORT, {"practice": FULL, "missed": True}, 0.13),
         # With the practice line in hand, a bye adds nothing measurable.
         (
@@ -85,6 +88,10 @@ def chance(
         ),
         ("QUESTIONABLE", AFTER_REPORT, {}, 0.21),
         ("QUESTIONABLE", AFTER_REPORT, {"missed": True}, 0.34),
+        ("QUESTIONABLE", AFTER_REPORT, {"position": Position.QB}, 0.37),
+        ("QUESTIONABLE", AFTER_REPORT, {"position": Position.QB, "missed": True}, 0.61),
+        ("QUESTIONABLE", AFTER_REPORT, {"position": Position.K}, 0.28),
+        ("QUESTIONABLE", AFTER_REPORT, {"position": Position.K, "missed": True}, 0.59),
         (
             "QUESTIONABLE",
             AFTER_REPORT,
