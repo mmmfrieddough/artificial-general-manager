@@ -88,7 +88,7 @@ from .reads import (
     read_transactions,
 )
 from .rosters import Roster, RosterEntry
-from .stats import STAT_NAMES, stat_name
+from .stats import STAT_NAMES, stat_id, stat_name
 from .teams import (
     PlayoffSimulation,
     SimulationOdds,
@@ -266,6 +266,7 @@ __all__ = [
     "simulation_odds",
     "slot_name",
     "staged_credentials",
+    "stat_id",
     "stat_name",
     "trade_inbox",
     "trades_under_review",

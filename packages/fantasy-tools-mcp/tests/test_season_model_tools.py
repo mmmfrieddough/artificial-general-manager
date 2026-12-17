@@ -157,9 +157,6 @@ def test_a_scoring_category_or_position_espn_gives_no_such_name_is_refused() -> 
     assert "no scoring category is named 'Rushing Yard'" in refusal(
         scoring=[{"category": "Rushing Yard", "points": 1.0}]
     )
-    assert "'Punt Return Yards' names more than one" in refusal(
-        scoring=[{"category": "Punt Return Yards", "points": 1.0}]
-    )
     assert "no position is named 'RB1'" in refusal(
         scoring=[
             {"category": "Rushing Yards", "points": 1.0, "by_position": {"RB1": 2.0}}

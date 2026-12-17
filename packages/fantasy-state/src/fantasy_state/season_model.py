@@ -559,13 +559,10 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
     def projected(player: Player, week: int) -> float:
         if week == current:
             line = now_lines.get(player.player_id)
+        elif (read := later.get(player.player_id)) is not None:
+            line = read.pregame_projection(season=league.season, scoring_period=week)
         else:
-            read = later.get(player.player_id)
-            line = (
-                None
-                if read is None
-                else read.pregame_projection(season=league.season, scoring_period=week)
-            )
+            line = None
         return 0.0 if line is None else points(player, line.components)
 
     players = []

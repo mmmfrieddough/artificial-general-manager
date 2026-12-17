@@ -12,7 +12,7 @@ import logging
 import sqlite3
 import time
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -25,7 +25,6 @@ from espn_fantasy import (
     BENCH_SLOT,
     INJURED_RESERVE_SLOT,
     POSITION_NAMES,
-    STAT_NAMES,
     League,
     NflGame,
     NflSeasonSchedule,
@@ -50,6 +49,7 @@ from espn_fantasy import (
     read_transactions,
     resolutions,
     slot_name,
+    stat_id,
     waiver_claims,
 )
 from espn_fantasy.games_feed import open_site_client, read_games_played
@@ -2121,26 +2121,14 @@ def _points(
     )
 
 
-def _named_id(
-    names: Mapping[int, str], name: str, what: str, scored: Collection[int] = ()
-) -> int:
-    ids = [key for key, one in names.items() if one == name]
-    # ESPN gives two categories one name, and where the league scores one of
-    # them, that is the one its scoring shows by the name.
-    if len(ids) > 1:
-        ids = [key for key in ids if key in scored] or ids
-    if not ids:
-        raise ValueError(f"no {what} is named {name!r}")
-    if len(ids) > 1:
-        raise ValueError(f"{name!r} names more than one {what}")
-    return ids[0]
-
-
-def _scoring_rule(one: SetScoring, scored: Collection[int]) -> tuple[int, Rule]:
-    return _named_id(STAT_NAMES, one.category, "scoring category", scored), Rule(
+def _scoring_rule(one: SetScoring) -> tuple[int, Rule]:
+    positions = {name: position for position, name in POSITION_NAMES.items()}
+    if unknown := sorted(set(one.by_position or {}) - positions.keys()):
+        raise ValueError(f"no position is named {unknown[0]!r}")
+    return stat_id(one.category), Rule(
         points=one.points,
         overrides={
-            _named_id(POSITION_NAMES, position, "position"): points
+            positions[position]: points
             for position, points in (one.by_position or {}).items()
         },
     )
@@ -4096,8 +4084,6 @@ def build_server(
         def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
             return every_week if named is None else named
 
-        scored = {rule.stat_id for rule in league.scoring_rules}
-
         def overrides_of(scenario: SetValues) -> Overrides:
             return Overrides(
                 trades=tuple(
@@ -4112,7 +4098,7 @@ def build_server(
                 ),
                 vetoed=frozenset(scenario.vetoed or ()),
                 scoring=dict(
-                    _scoring_rule(one, scored)
+                    _scoring_rule(one)
                     for one in _once(
                         ((one.category, one) for one in scenario.scoring or ()),
                         "a scoring rule for category",
@@ -4176,19 +4162,7 @@ def build_server(
         }
         joining_ids = sorted({player_id for player_id, _ in joining})
 
-        async def joining_now() -> tuple[Player, ...]:
-            if not joining_ids:
-                return ()
-            read = await read_players(
-                espn,
-                season=installation.season,
-                league_id=installation.league_id,
-                scoring_period=current,
-                player_ids=joining_ids,
-            )
-            return read.players
-
-        figures, joined = await asyncio.gather(
+        figures, joining_reads = await asyncio.gather(
             read_season_projections(
                 espn,
                 season=installation.season,
@@ -4202,8 +4176,11 @@ def build_server(
                     *joining_ids,
                 ],
             ),
-            joining_now(),
+            weekly_projections(
+                installation, [current] if joining_ids else [], joining_ids
+            ),
         )
+        joined = tuple(player for read in joining_reads for player in read.players)
         now = datetime.now(UTC)
         # Only a player set to play scores a week ESPN pulled from him.
         playing = {
