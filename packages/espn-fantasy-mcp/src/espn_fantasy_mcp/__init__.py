@@ -1508,7 +1508,7 @@ def build_server(
     espn = connect()
     public: list[EspnHttpClient] = []
     kept = Recent()
-    chain = Chain()
+    chains: dict[int, Chain] = {}
     # The coming projections as of a read of the history, by season, figured
     # once for every caller until the next read.
     figuring: dict[int, tuple[float, asyncio.Task[Coming | None]]] = {}
@@ -1525,7 +1525,7 @@ def build_server(
                     nfl=nfl,
                     now=now,
                     kept=kept,
-                    chain=chain,
+                    chain=chains.setdefault(season, Chain()),
                 )
         except (OSError, UnknownSchema, sqlite3.Error, EspnTransportError):
             return None

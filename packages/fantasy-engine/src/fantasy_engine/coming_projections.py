@@ -10,12 +10,6 @@ from .projection_steps import OVER, Change, Ratings, full_passes, steps
 from .projection_update import Game, Passing, Pending, Played, Stats, predicted_inputs
 
 
-def readable(season: Season, week: int) -> bool:
-    """Whether enough weeks follow `week` to read ESPN's inputs from their
-    lines."""
-    return season.last_week - week >= LATER_WEEKS
-
-
 @dataclass(frozen=True, slots=True)
 class Coming:
     week: int
@@ -55,7 +49,7 @@ def coming_lines(
     time; `kept` holds what `steps` inverted at each earlier moment of each
     played week, and `chain` what the chain carried, between calls."""
     weeks = range(week + 1, season.last_week + 1)
-    read = readable(season, week)
+    read = len(weeks) >= LATER_WEEKS
     passes = full_passes(rewrites, season)
 
     def inverted(at: float) -> Inversion | None:

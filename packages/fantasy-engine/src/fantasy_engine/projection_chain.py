@@ -9,6 +9,7 @@ weeks that remain."""
 import collections
 import copy
 import itertools
+import math
 import statistics
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -24,7 +25,7 @@ from .projection_model import (
     clean_rows,
     invert,
 )
-from .projection_steps import BEFORE, OVER, SETTLED, Pass, Ratings
+from .projection_steps import BEFORE, GAP, OVER, SETTLED, Pass, Ratings
 from .projection_update import Game, _league_drives, _on_grid, _wmean
 
 LATER_WEEKS = 4
@@ -147,11 +148,14 @@ def anchored(found: Inversion, sheet: Sheet) -> Touchdowns:
     """The touchdown inputs of a read that pins them, with each club's drive
     table checked against its multiplier: one a whole drive weight off the
     public counts marks the game ESPN counted a drive differently."""
-    by_club: dict[int, tuple[float, float]] = {}
+    # A club's starter has the most weeks, and a unit with fewer than the TD
+    # fit needs has its level and multiplier from its own few rows.
+    fit: dict[int, tuple[int, float, float]] = {}
     for (c, _), unit in found["units"].items():
-        level, m = unit.get("a"), unit.get("m")
-        if level is not None and m is not None and unit.get("weeks_fit", 0) >= 1:
-            by_club.setdefault(c, (level, m))
+        level, m, weeks = unit.get("a"), unit.get("m"), unit["weeks_fit"]
+        if level is not None and m is not None and weeks > fit.get(c, (0,))[0]:
+            fit[c] = (weeks, level, m)
+    by_club = {c: (level, m) for c, (_, level, m) in fit.items()}
     clubs: dict[int, Club] = {}
     for c, games in sheet.items():
         drives = [float(g.drives) for g in games]
@@ -760,7 +764,10 @@ def _ratings(found: Inversion) -> Ratings:
 class Linked:
     """The touchdown inputs carried from the anchor through each full pass
     since, a link at the moments just before and just after each, and the
-    rest of the inputs read from the lines with them."""
+    rest of the inputs read from the lines with them. A link is kept between
+    calls only once it can no longer change: its pass can grow no further,
+    and `games` holds every game the pass took in, a summary missing now
+    perhaps there next call."""
 
     def __init__(
         self,
@@ -778,6 +785,15 @@ class Linked:
         self.anchor = anchor_at(season)
         if kept.anchored != self.anchor:
             kept.anchored, kept.links, kept.latest = self.anchor, {}, None
+        # When the first game `games` lacks is over.
+        self.whole_until = min(
+            (
+                kickoff + OVER
+                for (club, week), (_, _, kickoff) in season.game.items()
+                if week not in games.get(club, {})
+            ),
+            default=math.inf,
+        )
 
     def _weeks(self, t: float) -> range:
         """The weeks after the one played at `t`."""
@@ -787,32 +803,38 @@ class Linked:
         )
         return range(played + 1, self.season.last_week + 1)
 
-    def _sheet(self, t: float) -> Sheet | None:
-        """The games the last full pass settled by `t` took in."""
-        done = [p for p in self.passes if p.end + SETTLED <= t]
-        return None if not done else sheet_of(self.games, done[-1].start)
+    def _taken_at(self, t: float) -> float | None:
+        """When the last full pass settled by `t` started: it took in every
+        game over by then."""
+        done = [p.start for p in self.passes if p.end + SETTLED <= t]
+        return done[-1] if done else None
 
     def _start(self) -> tuple[float, Touchdowns, Inversion] | None:
-        if self.kept.latest is None and self.anchor is not None:
-            weeks = self._weeks(self.anchor)
-            lines = self.state_at(self.anchor, weeks)
-            found = None if lines is None else invert(self.season, lines, list(weeks))
-            sheet = self._sheet(self.anchor)
-            if found is not None and sheet is not None:
-                self.kept.latest = (self.anchor, anchored(found, sheet), found)
-                self.kept.links[self.anchor] = _ratings(found)
-        return self.kept.latest
+        if self.kept.latest is not None or self.anchor is None:
+            return self.kept.latest
+        weeks = self._weeks(self.anchor)
+        lines = self.state_at(self.anchor, weeks)
+        found = None if lines is None else invert(self.season, lines, list(weeks))
+        taken = self._taken_at(self.anchor)
+        if found is None or taken is None:
+            return None
+        start = (self.anchor, anchored(found, sheet_of(self.games, taken)), found)
+        if taken < self.whole_until:
+            self.kept.latest = start
+            self.kept.links[self.anchor] = _ratings(found)
+        return start
 
     def _step(
         self, prev: tuple[Touchdowns, Inversion], t: float
     ) -> tuple[Touchdowns, Inversion] | None:
         weeks = self._weeks(t)
         lines = self.state_at(t, weeks)
-        sheet = self._sheet(t)
-        if lines is None or sheet is None:
+        taken = self._taken_at(t)
+        if lines is None or taken is None:
             return None
         state = solve(
-            carry(prev[0], sheet), club_rows(clean_rows(self.season, lines, weeks)[0])
+            carry(prev[0], sheet_of(self.games, taken)),
+            club_rows(clean_rows(self.season, lines, weeks)[0]),
         )
         touchdowns = TouchdownInputs(
             {c: club.a for c, club in state.clubs.items()},
@@ -822,11 +844,12 @@ class Linked:
         found = invert(
             self.season, lines, list(weeks), touchdowns=touchdowns, previous=prev[1]
         )
-        return state, prev[1] if found is None else found
+        return None if found is None else (state, found)
 
     def inputs_at(self, t: float) -> Inversion | None:
         """The inputs at `t`: inverted from every later week before the
-        anchor, and carried by the chain after it."""
+        anchor, and carried by the chain after it. A link whose lines cannot
+        be read is passed over."""
         if self.anchor is None or t <= self.anchor:
             weeks = self._weeks(t)
             lines = self.state_at(t, weeks) if len(weeks) >= LATER_WEEKS else None
@@ -839,21 +862,29 @@ class Linked:
             # Only links are kept from before the latest, and a link is never
             # asked for there except through `ratings_at`.
             return None
+        keep = self.kept.latest is start
         bounds = sorted(
-            b
+            (b, final)
             for p in self.passes
             if p.start > self.anchor and p.end + SETTLED <= t
-            for b in (p.start - BEFORE, p.end + SETTLED)
+            for b, final in (
+                (p.start - BEFORE, True),
+                (p.end + SETTLED, p.end + GAP <= t),
+            )
             if at < b <= t
         )
-        for b in bounds:
+        for b, final in bounds:
             link = self._step((state, found), b)
             if link is None:
-                return None
+                continue
             state, found = link
-            self.kept.latest = (b, state, found)
-            self.kept.links[b] = _ratings(found)
-        if (bounds and bounds[-1] == t) or at == t:
+            at = b
+            taken = self._taken_at(b)
+            keep = keep and final and taken is not None and taken < self.whole_until
+            if keep:
+                self.kept.latest = (b, state, found)
+                self.kept.links[b] = _ratings(found)
+        if at == t:
             return found
         link = self._step((state, found), t)
         return None if link is None else link[1]
