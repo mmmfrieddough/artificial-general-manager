@@ -158,8 +158,8 @@ def test_a_questionable_starter_counts_and_is_listed_in_doubt(
     targets = call("fantasy_find_week_targets")
 
     (doubt,) = targets["doubts"]
-    # His club has no game before this one, so he missed nothing; the final
-    # report's timing decides between the rates.
+    # His club has no game before this one, so he missed nothing; the
+    # timing of the week's reports decides between the rates.
     assert doubt["player_id"] == RUNNER
     assert doubt["chance"] in (0.4, 0.18, 0.15)
     assert doubt["basis"].startswith("questionable, played his club's last game")

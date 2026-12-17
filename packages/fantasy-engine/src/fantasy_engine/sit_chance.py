@@ -4,8 +4,8 @@ The figures after a game's final injury report are the share of regulars who
 sat at each designation in the official reports of 2016 to 2025. Those before
 it for a Questionable tag or a missed game are the share who sat in 2026 at the
 tag ESPN showed, among players ESPN still projected, since one whose line ESPN
-has withdrawn sits far more often. Out and Doubtful keep earlier estimates,
-which their few such cases did not contradict.
+has withdrawn sits far more often. Those for Out and Doubtful are rough
+estimates, which the few such cases in 2026 did not contradict.
 """
 
 QUARTERBACK_EXTRA = 0.2
