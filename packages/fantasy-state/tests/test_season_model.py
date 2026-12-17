@@ -123,6 +123,23 @@ def test_a_settled_matchup_keeps_espn_s_verdict_and_a_past_one_its_points() -> N
     assert [fixture.period for fixture in season.to_play] == [3, 4]
 
 
+def test_a_matchup_from_before_the_league_began_is_no_game() -> None:
+    """ESPN leaves period 1 unscored in a league whose first week is 2, so the
+    other three settling is the whole regular season and fixes its seeds."""
+    on = schedule(
+        meeting(1),
+        meeting(2, home=90.0, away=80.0, winner="HOME"),
+        meeting(3, home=90.0, away=80.0, winner="HOME"),
+        meeting(4, home=90.0, away=80.0, winner="HOME"),
+    )
+    late = replace(reads(on=on), league=replace(league(), first_scoring_period=2))
+
+    season = season_stages(late).season
+
+    assert [result.period for result in season.played] == [2, 3, 4]
+    assert season.seeds is not None
+
+
 def test_the_current_week_is_read_from_the_rosters_alone() -> None:
     assert season_weeks(schedule(), current_week=WEEK) == (4, 5)
 
