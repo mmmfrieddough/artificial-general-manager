@@ -78,6 +78,11 @@ govern a claim submitted while an IR/IL slot is in play:
 The third row is the trap: activating a returning player before a pending claim
 processes consumes the roster space the claim needed, and the claim is lost.
 
+A player in the slot counts toward no position limit. Activating him counts him
+at his position again, and is refused where that would leave the position over
+its limit; moving an eligible player at a position over its limit into the slot
+brings it back within it.
+
 ## Interactions
 
 - Claim failures caused by IR/IL state appear in `MECH-WAIV`'s failure table and

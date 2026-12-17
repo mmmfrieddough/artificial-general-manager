@@ -60,7 +60,10 @@ stay on waivers and must be bid for again.
 
 A claim can fail for reasons that have nothing to do with priority: a roster
 gap that closed, a position limit, an ineligible player parked in an IR slot,
-or a pending trade already holding the slot. A failed claim leaves a
+or a pending trade already holding the slot. A claim that would
+leave a position over its limit is refused when it is filed, unless it drops a
+player of that position, and one that was legal then is checked again at the
+run. A failed claim leaves a
 blank entry in recent activity rather than an explanation. While an
 ineligible player is already parked in an IR slot, a claim is refused when it
 is filed; one filed before he became ineligible still
@@ -137,7 +140,9 @@ and proceed. Enforced at processing time: maximum roster size, position limits,
 IR-slot eligibility, and roster space already committed to a pending trade.
 
 Position limits apply to a player's **primary** position — the first listed —
-regardless of which slot the acquiring team intends.
+regardless of which slot the acquiring team intends. A
+player in an IR slot is not counted, and only a drop at the position in the
+same move clears a limit, for a free-agent add as for a claim.
 
 The Undroppable Players List blocks drops of listed players in all Standard
 leagues. ESPN sets it before the season on star potential, does not remove a
@@ -177,7 +182,7 @@ Reasons a claim does not process:
 | A competing offer was higher | Lost on bid |
 | The player named for the drop is no longer on the roster | Rule violation |
 | An ineligible (healthy) player occupies an IR/IL slot when the claim is filed | Rule violation, refused at filing |
-| The add would exceed a position limit | Rule violation |
+| The add would exceed a position limit | Rule violation, refused at filing; a claim that only became one after it was filed fails at the run as `FAILED_POSITIONLIMIT` |
 | A pending imbalanced trade holds the needed roster slot | Rule violation |
 
 Only the first two are competitive outcomes. The rest mean the claim was never

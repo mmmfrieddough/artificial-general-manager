@@ -12,7 +12,14 @@ Two distinct constraints are easy to conflate:
   It follows the player's positions.
 - **Position limits** cap how many players of a position a roster may hold at
   all, and they count only the player's **primary** position — the first one
-  listed — whatever slot the manager has in mind.
+  listed — whatever slot the manager has in mind. A player in an IR
+  slot is not counted.
+
+ESPN judges every move on the roster it would leave, at every position. A
+League Manager may lower a limit below what a team holds, and the team keeps
+its players, but until that position is back within the limit ESPN refuses the
+team any move that leaves it over, lineup changes and drops at other positions
+included.
 
 Offensive slots and their maximum starter counts:
 
@@ -45,13 +52,13 @@ during the season.
 ## Concepts and terminology
 
 A **starter** occupies an active slot and scores for the team; a player on the
-**bench** does not. **Max on roster** caps how many players a slot may hold in
-total, distinct from how many start.
+**bench** does not. **Max on roster** is a position's limit: the most players
+of that position the roster may hold, distinct from how many start.
 
 ## Controlling settings
 
 The LM chooses the slots in use, the number of starters at each, and the
-maximum roster count for each. Roster slot composition locks at the
+maximum roster count for each position. Roster slot composition locks at the
 draft; positional limits and game-start limits never lock, and changing a limit
 affects previous scoring accordingly. Bench and IR slot counts may
 be increased in season but never decreased.
@@ -72,14 +79,17 @@ LM cannot change eligibility either way.
 
 The platform rejects a lineup or transaction that violates slot eligibility or
 a position limit; it does not accept and flag it. A move into an ineligible
-slot returns an error, and an acquisition that would exceed a
-position limit requires dropping a player of that primary position first.
+slot returns an error. An add, a claim, or a trade that would leave
+a position over its limit is refused unless the same move drops a player of
+that primary position; a drop at another position does not count. A team over a limit comes back within it only all at
+once: by dropping enough players there in one move, since a drop that only
+narrows the excess is refused, or by moving an eligible one into an IR slot.
 
 ## Interactions
 
-- Acquisitions blocked by position limits are in `MECH-WAIV`; the same primary
-  position rule governs trades, and a trade that would breach a limit requires
-  a drop first.
+- Acquisitions blocked by position limits are in `MECH-WAIV`. The same rule
+  governs trades, where each side is judged on the roster it would be left
+  with and a drop at the position may ride in the proposal; see `MECH-TRAD`.
 - IR and IL slots are roster slots with their own eligibility rule; see
   `MECH-IRIL`.
 - Lineup movement between slots is `MECH-LINE`.

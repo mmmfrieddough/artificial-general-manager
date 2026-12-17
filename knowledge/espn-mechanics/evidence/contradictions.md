@@ -1,7 +1,7 @@
 # Recorded contradictions
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, October 12, October 14, October 16, October 17, November 23 and December 2, 2026 ·
+**Extended:** September 1, September 6, October 12, October 14, October 16, October 17, November 23, December 2 and December 15, 2026 ·
 **Applicability:** 2026 NFL season
 
 Places where ESPN's own current documentation disagrees with itself. Each is
@@ -24,6 +24,7 @@ C-05, and a waiver run staged there on October 14, 2026 resolved C-01. Settings
 changes, roster moves and draft list writes staged on October 15 and 16, 2026
 resolved C-02, C-03, C-08, C-10 and C-12. Seeding tiebreakers set there on
 October 17, 2026, with ESPN's settings page text, resolved the rest of C-06.
+Position limits set in the test league on December 15, 2026 resolved C-14.
 
 ---
 
@@ -410,3 +411,27 @@ December 2 run with players two to five days healthy in their teams' IR slots,
 and both executed. The slot is checked when a claim is filed, as the first
 article's first sentence says, and not when it is processed. See O-25.
 
+---
+
+## C-14: Whether a roster maximum is set per slot or per position
+
+**Claims:** `ROST-C08`, `LSET-C05` · **Sources:** SRC-HC-115003902651,
+SRC-HC-360000036711, SRC-HC-4407164936980, SRC-HC-115003850391,
+SRC-HC-360000042712, SRC-HC-360012409752
+
+- Roster Settings: "The maximum number of players allowed for each slot",
+  set "via the pull-down menus in the starters and max on roster columns".
+- Claim a Player Off Waivers, Waiver Order Overview, Proposing and Accepting
+  Trade Offers, and Autopick Draft: "the LM may set a cap on the number of
+  players at a given position who can be on a single roster."
+- League Settings & Roster Lock Times names the setting "Positional Limits".
+
+**Consequence:** a manager cannot tell whether a combination slot such as FLEX
+carries a maximum of its own, or whether a maximum binds the players in a slot
+or the players of a position.
+
+**Resolved, December 15, 2026, in favour of the position.** The league settings
+read carries one maximum for each default position id beside the starter count
+for each slot, and none for a slot (`docs/research/espn-read-capability-matrix.md`).
+Every refusal names "default position" and the position, and a limit set on a
+position bound the players of that position whatever slots they held. See O-36.

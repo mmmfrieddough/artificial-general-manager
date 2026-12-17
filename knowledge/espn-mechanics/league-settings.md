@@ -4,7 +4,7 @@ title: League settings and their lock schedule
 topics: [settings, lock-times, lm-tools, configuration, retroactivity]
 applicability: ESPN Fantasy Football; the lock schedule applies to LM leagues
 season: 2026
-last_verified: 2026-10-16
+last_verified: 2026-12-15
 evidence:
   - SRC-HC-115003862932
   - SRC-HC-115003873831
@@ -14,6 +14,7 @@ evidence:
   - SRC-HC-360000072252
   - SRC-HC-360000140951
   - SRC-HC-360012409752
+  - SRC-OBS-POSLIMITS-20261215
   - SRC-OBS-RULES-20261016
 ---
 
@@ -67,7 +68,7 @@ Setting categories and where they are edited [LSET-C05]:
 | Category | Contains |
 | --- | --- |
 | Basic | League name, scoring type, number of teams |
-| Roster | Roster slots, starters per slot, maximum per slot, positional limits, game-start limits |
+| Roster | Roster slots, starters per slot, positional limits (the maximum on the roster for each position), game-start limits |
 | Scoring | Every stat category and its point value |
 | League rules | Player universe, undroppable list, public visibility, lineup changes, roster lock time, acquisition system, acquisition limits, waiver period, trade rules |
 | Divisions and teams | Division count and membership, team names and managers |
@@ -140,7 +141,7 @@ names. See `evidence/contradictions.md` C-10 and C-12.
 | LSET-C02 | documented | SRC-HC-360012409752 | Settings locking at the draft, less the lock-time rows and the acquisition system, which LSET-C14 found do not. |
 | LSET-C03 | documented | SRC-HC-360012409752 | Settings that never lock. |
 | LSET-C04 | documented | SRC-HC-360012409752, SRC-HC-115003873831 | Scoring and limit changes apply retroactively. |
-| LSET-C05 | documented | SRC-HC-360012409752, SRC-HC-360000041232, SRC-HC-115003914792 | Setting categories and edit paths. |
+| LSET-C05 | documented | SRC-HC-360012409752, SRC-HC-360000041232, SRC-HC-115003914792, SRC-OBS-POSLIMITS-20261215 | Setting categories and edit paths; the roster maximum is the positional limit, kept per position (C-14). |
 | LSET-C06 | documented | SRC-HC-360012409752 | Bench and IR slots may increase, never decrease, in season. |
 | LSET-C07 | documented | SRC-HC-360012409752 | Schedule truncation and all-bye weeks when playoff settings change. |
 | LSET-C08 | documented | SRC-HC-115003914792 | Reset Schedule cannot be reverted. |
