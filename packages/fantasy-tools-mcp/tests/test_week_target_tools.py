@@ -169,7 +169,7 @@ def kick_off_in(monkeypatch: pytest.MonkeyPatch, delay: timedelta) -> None:
 
 def report_practice(player_id: int, practice: str, reason: str, game: str) -> None:
     """The late club files his last practice on the week's report, as the
-    recorder keeps it; only the final filing carries a game status."""
+    recorder keeps it."""
     filing = {
         f"player-{player_id}": [f"Player {player_id}", "RB", reason, practice, game]
     }

@@ -1482,7 +1482,7 @@ _PRACTICE_WORDS: Mapping[Practice, str] = {
 
 def _recorded_report(*, season: int, week: int, now: datetime) -> InjuryReport | None:
     """The week's injury report as the recorder kept it, or nothing where the
-    record cannot be read, and the chance then goes without it."""
+    record cannot be read."""
     try:
         with closing(open_history(readonly=True)) as history:
             latest = history.latest_attempt()
@@ -1516,6 +1516,7 @@ def _practice_line(
     participation = _PRACTICE.get(row.participation)
     if participation is None:
         return None
+    # As in the rates, illness counts only as his primary reason, listed first.
     reason = (row.injury or "").split(",")[0]
     return PracticeLine(participation, illness="illness" in reason.lower())
 

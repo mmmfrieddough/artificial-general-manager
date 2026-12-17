@@ -1,8 +1,8 @@
 """The chance a player sits this week's game, from what is known of him now.
 
 The figures after a game's final injury report are the share of regulars who
-sat in the official reports of 2017 to 2024, by designation, last practice,
-and position. Those before it for a Questionable tag or a missed game are the share
+sat in the official reports of 2017 to 2024, by designation, last practice, and
+position. Those before it for a Questionable tag or a missed game are the share
 who sat in 2026 at the tag ESPN showed, among players ESPN still projected,
 with a bye and a kicker's missed game read from the official reports. Those for
 Out and Doubtful are rough estimates, which the few such cases in 2026 did not
@@ -52,7 +52,7 @@ _AFTER_REPORT: dict[tuple[Position | None, bool], dict[Participation | None, flo
     },
     # A quarterback who practiced fully after playing sat in none of 22 weeks,
     # and one who missed both the game and practice is too rare to measure:
-    # each takes everyone else's figure, which so few cannot tell apart.
+    # each takes everyone else's figure, being too few to tell apart from it.
     (Position.QB, False): {
         "did_not_participate": 0.6,
         "limited": 0.44,
@@ -81,8 +81,7 @@ _AFTER_REPORT: dict[tuple[Position | None, bool], dict[Participation | None, flo
 }
 """A Questionable player's chance once the final report is out, by position (a
 quarterback, a kicker, or anyone else), whether he missed his last game, and
-his last practice, or nothing where no practice is known. A missed practice is
-one for any reason but illness."""
+his last practice, or nothing where no practice is known."""
 
 
 def sit_chance(
@@ -106,9 +105,10 @@ def sit_chance(
     week. `practice` is his last practice on the final report, where it is out
     and lists him. `reset_done` says ESPN has made its Tuesday pass, which
     turns last week's Out into Questionable; before it, and before the final
-    report, an Out on a player who missed last week's game is that week's. `first_report_out` says the week's
-    first practice report is published, which is when ESPN tags most of the
-    week's Questionable players, and `final_report_out` that the final one is.
+    report, an Out on a player who missed last week's game is that week's.
+    `first_report_out` says the week's first practice report is published,
+    which is when ESPN tags most of the week's Questionable players, and
+    `final_report_out` that the final one is.
     """
     if (
         designation == "OUT"
