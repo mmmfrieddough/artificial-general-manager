@@ -24,6 +24,7 @@ evidence:
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRSWAP-20261124
   - SRC-OBS-POSLIMITS-20261215
+  - SRC-OBS-QUICKDROP-20261216
   - SRC-OBS-RULES-20261016
   - SRC-OBS-WAIVERS-20261014
   - SRC-OBS-WAIVERWEEK-20261020
@@ -176,8 +177,12 @@ included, so nobody can be added outright between them [WAIV-C34 · observed].
 
 **Quick recycling is blocked.** A player dropped less than 24 hours after he
 was added goes straight to free agency rather than back to waivers, whether or
-not a day boundary has passed in between [WAIV-C03 · observed]. A player
-dropped by waiver processing itself returns to waivers normally [WAIV-C02]. After any drop, the player's status in
+not a day boundary has passed in between [WAIV-C03 · observed]. That holds
+for a player who came off a waiver claim, counted from the run that processed
+it, and for one a league manager added, but not for a player received in a
+trade, who goes to waivers however recently he arrived [WAIV-C44 · observed].
+A player dropped by waiver processing itself returns to waivers normally
+[WAIV-C02]. After any drop, the player's status in
 the player pool is the fact.
 
 ## Legality and enforcement
@@ -299,7 +304,9 @@ December 3, 2026 settled it [WAIV-C31 · observed]; see
 Where an acquired player lands, and when a claim's roster room is checked, were
 staged in a test league in week 15 of 2026 with adds and claims naming the IR
 slot or the bench [WAIV-C42 · observed] [WAIV-C43 · observed]; see
-`evidence/observations.md` O-37.
+`evidence/observations.md` O-37. The same week, players who arrived each way
+were dropped within 24 hours to see whether how they arrived decides where a
+quick drop sends them [WAIV-C44 · observed]; see O-38.
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -346,3 +353,4 @@ slot or the bench [WAIV-C42 · observed] [WAIV-C43 · observed]; see
 | WAIV-C41 | observed | SRC-HC-360029528571, SRC-OBS-POSLIMITS-20261215 | Claims and adds over a limit refused at filing unless they drop at the position; a claim legal at filing failed `FAILED_POSITIONLIMIT` at the run once its limit was lowered; IR occupants not counted. |
 | WAIV-C42 | observed | SRC-OBS-IRADD-20261216 | A claim with no drop from a full roster was refused when filed, whether it named the bench or the empty IR slot. A team's second claim against its one open spot was accepted and failed `FAILED_ROSTERLIMIT` at the run, in either order, each time after the first had executed. |
 | WAIV-C43 | observed | SRC-OBS-IRADD-20261216 | Adds and claims naming the bench took an open starting slot; those naming the IR slot landed on the bench, never in the slot, and one naming the empty IR slot from a full roster was refused or failed. One naming the IR slot with a starting slot open was not tried. |
+| WAIV-C44 | observed | SRC-OBS-QUICKDROP-20261216 | Dropped within 24 hours, players from a free agent add, a league manager's add and a waiver claim went to free agency, the claim counted from its run rather than its filing; two players received in a trade seconds earlier went to waivers. |

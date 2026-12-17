@@ -806,3 +806,19 @@ slot landed on the bench, and a claim naming the bench with a starting slot
 open took that slot (IRIL-C25, WAIV-C42, WAIV-C43). Lineup items were
 refused in add and claim transactions and add items in roster ones, and an add
 or claim dropping a healthy IR occupant drew his refusal (IRIL-C18, WAIV-C39).
+
+---
+
+## O-38: Drops within 24 hours, by how the player arrived
+
+**Related claims:** `WAIV-C03`, `WAIV-C44`, `IRIL-C26` · **Source:**
+SRC-OBS-QUICKDROP-20261216
+
+`docs/research/espn-rule-probes.md` §5 carries the drops. In a ten-team test
+league, players who arrived by a free agent add, a league manager's add and a
+waiver claim processed that morning went to free agency when dropped within 24
+hours, the claim's player more than 24 hours after his claim was filed. Two
+players received in a trade seconds before their drops went to waivers, as did
+a drafted player. On two full rosters with the IR slot empty, a claimed and an
+added player were each dropped, an eligible player added and moved into the
+slot, and the first player added back, all within seconds (WAIV-C44, IRIL-C26).
