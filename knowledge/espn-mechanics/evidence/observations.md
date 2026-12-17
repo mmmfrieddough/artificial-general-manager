@@ -823,3 +823,25 @@ them dropped seconds after a trade moved them. On two full rosters with the IR
 slot empty, a claimed and an added player were each dropped, an eligible free
 agent added and moved into the slot, and the first player added back, all
 within seconds (WAIV-C03, IRIL-C26).
+
+---
+
+## O-39: Seeding under each tiebreaker, and with divisions, after the regular season
+
+**Related claims:** `SCHD-C03` to `SCHD-C06` · **Sources:**
+SRC-OBS-SEEDING-20261217, SRC-OBS-FINISHEDBRACKETS-20261206
+
+`docs/research/espn-playoff-seeding.md` carries the writes and the orders. In a
+four-team test league with three teams level at 4-5 and each 3-3 against the
+others, head to head as the tiebreaker left all three level, points for took
+the first of them, and head to head then decided the other two against points
+for (SCHD-C05). Points against as the tiebreaker seeded the team that allowed
+the most first (SCHD-C06). With two divisions written in, both division winners
+took the top seeds, one of them at the same record as a team with more points,
+and the tiebreaker picked the winner of the division whose teams were level
+(SCHD-C03). In a ten-team league, head to head decided a pair that had met once
+and was passed over for three teams, one of whose pairs never met (SCHD-C05).
+Fifteen finished seasons from outside the project, seeded again from their
+regular seasons, gave ESPN's order every time, in six of them only because
+division winners went first (SCHD-C03, SCHD-C04).
+
