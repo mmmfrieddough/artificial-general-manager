@@ -17,7 +17,7 @@ from typing import Any
 import anyio
 import league_fixture
 import pytest
-from fantasy_state import EASTERN, INJURY_REPORT, Fact, open_history_store
+from fantasy_state import EASTERN, INJURY_REPORT, Fact, open_history
 from fantasy_tools_mcp import (
     _final_report_out,
     _first_report_out,
@@ -167,15 +167,13 @@ def kick_off_in(monkeypatch: pytest.MonkeyPatch, delay: timedelta) -> None:
     monkeypatch.setattr(league_fixture, "AHEAD", datetime.now(UTC) + delay)
 
 
-def report_practice(
-    tmp_path: Path, player_id: int, practice: str, reason: str, game: str
-) -> None:
+def report_practice(player_id: int, practice: str, reason: str, game: str) -> None:
     """The late club files his last practice on the week's report, as the
     recorder keeps it; only the final filing carries a game status."""
     filing = {
         f"player-{player_id}": [f"Player {player_id}", "RB", reason, practice, game]
     }
-    with closing(open_history_store(tmp_path / "history.sqlite3")) as history:
+    with closing(open_history()) as history:
         now = datetime.now(UTC).timestamp()
         history.record_attempt(
             source=INJURY_REPORT,
@@ -223,7 +221,6 @@ def test_a_questionable_starter_counts_and_is_listed_in_doubt(
 @pytest.mark.usefixtures("configured")
 def test_a_questionable_starters_last_practice_on_the_final_report_sets_his_chance(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
     practice: str,
     reason: str,
     game: str,
@@ -231,7 +228,7 @@ def test_a_questionable_starters_last_practice_on_the_final_report_sets_his_chan
 ) -> None:
     kick_off_in(monkeypatch, timedelta(hours=3))
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
-    report_practice(tmp_path, RUNNER, practice, reason, game)
+    report_practice(RUNNER, practice, reason, game)
 
     (doubt,) = call("fantasy_find_week_targets")["doubts"]
 
@@ -283,17 +280,12 @@ def test_a_bye_since_a_missed_game_lowers_the_chance(
         for club in body["settings"]["proTeams"]:
             if club["id"] == LATE_TEAM:
                 club["proGamesByScoringPeriod"][str(PERIOD - 2)] = [
-                    {
-                        "id": 3,
-                        "scoringPeriodId": PERIOD - 2,
-                        "homeProTeamId": LATE_TEAM,
-                        "awayProTeamId": 99,
-                        "date": int(
-                            (datetime.now(UTC) - timedelta(days=12)).timestamp() * 1000
-                        ),
-                        "startTimeTBD": False,
-                        "validForLocking": True,
-                    }
+                    league_fixture.pro_game(
+                        3,
+                        LATE_TEAM,
+                        datetime.now(UTC) - timedelta(days=12),
+                        period=PERIOD - 2,
+                    )
                 ]
         return body
 

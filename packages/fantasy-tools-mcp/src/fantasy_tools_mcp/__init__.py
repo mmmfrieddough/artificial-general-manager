@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from importlib.metadata import version
 from math import copysign, floor, log10, sqrt
 from typing import Annotated, Any, Literal
@@ -53,7 +54,7 @@ from espn_fantasy import (
 )
 from espn_fantasy.games_feed import open_site_client, read_games_played
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
-from fantasy_data import filed_report, find_players
+from fantasy_data import InjuryReport, filed_report, find_players
 from fantasy_engine import (
     FORMULA_VERSION,
     NEAR_MISS,
@@ -914,9 +915,9 @@ class _WeekSolve:
     chances: Mapping[int, tuple[float, str]]
     """Each player in doubt's chance of sitting and what it was worked from."""
 
-    sidelined: frozenset[int]
-    """Starters of yours in doubt whose line ESPN has withdrawn, which leaves
-    them out of the lineup however likely they are to play."""
+    withdrawn: frozenset[int]
+    """The players in doubt ESPN projects nothing for this week, whom the
+    lineup cannot seat however likely they are to play."""
 
     found: WeekSolution
     named_players: Mapping[int, NamedPlayer]
@@ -1437,10 +1438,10 @@ def _reset_done(kickoff: datetime, *, now: datetime) -> bool:
     return now >= tuesday
 
 
-def _missed_last_game(
-    player: Player, schedule: NflSeasonSchedule, *, season: int, week: int
-) -> bool:
-    game = next(
+def _last_game(
+    player: Player, schedule: NflSeasonSchedule, *, week: int
+) -> NflGame | None:
+    return next(
         (
             game
             for earlier in range(week - 1, 0, -1)
@@ -1448,6 +1449,12 @@ def _missed_last_game(
         ),
         None,
     )
+
+
+def _missed_last_game(
+    player: Player, schedule: NflSeasonSchedule, *, season: int, week: int
+) -> bool:
+    game = _last_game(player, schedule, week=week)
     if game is None:
         return False
     result = player.weekly_result(season=season, scoring_period=game.scoring_period)
@@ -1455,11 +1462,9 @@ def _missed_last_game(
 
 
 def _after_bye(player: Player, schedule: NflSeasonSchedule, *, week: int) -> bool:
-    """Whether his club sat out last week, having played earlier."""
-    club = player.pro_team_id
-    return schedule.team_week(club, week - 1).game is None and any(
-        schedule.team_week(club, earlier).game for earlier in range(week - 2, 0, -1)
-    )
+    """Whether his club's last game came before last week."""
+    game = _last_game(player, schedule, week=week)
+    return game is not None and game.scoring_period < week - 1
 
 
 _PRACTICE: Mapping[PracticeParticipation, Practice] = {
@@ -1475,48 +1480,44 @@ _PRACTICE_WORDS: Mapping[Practice, str] = {
 }
 
 
-def _practice_lines(
-    players: Iterable[Player],
-    schedule: NflSeasonSchedule,
-    *,
-    season: int,
-    week: int,
-    now: datetime,
-) -> dict[int, PracticeLine]:
-    """Each player's last practice on the week's final injury report as the
-    recorder kept it, for those it lists with one. Nothing where the record
-    cannot be read, and the chance then goes without it."""
+def _recorded_report(*, season: int, week: int, now: datetime) -> InjuryReport | None:
+    """The week's injury report as the recorder kept it, or nothing where the
+    record cannot be read, and the chance then goes without it."""
     try:
         with closing(open_history(readonly=True)) as history:
             latest = history.latest_attempt()
             if latest is None:
-                return {}
+                return None
             filings = history.filings_at(season=season, week=week, at=latest.attempt_id)
     except (OSError, UnknownSchema, sqlite3.Error):
-        return {}
-    report = filed_report(filings, season=season, week=week, observed_at=now)
-    lines: dict[int, PracticeLine] = {}
-    for player in players:
-        club = schedule.teams.get(player.pro_team_id)
-        identity = Identity(
-            name=player.name,
-            club=None if club is None else club.abbrev,
-            position=POSITION_NAMES.get(player.default_position_id),
-        )
-        found = find_players(report, [identity])
-        if not found.matched:
-            continue
-        row = found.matched[0].row
-        # A filing before the final one carries no game status, and the rates
-        # were measured on the final line.
-        if row.designation in (GameDesignation.NONE, GameDesignation.UNKNOWN):
-            continue
-        if (participation := _PRACTICE.get(row.participation)) is not None:
-            reason = (row.injury or "").split(",")[0]
-            lines[player.player_id] = PracticeLine(
-                participation, illness="illness" in reason.lower()
-            )
-    return lines
+        return None
+    return filed_report(filings, season=season, week=week, observed_at=now)
+
+
+def _practice_line(
+    report: InjuryReport, player: Player, schedule: NflSeasonSchedule
+) -> PracticeLine | None:
+    """His last practice on the final report, where its filing lists him with
+    one."""
+    club = schedule.teams.get(player.pro_team_id)
+    identity = Identity(
+        name=player.name,
+        club=None if club is None else club.abbrev,
+        position=POSITION_NAMES.get(player.default_position_id),
+    )
+    found = find_players(report, [identity])
+    if not found.matched:
+        return None
+    row = found.matched[0].row
+    # A filing before the final one carries no game status, and the rates were
+    # measured on the final line.
+    if row.designation in (GameDesignation.NONE, GameDesignation.UNKNOWN):
+        return None
+    participation = _PRACTICE.get(row.participation)
+    if participation is None:
+        return None
+    reason = (row.injury or "").split(",")[0]
+    return PracticeLine(participation, illness="illness" in reason.lower())
 
 
 STREAMED_POSITIONS = (KICKER_POSITION, DEFENSE_POSITION)
@@ -3306,45 +3307,39 @@ def build_server(
         }
 
         def withdrawn(player: Player) -> bool:
-            if player.player_id in listed:
-                points = listed[player.player_id]
-            else:
-                projection = player.pregame_projection(
-                    season=season, scoring_period=period
+            points = (
+                listed[player.player_id]
+                if player.player_id in listed
+                else _projected_points(
+                    player.pregame_projection(season=season, scoring_period=period)
                 )
-                points = None if projection is None else projection.points
+            )
             return not points or points <= 0
 
-        questionable = [
-            player
-            for player in players.values()
-            if player.injury_status == "QUESTIONABLE"
-            and (game := schedule.team_week(player.pro_team_id, period).game)
-            is not None
-            and game.kickoff is not None
-            and _final_report_out(game.kickoff, now=now)
-        ]
-        practices = (
-            _practice_lines(questionable, schedule, season=season, week=period, now=now)
-            if questionable
-            else {}
-        )
+        @cache
+        def final_report() -> InjuryReport | None:
+            return _recorded_report(season=season, week=period, now=now)
 
         def chance_of(player: Player) -> tuple[float, str] | None:
             game = schedule.team_week(player.pro_team_id, period).game
             if game is None or game.kickoff is None or game.kickoff <= now:
                 return None
-            missed = _missed_last_game(player, schedule, season=season, week=period)
-            after_bye = _after_bye(player, schedule, week=period)
             pulled = withdrawn(player)
             # Nobody can add a player ESPN does not project to start him.
             if pulled and player.player_id not in listed:
                 return None
+            missed = _missed_last_game(player, schedule, season=season, week=period)
+            after_bye = _after_bye(player, schedule, week=period)
             first = _first_report_out(game.kickoff, now=now)
             report = _final_report_out(game.kickoff, now=now)
             reset = _reset_done(game.kickoff, now=now)
             position = POSITIONS.get(player.default_position_id)
-            practice = practices.get(player.player_id) if report else None
+            practice = None
+            # The report is read only where the chance turns on it.
+            if report and not pulled and player.injury_status == "QUESTIONABLE":
+                recorded = final_report()
+                if recorded is not None:
+                    practice = _practice_line(recorded, player, schedule)
             chance = sit_chance(
                 player.injury_status,
                 position=position,
@@ -3388,11 +3383,16 @@ def build_server(
                 evidence.append("kicker")
             return chance, ", ".join(evidence)
 
+        # Only the roster and the players nobody holds can take a seat.
         chances = {
             player.player_id: worked
             for player in players.values()
-            if (worked := chance_of(player)) is not None
+            if (player.player_id in listed or not player.on_team_id)
+            and (worked := chance_of(player)) is not None
         }
+        pulled = frozenset(
+            player_id for player_id in chances if withdrawn(players[player_id])
+        )
         found = find_week_targets(
             reads.players,
             [
@@ -3406,17 +3406,12 @@ def build_server(
             plays={
                 player_id: chance < SIT_THRESHOLD
                 for player_id, (chance, _) in chances.items()
-                if not withdrawn(players[player_id])
+                if player_id not in pulled
             },
             starting_slots=reads.starting,
             now=now,
         )
         named_players = {**_named_all(pool, schedule), **reads.named_players}
-        started = {
-            entry.player.player_id
-            for entry in roster.entries
-            if entry.lineup_slot_id in reads.starting
-        }
         return _WeekSolve(
             league=league,
             roster=roster,
@@ -3426,11 +3421,7 @@ def build_server(
             pool=pool,
             players=players,
             chances=chances,
-            sidelined=frozenset(
-                player_id
-                for player_id in chances
-                if player_id in started and withdrawn(players[player_id])
-            ),
+            withdrawn=pulled,
             found=found,
             named_players=named_players,
         )
@@ -3516,7 +3507,9 @@ def build_server(
                 for player_id in sorted(
                     (in_lineup & set(chances))
                     | set(found.would_start)
-                    | solve.sidelined,
+                    | (
+                        solve.withdrawn & set(_set_lineup(solve.roster, reads.starting))
+                    ),
                     key=lambda player_id: (-chances[player_id][0], player_id),
                 )
             ),

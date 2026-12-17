@@ -33,15 +33,17 @@ def chance(
     *,
     position: Position = Position.RB,
     missed: bool = False,
-    **evidence: Any,
+    after_bye: bool = False,
+    line_withdrawn: bool = False,
+    practice: PracticeLine | None = None,
 ) -> float | None:
     return sit_chance(
         designation,
         position=position,
         missed_last_game=missed,
-        after_bye=evidence.get("after_bye", False),
-        line_withdrawn=evidence.get("line_withdrawn", False),
-        practice=evidence.get("practice"),
+        after_bye=after_bye,
+        line_withdrawn=line_withdrawn,
+        practice=practice,
         **moment,
     )
 

@@ -129,16 +129,14 @@ def sit_chance(
         if line_withdrawn:
             return QUESTIONABLE_WITHDRAWN
         if final_report_out:
-            if practice is None:
-                participation = None
-            elif (
-                practice.participation == "did_not_participate"
+            if (
+                practice is not None
+                and practice.participation == "did_not_participate"
                 and practice.illness
                 and not missed_last_game
             ):
                 return ILLNESS
-            else:
-                participation = practice.participation
+            participation = None if practice is None else practice.participation
             group = position if position in (Position.QB, Position.K) else None
             return _AFTER_REPORT[group, missed_last_game][participation]
         if missed_last_game:
