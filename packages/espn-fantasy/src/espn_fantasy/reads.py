@@ -350,9 +350,8 @@ async def read_season_projections(
     max_age: float = WEEK_PROJECTIONS_MAX_AGE,
 ) -> tuple[Player, ...]:
     """These players' projected stat lines for each of `weeks`, in one read of
-    the template rather than a league read for each week. The stat lines are
-    the same in every league, and their points are PPR's, so a league scores
-    them by its own rules."""
+    the league template. Their points are PPR's whatever the league scores, so
+    a caller scores the stats by the league's own rules."""
     if not weeks:
         return ()
     read = await read_template_players(

@@ -4019,10 +4019,10 @@ def build_server(
         scores so far instead.
 
         A set value replaces only what it names, and every later stage follows
-        from it: scoring rules decide each player's projection, rosters,
+        from it: scoring rules decide each player's projection; rosters,
         trades, projections and who plays decide each team's best lineup
-        unless one is set, lineups decide its score, scores decide each
-        matchup's chance, and matchups decide the season. Trades already
+        unless one is set; lineups decide its score; scores decide each
+        matchup's chance; and matchups decide the season. Trades already
         accepted count from when ESPN processes them.
 
         Each chance carries `error`, its sampling error from the run count
