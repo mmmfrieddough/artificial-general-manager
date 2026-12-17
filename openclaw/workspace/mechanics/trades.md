@@ -102,8 +102,12 @@ voting closed at the deadline and processes on schedule the day after.
 
 ## Legality and enforcement
 
-Position limits apply: a trade pushing a roster past a limit for a player's
-primary position requires dropping a player of that position first.
+Position limits apply to the roster each side would be left with, counted at
+every position: an offer is refused when the proposing side's would go over,
+and an acceptance when the accepting side's would. A drop of a player at that
+position may ride in the proposal and clears it. Neither an offer standing nor
+a trade under review counts toward a limit, so each is judged against the
+rosters as they stand.
 
 A pending trade reserves roster space, and an imbalanced pending trade can
 therefore cause a waiver claim to be rejected for exceeding maximum roster size.

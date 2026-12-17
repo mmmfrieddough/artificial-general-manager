@@ -4,7 +4,7 @@ title: Waivers and free agency
 topics: [acquisitions, waivers, free-agency, faab, waiver-order, claims, drops]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-12-06
+last_verified: 2026-12-16
 evidence:
   - SRC-HC-115003862932
   - SRC-HC-115003863672
@@ -22,6 +22,7 @@ evidence:
   - SRC-OBS-CLIENTBRACKET-20261206
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRSWAP-20261124
+  - SRC-OBS-POSLIMITS-20261215
   - SRC-OBS-RULES-20261016
   - SRC-OBS-WAIVERS-20261014
   - SRC-OBS-WAIVERWEEK-20261020
@@ -97,7 +98,10 @@ stay on waivers and must be bid for again [WAIV-C08].
 
 A claim can fail for reasons that have nothing to do with priority: a roster
 gap that closed, a position limit, an ineligible player parked in an IR slot,
-or a pending trade already holding the slot [WAIV-C16]. A failed claim leaves a
+or a pending trade already holding the slot [WAIV-C16]. A claim that would
+leave a position over its limit is refused when it is filed, unless it drops a
+player of that position, and one that was legal then is checked again at the
+run [WAIV-C41 · observed]. A failed claim leaves a
 blank entry in recent activity rather than an explanation [WAIV-C17]. While an
 ineligible player is already parked in an IR slot, a claim is refused when it
 is filed [WAIV-C39 · observed]; one filed before he became ineligible still
@@ -177,7 +181,10 @@ IR-slot eligibility, and roster space already committed to a pending trade
 [WAIV-C16].
 
 Position limits apply to a player's **primary** position — the first listed —
-regardless of which slot the acquiring team intends [WAIV-C23].
+regardless of which slot the acquiring team intends [WAIV-C23 · observed]. A
+player in an IR slot is not counted, and only a drop at the position in the
+same move clears a limit, for a free-agent add as for a claim
+[WAIV-C41 · observed].
 
 The Undroppable Players List blocks drops of listed players in all Standard
 leagues. ESPN sets it before the season on star potential, does not remove a
@@ -219,7 +226,7 @@ Reasons a claim does not process [WAIV-C16]:
 | A competing offer was higher | Lost on bid |
 | The player named for the drop is no longer on the roster | Rule violation |
 | An ineligible (healthy) player occupies an IR/IL slot when the claim is filed | Rule violation, refused at filing |
-| The add would exceed a position limit | Rule violation |
+| The add would exceed a position limit | Rule violation, refused at filing; a claim that only became one after it was filed fails at the run as `FAILED_POSITIONLIMIT` |
 | A pending imbalanced trade holds the needed roster slot | Rule violation |
 
 Only the first two are competitive outcomes. The rest mean the claim was never
@@ -302,7 +309,7 @@ December 3, 2026 settled it [WAIV-C31 · observed]; see
 | WAIV-C20 | documented | SRC-HC-360000041232 | Trade-acquired players do not count against signing limits. |
 | WAIV-C21 | documented | SRC-HC-360000036711, SRC-HC-360029528351 | Yellow claim versus green add. |
 | WAIV-C22 | documented | SRC-HC-4407164936980, SRC-HC-360000041152 | "Salary Cap" and "Free Agent Budget" name the same mechanism. |
-| WAIV-C23 | documented | SRC-HC-4407164936980, SRC-HC-360000036711 | Position limits key on the primary position. |
+| WAIV-C23 | observed | SRC-HC-4407164936980, SRC-HC-360000036711, SRC-OBS-POSLIMITS-20261215 | Position limits key on the primary position; a receiver eligible at cornerback was added with every other position capped at zero. |
 | WAIV-C24 | documented | SRC-HC-47186990340372 | Transaction counter categories; the LM-adjustable rule stated for head-to-head, which is every football league (`SCHD-C26`). |
 | WAIV-C25 | documented | SRC-HC-360029528571 | Waiver/Offers Report carries detail; Recent Activity timeline unreliable. |
 | WAIV-C26 | documented | SRC-HC-360012531592 | Drop log wording is uniform and can misdescribe the destination. |
@@ -320,3 +327,4 @@ December 3, 2026 settled it [WAIV-C31 · observed]; see
 | WAIV-C38 | observed | SRC-OBS-WAIVERWEEK-20261020 | An LM settings change that recomputes the standings rebuilds the waiver order at once under the reset setting. |
 | WAIV-C39 | observed | SRC-HC-360029528571, SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | With an ineligible player in the IR slot, a claim is refused when filed, with or without a drop or an open spot; one with no drop was refused the same way with him unlocked. |
 | WAIV-C40 | documented | SRC-OBS-CLIENTBRACKET-20261206 | Help text and options on ESPN's settings page, off by default. Never yet seen locking a team, and whether a claim counts as an add under it is not said. |
+| WAIV-C41 | observed | SRC-HC-360029528571, SRC-OBS-POSLIMITS-20261215 | Claims and adds over a limit refused at filing unless they drop at the position; a claim legal at filing failed `FAILED_POSITIONLIMIT` at the run once its limit was lowered; IR occupants not counted. |

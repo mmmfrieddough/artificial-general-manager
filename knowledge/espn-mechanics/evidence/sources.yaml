@@ -1076,3 +1076,22 @@ sources:
       One team at one moment, after its games were over. How the lineup came
       to hold ten bench players, through ESPN's app or a write through its API,
       was not seen, and no larger count was tried.
+
+  - id: SRC-OBS-POSLIMITS-20261215
+    title: "Position limits and what ESPN counts against them, in the project's private ESPN test leagues"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-15
+    revalidate: RM-01
+    retrieval: >-
+      Position limits POSTed and read back in a drafted four-team test league
+      on December 15, 2026, with trade offers and acceptances, lineup moves,
+      drops, waiver claims, and free-agent adds from the three test accounts
+      under each, the claims followed through the run of December 16.
+      `docs/research/espn-position-limits.md` holds them.
+    limitations: >-
+      No league could be created, so autopick against a limit was not tried. No
+      offensive player in the 2026 pool is listed at two offensive positions, so
+      the primary position was tested with a receiver eligible at cornerback. A
+      cap of zero on a position with players, a key missing from the map, and
+      two trades that each passed landing together were not tried.

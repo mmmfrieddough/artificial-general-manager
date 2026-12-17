@@ -4,7 +4,7 @@ title: Trades, review, veto, and deadlines
 topics: [trades, trade-review, veto, trade-deadline, trade-limit, pending-trades]
 applicability: ESPN Fantasy Football; review and veto settings are LM-configurable
 season: 2026
-last_verified: 2026-12-06
+last_verified: 2026-12-15
 evidence:
   - SRC-HC-115003850331
   - SRC-HC-115003850351
@@ -24,6 +24,7 @@ evidence:
   - SRC-OBS-DEFAULTS-20260901
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRSWAP-20261124
+  - SRC-OBS-POSLIMITS-20261215
   - SRC-OBS-TRADEKICKOFF-20261020
   - SRC-OBS-TRADES-20261004
   - SRC-OBS-TRADESLOTS-20261018
@@ -142,8 +143,12 @@ voting closed at the deadline and processes on schedule the day after
 
 ## Legality and enforcement
 
-Position limits apply: a trade pushing a roster past a limit for a player's
-primary position requires dropping a player of that position first [TRAD-C17].
+Position limits apply to the roster each side would be left with, counted at
+every position: an offer is refused when the proposing side's would go over,
+and an acceptance when the accepting side's would. A drop of a player at that
+position may ride in the proposal and clears it. Neither an offer standing nor
+a trade under review counts toward a limit, so each is judged against the
+rosters as they stand [TRAD-C17 · observed].
 
 A pending trade reserves roster space, and an imbalanced pending trade can
 therefore cause a waiver claim to be rejected for exceeding maximum roster size
@@ -229,6 +234,15 @@ to three minutes before their reviews ended, and of 24-hour trades 22 to 24
 seconds before, so whether a trade can take effect early is open. See
 `evidence/observations.md` O-26 and O-27.
 
+Position limits were staged in a test league on December 15, 2026: an offer
+whose proposer would hold one kicker over the limit was refused, the same offer
+with the proposer's own kicker dropped in the proposal was taken, and an offer
+leaving the other side over a limit was taken. With two offers and a trade under
+review each bringing one team a kicker, every one was taken against a limit of
+two [TRAD-C17 · observed]. Not observed: what happens when two trades that each
+passed would together leave a roster over a limit as the second executes. See
+`evidence/observations.md` O-36.
+
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | TRAD-C01 | documented | SRC-HC-360000036731, SRC-HC-115003850391 | Trade states from proposal to processing. |
@@ -247,7 +261,7 @@ seconds before, so whether a trade can take effect early is open. See
 | TRAD-C14 | documented | SRC-HC-115003850351 | Pending trades are grandfathered to the settings at acceptance. |
 | TRAD-C15 | documented | SRC-HC-115003850331 | Processing time is acceptance plus the review period. |
 | TRAD-C16 | observed | SRC-HC-115003850331, SRC-HC-47090276933908, SRC-OBS-DEADLINE-20261202 | Trades accepted before the deadline executed around their reviews' ends after it, 1-hour and 24-hour reviews alike; votes and LM vetoes and approvals were refused after it. |
-| TRAD-C17 | documented | SRC-HC-115003850391 | Position limits apply to trades. |
+| TRAD-C17 | observed | SRC-HC-115003850391, SRC-OBS-POSLIMITS-20261215 | Each side is judged on the whole roster it would be left with, the proposer at the offer and the accepter at acceptance; a drop in the proposal clears it; nothing pending counts. |
 | TRAD-C18 | documented | SRC-HC-360029528571 | Pending imbalanced trades can block a waiver claim. |
 | TRAD-C19 | documented | SRC-HC-115003850391, SRC-HC-115003903111, SRC-HC-115003850351 | Severely unbalanced trades treated as collusion; Standard members expected to veto. |
 | TRAD-C20 | documented | SRC-HC-360000041232 | Trade-acquired players do not count against signing limits. |

@@ -46,7 +46,7 @@ Setting categories and where they are edited:
 | Category | Contains |
 | --- | --- |
 | Basic | League name, scoring type, number of teams |
-| Roster | Roster slots, starters per slot, maximum per slot, positional limits, game-start limits |
+| Roster | Roster slots, starters per slot, positional limits (the maximum on the roster for each position), game-start limits |
 | Scoring | Every stat category and its point value |
 | League rules | Player universe, undroppable list, public visibility, lineup changes, roster lock time, acquisition system, acquisition limits, waiver period, trade rules |
 | Divisions and teams | Division count and membership, team names and managers |

@@ -4,7 +4,7 @@ title: Rosters, slots, position eligibility, and limits
 topics: [rosters, slots, eligibility, position-limits, flex, idp]
 applicability: ESPN Fantasy Football; custom slots apply to LM leagues
 season: 2026
-last_verified: 2026-12-02
+last_verified: 2026-12-15
 evidence:
   - SRC-HC-115003847311
   - SRC-HC-115003849751
@@ -21,6 +21,7 @@ evidence:
   - SRC-OBS-CLIENTSTATS-20260901
   - SRC-OBS-DEFAULTS-20260901
   - SRC-OBS-LEAGUE-20260901
+  - SRC-OBS-POSLIMITS-20261215
   - SRC-OBS-SLOTS-20261202
 ---
 
@@ -38,7 +39,14 @@ Two distinct constraints are easy to conflate:
   It follows the player's positions.
 - **Position limits** cap how many players of a position a roster may hold at
   all, and they count only the player's **primary** position — the first one
-  listed — whatever slot the manager has in mind [ROST-C02].
+  listed — whatever slot the manager has in mind [ROST-C02]. A player in an IR
+  slot is not counted [ROST-C22 · observed].
+
+ESPN judges every move on the roster it would leave, at every position. A
+League Manager may lower a limit below what a team holds, and the team keeps
+its players, but until that position is back within the limit ESPN refuses the
+team any move that leaves it over, lineup changes and drops at other positions
+included [ROST-C23 · observed].
 
 Offensive slots and their maximum starter counts [ROST-C03]:
 
@@ -72,13 +80,13 @@ during the season [ROST-C07].
 ## Concepts and terminology
 
 A **starter** occupies an active slot and scores for the team; a player on the
-**bench** does not. **Max on roster** caps how many players a slot may hold in
-total, distinct from how many start.
+**bench** does not. **Max on roster** is a position's limit: the most players
+of that position the roster may hold, distinct from how many start.
 
 ## Controlling settings
 
 The LM chooses the slots in use, the number of starters at each, and the
-maximum roster count for each [ROST-C08]. Roster slot composition locks at the
+maximum roster count for each position [ROST-C08]. Roster slot composition locks at the
 draft; positional limits and game-start limits never lock, and changing a limit
 affects previous scoring accordingly [ROST-C09]. Bench and IR slot counts may
 be increased in season but never decreased [ROST-C10].
@@ -100,15 +108,20 @@ LM cannot change eligibility either way [ROST-C06].
 
 The platform rejects a lineup or transaction that violates slot eligibility or
 a position limit; it does not accept and flag it. A move into an ineligible
-slot returns an error [ROST-C12], and an acquisition that would exceed a
-position limit requires dropping a player of that primary position first
-[ROST-C02].
+slot returns an error [ROST-C12]. An add, a claim, or a trade that would leave
+a position over its limit is refused unless the same move drops a player of
+that primary position; a drop at another position does not count
+[ROST-C13 · observed]. A team over a limit comes back within it only all at
+once: by dropping enough players there in one move, since a drop that only
+narrows the excess is refused, or by moving an eligible one into an IR slot
+[ROST-C23 · observed].
 
 ## Interactions
 
-- Acquisitions blocked by position limits are in `MECH-WAIV`; the same primary
-  position rule governs trades, and a trade that would breach a limit requires
-  a drop first [ROST-C13].
+- Acquisitions blocked by position limits are in `MECH-WAIV`. The same rule
+  governs trades, where each side is judged on the roster it would be left
+  with and a drop at the position may ride in the proposal; see `MECH-TRAD`
+  [ROST-C13 · observed].
 - IR and IL slots are roster slots with their own eligibility rule; see
   `MECH-IRIL`.
 - Lineup movement between slots is `MECH-LINE`.
@@ -153,21 +166,35 @@ maximum, 3 kickers by default; with the kicker limit raised to 30, 16 kicker
 slots were accepted. In a drafted league, adding kicker or tight end slots was
 refused [ROST-C20 · observed].
 
+The limits are kept per position, keyed by each player's default position id
+with `-1` for no limit. ESPN's Roster Settings article sets a maximum "for each
+slot" while its waiver and trade articles cap the players "at a given
+position", and the read and every refusal are per position (C-14). In a test
+league on December 15, 2026, a running back limit lowered below two teams'
+holdings was accepted and moved nobody, and those teams were then refused a
+trade of receivers, a lineup swap and a drop of a receiver until each dropped a
+running back; a team whose fifth running back sat in its IR slot made a trade
+and a lineup move that counting him would have barred; and trades and claims
+were refused unless the same move dropped a player of the position
+[ROST-C13, ROST-C22, ROST-C23 · observed]. A receiver eligible at cornerback was
+added with every other position capped at zero [ROST-C02 · observed]. Autopick
+against a limit was not tried.
+
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | ROST-C01 | documented | SRC-HC-115003939432, SRC-HC-115003902651 | Rosters are slots with defined admissible positions. |
-| ROST-C02 | documented | SRC-HC-4407164936980, SRC-HC-360000036711 | Position limits count the primary position only. |
+| ROST-C02 | observed | SRC-HC-4407164936980, SRC-HC-360000036711, SRC-OBS-POSLIMITS-20261215 | Position limits count the primary position only; a receiver eligible at cornerback was added with every other position capped at zero. |
 | ROST-C03 | documented | SRC-HC-115003939432 | Offensive slots and maximum starters. |
 | ROST-C04 | documented | SRC-HC-115003939192 | Defensive and team slots and maximum starters. |
 | ROST-C05 | documented | SRC-HC-115003939432 | TQB excludes individual QB; TQB barred from OP. |
 | ROST-C06 | documented | SRC-HC-115003849751 | Eligibility comes from the NFL; ESPN may override; the LM cannot. |
 | ROST-C07 | documented | SRC-HC-115003849751 | Primary position fixed in season; additional eligibility may be granted. |
-| ROST-C08 | documented | SRC-HC-115003902651 | LM sets slots, starters, and roster maximums. |
+| ROST-C08 | documented | SRC-HC-115003902651 | LM sets slots, starters, and roster maximums; the maximum is kept per position (C-14). |
 | ROST-C09 | documented | SRC-HC-360012409752 | Slot composition locks at draft; limits never lock and act retroactively. |
 | ROST-C10 | documented | SRC-HC-360012409752 | Bench and IR counts may increase, never decrease. |
 | ROST-C11 | documented | SRC-HC-115003927611 | Standard-league default of 9 starters and 7 bench. |
 | ROST-C12 | documented | SRC-HC-115003847311 | Ineligible slot moves return an error. |
-| ROST-C13 | documented | SRC-HC-115003850391 | Position limits apply to trades. |
+| ROST-C13 | observed | SRC-HC-115003850391, SRC-OBS-POSLIMITS-20261215 | Trades, adds and claims over a limit are refused unless the same move drops a player of the position. |
 | ROST-C14 | documented | SRC-HC-115003902651 | Player-supply and hoarding consequences of roster settings. |
 | ROST-C15 | documented | SRC-HC-115003849751 | Stated for the one two-way player ESPN works through, not as a general rule. |
 | ROST-C16 | documented | SRC-HC-115003849751 | Without IDP only Miscellaneous-category defensive stats carry; counted in total, absent from breakdown. |
@@ -176,3 +203,5 @@ refused [ROST-C20 · observed].
 | ROST-C18 | observed | SRC-HC-115003939432, SRC-HC-115003939192, SRC-HC-115003862972, SRC-OBS-CLIENTSTATS-20260901, SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901 | The kicker slot admits kickers, takes a starter count, and its position takes a roster limit; only the articles omit it. |
 | ROST-C20 | observed | SRC-HC-115003939432, SRC-HC-115003939192, SRC-OBS-SLOTS-20261202 | K, D/ST, TE and QB slot counts stopped at the position limit; K reached 16 with its limit raised; K and TE slot changes were refused after the draft. |
 | ROST-C21 | observed | SRC-OBS-BENCH-20261215 | Ten players in the bench slot against seven bench slots, with three starting slots empty and sixteen players outside the IR slot. |
+| ROST-C22 | observed | SRC-OBS-POSLIMITS-20261215 | A player in an IR slot is not counted toward his position's limit. |
+| ROST-C23 | observed | SRC-HC-360012409752, SRC-OBS-POSLIMITS-20261215 | A move is judged on the whole roster it leaves; a limit lowered below a team's holding is accepted and refuses the team every move that leaves it over, until drops in one move or a move into an IR slot bring it back within. |

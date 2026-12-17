@@ -12,7 +12,7 @@ Points scored on the bench count for nothing, so a bench slot holds a player lik
 
 1. Put injured reserve right first, because an ineligible player in an injured reserve slot makes every claim and add fail.
 
-   A player there whose designation has gone leaves the roster invalid: activate him into a free roster place, or, with none free, move an eligible player into the slot in the same move. Move a player of yours designated out or on injured reserve into an empty slot; a questionable or doubtful player may stay in one but may not move in. Fill an empty slot with the best eligible player you can get, judged on his later weeks: he lands on the bench first, so the add needs a free bench place at that moment, and the move into the slot comes after.
+   A player there whose designation has gone leaves the roster invalid: activate him into a free roster place, with room at his position under the league's position limit, or, with none free, move an eligible player into the slot in the same move. Move a player of yours designated out or on injured reserve into an empty slot; a questionable or doubtful player may stay in one but may not move in. Fill an empty slot with the best eligible player you can get, judged on his later weeks: he lands on the bench first, so the add needs a free bench place at that moment, and the move into the slot comes after.
 
    A player in the slot is ranked with the bench on his later weeks. ESPN's first week projecting him is his expected return, and a week with no projection counts as zero for that week alone.
 

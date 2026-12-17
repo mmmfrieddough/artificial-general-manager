@@ -759,3 +759,29 @@ the league's seven bench slots. Its tight end, kicker, and flex slots were
 empty, and one more player sat in the IR slot, leaving sixteen players outside
 it, the roster's total. The bench's slot count did not cap the bench
 (ROST-C21).
+
+---
+
+## O-36: Position limits, counted on the roster a move leaves
+
+**Related claims:** `ROST-C02`, `ROST-C08`, `ROST-C13`, `ROST-C22`,
+`ROST-C23`, `TRAD-C17`, `WAIV-C16`, `WAIV-C23`, `WAIV-C41`, `IRIL-C24`,
+`LSET-C05` · **Source:** SRC-OBS-POSLIMITS-20261215
+
+`docs/research/espn-position-limits.md` carries the writes and answers. In a
+four-team test league on December 15, 2026, the limits were kept per default
+position id with `-1` for no limit, and a write replaced the whole map. A
+running back limit lowered below two teams' holdings was accepted and moved
+nobody; those teams were then refused a trade of receivers, a lineup swap and a
+drop of a receiver, each with `TRAN_ROSTER_POSITION_LIMIT_EXCEEDED` naming the
+running backs, until each dropped one (ROST-C23). A team whose fifth running
+back sat in its IR slot made a trade offer and a lineup move that counting him
+would have barred (ROST-C22). Trades, claims and adds were refused unless the
+same move dropped a player of the position, a drop at another position not
+counting (ROST-C13). An offer was judged on the proposer's roster, and neither
+an offer standing nor a trade under review counted toward a limit (TRAD-C17).
+Claims over a limit were refused when filed, and at the run of December 16 one
+legal when filed failed `FAILED_POSITIONLIMIT` once its limit had been lowered
+(WAIV-C41). Free-agent adds followed the same rules, and a receiver eligible at
+cornerback was added with every other position capped at zero (ROST-C02,
+WAIV-C23).

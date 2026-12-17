@@ -4,7 +4,7 @@ title: Player availability states and injured-reserve mechanics
 topics: [availability, injury-status, ir, il, suspended, roster-validity]
 applicability: ESPN Fantasy Football; IR/IL slots require league configuration
 season: 2026
-last_verified: 2026-12-02
+last_verified: 2026-12-15
 evidence:
   - SRC-HC-115003849911
   - SRC-HC-115003860512
@@ -18,6 +18,7 @@ evidence:
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRLOCK-20261101
   - SRC-OBS-IRSWAP-20261124
+  - SRC-OBS-POSLIMITS-20261215
   - SRC-OBS-RULES-20261016
 ---
 
@@ -105,6 +106,11 @@ govern a claim submitted while an IR/IL slot is in play [IRIL-C13]:
 
 The third row is the trap: activating a returning player before a pending claim
 processes consumes the roster space the claim needed, and the claim is lost.
+
+A player in the slot counts toward no position limit. Activating him counts him
+at his position again, and is refused where that would leave the position over
+its limit; moving an eligible player at a position over its limit into the slot
+brings it back within it [IRIL-C24 · observed].
 
 ## Interactions
 
@@ -205,3 +211,4 @@ described by any ESPN Fantasy source found, and are not reconstructed here.
 | IRIL-C21 | documented | SRC-HC-115003860512 | The slot is managed from the team page's IR/IL button. |
 | IRIL-C22 | observed | SRC-OBS-IRLOCK-20261101 | A locked player is refused entry to the slot. |
 | IRIL-C23 | observed | SRC-HC-360029528571, SRC-HC-360035123032, SRC-OBS-IRCLAIM-20261202 | A claim filed while the occupant was eligible processed with him healthy in the slot. Resolves C-13. |
+| IRIL-C24 | observed | SRC-OBS-POSLIMITS-20261215 | The slot's occupant counts toward no position limit; activation past a limit is refused, and moving a player into the slot brought his position back within it. |
