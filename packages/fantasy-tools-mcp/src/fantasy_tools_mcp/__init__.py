@@ -1411,6 +1411,15 @@ def _final_report_out(kickoff: datetime, *, now: datetime) -> bool:
     return now >= filed
 
 
+FIRST_REPORT_LEAD = timedelta(days=2)
+"""A club files its first practice report of the week two days before its
+last."""
+
+
+def _first_report_out(kickoff: datetime, *, now: datetime) -> bool:
+    return _final_report_out(kickoff, now=now + FIRST_REPORT_LEAD)
+
+
 def _reset_done(kickoff: datetime, *, now: datetime) -> bool:
     """Whether the Tuesday of the game's week has passed ESPN's reset."""
     local = kickoff.astimezone(EASTERN)
@@ -3232,6 +3241,7 @@ def build_server(
             ):
                 return None
             missed = _missed_last_game(player, schedule, season=season, week=period)
+            first = _first_report_out(game.kickoff, now=now)
             report = _final_report_out(game.kickoff, now=now)
             reset = _reset_done(game.kickoff, now=now)
             quarterback = player.default_position_id == QUARTERBACK_POSITION
@@ -3239,6 +3249,7 @@ def build_server(
                 player.injury_status,
                 missed_last_game=missed,
                 quarterback=quarterback,
+                first_report_out=first,
                 final_report_out=report,
                 reset_done=reset,
             )
@@ -3249,10 +3260,15 @@ def build_server(
                 designation = "out carried over from last week"
             elif designation in ("active", "normal"):
                 designation = "no designation"
+            if report:
+                timing = "after the final report"
+            elif first:
+                timing = "after the week's first practice report"
+            else:
+                timing = "before the week's first practice report"
             basis = (
                 f"{designation}, {'missed' if missed else 'played'} his club's last "
-                f"game, {'after' if report else 'before'} the final report"
-                + (", quarterback" if quarterback else "")
+                f"game, {timing}" + (", quarterback" if quarterback and report else "")
             )
             return chance, basis
 

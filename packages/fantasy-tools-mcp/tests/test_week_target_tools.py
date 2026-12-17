@@ -16,7 +16,12 @@ import anyio
 import league_fixture
 import pytest
 from fantasy_state import EASTERN
-from fantasy_tools_mcp import _final_report_out, _reset_done, build_server
+from fantasy_tools_mcp import (
+    _final_report_out,
+    _first_report_out,
+    _reset_done,
+    build_server,
+)
 from league_fixture import (
     EARLY_TEAM,
     LATE_TEAM,
@@ -154,9 +159,9 @@ def test_a_questionable_starter_counts_and_is_listed_in_doubt(
 
     (doubt,) = targets["doubts"]
     # His club has no game before this one, so he missed nothing; the final
-    # report's timing decides between the two rates.
+    # report's timing decides between the rates.
     assert doubt["player_id"] == RUNNER
-    assert doubt["chance"] in (0.25, 0.15)
+    assert doubt["chance"] in (0.4, 0.18, 0.15)
     assert doubt["basis"].startswith("questionable, played his club's last game")
     assert doubt["in_lineup"]
     assert RUNNER in seats(targets)
@@ -250,6 +255,33 @@ def test_the_final_report_lands_a_day_before_thursday_and_two_before_others(
 ) -> None:
     assert not _final_report_out(kickoff, now=filed - timedelta(minutes=1))
     assert _final_report_out(kickoff, now=filed)
+
+
+@pytest.mark.parametrize(
+    ("kickoff", "filed"),
+    [
+        # Thursday night: filed Monday afternoon.
+        (
+            datetime(2026, 10, 22, 20, 15, tzinfo=EASTERN),
+            datetime(2026, 10, 19, 16, 0, tzinfo=EASTERN),
+        ),
+        # Sunday: filed Wednesday.
+        (
+            datetime(2026, 10, 25, 13, 0, tzinfo=EASTERN),
+            datetime(2026, 10, 21, 16, 0, tzinfo=EASTERN),
+        ),
+        # Monday night: filed Thursday.
+        (
+            datetime(2026, 10, 26, 20, 15, tzinfo=EASTERN),
+            datetime(2026, 10, 22, 16, 0, tzinfo=EASTERN),
+        ),
+    ],
+)
+def test_the_first_practice_report_lands_two_days_before_the_final_one(
+    kickoff: datetime, filed: datetime
+) -> None:
+    assert not _first_report_out(kickoff, now=filed - timedelta(minutes=1))
+    assert _first_report_out(kickoff, now=filed)
 
 
 def test_espns_reset_has_landed_by_tuesday_afternoon_of_the_games_week() -> None:
