@@ -51,6 +51,8 @@ percentage**, so 9-5-0 and 8-4-2 are tied [SCHD-C02].
 
 Playoff seeding uses two primary factors in order: **division winners take the
 top seeds**, then **winning percentage** among the rest [SCHD-C03 · observed].
+Where a division's leaders are level on winning percentage, the tiebreakers
+below pick its winner [SCHD-C03 · observed].
 
 When teams are tied on winning percentage, a tiebreaker sequence runs. The
 first criterion is a league setting, the playoff seeding tiebreaker: head-to-head
