@@ -89,6 +89,35 @@ yet, so a statement here says what the model is to do, not what it does now.
   sides beside the change in the odds. A change's demonstration includes the
   agent explaining a decision the change affects, and a change whose results
   the agent cannot explain fixes that itself.
+- Everything from the outside world can be set for a run: the league's state
+  and all its settings, the NFL, and ESPN's figures. So can two of the model's
+  own estimates that hypotheticals most often change, a player's chance to
+  play and each manager's habits. Anything not set comes from the live state,
+  as of now or as of the time asked about. Each of the model's mechanisms
+  (injuries, moving projections, simulated waivers, correlation, and the
+  estimates of ESPN's coming figure) has an on and off switch, so the agent can
+  show how much of a result comes from it. The figures the model learns from
+  data, such as a player's spread, cannot be set.
+- A choice that can still change before its deadline is the rule's choice by
+  default, whatever is set now, and setting it fixes it for the run, which is
+  how a specific choice is judged. Past its deadline (a kickoff, a waiver run,
+  a trade's acceptance) the state stands as it is. An override that is absent
+  leaves a choice to the rule, one that is present fixes it, and one that is
+  present but empty fixes it to nothing: no claims, no moves, or an empty
+  slot. A lineup decision commits only the players locking at the next
+  kickoff; waiting pays only because a manager, our agent included, acts again
+  at each later kickoff.
+- Every decision is a choice of inputs at one decision point: candidates come
+  from the rule, the simple method, the agent, and search tools, doing nothing
+  among them, and are compared on shared draws with everything later left to
+  the rule. A solver ranks the candidates it is given and decides how many runs
+  each needs; decision tools generate the candidates for their own kind of
+  choice.
+- Heavy work runs as jobs outside turns, in short slices, the most urgent first,
+  and is stored under the question and the state it was computed on. A call
+  waits briefly, and a job still running wakes the agent when it finishes.
+  Questions registered ahead are computed just in time, due before the real
+  deadline by what has to follow: the agent's action and any approval.
 
 ## Missing projections and availability
 
