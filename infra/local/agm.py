@@ -9,7 +9,8 @@ Installed as `<prefix>/bin/agm`, it runs that prefix from the source copied into
 `<prefix>/source`; `--prefix` and `--source`, given first, point it elsewhere.
 Telegram is the only way anyone reaches an installation, so it refuses to start
 without a bot token. `--without-telegram` is for the development installation,
-which is reached through its Gateway instead.
+which is reached through its Gateway instead. `--model` runs the conversation
+on another model than the configuration names, for that start only.
 Everything that belongs to the installation comes from its prefix, never from
 the environment it was started in, which may belong to another installation.
 """
@@ -26,11 +27,17 @@ import time
 from pathlib import Path
 
 
-def options(arguments: list[str]) -> tuple[Path, Path, bool, list[str]]:
+def options(arguments: list[str]) -> tuple[Path, Path, bool, str | None, list[str]]:
     prefix = Path(__file__).resolve().parents[1]
     source = None
     telegram = True
-    while arguments[:1] in (["--prefix"], ["--source"], ["--without-telegram"]):
+    model = None
+    while arguments[:1] in (
+        ["--prefix"],
+        ["--source"],
+        ["--without-telegram"],
+        ["--model"],
+    ):
         flag, *arguments = arguments
         if flag == "--without-telegram":
             telegram = False
@@ -38,12 +45,14 @@ def options(arguments: list[str]) -> tuple[Path, Path, bool, list[str]]:
         value, *arguments = arguments
         if flag == "--prefix":
             prefix = Path(value).resolve()
+        elif flag == "--model":
+            model = value
         else:
             source = Path(value).resolve()
-    return prefix, source or prefix / "source", telegram, arguments
+    return prefix, source or prefix / "source", telegram, model, arguments
 
 
-PREFIX, SOURCE, TELEGRAM, ARGUMENTS = options(sys.argv[1:])
+PREFIX, SOURCE, TELEGRAM, MODEL, ARGUMENTS = options(sys.argv[1:])
 CONFIG = PREFIX / "config"
 STATE = PREFIX / "state"
 WORKSPACE = PREFIX / "workspace"
@@ -147,6 +156,8 @@ def write_config(values: dict[str, str]) -> None:
             }
         },
     }
+    if MODEL:
+        local["agents"] = {"defaults": {"model": MODEL}}
     (CONFIG / "local.json").write_text(json.dumps(local, indent=2), encoding="utf-8")
 
 

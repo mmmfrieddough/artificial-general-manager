@@ -427,6 +427,13 @@ model: progress narration in Telegram, session titles, and a recap of each
 conversation after every turn, which sends excerpts of it to a second model
 nobody chose. Naming none also covers side work a later release adds.
 
+`agents.defaults.models` aliases a smaller model as `dev`, the one the
+development installation runs unless asked for another, so a test turn that
+does not need the larger model costs a fraction of one that does. The release
+reads that map as the only models an override may name unless a
+`modelPolicy` is present, so the empty `modelPolicy` beside it keeps every
+model open to an installation's owner.
+
 ## Changing the capability surface
 
 `tools`, `plugins`, and `mcp.servers` decide what the model can call. Four
