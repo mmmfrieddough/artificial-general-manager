@@ -789,7 +789,8 @@ for the agent.
 espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-state composition
                               + fantasy-engine (projection freshness)
 fantasy-data-mcp ───imports──> fantasy-data + fantasy-state composition
-fantasy-tools-mcp ─imports──> fantasy-engine
+fantasy-tools-mcp ─imports──> espn-fantasy + fantasy-data + fantasy-state
+                              + fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-recorder ──imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-state ────imports──> espn-fantasy + fantasy-engine

@@ -274,14 +274,15 @@ projected lineup this week.
   silent one. Each comes with his fallbacks in order, ending at a player the
   team already has, after four, or where nobody could take the seat, and they
   become his claim chain.
-- A player ESPN still projects who carries a designation, or missed his
-  club's last game, gets a chance of sitting from his designation, the timing
-  of the week's first practice report and its final report, and whether he
-  missed last week. One at least as likely to sit as to play is held out of
-  the lineup and the rest count as playing; holding a player out never hides
-  a player the week would need. The
-  doubtful players that matter are listed with their chances, and the agent
-  marks a call close where the news says more than the designation.
+- A player who carries a designation, or missed his club's last game, gets a
+  chance of sitting from his designation, the timing of the week's first
+  practice report and its final report, his last practice on the final
+  report, whether he missed last week and had a bye since, whether ESPN still
+  projects him, and his position. One at least as likely to sit as to play is
+  held out of the lineup and the rest count as playing; holding a player out
+  never hides a player the week would need. The doubtful players that matter
+  are listed with their chances, and the agent marks a call close where the
+  news says more than the designation.
 - Kicker and D/ST are streamed. ESPN's order among a week's startable kickers
   carries almost no information, so the best projected kicker is taken when
   the claim rides free, and a kicker's bye is handled by a swap through the

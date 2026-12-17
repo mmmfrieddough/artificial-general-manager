@@ -8,6 +8,8 @@ designation that holds a player out. Each of those, dropped or swapped,
 answers with a lineup that looks ordinary.
 """
 
+import json
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -15,7 +17,7 @@ from typing import Any
 import anyio
 import league_fixture
 import pytest
-from fantasy_state import EASTERN
+from fantasy_state import EASTERN, INJURY_REPORT, Fact, open_history_store
 from fantasy_tools_mcp import (
     _final_report_out,
     _first_report_out,
@@ -26,6 +28,7 @@ from league_fixture import (
     EARLY_TEAM,
     LATE_TEAM,
     PERIOD,
+    SEASON,
     connection,
     install,
     player,
@@ -149,6 +152,47 @@ def test_a_target_names_who_to_fall_back_on_in_order(
     assert fallbacks[1]["total_points"] == pytest.approx((300 + 200 + 150) / WEEKS)
 
 
+def withdraw(monkeypatch: pytest.MonkeyPatch, player_id: int) -> None:
+    """ESPN stops projecting him for the week, keeping his season figure."""
+    for entry in league_fixture.EVERY_ENTRY:
+        if entry["id"] == player_id:
+            season = [
+                line for line in entry["player"]["stats"] if not line["statSplitTypeId"]
+            ]
+            monkeypatch.setitem(entry["player"], "stats", season)
+
+
+def kick_off_in(monkeypatch: pytest.MonkeyPatch, delay: timedelta) -> None:
+    """Moves the late club's game, which decides which reports are out."""
+    monkeypatch.setattr(league_fixture, "AHEAD", datetime.now(UTC) + delay)
+
+
+def report_practice(tmp_path: Path, player_id: int, practice: str, reason: str) -> None:
+    """The late club files his last practice on the week's report, as the
+    recorder keeps it."""
+    filing = {
+        f"player-{player_id}": [
+            f"Player {player_id}",
+            "RB",
+            reason,
+            practice,
+            "Questionable",
+        ]
+    }
+    with closing(open_history_store(tmp_path / "history.sqlite3")) as history:
+        now = datetime.now(UTC).timestamp()
+        history.record_attempt(
+            source=INJURY_REPORT,
+            started_at=now,
+            finished_at=now,
+            outcome="read",
+            season=SEASON,
+            facts=[
+                Fact("injury_reports", (SEASON, PERIOD, "DET"), (json.dumps(filing),))
+            ],
+        )
+
+
 @pytest.mark.usefixtures("configured")
 def test_a_questionable_starter_counts_and_is_listed_in_doubt(
     monkeypatch: pytest.MonkeyPatch,
@@ -165,6 +209,106 @@ def test_a_questionable_starter_counts_and_is_listed_in_doubt(
     assert doubt["basis"].startswith("questionable, played his club's last game")
     assert doubt["in_lineup"]
     assert RUNNER in seats(targets)
+
+
+@pytest.mark.parametrize(
+    ("practice", "reason", "chance"),
+    [
+        ("Did Not Participate In Practice", "Hamstring", 0.45),
+        ("Did Not Participate In Practice", "Illness", 0.25),
+        ("Limited Participation in Practice", "Hamstring", 0.16),
+        ("Full Participation in Practice", "Hamstring", 0.05),
+    ],
+)
+@pytest.mark.usefixtures("configured")
+def test_a_questionable_starters_last_practice_on_the_final_report_sets_his_chance(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    practice: str,
+    reason: str,
+    chance: float,
+) -> None:
+    kick_off_in(monkeypatch, timedelta(hours=3))
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    report_practice(tmp_path, RUNNER, practice, reason)
+
+    (doubt,) = call("fantasy_find_week_targets")["doubts"]
+
+    assert doubt["player_id"] == RUNNER
+    assert doubt["chance"] == pytest.approx(chance)
+    assert doubt["basis"].startswith(
+        "questionable, played his club's last game, after the final report"
+    )
+
+
+@pytest.mark.usefixtures("configured")
+def test_with_no_report_recorded_the_final_report_rate_stands_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kick_off_in(monkeypatch, timedelta(hours=3))
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+
+    (doubt,) = call("fantasy_find_week_targets")["doubts"]
+
+    assert doubt["chance"] == pytest.approx(0.21)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_starter_whose_line_espn_withdrew_is_listed_in_doubt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    withdraw(monkeypatch, RUNNER)
+
+    targets = call("fantasy_find_week_targets")
+
+    (doubt,) = targets["doubts"]
+    assert doubt["player_id"] == RUNNER
+    assert doubt["chance"] == pytest.approx(0.76)
+    assert not doubt["in_lineup"]
+    assert "ESPN projects nothing for him" in doubt["basis"]
+    assert RUNNER not in seats(targets)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_bye_since_a_missed_game_lowers_the_chance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    played_before = league_fixture.nfl_body
+
+    def two_weeks_back() -> dict[str, Any]:
+        """The late club last played two weeks back, without him."""
+        body = played_before()
+        for club in body["settings"]["proTeams"]:
+            if club["id"] == LATE_TEAM:
+                club["proGamesByScoringPeriod"][str(PERIOD - 2)] = [
+                    {
+                        "id": 3,
+                        "scoringPeriodId": PERIOD - 2,
+                        "homeProTeamId": LATE_TEAM,
+                        "awayProTeamId": 99,
+                        "date": int(
+                            (datetime.now(UTC) - timedelta(days=12)).timestamp() * 1000
+                        ),
+                        "startTimeTBD": False,
+                        "validForLocking": True,
+                    }
+                ]
+        return body
+
+    monkeypatch.setattr(league_fixture, "nfl_body", two_weeks_back)
+    # Far enough ahead that no practice report is out.
+    kick_off_in(monkeypatch, timedelta(days=6))
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+
+    # Every one of the club's players missed that game, so the others are in
+    # doubt too, untagged.
+    doubts = call("fantasy_find_week_targets")["doubts"]
+    doubt = next(doubt for doubt in doubts if doubt["player_id"] == RUNNER)
+
+    assert doubt["chance"] == pytest.approx(0.2)
+    assert doubt["basis"].startswith("questionable, missed his club's last game")
+    assert "after a bye" in doubt["basis"]
 
 
 @pytest.mark.usefixtures("configured")

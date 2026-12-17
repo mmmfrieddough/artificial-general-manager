@@ -342,7 +342,7 @@ independent rebuild matched every count.
 One week of games, so every interval is wide; week 6's Sunday and Monday games
 add the next.
 
-The roster-and-pool tool behind `week_targets` takes its figures after the final report from §3, and those before it from §9.
+The roster-and-pool tool behind `week_targets` takes its figures from §9 and §10.
 
 ## 9. ESPN's tags before the final report, weeks 5 to 14 of 2026
 
@@ -416,3 +416,69 @@ takes ESPN's pass as done from 11 AM on Tuesday, after the latest morning pass
 seen. The
 withdrawn column is the evidence a withdrawal adds, for any consumer that
 values a player whose line ESPN has taken away.
+
+## 10. Practice lines, byes, ESPN's line, and kickers
+
+**Research date:** December 17, 2026.
+**Method:** The table of §1 for the official reports, regulars, the final
+regular-season week left out. Rows at the final report are 2017 to 2024 as in
+§3, players not on a reserve list then, every game day: 25,806 player-weeks.
+Rows for the Tuesday view are 2016 to 2025, keyed to last week's final
+designation, Sunday and Monday games. The 2026 rows are §9's, with three more
+checks after each final report (5, 20, and 44 hours after it, each before
+kickoff). A kicker is a regular at a special-teams share of 0.15 or more, and
+sits when he takes no special-teams snap. Counts are sat/n.
+
+**Derived.** Questionable at the final report, by his last practice:
+
+| | Did not practice | Limited | Full | Any |
+|---|---|---|---|---|
+| RB/WR/TE, played last game | 96/211 | 112/682 | 7/129 | 215/1022 |
+| RB/WR/TE, missed it | 24/32 | 111/308 | 12/92 | 147/432 |
+| QB, played last game | 9/16 | 35/80 | 0/22 | 44/118 |
+| QB, missed it | 2/2 | 28/42 | 4/12 | 34/56 |
+| K, played last game | 9/13 | 7/42 | 1/6 | 17/61 |
+| K, missed it | 3/3 | 3/8 | 4/6 | 10/17 |
+
+- **Derived.** A Questionable RB/WR/TE who did not practice through illness
+  sat 8/32, against 112/211 for any other reason. Doubtful at the final report
+  sat 133/136 RB/WR/TE, 34/34 QB, and 9/9 K, whatever the practice; Out sat
+  every time.
+- **Derived.** A bye matters for a player who missed the game before it. On
+  the Tuesday view, RB/WR/TE who missed it sat 36/89 after a bye against
+  488/769 when last week's designation was Out, 3/12 against 55/122 when
+  Doubtful, and 7/39 against 111/339 when Questionable; QBs 8/15 against
+  103/143 when Out and 3/8 against 38/72 when Questionable. A Questionable who
+  played sat 9/113 after a bye against 118/1112. In 2026, at ESPN's tag with
+  his line listed before the final report, a Questionable who missed the game
+  sat 3/12 after a bye against 24/71, and one who played 4/18 against 44/223.
+- **Derived.** At the final report the practice line carries most of it. A
+  Questionable RB/WR/TE who missed the game sat 8/38 after a bye against
+  139/394, but 8/26 against 103/282 among those limited in practice.
+- **Derived.** After the final report, in 2026, a Questionable whose line ESPN
+  listed sat 16/64 after playing and 7/27 after missing the game; with the
+  line withdrawn, 6/10 and 2/3. Out with the line withdrawn sat 97/97, and an
+  untagged player who missed the game 7/7 with it withdrawn and 0/50 with it
+  listed. Across every check before and after the report, a Questionable whose
+  line ESPN had withdrawn sat in 34 of 45 player-weeks.
+- **Derived.** On the Tuesday view, kickers who missed their last game sat
+  11/25 when last week's designation was Questionable, against 111/339 for
+  RB/WR/TE, 22/31 when Out, and 7/9 when Doubtful; a Questionable kicker who
+  played sat 1/39.
+- **Observed.** From October 3 to December 16, ESPN tagged a kicker
+  Questionable six times and Out twice, too few to measure, so the figures
+  for kickers come from the official reports. No public archive keeps the
+  practice lines a report carries before its final one: nflverse keeps the
+  final report's line only.
+
+The figures `sit_chance` takes from this: at the final report, the table's
+cells by practice for a Questionable player, with the quarterback and kicker
+rows their own, a quarterback who practiced fully after playing and one who
+missed both the game and practice taking the RB/WR/TE figure that so few
+cannot tell apart, and every kicker who missed his last game 0.59; 0.25 after
+a DNP through illness; and the "Any" column where no practice is known. Before
+it, a Questionable who missed his last game is 0.2 after a bye (10/51 over the
+Tuesday view and 2026 together) and a kicker who missed it 0.44. A line ESPN
+has withdrawn makes a Questionable 0.76, a Doubtful 0.89 before the final
+report, and an Out, or an untagged player who missed the game, 0.98. A
+practice line before the final report is not read.

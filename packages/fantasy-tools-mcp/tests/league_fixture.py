@@ -17,6 +17,7 @@ import pytest
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
+    HISTORY_PATH_VARIABLE,
     PROFILE_PATH_VARIABLE,
     read_credentials,
 )
@@ -678,3 +679,4 @@ def install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     credentials.write_text(json.dumps({"swid": SWID, "espn_s2": "SYNTHETIC"}))
     monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
     monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(credentials))
+    monkeypatch.setenv(HISTORY_PATH_VARIABLE, str(tmp_path / "history.sqlite3"))
