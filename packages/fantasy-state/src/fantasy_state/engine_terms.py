@@ -72,6 +72,12 @@ def player_game(
     )
 
 
+PER_GAME_YARDS = frozenset({22, 40, 61})
+"""Passing, rushing and receiving yards over ESPN's games-played figure, which
+is fractional for a player in doubt. A rule on one would score his yards again,
+scaled by that figure, so no sum counts them."""
+
+
 def scoring(rules: Sequence[ScoringRule]) -> dict[int, Rule]:
     """A league's points-per-unit rules, leaving out any settled by ranking."""
     return {
@@ -89,5 +95,7 @@ def league_points(
     player's default position, as ESPN's own page scores one, and not by his
     lineup slot: a wide receiver's slot shares its id with the tight end."""
     return score(
-        stats, rules, position_ids=() if position_id is None else (position_id,)
+        {stat: value for stat, value in stats.items() if stat not in PER_GAME_YARDS},
+        rules,
+        position_ids=() if position_id is None else (position_id,),
     )
