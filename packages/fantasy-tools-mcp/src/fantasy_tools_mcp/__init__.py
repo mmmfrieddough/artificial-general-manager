@@ -1395,8 +1395,8 @@ SIT_THRESHOLD = 0.5
 """A player at least as likely to sit as to play is held out of the lineup."""
 
 FINAL_REPORT_HOUR = 16
-RESET_HOUR = 15
-"""ESPN's Tuesday pass over last week's Out tags has landed by mid-afternoon
+RESET_HOUR = 11
+"""ESPN's Tuesday pass over last week's Out tags has landed by late morning
 Eastern."""
 
 

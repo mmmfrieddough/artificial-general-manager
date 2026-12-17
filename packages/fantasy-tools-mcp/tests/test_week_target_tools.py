@@ -284,9 +284,9 @@ def test_the_first_practice_report_lands_two_days_before_the_final_one(
     assert _first_report_out(kickoff, now=filed)
 
 
-def test_espns_reset_has_landed_by_tuesday_afternoon_of_the_games_week() -> None:
+def test_espns_reset_has_landed_by_tuesday_late_morning_of_the_games_week() -> None:
     monday_night = datetime(2026, 10, 26, 20, 15, tzinfo=EASTERN)
-    tuesday = datetime(2026, 10, 20, 15, 0, tzinfo=EASTERN)
+    tuesday = datetime(2026, 10, 20, 11, 0, tzinfo=EASTERN)
 
     assert not _reset_done(monday_night, now=tuesday - timedelta(minutes=1))
     assert _reset_done(monday_night, now=tuesday)
