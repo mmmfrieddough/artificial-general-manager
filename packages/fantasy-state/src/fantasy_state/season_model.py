@@ -701,12 +701,19 @@ def season_stages(
 
     current = schedule.current_matchup_period
     regular = schedule.regular_season_matchup_periods
+    # A league created partway through a season keeps its earlier matchups on
+    # the schedule, never scored, and ESPN leaves them out of every record.
+    before = {
+        period
+        for period, weeks in schedule.scoring_periods.items()
+        if max(weeks) < reads.league.first_scoring_period
+    }
     played: list[Result] = []
     playoff_results: list[Result] = []
     to_play: list[Fixture] = []
     for matchup in schedule.matchups:
         away = matchup.away
-        if away is None:
+        if away is None or matchup.matchup_period in before:
             continue
         decided = matchup.settled or matchup.matchup_period < current
         if matchup.matchup_period > regular:
@@ -724,7 +731,7 @@ def season_stages(
     if all(
         matchup.settled
         for matchup in schedule.regular_season().matchups
-        if matchup.away is not None
+        if matchup.away is not None and matchup.matchup_period not in before
     ):
         seeds = [
             team.team_id

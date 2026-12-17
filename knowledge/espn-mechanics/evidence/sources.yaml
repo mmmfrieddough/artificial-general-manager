@@ -1083,10 +1083,12 @@ sources:
       as they finished. `docs/research/espn-playoff-seeding.md` §1 and §2
       hold the tables.
     limitations: >-
-      Leagues of four and ten teams created partway through the season, so
-      each played between two and nine regular-season periods. Every tie was
-      settled by the third criterion at the latest, so the coin flip and the
-      sequence's later steps were never reached.
+      The writes went to leagues of four and ten teams created partway
+      through the season, which played two to nine regular-season periods;
+      the leagues read as they finished, eight of four to twelve teams, all
+      seeded on points for. Every tie was settled by the third criterion at
+      the latest, so the coin flip and the sequence's later steps were never
+      reached.
 
   - id: SRC-OBS-GAMESTART-20261208
     title: "Game start limits over a played week, in the project's private ESPN test leagues"

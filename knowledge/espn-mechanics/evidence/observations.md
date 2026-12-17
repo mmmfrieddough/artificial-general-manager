@@ -844,4 +844,3 @@ and was passed over for three teams, one of whose pairs never met (SCHD-C05).
 Fifteen finished seasons from outside the project, seeded again from their
 regular seasons, gave ESPN's order every time, in six of them only because
 division winners went first (SCHD-C03, SCHD-C04).
-
