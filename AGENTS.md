@@ -237,8 +237,11 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   | `verification:` | `live-espn` | buildable and testable against fixtures, then exercised in a test league |
 
 - **When choosing the next issue**, take a `type: task` or `type: research`
-  issue in the active milestone that is attached to its tracker
-  and has no open blockers. Treat an issue missing that metadata as intake
+  issue in an active milestone that is attached to its tracker
+  and has no open blockers. Several milestones can be active at once: a
+  milestone whose description says it follows another becomes active once
+  that one closes, and every other open milestone is active. Treat an issue
+  missing that metadata as intake
   rather than as available work. An `execution:` label means the work cannot be
   finished without that access. A `verification:` label means it can be built
   and reviewed without it; where the test credentials are present, the test
