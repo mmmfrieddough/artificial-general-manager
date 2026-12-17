@@ -1,6 +1,7 @@
 """A two-team league in week 3 of a four-week regular season and a one-round
 playoff, written out as the records the season model is played out from."""
 
+from collections.abc import Collection
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -13,11 +14,11 @@ from espn_fantasy import (
     NflGame,
     NflSeasonSchedule,
     Player,
-    PlayerRead,
     ProTeam,
     Roster,
     RosterEntry,
     RosterStructure,
+    ScoringRule,
     StandingsRules,
     StatHorizon,
     StatKind,
@@ -35,6 +36,9 @@ SEASON = 2026
 WEEK = 3
 FINAL = 5
 QB, DEFENCE, BENCH = 0, 16, 20
+SCORED = 53
+"""The one stat the league scores, at a point apiece, so a projected line's
+count is its points."""
 BUFFALO, MIAMI, DENVER = 2, 15, 7
 
 RUN_AT = datetime(2026, 9, 24, 13, 30, tzinfo=UTC)
@@ -54,7 +58,11 @@ def league() -> League:
         final_scoring_period=17,
         playoff_team_count=2,
         is_active=True,
-        scoring_rules=(),
+        scoring_rules=(
+            ScoringRule(
+                stat_id=SCORED, points=1.0, points_overrides={}, is_reverse=False
+            ),
+        ),
         roster=RosterStructure(
             lineup_slot_counts={QB: 1, DEFENCE: 1, BENCH: 2},
             lineup_slot_names={QB: "QB", DEFENCE: "D/ST", BENCH: "Bench"},
@@ -173,10 +181,16 @@ def projection(week: int, points: float) -> StatLine:
         ),
         points=points,
         average=None,
-        component_count=4,
+        component_count=1,
         game_id=None,
         pro_team_id=None,
+        components={SCORED: points},
     )
+
+
+def carrying(one: Player, points: float, *weeks: int) -> Player:
+    """The player carrying the same projection for each of `weeks`."""
+    return replace(one, stats=tuple(projection(week, points) for week in weeks))
 
 
 def nfl() -> NflSeasonSchedule:
@@ -260,32 +274,33 @@ def rosters(starter: Player = STARTER) -> tuple[Roster, ...]:
     )
 
 
-def projected(week: int, **points: float) -> PlayerRead:
-    by_name = {"starter": STARTER, "backup": BACKUP, "defence": DEFENCE_ON_BYE}
-    by_name["other"], by_name["free"] = OTHER, FREE
-    return PlayerRead(
-        players=tuple(
-            replace(by_name[name], stats=(projection(week, value),))
-            for name, value in points.items()
-        ),
-        scoring_period=week,
-        age_seconds=0.0,
+def figures(
+    on: LeagueSchedule | None = None, *, skipping: Collection[tuple[int, int]] = ()
+) -> tuple[Player, ...]:
+    """Each player's projection for every week after this one, but for the
+    player-weeks in `skipping`."""
+    later = season_weeks(on or schedule(), current_week=WEEK)
+    return tuple(
+        carrying(
+            one,
+            points,
+            *(week for week in later if (one.player_id, week) not in skipping),
+        )
+        for one, points in (
+            (STARTER, 20.0),
+            (BACKUP, 12.0),
+            (OTHER, 15.0),
+            (FREE, 30.0),
+        )
     )
-
-
-def figures(on: LeagueSchedule | None = None) -> dict[int, PlayerRead]:
-    return {
-        week: projected(week, starter=20.0, backup=12.0, other=15.0)
-        for week in season_weeks(on or schedule(), current_week=WEEK)
-    }
 
 
 def reads(
     *,
     on: LeagueSchedule | None = None,
-    weekly: dict[int, PlayerRead] | None = None,
+    weekly: tuple[Player, ...] | None = None,
     held: tuple[Roster, ...] | None = None,
-    unrostered: dict[int, PlayerRead] | None = None,
+    unrostered: tuple[Player, ...] = (),
     now: datetime = RUN_AT,
 ) -> SeasonReads:
     return SeasonReads(
@@ -296,5 +311,5 @@ def reads(
         figures=figures(on) if weekly is None else weekly,
         nfl=nfl(),
         now=now,
-        unrostered=unrostered or {},
+        unrostered=unrostered,
     )
