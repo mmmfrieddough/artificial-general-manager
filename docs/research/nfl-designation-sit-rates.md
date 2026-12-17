@@ -347,13 +347,13 @@ The roster-and-pool tool behind `week_targets` takes its figures after the final
 ## 9. ESPN's tags before the final report, weeks 5 to 14 of 2026
 
 **Research date:** December 17, 2026.
-**Method:** ESPN's tags and weekly lines from the installation's recorded
+**Method:** ESPN's tags and weekly lines from one installation's recorded
 history, which polls ESPN's PPR league template every five minutes and holds
 the projection recorder's log from October 3, read at fixed checks against
 nflverse's 2026 rosters and snap counts, retrieved December 17 (snap counts
 last rebuilt December 15). Population and *sat* as in §1: 1,698 regular
 player-weeks in the 144 games of weeks 5 to 14, of whom 145 sat. Checks:
-Tuesday 12:15 PM, Tuesday 9 PM and Wednesday 2:30 AM, then noon Wednesday to
+Tuesday 12:15 PM, Tuesday 9 PM, and Wednesday 2:30 AM, then noon Wednesday to
 Saturday, each kept only while it falls before the game's final report (4 PM
 two days before kickoff, one day for a Thursday game). Every check had a poll
 within five minutes of it. A value the next poll reverted is a stale serve and
@@ -363,7 +363,7 @@ and the first practice report as out at 4 PM two days before the final one.
 
 **Observed.** ESPN's line follows its tag. Across 1,318 checks of a regular
 tagged Out, Doubtful or Questionable, ESPN listed his line at 1,055, had
-withdrawn it at 261 and had never listed one at 2; no regular had a line at 0.
+withdrawn it at 261, and had never listed one at 2; no regular had a line at 0.
 On Wednesdays, 92 of the 265 changes from no tag to Questionable came in the 4
 PM hour and 222 between 3 and 8 PM, the afternoon the first practice report
 for Sunday's games is filed.
@@ -388,7 +388,7 @@ for Sunday's games is filed.
   first practice report and 18% after it, while one who missed the game sat
   about a third throughout (34% before the reset, 34% from the reset to the
   first report, 29% after it). By hours to kickoff after the reset, checks of
-  the played ran 38% (108 hours or more), 35% (84 to 108), 21% (60 to 84) and
+  the played ran 38% (108 hours or more), 35% (84 to 108), 21% (60 to 84), and
   16% (under 60). Before the first practice report the tag marks a player hurt
   in the game; after it, the tag also covers the many listed for limited
   practice (**Inferred**).
