@@ -2,6 +2,7 @@
 inputs: eight clubs in a round robin over six weeks."""
 
 import collections
+from collections.abc import Iterable
 
 from fantasy_engine.projection_model import (
     DST_BASE,
@@ -154,6 +155,14 @@ def league() -> tuple[Season, Inputs]:
                     "unlisted_ret": [0.0, 0.0, 0.0, 0.0],
                 }
     return season, inputs
+
+
+def rerate(inputs: Inputs, clubs: Iterable[int] = CLUBS) -> None:
+    """Move these clubs' defence yardage numbers and their kickers' skill, as a
+    pass that re-rates the league does."""
+    for club in clubs:
+        inputs["defs"][club]["dR"] += 0.05
+        inputs["kickers"][(club, player(club, KICKER))]["q"] += 0.002
 
 
 def published(season: Season, inputs: Inputs) -> State:
