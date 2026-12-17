@@ -78,6 +78,7 @@ from .reads import (
     read_recent_activity,
     read_roster,
     read_rosters,
+    read_season_projections,
     read_season_simulation,
     read_season_state,
     read_teams,
@@ -85,7 +86,6 @@ from .reads import (
     read_template_projections,
     read_template_season,
     read_transactions,
-    read_week_projections,
 )
 from .rosters import Roster, RosterEntry
 from .stats import STAT_NAMES, stat_name
@@ -253,6 +253,7 @@ __all__ = [
     "read_recent_activity",
     "read_roster",
     "read_rosters",
+    "read_season_projections",
     "read_season_simulation",
     "read_season_state",
     "read_teams",
@@ -260,7 +261,6 @@ __all__ = [
     "read_template_projections",
     "read_template_season",
     "read_transactions",
-    "read_week_projections",
     "replace_json",
     "resolutions",
     "simulation_odds",

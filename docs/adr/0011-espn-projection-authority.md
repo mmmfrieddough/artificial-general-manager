@@ -5,9 +5,10 @@ source was then widened by ADR 0035; an estimate of ESPN's own pending update
 carved out by ADR 0097, and extended by ADR 0106 to a change of role and a
 branch ESPN has not priced; its rule that a missing projection is unknown
 replaced by ADR 0113, under which a projection ESPN does not publish is zero;
-and its rule keeping historical projections out of agent context amended by
+its rule keeping historical projections out of agent context amended by
 ADR 0114, under which the agent may read the installation's recorded history
-when it asks for it; and weather made a recorded input by ADR 0125  
+when it asks for it; weather made a recorded input by ADR 0125; and the season
+model scoring ESPN's projected stat lines itself by ADR 0135  
 **Date:** July 25, 2026  
 **Amended:** August 1, 2026 — recorded the counter-evidence on ensembling, the
 affirmative rationale for adherence, and the market boundary that separates a

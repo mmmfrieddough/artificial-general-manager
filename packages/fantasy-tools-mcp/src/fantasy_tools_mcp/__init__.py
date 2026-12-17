@@ -25,6 +25,7 @@ from espn_fantasy import (
     BENCH_SLOT,
     INJURED_RESERVE_SLOT,
     POSITION_NAMES,
+    STAT_NAMES,
     League,
     NflGame,
     NflSeasonSchedule,
@@ -44,9 +45,9 @@ from espn_fantasy import (
     read_players,
     read_roster,
     read_rosters,
+    read_season_projections,
     read_teams,
     read_transactions,
-    read_week_projections,
     resolutions,
     slot_name,
     waiver_claims,
@@ -137,6 +138,7 @@ from fantasy_engine.claims import (
     Step,
     plan_claims,
 )
+from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_engine.sit_chance import sit_chance
 from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
@@ -166,12 +168,14 @@ from fantasy_state import (
     pulled_weeks,
     read_credentials,
     read_installation,
-    scoring,
     season_stages,
     season_weeks,
     turnover,
     under_review,
     unsupported,
+)
+from fantasy_state import (
+    scoring as league_scoring,
 )
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
@@ -605,12 +609,22 @@ class SetMatchup:
 
 
 @dataclass(frozen=True)
+class SetScoring:
+    __pydantic_config__ = FORBID_EXTRA
+
+    category: str
+    points: float
+    by_position: Mapping[str, float] | None = None
+
+
+@dataclass(frozen=True)
 class SetValues:
     __pydantic_config__ = FORBID_EXTRA
 
     rosters: Sequence[SetRoster] | None = None
     trades: Sequence[SetTrade] | None = None
     vetoed: Sequence[str] | None = None
+    scoring: Sequence[SetScoring] | None = None
     projections: Sequence[SetProjection] | None = None
     statuses: Sequence[SetStatus] | None = None
     lineups: Sequence[SetLineup] | None = None
@@ -2104,6 +2118,25 @@ def _points(
         expected=round(points, 1),
         change=_rounded(points - then, places, most=float("inf")),
         change_error=round(error, places),
+    )
+
+
+def _named_id(names: Mapping[int, str], name: str, what: str) -> int:
+    ids = [key for key, one in names.items() if one == name]
+    if not ids:
+        raise ValueError(f"no {what} is named {name!r}")
+    if len(ids) > 1:
+        raise ValueError(f"{name!r} names more than one {what}")
+    return ids[0]
+
+
+def _scoring_rule(one: SetScoring) -> tuple[int, Rule]:
+    return _named_id(STAT_NAMES, one.category, "scoring category"), Rule(
+        points=one.points,
+        overrides={
+            _named_id(POSITION_NAMES, position, "position"): points
+            for position, points in (one.by_position or {}).items()
+        },
     )
 
 
@@ -3807,13 +3840,29 @@ def build_server(
                 ),
             ),
         ] = None,
+        scoring: Annotated[
+            Sequence[SetScoring] | None,
+            Field(
+                description=(
+                    "Scoring rules in place of the league's, each replacing the"
+                    " league's whole rule for its `category`, named as the"
+                    " league's scoring shows it, and leaving every other"
+                    " category as the league scores it: `points` per unit, and"
+                    " `by_position` for the positions, such as `TE`, scoring it"
+                    " otherwise. Zero points stops a category counting. Every"
+                    " player's ESPN projected stat line is scored by them, in"
+                    " every week still to be played. A name ESPN gives no"
+                    " category or position is refused."
+                ),
+            ),
+        ] = None,
         projections: Annotated[
             Sequence[SetProjection] | None,
             Field(
                 description=(
                     "Points a rostered player is projected for if he plays, in"
-                    " place of ESPN's figure, in the `weeks` named or every week"
-                    " still to be played."
+                    " place of his projection as scored, in the `weeks` named or"
+                    " every week still to be played."
                 ),
             ),
         ] = None,
@@ -3976,9 +4025,10 @@ def build_server(
         scores so far instead.
 
         A set value replaces only what it names, and every later stage follows
-        from it: rosters, trades, projections and who plays decide each team's
-        best lineup unless one is set, lineups decide its score, scores decide
-        each matchup's chance, and matchups decide the season. Trades already
+        from it: scoring rules decide each player's projection, rosters,
+        trades, projections and who plays decide each team's best lineup
+        unless one is set, lineups decide its score, scores decide each
+        matchup's chance, and matchups decide the season. Trades already
         accepted count from when ESPN processes them.
 
         Each chance carries `error`, its sampling error from the run count
@@ -4003,10 +4053,6 @@ def build_server(
             espn, season=installation.season, league_id=installation.league_id
         )
         nfl = await read_nfl_season_schedule(espn, season=installation.season)
-        later = season_weeks(schedule, current_week=current)
-        weekly = await asyncio.gather(
-            *(read_week_projections(espn, **where, week=week) for week in later)
-        )
         selected = set(team_ids or (installation.team_id,))
         known = {team.team_id for team in teams}
         if unknown := sorted(selected - known):
@@ -4016,6 +4062,7 @@ def build_server(
                 rosters=rosters,
                 trades=trades,
                 vetoed=vetoed,
+                scoring=scoring,
                 projections=projections,
                 statuses=statuses,
                 lineups=lineups,
@@ -4056,6 +4103,10 @@ def build_server(
                     for one in scenario.trades or ()
                 ),
                 vetoed=frozenset(scenario.vetoed or ()),
+                scoring=_once(
+                    map(_scoring_rule, scenario.scoring or ()),
+                    "a scoring rule for stat",
+                ),
                 rosters=_once(
                     (
                         ((one.player_id, week), one.team_id)
@@ -4112,9 +4163,35 @@ def build_server(
         joining = {
             key for overrides in given for key in pickups(held, overrides.rosters)
         }
-        joining_weeks = sorted({week for _, week in joining} & {*every_week})
-        joined = await weekly_projections(
-            installation, joining_weeks, sorted({player_id for player_id, _ in joining})
+        joining_ids = sorted({player_id for player_id, _ in joining})
+
+        async def joining_now() -> tuple[Player, ...]:
+            if not joining_ids:
+                return ()
+            read = await read_players(
+                espn,
+                season=installation.season,
+                league_id=installation.league_id,
+                scoring_period=current,
+                player_ids=joining_ids,
+            )
+            return read.players
+
+        figures, joined = await asyncio.gather(
+            read_season_projections(
+                espn,
+                season=installation.season,
+                weeks=season_weeks(schedule, current_week=current),
+                player_ids=[
+                    *(
+                        entry.player.player_id
+                        for roster in held
+                        for entry in roster.entries
+                    ),
+                    *joining_ids,
+                ],
+            ),
+            joining_now(),
         )
         now = datetime.now(UTC)
         # Only a player set to play scores a week ESPN pulled from him.
@@ -4122,7 +4199,7 @@ def build_server(
             player.player_id: player.default_position_id
             for player in (
                 *(entry.player for roster in held for entry in roster.entries),
-                *(player for read in joined for player in read.players),
+                *joined,
             )
             if any(
                 one.plays and one.player_id == player.player_id
@@ -4130,7 +4207,7 @@ def build_server(
                 for one in scenario.statuses or ()
             )
         }
-        if_plays: dict[tuple[int, int], float] = {}
+        if_plays: dict[tuple[int, int], Mapping[int, float]] = {}
         if playing:
             try:
                 with closing(open_history(readonly=True)) as history:
@@ -4139,9 +4216,9 @@ def build_server(
                         season=installation.season,
                         positions=playing,
                         weeks=every_week,
-                        rules=scoring(league.scoring_rules),
+                        rules=league_scoring(league.scoring_rules),
                     )
-                if_plays = {key: week.points for key, week in found.items()}
+                if_plays = {key: week.stats for key, week in found.items()}
             except (OSError, UnknownSchema, sqlite3.Error):
                 pass
         reads = SeasonReads(
@@ -4149,11 +4226,11 @@ def build_server(
             schedule=schedule,
             teams=teams,
             rosters=held,
-            figures=dict(zip(later, weekly, strict=True)),
+            figures=figures,
             nfl=nfl,
             now=now,
             if_plays=if_plays,
-            unrostered=dict(zip(joining_weeks, joined, strict=True)),
+            unrostered=joined,
             trades=under_review(pending),
         )
         staged = [season_stages(reads, given[0])]

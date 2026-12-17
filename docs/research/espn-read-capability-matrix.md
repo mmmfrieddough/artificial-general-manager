@@ -551,6 +551,14 @@ filter against the test league returned week 4 alone. Over the whole pool that
 read was 1.86 MB on the wire, against about 3.2 MB for the four one-week reads.
 Whether the template answered this way on September 27 is not known.
 
+**Observed December 17, 2026**, against a test league in week 15: a template
+read naming the 65 rostered players by id in `filterIds`, defences' negative ids
+among them, with weeks 16 and 17 named, returned all 65, each with exactly the
+stat components of the league's one-week read of the same week. Scoring those
+components by the league's scoring items reproduced the league's `appliedTotal`
+to within 5e-9 on every line, for both weeks and for the current week's
+projection on the `mRoster` entries.
+
 ### 4.5 NFL games, byes and locks
 
 **Observed.** This is a season-level read, not a league one, and it is where

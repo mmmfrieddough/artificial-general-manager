@@ -11,12 +11,13 @@ from espn_fantasy import (
     Matchup,
     NflGame,
     NflSeasonSchedule,
-    PlayerRead,
+    Player,
     Roster,
     Transaction,
     TransactionItem,
 )
 from fantasy_engine import Position, TeamScore, Winner, matchup_chance, typical_miss
+from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_state import (
     Overrides,
     SeasonStages,
@@ -36,13 +37,14 @@ from season_league import (
     MIAMI,
     OTHER,
     RUN_AT,
+    SCORED,
     STARTER,
     WEEK,
+    carrying,
     figures,
     league,
     meeting,
     nfl,
-    projected,
     reads,
     rosters,
     schedule,
@@ -57,9 +59,9 @@ def staged(
     overrides: Overrides | None = None,
     *,
     on: LeagueSchedule | None = None,
-    weekly: dict[int, PlayerRead] | None = None,
+    weekly: tuple[Player, ...] | None = None,
     held: tuple[Roster, ...] | None = None,
-    unrostered: dict[int, PlayerRead] | None = None,
+    unrostered: tuple[Player, ...] = (),
     now: datetime = RUN_AT,
 ) -> SeasonStages:
     return season_stages(
@@ -104,10 +106,35 @@ def test_a_defence_on_bye_scores_nothing_whatever_espn_projects() -> None:
 
 
 def test_a_player_espn_projects_nothing_for_scores_nothing() -> None:
-    weekly = figures()
-    weekly[4] = projected(4, backup=12.0, other=15.0)
+    weekly = figures(skipping={(STARTER.player_id, 4)})
 
     assert staged(weekly=weekly).season.scores[(4, 1)] == qb(12.0)
+
+
+def test_a_scoring_rule_set_rescores_every_line_by_its_stats() -> None:
+    """The starter's later lines also carry two touchdowns the league scores
+    nothing for."""
+    touchdowns = 43
+    weekly = tuple(
+        replace(
+            one,
+            stats=tuple(
+                replace(line, components={**line.components, touchdowns: 2.0})
+                for line in one.stats
+            ),
+        )
+        if one.player_id == STARTER.player_id
+        else one
+        for one in figures()
+    )
+
+    assert staged(weekly=weekly).season.scores[(4, 1)] == qb(20.0)
+    scored = staged(Overrides(scoring={touchdowns: Rule(6.0)}), weekly=weekly)
+    assert scored.season.scores[(4, 1)] == qb(32.0)
+    assert scored.season.scores[(4, 2)] == qb(15.0)
+    # The current week's lines come with the rosters, and are scored the same.
+    halved = staged(Overrides(scoring={SCORED: Rule(0.5)})).season.scores
+    assert (halved[(WEEK, 1)], halved[(4, 1)]) == (qb(10.0), qb(10.0))
 
 
 def test_a_settled_matchup_keeps_espn_s_verdict_and_a_past_one_its_points() -> None:
@@ -191,8 +218,10 @@ def test_a_player_set_to_play_is_no_longer_ruled_out_by_his_designation() -> Non
 
 
 def test_a_player_set_to_play_in_a_week_espn_pulled_scores_its_earlier_figure() -> None:
-    weekly = {**figures(), 4: projected(4, backup=12.0, other=15.0)}
-    pulled = replace(reads(weekly=weekly), if_plays={(STARTER.player_id, 4): 18.0})
+    weekly = figures(skipping={(STARTER.player_id, 4)})
+    pulled = replace(
+        reads(weekly=weekly), if_plays={(STARTER.player_id, 4): {SCORED: 18.0}}
+    )
 
     # The pulled week counts as nothing until he is set to play it.
     assert season_stages(pulled, None).season.scores[(4, 1)] == qb(12.0)
@@ -224,7 +253,7 @@ def test_a_player_picked_up_is_projected_from_his_own_read() -> None:
 
     scores = staged(
         Overrides(rosters={(FREE.player_id, week): 2 for week in weeks}),
-        unrostered={week: projected(week, free=30.0) for week in weeks},
+        unrostered=(carrying(FREE, 30.0, WEEK),),
     ).season.scores
 
     assert scores[(WEEK, 2)] == qb(30.0)
@@ -240,7 +269,7 @@ def test_a_move_waits_out_a_week_whose_game_has_locked() -> None:
 
     stages = staged(
         Overrides(rosters=moves),
-        unrostered={week: projected(week, free=30.0) for week in weeks},
+        unrostered=(carrying(FREE, 30.0, WEEK),),
         now=KICKOFF + timedelta(hours=4),
     )
 
@@ -265,7 +294,7 @@ def test_a_value_set_for_a_week_he_spends_on_no_roster_stands() -> None:
             rosters={(FREE.player_id, 4): 2, (FREE.player_id, 5): None},
             projections={(FREE.player_id, week): 25.0 for week in (WEEK, 4, 5)},
         ),
-        unrostered={4: projected(4, free=30.0)},
+        unrostered=(carrying(FREE, 30.0, WEEK),),
     )
 
     assert stages.season.scores[(4, 2)] == qb(25.0)

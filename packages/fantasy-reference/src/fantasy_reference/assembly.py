@@ -37,9 +37,9 @@ from espn_fantasy import (
     read_players,
     read_roster,
     read_rosters,
+    read_season_projections,
     read_teams,
     read_transactions,
-    read_week_projections,
 )
 from espn_fantasy.games_feed import read_games_played
 from espn_fantasy.transactions import TRADE_ACCEPTED
@@ -645,30 +645,25 @@ async def _season(
     if pending is None:
         return SeasonOutlook(None, "the outstanding transactions were not read")
 
-    def week_read(week: int) -> Awaitable[PlayerRead | None]:
-        return _dataset(
-            notes,
-            deadline,
-            f"{SEASON_PROJECTIONS}, scoring period {week}",
-            lambda age: read_week_projections(
-                http,
-                season=installation.season,
-                league_id=installation.league_id,
-                week=week,
-                max_age=age,
+    figures = await _dataset(
+        notes,
+        deadline,
+        SEASON_PROJECTIONS,
+        lambda age: read_season_projections(
+            http,
+            season=installation.season,
+            weeks=season_weeks(schedule, current_week=league.current_scoring_period),
+            player_ids=(
+                entry.player.player_id for roster in rosters for entry in roster.entries
             ),
-            WEEK_PROJECTIONS_MAX_AGE,
+            max_age=age,
+        ),
+        WEEK_PROJECTIONS_MAX_AGE,
+    )
+    if figures is None:
+        return SeasonOutlook(
+            None, "projections for the weeks still to play were not read"
         )
-
-    weeks = season_weeks(schedule, current_week=league.current_scoring_period)
-    reads = await asyncio.gather(*(week_read(week) for week in weeks))
-    figures: dict[int, PlayerRead] = {}
-    for week, read in zip(weeks, reads, strict=True):
-        if read is None:
-            return SeasonOutlook(
-                None, f"projections for scoring period {week} were not read"
-            )
-        figures[week] = read
     # The calculation is a second or two of work nothing can interrupt, so it
     # starts only while the turn still has the time it was budgeted.
     if asyncio.get_running_loop().time() > deadline:

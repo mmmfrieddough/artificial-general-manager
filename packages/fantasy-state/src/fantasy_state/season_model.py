@@ -23,7 +23,6 @@ from espn_fantasy import (
     MatchupSide,
     NflSeasonSchedule,
     Player,
-    PlayerRead,
     Roster,
     Team,
     Transaction,
@@ -49,9 +48,10 @@ from fantasy_engine import (
     seat_arrivals,
     set_chance,
 )
+from fantasy_engine.scoring import ScoringRule as Rule
 
 from .availability import Participation, espn_availability, espn_participation
-from .engine_terms import POSITIONS, player_game, turnover
+from .engine_terms import POSITIONS, league_points, player_game, scoring, turnover
 from .pulled import pulled
 
 SEASON_RUNS = 2_000
@@ -136,18 +136,22 @@ class SeasonReads:
     schedule: LeagueSchedule
     teams: Sequence[Team]
     rosters: Sequence[Roster]
-    figures: Mapping[int, PlayerRead]
-    """One read per week in `season_weeks`. The rosters carry each player's
-    projection for the current week."""
+    figures: Sequence[Player]
+    """Every rostered player, and every player a set roster brings in, carrying
+    his projected stat line for each week in `season_weeks`. The rosters carry
+    the current week's."""
 
     nfl: NflSeasonSchedule
     now: datetime
-    if_plays: Mapping[tuple[int, int], float] = field(default_factory=dict)
-    """By player id and week, for a week ESPN pulled, the points it projected
-    before: what a player set to play scores."""
+    if_plays: Mapping[tuple[int, int], Mapping[int, float]] = field(
+        default_factory=dict
+    )
+    """By player id and week, for a week ESPN pulled, the stat line it
+    projected before: what a player set to play scores."""
 
-    unrostered: Mapping[int, PlayerRead] = field(default_factory=dict)
-    """A read of the players `pickups` names, for each week it names them in."""
+    unrostered: Sequence[Player] = ()
+    """The players `pickups` names, as read for the current week, carrying its
+    projection."""
 
     trades: Sequence[Trade] = ()
     """The trades under review, which are played out as ESPN processes them."""
@@ -159,8 +163,12 @@ class Overrides:
     """The team a player is on, by player id and week, in place of the rosters
     as read, and nothing for a player on none."""
 
+    scoring: Mapping[int, Rule] = field(default_factory=dict)
+    """Rules by stat id, each in place of the league's whole rule for its stat."""
+
     projections: Mapping[tuple[int, int], float] = field(default_factory=dict)
-    """Points if he plays, by player id and week, in place of ESPN's figure."""
+    """Points if he plays, by player id and week, in place of his scored
+    projection."""
 
     plays: Mapping[tuple[int, int], bool] = field(default_factory=dict)
     """Whether a player plays, by player id and week, in place of his
@@ -203,9 +211,9 @@ class PlayerWeek:
     """The club his game that week is against, and nothing without one."""
 
     projection: float
-    """Points if he plays: ESPN's figure unless one was set, a missing one
-    counting as zero, or for a player set to play in a week ESPN pulled, what
-    it projected before."""
+    """Points if he plays: ESPN's projected stat line scored by the run's rules
+    unless a figure was set, a missing one counting as zero, or for a player
+    set to play in a week ESPN pulled, the line it projected before."""
 
     projection_set: bool
     sits: Sits | None
@@ -269,27 +277,6 @@ def _result(matchup: Matchup, away: MatchupSide) -> Result:
         away_points=away.points,
         winner=winner,
     )
-
-
-def _week_projections(read: PlayerRead, *, season: int) -> dict[int, float]:
-    """Each player's projection for the week the read was asked for."""
-    projections: dict[int, float] = {}
-    for player in read.players:
-        line = player.pregame_projection(
-            season=season, scoring_period=read.scoring_period
-        )
-        if line is not None and line.points is not None:
-            projections[player.player_id] = line.points
-    return projections
-
-
-def _roster_projections(rosters: Iterable[Roster]) -> dict[int, float]:
-    return {
-        entry.player.player_id: entry.projection.points
-        for roster in rosters
-        for entry in roster.entries
-        if entry.projection is not None and entry.projection.points is not None
-    }
 
 
 def pickups(
@@ -540,13 +527,9 @@ def _rosters(
                     held[week].append((player, base, seat))
             elif on is not None:
                 held[week].append((player, on, BENCH_SLOT))
-    unrostered = {
-        (player.player_id, week): player
-        for week, read in reads.unrostered.items()
-        for player in read.players
-    }
+    unrostered = {player.player_id: player for player in reads.unrostered}
     for (player_id, week), on in pickups(reads.rosters, overrides.rosters).items():
-        joining = unrostered.get((player_id, week))
+        joining = unrostered.get(player_id)
         if joining is None:
             raise ValueError(f"ESPN returned no player {player_id} for week {week}")
         if not _move_waits(reads, joining, week):
@@ -557,15 +540,36 @@ def _rosters(
 def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]:
     league, nfl = reads.league, reads.nfl
     current = league.current_scoring_period
-    projections: dict[int, dict[int, float]] = {}
-    for week, read in (*reads.figures.items(), *reads.unrostered.items()):
-        projections.setdefault(week, {}).update(
-            _week_projections(read, season=league.season)
+    rules = {**scoring(league.scoring_rules), **overrides.scoring}
+    now_lines = {
+        player.player_id: player.pregame_projection(
+            season=league.season, scoring_period=current
         )
-    projections.setdefault(current, {}).update(_roster_projections(reads.rosters))
+        for player in reads.unrostered
+    } | {
+        entry.player.player_id: entry.projection
+        for roster in reads.rosters
+        for entry in roster.entries
+    }
+    later = {player.player_id: player for player in reads.figures}
+
+    def points(player: Player, stats: Mapping[int, float]) -> float:
+        return league_points(stats, rules, player.default_position_id)
+
+    def projected(player: Player, week: int) -> float:
+        if week == current:
+            line = now_lines.get(player.player_id)
+        else:
+            read = later.get(player.player_id)
+            line = (
+                None
+                if read is None
+                else read.pregame_projection(season=league.season, scoring_period=week)
+            )
+        return 0.0 if line is None else points(player, line.components)
+
     players = []
     for week, members in _rosters(reads, overrides).items():
-        figures = projections.get(week, {})
         for player, team_id, slot in members:
             key = (player.player_id, week)
             # A designation and ESPN's lock flag speak to this week, and a later
@@ -593,10 +597,11 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
                 sits = "ruled out"
             fixture = nfl.team_week(player.pro_team_id, week).game
             projection = overrides.projections.get(key)
-            figure = figures.get(player.player_id, 0.0)
-            before = reads.if_plays.get(key)
-            if plays and before is not None and pulled(figure, before):
-                figure = before
+            figure = projected(player, week)
+            if plays and (line := reads.if_plays.get(key)) is not None:
+                before = points(player, line)
+                if pulled(figure, before):
+                    figure = before
             players.append(
                 PlayerWeek(
                     player=player,
