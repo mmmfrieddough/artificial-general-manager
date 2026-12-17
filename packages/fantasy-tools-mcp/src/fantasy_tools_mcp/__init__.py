@@ -12,7 +12,7 @@ import logging
 import sqlite3
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -2121,8 +2121,14 @@ def _points(
     )
 
 
-def _named_id(names: Mapping[int, str], name: str, what: str) -> int:
+def _named_id(
+    names: Mapping[int, str], name: str, what: str, scored: Collection[int] = ()
+) -> int:
     ids = [key for key, one in names.items() if one == name]
+    # ESPN gives two categories one name, and where the league scores one of
+    # them, that is the one its scoring shows by the name.
+    if len(ids) > 1:
+        ids = [key for key in ids if key in scored] or ids
     if not ids:
         raise ValueError(f"no {what} is named {name!r}")
     if len(ids) > 1:
@@ -2130,8 +2136,8 @@ def _named_id(names: Mapping[int, str], name: str, what: str) -> int:
     return ids[0]
 
 
-def _scoring_rule(one: SetScoring) -> tuple[int, Rule]:
-    return _named_id(STAT_NAMES, one.category, "scoring category"), Rule(
+def _scoring_rule(one: SetScoring, scored: Collection[int]) -> tuple[int, Rule]:
+    return _named_id(STAT_NAMES, one.category, "scoring category", scored), Rule(
         points=one.points,
         overrides={
             _named_id(POSITION_NAMES, position, "position"): points
@@ -4090,6 +4096,8 @@ def build_server(
         def weeks_of(named: tuple[int, ...] | None) -> Sequence[int]:
             return every_week if named is None else named
 
+        scored = {rule.stat_id for rule in league.scoring_rules}
+
         def overrides_of(scenario: SetValues) -> Overrides:
             return Overrides(
                 trades=tuple(
@@ -4103,9 +4111,12 @@ def build_server(
                     for one in scenario.trades or ()
                 ),
                 vetoed=frozenset(scenario.vetoed or ()),
-                scoring=_once(
-                    map(_scoring_rule, scenario.scoring or ()),
-                    "a scoring rule for stat",
+                scoring=dict(
+                    _scoring_rule(one, scored)
+                    for one in _once(
+                        ((one.category, one) for one in scenario.scoring or ()),
+                        "a scoring rule for category",
+                    ).values()
                 ),
                 rosters=_once(
                     (

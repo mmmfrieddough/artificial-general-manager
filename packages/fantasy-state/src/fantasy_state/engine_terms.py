@@ -72,12 +72,6 @@ def player_game(
     )
 
 
-LINEUP_SLOTS: Mapping[int, int] = {1: 0, 2: 2, 3: 4, 4: 6, 5: 17, 16: 16}
-"""Each position's own lineup slot. ESPN keys a scoring override for a defence
-by 16, which is the same in both spaces, and no league seen has keyed one for
-another position, so either id may be the one it uses."""
-
-
 def scoring(rules: Sequence[ScoringRule]) -> dict[int, Rule]:
     """A league's points-per-unit rules, leaving out any settled by ranking."""
     return {
@@ -91,11 +85,9 @@ def league_points(
     stats: Mapping[int, float], rules: Mapping[int, Rule], position_id: int | None
 ) -> float:
     """A stat line's points under a league's rules, for a player at a position,
-    or at none where his position is unknown."""
+    or at none where his position is unknown. An override is keyed by the
+    player's default position, as ESPN's own page scores one, and not by his
+    lineup slot: a wide receiver's slot shares its id with the tight end."""
     return score(
-        stats,
-        rules,
-        position_ids=()
-        if position_id is None
-        else (position_id, LINEUP_SLOTS.get(position_id, position_id)),
+        stats, rules, position_ids=() if position_id is None else (position_id,)
     )

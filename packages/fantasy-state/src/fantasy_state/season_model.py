@@ -531,7 +531,7 @@ def _rosters(
     for (player_id, week), on in pickups(reads.rosters, overrides.rosters).items():
         joining = unrostered.get(player_id)
         if joining is None:
-            raise ValueError(f"ESPN returned no player {player_id} for week {week}")
+            raise ValueError(f"ESPN returned no player {player_id}")
         if not _move_waits(reads, joining, week):
             held[week].append((joining, on, BENCH_SLOT))
     return held

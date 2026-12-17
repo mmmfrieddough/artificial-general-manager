@@ -350,7 +350,7 @@ def test_a_starter_set_cannot_take_a_seat_a_locked_player_holds() -> None:
         (Overrides(rosters={(STARTER.player_id, 4): 9}), "team 9 is not in this"),
         (Overrides(rosters={(999, 4): None}), "player 999 is on no roster, as read"),
         (Overrides(projections={(999, 4): 10.0}), "player 999 is on no roster"),
-        (Overrides(rosters={(999, 4): 2}), "ESPN returned no player 999 for week 4"),
+        (Overrides(rosters={(999, 4): 2}), "ESPN returned no player 999"),
         (Overrides(lineups={(1, 2): frozenset()}), "week 2 is not one"),
         (Overrides(lineups={(9, 4): frozenset()}), "team 9 is not in this"),
         (
