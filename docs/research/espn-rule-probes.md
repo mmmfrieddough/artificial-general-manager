@@ -28,8 +28,7 @@ drafted, one IR slot, a 16-player limit, `INDIVIDUAL_GAME` locks,
 `AGM Test League 4` (league `490040603`, 12 teams, its IR slots raised to three
 for it), where `tools/ir-claim-probe` kept a claim standing on every team. §10
 ran in `AGM Test League 6` again, whose ten teams it describes, and so did the
-end of §5. Every setting the later sections changed was set back, except where
-they say otherwise.
+end of §5.
 
 **Scope:** whether the settings ESPN locks at the draft can change in season,
 which designations the IR slot admits, when a draft list stops being editable,
@@ -216,15 +215,15 @@ dropped by hand went to waivers in `docs/research/espn-waiver-processing.md`
 §3. A drop at about 24 hours was not tried, so where exactly the boundary falls
 is **untested**.
 
-**Observed on Wednesday December 16, 2026: how the player arrived matters.**
-The four players above were all free agent adds. In the league §10 describes,
-from 20:42 to 20:48 Eastern with no game of week 15 started, players who had
-arrived each other way were dropped with the same `ROSTER` drop and read back
-through `kona_player_info` three seconds later, and again two minutes later for
-Willis and the trade. Each roster entry records the way: `acquisitionType` read
-`DRAFT`, `ADD` or `TRADE`, and a claimed player read `ADD`, with
-`acquisitionDate` at the moment the run processed his claim, 03:28:01 that
-morning.
+**Observed on Wednesday December 16, 2026: players received in a trade go to
+waivers.** The four players above were all free agent adds. In the league §10
+describes, from 20:42 to 20:48 Eastern with no game of week 15 started, players
+who had arrived other ways were dropped with the same `ROSTER` drop and their
+status read through `kona_player_info` two or three seconds later, and again
+two minutes later for Willis and the trade's two players. Each roster entry
+records the way: `acquisitionType` read `DRAFT`, `ADD` or `TRADE`, and a claimed
+player read `ADD`, with `acquisitionDate` at the moment the run processed his
+claim, 03:28:01 that morning.
 
 | Player | How he arrived | Dropped | Then read |
 |---|---|---|---|
@@ -236,42 +235,71 @@ morning.
 | Khalil Shakir | a trade upheld by the commissioner as league manager at 20:46:17 | 20:46:28 | `WAIVERS`, clearing Friday 03:00 |
 | Josh Downs | the other side of the same trade | 20:46:28 | `WAIVERS`, clearing Friday 03:00 |
 
-Five drafted players dropped the evening before, in §10's setup, read
-`WAIVERS` with Thursday's 03:00 clearing time. The trade needed the deadline
-moved: `{"tradeSettings": {"deadlineDate": …}}` from December 2 to December 18
-at noon drew `200`. Writing December 2 back afterwards was refused `409
+```
+POST {WRITES}/…/leagues/2074324012/transactions/
+{"isLeagueManager":false,"teamId":7,"memberId":"{SWID}","type":"ROSTER",
+ "executionType":"EXECUTE","scoringPeriodId":15,"items":[
+  {"playerId":4373678,"type":"DROP","fromTeamId":7,"toTeamId":0,
+   "fromLineupSlotId":20,"toLineupSlotId":-1}]}
+→ 200, {"type": "ROSTER", "status": "EXECUTED", …}
+
+GET {READS}/…/leagues/2074324012?view=kona_player_info, Shakir's entry, later that evening
+{"status": "WAIVERS", "waiverProcessDate": 1797580800000, "onTeamId": 0}
+```
+
+Shakir had been on team 2 since the October 18 draft, and Downs on team 7 since
+at least the evening before. The trade needed the deadline moved:
+`{"tradeSettings": {"deadlineDate": …}}` from December 2 to December 18 at noon
+drew `200`. Writing December 2 back afterwards was refused `409
 SETTINGS_TRADE_DEADLINE_INVALID`, "The requested trade deadline is invalid", so
 the deadline was left at December 18.
 
 **Observed: the exemption lets a full roster cycle a player through the IR
 slot in seconds.** On two teams with 16 outside the slot and the slot empty, the
-owner dropped a player added within 24 hours, added a free agent designated
-`INJURY_RESERVE`, moved him into the slot, and added the first player back.
-Every write answered `200 EXECUTED`:
+owner dropped a player who had arrived within the day, added a free agent
+designated `INJURY_RESERVE`, moved him into the slot, and added the first player
+back:
 
 | Team | Dropped and added back | Moved into the slot | First write to last |
 |---|---|---|---|
 | 4 | Holani, claimed above | Deshaun Watson | 20:45:37 to 20:45:40 |
 | 9 | Justice Hill, a free agent added at 20:45:44 | Drew Lock | 20:45:46 to 20:45:49 |
 
+```
+POST {WRITES}/…/transactions/  {…,"teamId":4,"type":"ROSTER","items":[
+  {"playerId":4429835,"type":"DROP","fromTeamId":4,"toTeamId":0,"fromLineupSlotId":20,"toLineupSlotId":-1}]}
+→ 200, EXECUTED
+POST {WRITES}/…/transactions/  {…,"teamId":4,"type":"FREEAGENT","items":[
+  {"playerId":3122840,"type":"ADD","fromTeamId":0,"toTeamId":4,"fromLineupSlotId":-1,"toLineupSlotId":20}]}
+→ 200, EXECUTED
+POST {WRITES}/…/transactions/  {…,"teamId":4,"type":"ROSTER","items":[
+  {"playerId":3122840,"type":"LINEUP","fromLineupSlotId":20,"toLineupSlotId":21}]}
+→ 200, EXECUTED
+POST {WRITES}/…/transactions/  {…,"teamId":4,"type":"FREEAGENT","items":[
+  {"playerId":4429835,"type":"ADD","fromTeamId":0,"toTeamId":4,"fromLineupSlotId":-1,"toLineupSlotId":20}]}
+→ 200, EXECUTED
+```
+
 Both rosters read back 16 outside the slot, the new player in it and the first
 one on the bench. Adding back Charbonnet, drafted and dropped a minute earlier,
 was refused `409 TRAN_PLAYER_NOT_FREEAGENT`, "Zach Charbonnet is not a free
-agent."
+agent".
 
-**Derived.** Every player who came from the unrostered pool, by an add, a claim
-or a league manager's add, went to free agency when dropped within 24 hours, and
-both players received in the trade, the same few seconds old on their new
-teams, went to waivers. A claimed player's time counts from the run that
-processed his claim, not from its filing: Holani was dropped 24 hours and 13
-minutes after his claim was filed and went to free agency. Had the claim
-counted from its filing, he would have read `WAIVERS`.
+**Derived.** Every player who came from the unrostered pool, by a free agent
+add, a claim or a league manager's add, went to free agency when dropped within
+a day of arriving, and both players received in the trade went to waivers
+though they had arrived seconds before. The claimed players were dropped about
+17 hours after the run that processed their claims, Holani 24 hours and 13
+minutes after his claim was filed, which fits a clock from the run under ESPN's
+stated 24 hours. Since where the boundary falls is untested, a clock from the
+filing with a later boundary is not ruled out.
 
-**Untested:** whether the rule reads the roster entry's `acquisitionType` or how
-long the player has been rostered by anyone, since both trade players had been
-rostered since the draft; a player traded within a day of leaving the pool
-would separate the two. Also a claimed player dropped more than 24 hours after
-his run.
+**Untested:** whether the trade result follows the roster entry's
+`acquisitionType` or how long the player had been rostered by anyone, since both
+trade players had been on rosters for more than a day; a player traded within a
+day of leaving the pool would separate the two. Also where the 24 hours end for
+a claimed player, and the cycle with a claim, or under continuous waivers, in
+place of the free agent add.
 
 ## 6. A locked player cannot enter the IR slot, and a full slot takes a swap
 

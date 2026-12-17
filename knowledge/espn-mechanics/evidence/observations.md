@@ -816,9 +816,11 @@ SRC-OBS-QUICKDROP-20261216
 
 `docs/research/espn-rule-probes.md` §5 carries the drops. In a ten-team test
 league, players who arrived by a free agent add, a league manager's add and a
-waiver claim processed that morning went to free agency when dropped within 24
-hours, the claim's player more than 24 hours after his claim was filed. Two
-players received in a trade seconds before their drops went to waivers, as did
-a drafted player. On two full rosters with the IR slot empty, a claimed and an
-added player were each dropped, an eligible player added and moved into the
-slot, and the first player added back, all within seconds (WAIV-C44, IRIL-C26).
+waiver claim processed that morning went to free agency when dropped within a
+day of arriving, one of the two claimed players more than 24 hours after his
+claim was filed. Two players received in a trade seconds before their drops,
+each on a roster for more than a day before it, went to waivers, as did a
+drafted player. On two full rosters with the IR slot empty, a claimed and an
+added player were each dropped, an eligible free agent added and moved into
+the slot, and the first player added back, all within seconds (WAIV-C44,
+IRIL-C26).

@@ -29,10 +29,12 @@ for it. The move into the slot is a separate transaction once the player has
 arrived. One open spot therefore takes one player per waiver run: to fill the
 slot and the spot from the same run, move an eligible player already on the
 roster into the slot first. With the roster full, a
-player who arrived by an add or a claim within the last 24 hours can make the
-room: dropped, he goes to free agency rather than waivers, so he can be added
-straight back once the new player is in the slot. A player received in a trade
-cannot, since he goes to waivers.
+player added in the last 24 hours, or claimed at the most recent waiver run,
+can make room for an eligible free agent: dropped, he goes to free agency
+rather than waivers, so the free agent can be added and moved into the slot and
+the first player added straight back, all within seconds. A player received in
+a trade after more than a day on another roster cannot, since he goes to
+waivers.
 
 Eligibility for the slot is by designation, not by injury severity or by time
 elapsed:

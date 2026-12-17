@@ -136,9 +136,10 @@ included, so nobody can be added outright between them.
 **Quick recycling is blocked.** A player dropped less than 24 hours after he
 was added goes straight to free agency rather than back to waivers, whether or
 not a day boundary has passed in between. That holds
-for a player who came off a waiver claim, counted from the run that processed
-it, and for one a league manager added, but not for a player received in a
-trade, who goes to waivers however recently he arrived.
+for a player a league manager added and for one who came off a claim at the
+most recent waiver run, but not for a player received in a trade after more
+than a day on another roster, who goes to waivers however recently the trade
+went through.
 A player dropped by waiver processing itself returns to waivers normally. After any drop, the player's status in
 the player pool is the fact.
 
