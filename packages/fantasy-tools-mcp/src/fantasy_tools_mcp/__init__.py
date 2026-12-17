@@ -3329,8 +3329,9 @@ def build_server(
         `doubts` lists the players who may sit and matter here, each with his
         `chance` of sitting, worked from his designation, a missed last game,
         whether the week's first practice and final reports are out, and a
-        quarterback's higher rate after the final one, as `basis` says. One at 0.5 or more is held out whatever ESPN tags him,
-        and `in_lineup` is false for one held out who would start if he played.
+        quarterback's higher rate after the final one, as `basis` says. One at
+        0.5 or more is held out whatever ESPN tags him, and `in_lineup` is false
+        for one held out who would start if he played.
         """
         installation = read_installation()
         solve = await week_solve(installation)
