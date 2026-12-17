@@ -28,7 +28,11 @@ processes, even with the slot empty; dropping the slot's occupant frees nothing
 for it. The move into the slot is a separate transaction once the player has
 arrived. One open spot therefore takes one player per waiver run: to fill the
 slot and the spot from the same run, move an eligible player already on the
-roster into the slot first.
+roster into the slot first. With the roster full, a
+player picked up in the last 24 hours, as a free agent or by a waiver claim,
+can make room for an eligible free agent: dropped, he goes to free agency
+rather than waivers, so the free agent can be added and moved into the slot and
+the first player added straight back, all within seconds.
 
 Eligibility for the slot is by designation, not by injury severity or by time
 elapsed:

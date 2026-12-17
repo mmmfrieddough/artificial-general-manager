@@ -891,6 +891,28 @@ sources:
       claim carried a budget bid. Every request went through ESPN's API, so
       whether its own screens offer a slot was not seen.
 
+  - id: SRC-OBS-QUICKDROP-20261216
+    title: "Quick drops of claimed players, and an IR cycle, in the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-16
+    revalidate: RM-01
+    retrieval: >-
+      Roster drops POSTed from two test accounts on December 16, 2026, in week
+      15, of players who had arrived by the draft, a free agent add, an add the
+      commissioner made as league manager, a waiver claim processed that
+      morning, and a trade the commissioner upheld seconds earlier, each
+      player's status read back after the drop;
+      then, on two full rosters with the IR slot empty, a drop of a player
+      claimed or added within 24 hours, an add of an eligible player, his move
+      into the slot and the first player's add back.
+      `docs/research/espn-rule-probes.md` §5 holds the drops and their answers.
+    limitations: >-
+      One ten-team league under traditional waivers. A trade of a player
+      picked up within the day was not tried. No claimed player was
+      dropped more than 24 hours after his run. The player put in the IR slot
+      in each cycle was a free agent; a claim in his place was not tried.
+
   - id: SRC-OBS-DEADLINE-20261202
     title: "The trade deadline, offer expiry and a trade limit, in the project's private ESPN test leagues"
     type: espn-api-observation

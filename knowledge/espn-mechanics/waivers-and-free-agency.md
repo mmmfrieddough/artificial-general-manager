@@ -24,6 +24,7 @@ evidence:
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRSWAP-20261124
   - SRC-OBS-POSLIMITS-20261215
+  - SRC-OBS-QUICKDROP-20261216
   - SRC-OBS-RULES-20261016
   - SRC-OBS-WAIVERS-20261014
   - SRC-OBS-WAIVERWEEK-20261020
@@ -111,8 +112,13 @@ processes (`MECH-IRIL`).
 **Where an acquired player lands is ESPN's choice.** An add or a claim puts its
 player in a starting slot his team has open and he can fill, even when it asks
 for the bench, and on the bench where none is open. It never puts him in an
-IR/IL slot, whatever slot it asks for, so it needs an open spot on the active roster, or a drop, both when it is
-filed and when it processes [WAIV-C43 · observed].
+IR/IL slot, whatever slot it asks for, so it needs an open spot on the active
+roster, or a drop, both when it is filed and when it processes
+[WAIV-C43 · observed].
+
+**A quick drop skips waivers.** A player dropped within 24 hours of being
+picked up, as a free agent or by a waiver claim, goes straight to free agency
+instead of waivers, where anyone can add him at once [WAIV-C03 · observed].
 
 ## Concepts and terminology
 
@@ -175,9 +181,10 @@ every unrostered player on waivers until the next night's run, free agents
 included, so nobody can be added outright between them [WAIV-C34 · observed].
 
 **Quick recycling is blocked.** A player dropped less than 24 hours after he
-was added goes straight to free agency rather than back to waivers, whether or
-not a day boundary has passed in between [WAIV-C03 · observed]. A player
-dropped by waiver processing itself returns to waivers normally [WAIV-C02]. After any drop, the player's status in
+was picked up, as a free agent or by a waiver claim, goes straight to free
+agency rather than back to waivers, whether or not a day boundary has passed in
+between [WAIV-C03 · observed]. A player dropped by waiver processing itself
+returns to waivers normally [WAIV-C02]. After any drop, the player's status in
 the player pool is the fact.
 
 ## Legality and enforcement
@@ -299,13 +306,15 @@ December 3, 2026 settled it [WAIV-C31 · observed]; see
 Where an acquired player lands, and when a claim's roster room is checked, were
 staged in a test league in week 15 of 2026 with adds and claims naming the IR
 slot or the bench [WAIV-C42 · observed] [WAIV-C43 · observed]; see
-`evidence/observations.md` O-37.
+`evidence/observations.md` O-37. The same week, players picked up by waiver
+claims that morning went to free agency when dropped that evening
+[WAIV-C03 · observed]; see O-38.
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | WAIV-C01 | documented | SRC-HC-360000041152, SRC-HC-360012409752 | Four systems. ESPN also states the setting locks at draft start, which WAIV-C32 found it does not. |
 | WAIV-C02 | documented | SRC-HC-360012531592 | A quick add and drop stays a free agent; waiver-processing drops excepted. |
-| WAIV-C03 | observed | SRC-HC-360012531592, SRC-HC-360000036711, SRC-OBS-RULES-20261016, SRC-OBS-WAIVERWEEK-20261020 | Under 24 hours rostered, whatever day boundary passes. Resolves C-02. |
+| WAIV-C03 | observed | SRC-HC-360012531592, SRC-HC-360000036711, SRC-OBS-QUICKDROP-20261216, SRC-OBS-RULES-20261016, SRC-OBS-WAIVERWEEK-20261020 | Under 24 hours rostered, whatever day boundary passes. Resolves C-02. Seen for free agent adds, a league manager's add, and claims dropped about 17 hours after their run; players on rosters for weeks went to waivers, two of them dropped seconds after a trade moved them. |
 | WAIV-C04 | documented | SRC-HC-360012531592 | Waiver period is time on waivers before claims process. |
 | WAIV-C05 | documented | SRC-HC-360012531592, SRC-HC-360012409752 | Options and mid-season change; pending claims grandfathered. |
 | WAIV-C06 | observed | SRC-HC-360012531592, SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | Clears at the first run a full period after the drop, measured to its scheduled 3:00 a.m.; a run's own drops clear the next night. |

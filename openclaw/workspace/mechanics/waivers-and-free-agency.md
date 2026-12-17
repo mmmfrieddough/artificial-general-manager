@@ -72,8 +72,12 @@ processes (`MECH-IRIL`).
 **Where an acquired player lands is ESPN's choice.** An add or a claim puts its
 player in a starting slot his team has open and he can fill, even when it asks
 for the bench, and on the bench where none is open. It never puts him in an
-IR/IL slot, whatever slot it asks for, so it needs an open spot on the active roster, or a drop, both when it is
-filed and when it processes.
+IR/IL slot, whatever slot it asks for, so it needs an open spot on the active
+roster, or a drop, both when it is filed and when it processes.
+
+**A quick drop skips waivers.** A player dropped within 24 hours of being
+picked up, as a free agent or by a waiver claim, goes straight to free agency
+instead of waivers, where anyone can add him at once.
 
 ## Concepts and terminology
 
@@ -134,9 +138,10 @@ every unrostered player on waivers until the next night's run, free agents
 included, so nobody can be added outright between them.
 
 **Quick recycling is blocked.** A player dropped less than 24 hours after he
-was added goes straight to free agency rather than back to waivers, whether or
-not a day boundary has passed in between. A player
-dropped by waiver processing itself returns to waivers normally. After any drop, the player's status in
+was picked up, as a free agent or by a waiver claim, goes straight to free
+agency rather than back to waivers, whether or not a day boundary has passed in
+between. A player dropped by waiver processing itself
+returns to waivers normally. After any drop, the player's status in
 the player pool is the fact.
 
 ## Legality and enforcement
