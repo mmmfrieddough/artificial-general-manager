@@ -584,8 +584,8 @@ history's lines two days after each of weeks 5 to 13, inverted from weeks 16 to
 moments, each still reproducing every line; weeks 15 to 18 alone matched every
 later week to 1e-8 at all 9. With fewer than four later weeks the reading of
 the history therefore reads each pass from the lines of the first one or two of
-them: a re-rating where carriers' yards per carry move
-against 8 or more defences, a kicker re-rating where 8 or more kickers' make
+them: a re-rating where carriers' yards per carry move against 8 or more
+defences, a kicker re-rating where 8 or more kickers' make
 rate from 40 to 49 yards moves, and the review where the difference between an
 idle club's two later weeks moves off the common rescaling for at least 3 and
 30% of the idle clubs listing one passer in both, or, from one week, where 12 or
@@ -621,10 +621,12 @@ the estimate missed by 0.0013 points for skill players, 0.0009 for kickers, and
 and 0.011 for each with one; no change missed by 0.12, 0.13, and 0.07. Against
 ESPN's settled lines for players whose game was over, it missed 0.254, 0.156,
 and 0.176 with two later weeks, against 0.324, 0.300, and 0.211 for no change.
-With one later week, 26 moments had no read to carry from, the history
-beginning after their anchor, and about 4% of the lines a full read gives had
-none, mostly clubs whose passer changed since the anchor. Club freshness
-agreed as before.
+With three later weeks every line a full read gives had an estimate, and with
+two all but 0.3%. With one, 26 moments had no read to carry from, the history
+beginning after their anchor, and at the others 6.6% of the lines had none: a
+unit seen in that one week takes its receivers' yards bases from the read
+before, which a club whose passer changed since, or whose lines were not clean
+at the link before, does not have. Club freshness agreed as before.
 
 ## 10. The backup promotion rebuilt on the model
 

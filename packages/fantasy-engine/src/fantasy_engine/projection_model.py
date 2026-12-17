@@ -8,9 +8,9 @@ was found for (pass attempts, sacks, interceptions, club passing yards, return
 yards, stat 45, stat 210, the D/ST's per-play rates).
 
 The lines identify only the sums QBcp + dC, y + dY, ypc + dR and a + m x D.
-dC, dY and dR are reported with median 0, D is pinned so that the most club
-levels land on one-decimal values, and the yards scale is left at 1, which
-the rescaling to the club total hides.
+By default, dC, dY and dR are reported with median 0, D is pinned so that the
+most club levels land on one-decimal values, and the yards scale is left at 1,
+which the rescaling to the club total hides.
 """
 
 import collections
@@ -22,7 +22,7 @@ import sys
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from math import floor
-from typing import Literal, NotRequired, Required, TypedDict, cast
+from typing import Any, Literal, NotRequired, Required, TypedDict, cast
 
 # Constants recovered from one season's lines. Plays per TD, the 2-point shares
 # and the kicker distance shares and make-rate offsets can change before any
@@ -32,6 +32,7 @@ HOME = 0.13  # home term of the TD build, in units of the defence number
 K_PLAYS = 0.4905945  # plays per projected TD
 L_TD = {3: 1.0, 4: 0.827701367, 2: 0.305820815}  # club pass TDs in a TD rate
 K_YD = {3: 1.0, 4: 0.4649401, 2: 0.6901426}  # own targets in yards per target
+FIELD_GOAL_VENUE = 0.03  # a kicker's home attempts sit this far over his club's level
 P2_PASS, P2_RUSH = 0.3243, 0.1922  # 2-point conversions per try
 LOST = {65: 0.48, 66: 0.46, 67: 0.56}  # fumbles lost per fumble, by kind
 FUM_TD = 0.0044  # stat 63 per fumble
@@ -1390,7 +1391,7 @@ def invert(
     scales: dict[tuple[int, int], float] = {}
     if previous is not None:
         for u, (R, obs, pids) in unit_y.items():
-            if len(R) != 1 or any(s[0] == u for s in stage1):
+            if len(R) != 1:
                 continue
             rows_y: list[list[float]] = []
             rhs: list[float] = []
@@ -1407,10 +1408,10 @@ def invert(
                 scales[u] = scale
     # Yards: dY per defence from the units' free week terms (D_w = dY_o - k_u),
     # then y per player with dY fixed.
-    _, dY, res, keep = additive(stage1, trim=12, tol=1e-6)
+    unit_terms, dY, res, keep = additive(stage1, trim=12, tol=1e-6)
     if previous is not None:
         _pin(
-            {},
+            unit_terms,
             dY,
             [(u, o) for (u, o, _), kept in zip(stage1, keep) if kept],
             previous["defs"],
@@ -1468,14 +1469,14 @@ def invert(
     _player_rates(season, inp, F)
     if touchdowns is not None:
         # A kicker seen at one venue: the other from his club's multiplier, his
-        # attempts being m (f + 0.03 h).
+        # attempts being m (f + FIELD_GOAL_VENUE h).
         for (c, _), kicker in inp["kickers"].items():
-            mult = touchdowns.multipliers.get(c)
-            if mult and (kicker["home"] is None) != (kicker["away"] is None):
-                if kicker["home"] is not None:
-                    kicker["away"] = kicker["home"] - 2 * 0.03 * mult
-                elif kicker["away"] is not None:
-                    kicker["home"] = kicker["away"] + 2 * 0.03 * mult
+            gap = 2 * FIELD_GOAL_VENUE * touchdowns.multipliers.get(c, 0.0)
+            home, away = kicker["home"], kicker["away"]
+            if gap and home is not None and away is None:
+                kicker["away"] = home - gap
+            elif gap and away is not None and home is None:
+                kicker["home"] = away + gap
     _club_week_inputs(season, inp, rows, fit_weeks, notes)
     _dst_rates(season, inp, rows)
     # Every D/ST line's published values, which rank the defences whose
@@ -1485,6 +1486,28 @@ def invert(
             values = (st.get(120, 0.0), st.get(127, 0.0))
             inp["dst_line_rank"][w][DST_BASE - pid] = values
     return inp
+
+
+def linked_groups[R: tuple[Any, ...]](rows: Iterable[R]) -> list[list[R]]:
+    """The groups of rows their first and second keys link, each in the order
+    given."""
+    parent: dict[tuple[int, object], tuple[int, object]] = {}
+
+    def find(x: tuple[int, object]) -> tuple[int, object]:
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    listed = list(rows)
+    for r in listed:
+        a, b = find((0, r[0])), find((1, r[1]))
+        if a != b:
+            parent[a] = b
+    groups: dict[tuple[int, object], list[R]] = collections.defaultdict(list)
+    for r in listed:
+        groups[find((0, r[0]))].append(r)
+    return list(groups.values())
 
 
 def _pin[R](
@@ -1501,47 +1524,33 @@ def _pin[R](
     moves every defence, a rate step only the players of clubs taken in), or
     the median change of its defences where none stays. The row effects take
     the opposite shift."""
-    parent: dict[tuple[str, object], tuple[str, object]] = {}
-
-    def find(x: tuple[str, object]) -> tuple[str, object]:
-        while parent.setdefault(x, x) != x:
-            x = parent[x]
-        return x
-
-    listed = list(pairs)
-    for r, o in listed:
-        a, b = find(("r", r)), find(("o", o))
-        if a != b:
-            parent[a] = b
-    of_column = {o: find(("o", o)) for _, o in listed}
-    of_row = {r: find(("r", r)) for r, _ in listed}
-    changes: dict[tuple[str, object], tuple[list[float], list[float]]] = (
-        collections.defaultdict(lambda: ([], []))
-    )
-    for o, g in of_column.items():
-        if key in previous.get(o, {}):
-            changes[g][0].append(columns[o] - previous[o][key])
-    if previous_rows is not None:
-        for r, g in of_row.items():
-            if r in previous_rows and r in rows:
-                changes[g][1].append(previous_rows[r] - rows[r])
-    shift: dict[tuple[str, object], float] = {}
-    for g, (by_column, by_row) in changes.items():
+    for group in linked_groups(pairs):
+        group_rows = list(dict.fromkeys(r for r, _ in group))
+        group_columns = list(dict.fromkeys(o for _, o in group))
+        by_column = [
+            columns[o] - previous[o][key]
+            for o in group_columns
+            if key in previous.get(o, {})
+        ]
+        by_row = [
+            previous_rows[r] - rows[r]
+            for r in group_rows
+            if previous_rows is not None and r in previous_rows
+        ]
         cands = by_column + by_row
         if not cands:
             continue
-        base = statistics.median(by_column) if by_column else statistics.median(by_row)
+        base = statistics.median(by_column or by_row)
 
         def held(d: float, cands: list[float] = cands) -> int:
             return sum(abs(x - d) < 1e-7 for x in cands)
 
         best = max(cands, key=lambda d: (held(d), -abs(d - base)))
-        shift[g] = best if held(best) > max(held(base), 1) else base
-    for o, g in of_column.items():
-        columns[o] -= shift.get(g, 0.0)
-    for r, g in of_row.items():
-        if r in rows:
-            rows[r] += shift.get(g, 0.0)
+        shift = best if held(best) > max(held(base), 1) else base
+        for o in group_columns:
+            columns[o] -= shift
+        for r in group_rows:
+            rows[r] += shift
 
 
 def _unit_scoring(
@@ -1668,8 +1677,8 @@ def _unit_receivers(
     ],
     yards_weeks: int,
 ) -> None:
-    """Catch base u and exemption z, TD base a, and the stage-1 yards terms,
-    from a unit with at least `yards_weeks` weeks."""
+    """Catch base u and exemption z, TD base a, and, for a unit with at least
+    `yards_weeks` weeks, the stage-1 yards terms."""
     pos = season.pos
     obs: collections.defaultdict[int, dict[int, Stats]] = collections.defaultdict(dict)
     for j, r in enumerate(R):

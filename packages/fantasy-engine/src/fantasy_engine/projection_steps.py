@@ -26,6 +26,7 @@ from .projection_model import (
     DST,
     HOME,
     Defence,
+    Inputs,
     K,
     Kicker,
     Row,
@@ -34,7 +35,7 @@ from .projection_model import (
     Unit,
     clean_rows,
 )
-from .projection_update import Pending
+from .projection_update import Pending, _on_grid
 
 GAP = 600.0
 """Seconds between two rewrites of one pass, at most."""
@@ -63,6 +64,12 @@ class Ratings(TypedDict):
     units: dict[tuple[int, int], Unit]
     defs: dict[int, Defence]
     kickers: dict[tuple[int, int], Kicker]
+
+
+def ratings_of(inputs: Inputs) -> Ratings:
+    return Ratings(
+        units=inputs["units"], defs=inputs["defs"], kickers=inputs["kickers"]
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -415,8 +422,9 @@ def _scale(pairs: list[tuple[float, float]]) -> tuple[int, float]:
 def _on_tenths(change: float, exact: bool) -> bool:
     """A level change of whole tenths: exactly where nothing was rescaled,
     else within what the rescaling leaves."""
-    tol = 2e-6 if exact else TENTH_TOL
-    return abs(change) > SHIFT_TOL and abs(change * 10 - round(change * 10)) < tol * 10
+    return abs(change) > SHIFT_TOL and _on_grid(
+        change, 0.1, 2e-6 if exact else TENTH_TOL
+    )
 
 
 def _common(changes: list[float]) -> float | None:

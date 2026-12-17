@@ -6,7 +6,7 @@ no longer change."""
 from dataclasses import dataclass
 
 import pytest
-from fantasy_engine.projection_chain import Chain, Linked, anchored, sheet_of
+from fantasy_engine.projection_chain import Chain, Linked, anchored
 from fantasy_engine.projection_model import Inputs, Season, State, invert
 from fantasy_engine.projection_steps import BEFORE, OVER, SETTLED, Pass
 from fantasy_engine.projection_update import Game
@@ -141,6 +141,6 @@ def test_the_anchor_takes_each_clubs_level_from_its_starter() -> None:
     found["units"] = {(1, 50): {"weeks_fit": 2, "a": 9.9, "m": 9.9}, **found["units"]}
     first = season.kickoffs[2][0] + OVER + 3600
 
-    club = anchored(found, sheet_of(counted_games(season), first)).clubs[1]
+    club = anchored(found, counted_games(season), first).clubs[1]
 
     assert (club.a, club.m) == (starter["a"], starter["m"])

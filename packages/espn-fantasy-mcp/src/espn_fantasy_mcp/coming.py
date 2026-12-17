@@ -229,9 +229,10 @@ PLAYOFF_ROUNDS = (1, 2, 3, 5)
 conference finals, then the final. Week 4 is the all-star game."""
 
 REWRITES_SINCE = 10 * 86400.0
-"""How far back the history is read for ESPN's passes, from now or from the
-moment the chain anchors at if that is earlier: past the last one that
-re-rated the league before the played week's games."""
+"""How far back the history is read for ESPN's passes, from now or from where
+the chain goes on if that is earlier: past the last pass that re-rated the
+league before the played week's games, or the last pass before where the
+chain goes on."""
 
 PLAYED_MAX_AGE = 900.0
 """A finished game's summary and the season's results move for a while after
@@ -334,8 +335,8 @@ async def coming_projections(
                 )
     fumbles = await _fumble_history(http, season)
 
-    anchor = anchor_at(model_season)
-    since = (now if anchor is None else min(now, anchor)) - REWRITES_SINCE
+    resume = chain.resumes_at(anchor_at(model_season))
+    since = (now if resume is None else min(now, resume)) - REWRITES_SINCE
 
     def state_at(at: float, weeks: range) -> State | None:
         lines = history.weekly_lines(season=season, at=at, weeks=weeks)

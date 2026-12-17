@@ -11,9 +11,8 @@ import copy
 import itertools
 import math
 import statistics
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any
 
 from .projection_model import (
     HOME,
@@ -24,8 +23,9 @@ from .projection_model import (
     TouchdownInputs,
     clean_rows,
     invert,
+    linked_groups,
 )
-from .projection_steps import BEFORE, GAP, OVER, SETTLED, Pass, Ratings
+from .projection_steps import BEFORE, GAP, OVER, SETTLED, Pass, Ratings, ratings_of
 from .projection_update import Game, _league_drives, _on_grid, _wmean
 
 LATER_WEEKS = 4
@@ -34,7 +34,8 @@ inputs down: with three the fit has no row to spare, and is singular or nearly
 so at most moments."""
 
 EXPLAINED = 1e-5
-"""A value the rules or the carried inputs explain, in TDs."""
+"""How far, in TDs, a value may sit from what the rules or the carried inputs
+give and still count as explained."""
 
 GRID = 1e-7
 """How near tenths a level typed afresh sits, read from exact lines."""
@@ -43,8 +44,8 @@ TYPED = 1e-6
 """How near tenths a level sits that is typed, and so held until a review."""
 
 SEED = 3e-3
-"""How far a defence may sit from the league rule's rescaling and still seed
-the fit of the lines' own rescaling."""
+"""How far a defence may sit from the identity or the league rule's rescaling
+and still seed the fit of the lines' own rescaling."""
 
 STEP_LIMIT = 6
 """Whole steps a typed defence write moves, at most."""
@@ -58,8 +59,8 @@ type ClubRow = tuple[int, int, float, int]
 """A clean club-week as the solve reads it: club, defence faced, touchdowns,
 and home side."""
 
-type Sheet = Mapping[int, Sequence[Game]]
-"""By club, the games ESPN has taken in, in week order."""
+type Games = Mapping[int, Mapping[int, Game]]
+"""By club and week, every game over."""
 
 
 @dataclass
@@ -109,9 +110,9 @@ class Touchdowns:
     """The league's drives per game over 10, and ten times its touchdowns per
     drive, over the games taken in."""
 
-    scale_on: bool | None
+    scale_on: bool
     """Whether passes that take games in rescale the defence numbers by the
-    league's drives; nothing until one has shown it."""
+    league's drives, as far as one has shown."""
 
 
 @dataclass
@@ -120,34 +121,31 @@ class Carried:
     """The inputs once the rules have stepped them, the defence numbers not
     yet carried."""
 
-    seeds: list[tuple[float, float]]
-    """Candidate (slope, offset) maps of the defence numbers."""
+    rescaling: tuple[float, float] | None
+    """The (slope, offset) map of the defence numbers by the league's drives,
+    where the pass took games in."""
 
     a_rule: dict[int, float]
     """Each club's computed level by the rule."""
 
 
-def sheet_of(games: Mapping[int, Mapping[int, Game]], taken_at: float) -> Sheet:
-    """By club, the games over by `taken_at`, which a pass starting then takes
-    in, in week order."""
-    return {
-        club: [weeks[w] for w in sorted(weeks) if weeks[w].over_at <= taken_at]
-        for club, weeks in games.items()
-    }
+def _taken(games: Games, taken_at: float) -> frozenset[tuple[int, int]]:
+    """(club, week) of every game over by `taken_at`, which a pass starting
+    then takes in."""
+    return frozenset(
+        (c, w)
+        for c, weeks in games.items()
+        for w, g in weeks.items()
+        if g.over_at <= taken_at
+    )
 
 
-def _taken(sheet: Sheet) -> frozenset[tuple[int, int]]:
-    return frozenset((c, g.week) for c, games in sheet.items() for g in games)
-
-
-def _league(sheet: Sheet) -> tuple[float, float] | None:
-    return _league_drives({c: {g.week: g for g in gs} for c, gs in sheet.items()})
-
-
-def anchored(found: Inversion, sheet: Sheet) -> Touchdowns:
-    """The touchdown inputs of a read that pins them, with each club's drive
-    table checked against its multiplier: one a whole drive weight off the
-    public counts marks the game ESPN counted a drive differently."""
+def anchored(found: Inversion, games: Games, taken_at: float) -> Touchdowns:
+    """The touchdown inputs of a read that pins them, at a moment the last
+    pass, starting at `taken_at`, had taken in each game over by then, with
+    each club's drive table checked against its multiplier: one a whole drive
+    weight off the public counts marks the game ESPN counted a drive
+    differently."""
     # A club's starter has the most weeks, and a unit with fewer than the TD
     # fit needs has its level and multiplier from its own few rows.
     fit: dict[int, tuple[int, float, float]] = {}
@@ -155,79 +153,90 @@ def anchored(found: Inversion, sheet: Sheet) -> Touchdowns:
         level, m, weeks = unit.get("a"), unit.get("m"), unit["weeks_fit"]
         if level is not None and m is not None and weeks > fit.get(c, (0,))[0]:
             fit[c] = (weeks, level, m)
-    by_club = {c: (level, m) for c, (_, level, m) in fit.items()}
     clubs: dict[int, Club] = {}
-    for c, games in sheet.items():
-        drives = [float(g.drives) for g in games]
-        tds = [float(g.passing_tds + g.rushing_tds) for g in games]
-        if c not in by_club:
-            if games:
-                club = Club(_wmean(drives) / 10.0, 0.0, False, drives, tds)
+    for c, by_week in games.items():
+        taken = [by_week[w] for w in sorted(by_week) if by_week[w].over_at <= taken_at]
+        club = Club(
+            0.0,
+            0.0,
+            False,
+            [float(g.drives) for g in taken],
+            [float(g.passing_tds + g.rushing_tds) for g in taken],
+        )
+        if c not in fit:
+            if club.drives:
+                club.m = club.m_rule()
                 club.a = club.a_rule()
                 clubs[c] = club
             continue
-        a, m = by_club[c]
-        m_typed = False
-        if drives:
-            n = len(drives)
-            delta = (m - _wmean(drives) / 10.0) * 10.0 * n * (n + 1) / 2.0
+        _, club.a, club.m = fit[c]
+        if club.drives:
+            n = len(club.drives)
+            # Game i weighs i in the mean, so one drive more or fewer in it
+            # moves the multiplier i drive weights off the rule.
+            delta = (club.m - club.m_rule()) * 10.0 * n * (n + 1) / 2.0
             j = round(delta)
-            fixed = list(drives)
+            fixed = list(club.drives)
             if 1 <= abs(j) <= n:
                 fixed[abs(j) - 1] += 1.0 if j > 0 else -1.0
-            # A multiplier typed on hundredths can sit a whole drive weight
-            # from the rule by chance; only the level tells the two apart.
-            confirmed = (
-                10.0 * m * _wmean([t / d for t, d in zip(tds, fixed, strict=True)])
-            )
             if abs(delta) < 1e-4:
                 pass
             elif (
                 abs(delta - j) < 1e-3
                 and 1 <= abs(j) <= n
-                and (not _on_grid(m, 0.01, 2e-7) or abs(confirmed - a) < EXPLAINED)
+                # A multiplier typed on hundredths can sit a whole drive
+                # weight from the rule by chance; only the level tells the
+                # two apart.
+                and (
+                    not _on_grid(club.m, 0.01, 2e-7)
+                    or abs(club.a_rule(club.m, fixed) - club.a) < EXPLAINED
+                )
             ):
-                drives[:] = fixed
-            elif _on_grid(m, 0.01, 2e-7):
-                m_typed = True
+                club.drives = fixed
+            elif _on_grid(club.m, 0.01, 2e-7):
+                club.m_typed = True
             else:
                 # Off the rule and off the hundredths, the fit could not tell
                 # this club apart: its level is read from its own rows with
                 # the rule's multiplier.
-                m = _wmean(drives) / 10.0
+                club.m = club.m_rule()
                 levels = [
-                    r["td"] - m * (found["defs"][r["opp"]]["D"] + HOME * r["h"])
+                    r["td"] - club.m * (found["defs"][r["opp"]]["D"] + HOME * r["h"])
                     for (cc, _), r in found["rows"].items()
                     if cc == c and "D" in found["defs"].get(r["opp"], {})
                 ]
                 if levels:
-                    a = statistics.median(levels)
-        club = Club(m, a, m_typed, drives, tds)
-        if not club.a_typed and drives and abs(club.a_rule() - a) > EXPLAINED:
+                    club.a = statistics.median(levels)
+        if not club.a_typed and club.drives and abs(club.a_rule() - club.a) > EXPLAINED:
             # A typed multiplier hides the drive table; a computed level
             # under it shows it.
             for v in _multiplier_variants(club):
-                if v and abs(club.a_rule(m, v) - a) < EXPLAINED:
+                if abs(club.a_rule(club.m, v) - club.a) < EXPLAINED:
                     club.drives = v
                     break
         clubs[c] = club
     numbers = {o: d["D"] for o, d in found["defs"].items() if "D" in d}
-    return Touchdowns(clubs, numbers, _taken(sheet), _league(sheet), None)
+    return Touchdowns(
+        clubs,
+        numbers,
+        _taken(games, taken_at),
+        _league_drives(games, taken_at),
+        False,
+    )
 
 
-def carry(prev: Touchdowns, sheet: Sheet) -> Carried:
-    """The rules from `prev` to `sheet`: each game newly taken in steps its
-    club's multiplier and computed level."""
+def carry(prev: Touchdowns, games: Games, taken_at: float) -> Carried:
+    """The rules from `prev` to a pass starting at `taken_at`: each game it
+    newly takes in steps its club's multiplier and computed level."""
     clubs = {
         c: replace(cl, drives=list(cl.drives), tds=list(cl.tds))
         for c, cl in prev.clubs.items()
     }
-    taken = _taken(sheet)
+    taken = _taken(games, taken_at)
     new = taken - prev.taken
     took: set[int] = set()
-    by_week = {c: {g.week: g for g in games} for c, games in sheet.items()}
     for c, w in sorted(new, key=lambda cw: cw[1]):
-        game = by_week[c][w]
+        game = games[c][w]
         cl = clubs.setdefault(c, Club(1.0, 0.0, False, [], []))
         cl.drives.append(float(game.drives))
         cl.tds.append(float(game.passing_tds + game.rushing_tds))
@@ -240,24 +249,23 @@ def carry(prev: Touchdowns, sheet: Sheet) -> Carried:
             a_rule[c] = cl.a_rule()
         if c in took and not cl.a_typed and cl.drives:
             cl.a = cl.a_rule()
-    league = _league(sheet) if new else prev.league
-    seeds = [(1.0, 0.0)]
+    league = _league_drives(games, taken_at) if new else prev.league
+    rescaling = None
     if new and prev.league and league:
         s = prev.league[0] / league[0]
-        seeds.append((s, prev.league[1] * s - league[1]))
+        rescaling = (s, prev.league[1] * s - league[1])
     state = Touchdowns(clubs, dict(prev.D), taken, league, prev.scale_on)
-    return Carried(state, seeds, a_rule)
+    return Carried(state, rescaling, a_rule)
 
 
 def club_rows(rows: Mapping[tuple[int, int], Row]) -> list[ClubRow]:
-    """Each clean club-week as the solve reads it."""
     return [(c, r["opp"], r["td"], r["h"]) for (c, _), r in sorted(rows.items())]
 
 
 def solve(carried: Carried, rows: Sequence[ClubRow]) -> Touchdowns:
     """The inputs at the carried moment that explain `rows` with the fewest
-    changes the rules do not make. Where most multipliers are typed, the
-    reading where they all follow the rule from now on competes."""
+    changes the rules do not make. Where `SWITCH` or more multipliers are
+    typed, the reading where they all follow the rule from now on competes."""
     typed = [c for c, cl in carried.state.clubs.items() if cl.m_typed and cl.drives]
     base, score = _solve_once(copy.deepcopy(carried), rows)
     if len(typed) < SWITCH:
@@ -273,19 +281,19 @@ def solve(carried: Carried, rows: Sequence[ClubRow]) -> Touchdowns:
 
 
 def _fit_rescaling(
-    carried: Carried, rows: Sequence[ClubRow]
+    st: Touchdowns, rescaling: tuple[float, float], rows: Sequence[ClubRow]
 ) -> tuple[float, float, bool]:
     """The defence numbers' common map at a pass that takes games in: among
-    the rows of clubs whose level the rules give, the map near a seed that
-    holds the most defences exactly, and whether it is the league's."""
-    st = carried.state
+    the rows of clubs whose level the rules give, the map near the identity
+    or the league's rescaling that holds the most defences exactly, and
+    whether it is the league's."""
     cands = [
         (o, st.D[o], (td - st.clubs[c].a) / st.clubs[c].m - HOME * h)
         for c, o, td, h in rows
         if c in st.clubs and o in st.D
     ]
-    best: tuple[tuple[int, bool, float], float, float, int] | None = None
-    for i, (s0, c0) in enumerate(carried.seeds):
+    best: tuple[tuple[int, bool, float], float, float, bool] | None = None
+    for (s0, c0), league in (((1.0, 0.0), False), (rescaling, True)):
         near = [(o, x, v) for o, x, v in cands if abs(v - s0 * x - c0) < SEED]
         options = [(s0, c0)]
         for (o1, x1, v1), (o2, x2, v2) in itertools.combinations(near, 2):
@@ -298,32 +306,11 @@ def _fit_rescaling(
                 d = abs(v - slope * x - off)
                 if d < EXPLAINED:
                     devs[o] = min(d, devs.get(o, 1.0))
-            key = (len(devs), i == (1 if st.scale_on else 0), -sum(devs.values()))
+            key = (len(devs), league == st.scale_on, -sum(devs.values()))
             if best is None or key > best[0]:
-                best = (key, slope, off, i)
+                best = (key, slope, off, league)
     assert best is not None
-    return best[1], best[2], best[3] == 1
-
-
-def _components[R: tuple[Any, ...]](rows: Iterable[R]) -> list[list[R]]:
-    """The groups of rows that clubs and defences link."""
-    parent: dict[tuple[str, int], tuple[str, int]] = {}
-
-    def find(x: tuple[str, int]) -> tuple[str, int]:
-        while parent.setdefault(x, x) != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    listed = list(rows)
-    for r in listed:
-        a, b = find(("c", r[0])), find(("o", r[1]))
-        if a != b:
-            parent[a] = b
-    groups: dict[tuple[str, int], list[R]] = collections.defaultdict(list)
-    for r in listed:
-        groups[find(("c", r[0]))].append(r)
-    return list(groups.values())
+    return best[1], best[2], best[3]
 
 
 def _propagate(
@@ -414,7 +401,9 @@ def _score_gauge(
 
 def _multiplier_variants(club: Club) -> list[list[float]]:
     """The drive tables a computed multiplier may follow: the club's, and
-    each with one game a drive off."""
+    each with one game a drive off, none before it has a game."""
+    if not club.drives:
+        return []
     out = [list(club.drives)]
     for j in range(len(club.drives)):
         for d in (-1.0, 1.0):
@@ -434,8 +423,8 @@ def _refit_multiplier(
 ) -> Refit | None:
     """A club's multiplier and level read from its own rows with its
     opponents' numbers as carried, kept only where the rules or the typed
-    grids explain both. With three rows or more, any two may carry it, the
-    third facing a defence written."""
+    grids explain both. With three rows or more, all but one may carry it,
+    the one left facing a defence written."""
     found = _refit_rows(club, rows, D)
     if found is None and len(rows) >= 3:
         for sub in itertools.combinations(rows, len(rows) - 1):
@@ -459,7 +448,7 @@ def _refit_rows(
     a = my - m * mx
     if max(abs(td - a - m * x) for td, x in pts) > EXPLAINED or abs(m - club.m) < 1e-6:
         return None
-    variants = [v for v in _multiplier_variants(club) if v]
+    variants = _multiplier_variants(club)
     for drives in variants:
         if abs(club.m_rule(drives) - m) < 1e-6 and (
             _on_grid(a, 0.1, GRID) or abs(a - club.a_rule(m, drives)) < EXPLAINED
@@ -476,10 +465,11 @@ def _refit_rows(
 
 def _refit_one_row(club: Club, td: float, x: float) -> Refit | None:
     """A club's multiplier and level from one row against a defence whose
-    number other rows pin: the multipliers the rules or the hundredths allow
-    whose level then lands on tenths or on the rule, where exactly one does."""
+    number other rows pin: of the multipliers the rules or the hundredths
+    allow whose level then lands on tenths or on the rule, the club's own
+    where it is among them, else the only one."""
     exact = 1e-7
-    variants = [v for v in _multiplier_variants(club) if v]
+    variants = _multiplier_variants(club)
     found: dict[float, Refit] = {}
     for v in variants:
         m = club.m_rule(v)
@@ -503,9 +493,8 @@ def _refit_one_row(club: Club, td: float, x: float) -> Refit | None:
     return next(iter(found.values())) if len(found) == 1 else None
 
 
-type Solved = tuple[float, dict[int, float], dict[int, float], tuple[ClubRow, ...]]
-"""A solve's score, by club its level, by defence its number, and the rows
-it set aside."""
+type Solved = tuple[float, dict[int, float], dict[int, float]]
+"""A solve's score, by club its level, and by defence its number."""
 
 
 def _solve_component(
@@ -516,14 +505,15 @@ def _solve_component(
     D_prior: Mapping[int, float],
     a_rule: Mapping[int, float],
     step: float,
-) -> tuple[float, dict[int, float], dict[int, float], tuple[int, ...]]:
+) -> Solved:
     """One linked group of rows: a cycle that does not close sets one row
     aside."""
-    options: list[tuple[dict[int, float], dict[int, float], tuple[int, ...]]] = []
+    # By club x, by defence z, and how many rows are set aside.
+    options: list[tuple[dict[int, float], dict[int, float], int]] = []
     x, z, bad = _propagate(rows, m, res)
     nodes = len({c for c, _, _ in rows}) + len({o for _, o, _ in rows})
     if not bad:
-        options.append((x, z, ()))
+        options.append((x, z, 0))
     else:
         for i in range(len(rows)):
             sub = list(rows[:i]) + list(rows[i + 1 :])
@@ -531,18 +521,17 @@ def _solve_component(
                 continue
             xs, zs, still = _propagate(sub, m, list(res[:i]) + list(res[i + 1 :]))
             if not still and len(xs) + len(zs) == nodes:
-                options.append((xs, zs, (i,)))
+                options.append((xs, zs, 1))
         if not options:
-            options.append((x, z, tuple(bad)))
-    best: tuple[float, dict[int, float], dict[int, float], tuple[int, ...]] | None
-    best = None
-    for xs, zs, dropped in options:
+            options.append((x, z, len(bad)))
+    best: Solved | None = None
+    for xs, zs, aside in options:
         k, sc = _score_gauge(xs, zs, m, a0, a_rule, step)
-        sc -= len(dropped)
+        sc -= aside
         if best is None or sc > best[0]:
             levels = {c: a0[c] + v - m[c] * k for c, v in xs.items()}
             numbers = {o: D_prior[o] + v + k for o, v in zs.items()}
-            best = (sc, levels, numbers, dropped)
+            best = (sc, levels, numbers)
     assert best is not None
     return best
 
@@ -582,11 +571,10 @@ def _decompose(
         total = -0.5 * len(drop)
         levels: dict[int, float] = {}
         numbers: dict[int, float] = {}
-        aside = [rows[i] for i in drop]
         indexed = [(tri[i][0], tri[i][1], tri[i][2], i) for i in keep]
-        for comp in _components(indexed):
+        for comp in linked_groups(indexed):
             idx = [r[3] for r in comp]
-            sc, lv, nb, dr = _solve_component(
+            sc, lv, nb = _solve_component(
                 [tri[i] for i in idx],
                 [res[i] for i in idx],
                 m,
@@ -598,9 +586,8 @@ def _decompose(
             total += sc
             levels.update(lv)
             numbers.update(nb)
-            aside += [rows[idx[j]] for j in dr]
         if best is None or total > best[0] + 1e-9:
-            best = (total, levels, numbers, tuple(aside))
+            best = (total, levels, numbers)
     assert best is not None
     return best
 
@@ -609,12 +596,15 @@ def _solve_once(carried: Carried, rows: Sequence[ClubRow]) -> tuple[Touchdowns, 
     st = carried.state
     total = 0.0
     s, off = 1.0, 0.0
-    if len(carried.seeds) > 1:
-        s, off, st.scale_on = _fit_rescaling(carried, rows)
+    if carried.rescaling is not None:
+        s, off, st.scale_on = _fit_rescaling(st, carried.rescaling, rows)
     D_prior = {o: s * v + off for o, v in st.D.items()}
     st.D = dict(D_prior)
     step = 0.1 / st.league[0] if st.league and st.scale_on else 0.1
     known = [r for r in rows if r[0] in st.clubs and r[1] in st.D]
+    by_defence: dict[int, list[ClubRow]] = collections.defaultdict(list)
+    for r in known:
+        by_defence[r[1]].append(r)
 
     def residual(r: ClubRow) -> float:
         c, o, td, h = r
@@ -626,10 +616,7 @@ def _solve_once(carried: Carried, rows: Sequence[ClubRow]) -> tuple[Touchdowns, 
         # their sum through the rows but not through the rescaling: the
         # residual it leaves, m e (s - 1), gives the split error e, kept where
         # the corrected level lands on tenths or on the rule.
-        by_defence_all: dict[int, list[ClubRow]] = collections.defaultdict(list)
-        for r in known:
-            by_defence_all[r[1]].append(r)
-        for o, orows in by_defence_all.items():
+        for o, orows in by_defence.items():
             r = orows[0]
             res = residual(r)
             if len(orows) != 1 or not EXPLAINED < abs(res) < 0.05:
@@ -646,9 +633,7 @@ def _solve_once(carried: Carried, rows: Sequence[ClubRow]) -> tuple[Touchdowns, 
                 cl.a = level
                 D_prior[o] += s * e
                 st.D[o] = D_prior[o]
-    for group in _components([(c, o, td) for c, o, td, _ in known]):
-        members = set(group)
-        grows = [r for r in known if (r[0], r[1], r[2]) in members]
+    for grows in linked_groups(known):
         nodes = len({r[0] for r in grows}) + len({r[1] for r in grows})
         if max(abs(residual(r)) for r in grows) < EXPLAINED:
             total += nodes
@@ -671,9 +656,6 @@ def _solve_once(carried: Carried, rows: Sequence[ClubRow]) -> tuple[Touchdowns, 
         # A club changed while a defence it faces stays pinned by another
         # club's explained row: that row alone reads its multiplier and level,
         # where a level change alone would leave the level off every grid.
-        by_defence: dict[int, list[ClubRow]] = collections.defaultdict(list)
-        for r in grows:
-            by_defence[r[1]].append(r)
         for c, crow in by_club.items():
             cl = st.clubs[c]
             if all(abs(residual((c, o, td, h))) < EXPLAINED for o, td, h in crow):
@@ -710,13 +692,13 @@ def _solve_once(carried: Carried, rows: Sequence[ClubRow]) -> tuple[Touchdowns, 
                 cl = replace(st.clubs[c], m_typed=False, drives=drives)
                 cl.m = cl.m_rule()
                 trial_rules[c] = cl.a_rule()
-                if not _on_grid(cl.a, 0.1, TYPED):
+                if not cl.a_typed:
                     cl.a = trial_rules[c]
                 trial[c] = cl
                 attempt = _decompose(grows, trial, D_prior, trial_rules, step)
                 if attempt[0] > best[0][0] + 1e-9:
                     best = (attempt, trial, trial_rules)
-        (sc, levels, numbers, _), clubs, _ = best
+        (sc, levels, numbers), clubs, _ = best
         st.clubs.update({c: clubs[c] for c in by_club})
         total += sc
         for c, level in levels.items():
@@ -749,16 +731,19 @@ def anchor_at(season: Season) -> float | None:
 @dataclass
 class Chain:
     """What the chain keeps between calls: the moment it is anchored at, each
-    link's touchdown inputs and ratings, and its latest link's whole read,
-    from which the next link goes on."""
+    kept link's ratings, and the latest kept link's touchdown inputs and whole
+    read, from which the next link goes on."""
 
     anchored: float | None = None
     links: dict[float, Ratings] = field(default_factory=dict)
     latest: tuple[float, Touchdowns, Inversion] | None = None
 
-
-def _ratings(found: Inversion) -> Ratings:
-    return Ratings(units=found["units"], defs=found["defs"], kickers=found["kickers"])
+    def resumes_at(self, anchor: float | None) -> float | None:
+        """Where a walk from `anchor` goes on: the latest link kept, or the
+        anchor itself."""
+        if self.anchored == anchor and self.latest is not None:
+            return self.latest[0]
+        return anchor
 
 
 class Linked:
@@ -767,12 +752,13 @@ class Linked:
     rest of the inputs read from the lines with them. A link is kept between
     calls only once it can no longer change: its pass can grow no further,
     and `games` holds every game the pass took in, a summary missing now
-    perhaps there next call."""
+    perhaps there next call. Every link walked is held until the call ends,
+    so the moments a call asks about cost one walk."""
 
     def __init__(
         self,
         season: Season,
-        games: Mapping[int, Mapping[int, Game]],
+        games: Games,
         state_at: StateOf,
         passes: Sequence[Pass],
         kept: Chain,
@@ -794,13 +780,13 @@ class Linked:
             ),
             default=math.inf,
         )
+        # The furthest link this call has walked to, and whether it is kept.
+        self.walked: tuple[float, Touchdowns, Inversion, bool] | None = None
+        self.read: dict[float, Ratings] = {}
 
     def _weeks(self, t: float) -> range:
         """The weeks after the one played at `t`."""
-        played = max(
-            (w for w, (first, _) in self.season.kickoffs.items() if first + OVER <= t),
-            default=0,
-        )
+        played = self.season.week_in_progress(t - OVER)
         return range(played + 1, self.season.last_week + 1)
 
     def _taken_at(self, t: float) -> float | None:
@@ -818,10 +804,10 @@ class Linked:
         taken = self._taken_at(self.anchor)
         if found is None or taken is None:
             return None
-        start = (self.anchor, anchored(found, sheet_of(self.games, taken)), found)
+        start = (self.anchor, anchored(found, self.games, taken), found)
         if taken < self.whole_until:
             self.kept.latest = start
-            self.kept.links[self.anchor] = _ratings(found)
+            self.kept.links[self.anchor] = ratings_of(found)
         return start
 
     def _step(
@@ -833,7 +819,7 @@ class Linked:
         if lines is None or taken is None:
             return None
         state = solve(
-            carry(prev[0], sheet_of(self.games, taken)),
+            carry(prev[0], self.games, taken),
             club_rows(clean_rows(self.season, lines, weeks)[0]),
         )
         touchdowns = TouchdownInputs(
@@ -858,11 +844,13 @@ class Linked:
         if start is None:
             return None
         at, state, found = start
+        keep = self.kept.latest is start
+        if self.walked is not None and at <= self.walked[0] <= t:
+            at, state, found, keep = self.walked
         if t < at:
             # Only links are kept from before the latest, and a link is never
             # asked for there except through `ratings_at`.
             return None
-        keep = self.kept.latest is start
         bounds = sorted(
             (b, final)
             for p in self.passes
@@ -883,7 +871,9 @@ class Linked:
             keep = keep and final and taken is not None and taken < self.whole_until
             if keep:
                 self.kept.latest = (b, state, found)
-                self.kept.links[b] = _ratings(found)
+                self.kept.links[b] = ratings_of(found)
+            self.read[b] = ratings_of(found)
+            self.walked = (b, state, found, keep)
         if at == t:
             return found
         link = self._step((state, found), t)
@@ -892,5 +882,14 @@ class Linked:
     def ratings_at(self, t: float) -> Ratings | None:
         if t in self.kept.links:
             return self.kept.links[t]
+        if t in self.read:
+            return self.read[t]
         found = self.inputs_at(t)
-        return None if found is None else _ratings(found)
+        if found is None:
+            return None
+        ratings = ratings_of(found)
+        if self.anchor is not None and t <= self.anchor:
+            # A read of every later week carries nothing, and the lines at a
+            # moment never change.
+            self.kept.links[t] = ratings
+        return ratings

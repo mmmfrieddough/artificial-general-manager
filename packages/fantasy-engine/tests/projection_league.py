@@ -179,7 +179,7 @@ def published(season: Season, inputs: Inputs) -> State:
 
 TYPED = range(1, 5)
 """Clubs whose touchdown level and drive multiplier are typed; the rest are
-computed by ESPN's rules, in `by_the_rules`."""
+computed by ESPN's rules."""
 
 
 def drives(club: int, week: int) -> int:

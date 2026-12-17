@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from .projection_chain import LATER_WEEKS, Chain, Linked
 from .projection_model import Inversion, Season, State, invert, project_week
-from .projection_steps import OVER, Change, Ratings, full_passes, steps
+from .projection_steps import OVER, Change, Ratings, full_passes, ratings_of, steps
 from .projection_update import Game, Passing, Pending, Played, Stats, predicted_inputs
 
 
@@ -49,35 +49,30 @@ def coming_lines(
     time; `kept` holds what `steps` inverted at each earlier moment of each
     played week, and `chain` what the chain carried, between calls."""
     weeks = range(week + 1, season.last_week + 1)
-    read = len(weeks) >= LATER_WEEKS
     passes = full_passes(rewrites, season)
+    current: Inversion | None
+    if len(weeks) >= LATER_WEEKS:
 
-    def inverted(at: float) -> Inversion | None:
-        state = state_at(at, weeks)
-        return None if state is None else invert(season, state, weeks)
+        def inverted(at: float) -> Inversion | None:
+            state = state_at(at, weeks)
+            return None if state is None else invert(season, state, weeks)
 
-    def ratings_at(at: float) -> Ratings | None:
-        if not read:
+        def ratings_at(at: float) -> Ratings | None:
+            if (week, at) not in kept:
+                found = inverted(at)
+                kept[(week, at)] = None if found is None else ratings_of(found)
+            return kept[(week, at)]
+
+        found = steps(season, week, now, passes, ratings_at)
+        current = inverted(found.at)
+        if current is None:
             return None
-        if (week, at) not in kept:
-            found = inverted(at)
-            kept[(week, at)] = (
-                None
-                if found is None
-                else Ratings(
-                    units=found["units"], defs=found["defs"], kickers=found["kickers"]
-                )
-            )
-        return kept[(week, at)]
-
-    linked = Linked(season, games, state_at, passes, chain)
-    found = (
-        steps(season, week, now, passes, ratings_at)
-        if read
-        else steps(
+    else:
+        linked = Linked(season, games, state_at, passes, chain)
+        found = steps(
             season, week, now, passes, linked.ratings_at, lambda at: state_at(at, weeks)
         )
-    )
+        current = linked.inputs_at(found.at)
     missing = {
         club
         for (club, w), (_, _, kickoff) in season.game.items()
@@ -87,9 +82,8 @@ def coming_lines(
         club: None if club in missing else to_come
         for club, to_come in found.pending.items()
     }
-    current = inverted(found.at) if read else linked.inputs_at(found.at)
     if current is None:
-        return None if read else Coming(week=week, lines={}, pending=pending)
+        return Coming(week=week, lines={}, pending=pending)
     played = Played(
         week=week,
         games=games,

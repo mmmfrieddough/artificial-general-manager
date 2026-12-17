@@ -6,11 +6,10 @@ import math
 from collections.abc import Mapping
 
 import pytest
-from fantasy_engine.projection_model import Inputs, Season
+from fantasy_engine.projection_model import FIELD_GOAL_VENUE, Inputs, Season
 from fantasy_engine.projection_update import (
     CARRY_STEP,
     CATCH_SCALE,
-    FIELD_GOAL_VENUE,
     KICK_VALUE,
     KICK_WINDOW,
     PRESEASON_FIELD_GOALS,
