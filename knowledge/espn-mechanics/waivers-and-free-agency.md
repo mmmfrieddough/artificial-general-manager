@@ -109,9 +109,9 @@ is filed [WAIV-C39 · observed]; one filed before he became ineligible still
 processes (`MECH-IRIL`).
 
 **Where an acquired player lands is ESPN's choice.** An add or a claim puts its
-player in a starting slot his team has open and he can fill, and on the bench
-where none is open. It never puts him in an IR/IL slot, whatever slot it asks
-for, so it needs an open spot on the active roster, or a drop, both when it is
+player in a starting slot his team has open and he can fill, even when it asks
+for the bench, and on the bench where none is open. It never puts him in an
+IR/IL slot, whatever slot it asks for, so it needs an open spot on the active roster, or a drop, both when it is
 filed and when it processes [WAIV-C43 · observed].
 
 ## Concepts and terminology
@@ -188,7 +188,7 @@ IR-slot eligibility, and roster space already committed to a pending trade
 [WAIV-C16]. Maximum roster size is checked when a claim is filed as well: one
 with no drop from a full roster is refused at once, whichever slot it names.
 Two claims against one open spot are both accepted, and at the run the second
-fails [WAIV-C42 · observed].
+fails once the first has taken the spot [WAIV-C42 · observed].
 
 Position limits apply to a player's **primary** position — the first listed —
 regardless of which slot the acquiring team intends [WAIV-C23 · observed]. A
@@ -344,5 +344,5 @@ slot or the bench [WAIV-C42 · observed] [WAIV-C43 · observed]; see
 | WAIV-C39 | observed | SRC-HC-360029528571, SRC-OBS-IRADD-20261216, SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | With an ineligible player in the IR slot, a claim is refused when filed, with or without a drop or an open spot; one with no drop was refused the same way with him unlocked, and an add and a claim that dropped him were refused too. |
 | WAIV-C40 | documented | SRC-OBS-CLIENTBRACKET-20261206 | Help text and options on ESPN's settings page, off by default. Never yet seen locking a team, and whether a claim counts as an add under it is not said. |
 | WAIV-C41 | observed | SRC-HC-360029528571, SRC-OBS-POSLIMITS-20261215 | Claims and adds over a limit refused at filing unless they drop at the position; a claim legal at filing failed `FAILED_POSITIONLIMIT` at the run once its limit was lowered; IR occupants not counted. |
-| WAIV-C42 | observed | SRC-OBS-IRADD-20261216 | A claim with no drop from a full roster was refused when filed, whether it named the bench or the empty IR slot. A team's second claim against its one open spot was accepted and failed `FAILED_ROSTERLIMIT` at the run, in either order. |
-| WAIV-C43 | observed | SRC-OBS-IRADD-20261216 | Adds and claims landed in an open starting slot or on the bench whatever slot they named, never in the IR slot; one naming the empty IR slot from a full roster was refused or failed. |
+| WAIV-C42 | observed | SRC-OBS-IRADD-20261216 | A claim with no drop from a full roster was refused when filed, whether it named the bench or the empty IR slot. A team's second claim against its one open spot was accepted and failed `FAILED_ROSTERLIMIT` at the run, in either order, each time after the first had executed. |
+| WAIV-C43 | observed | SRC-OBS-IRADD-20261216 | Adds and claims naming the bench took an open starting slot; those naming the IR slot landed on the bench, never in the slot, and one naming the empty IR slot from a full roster was refused or failed. One naming the IR slot with a starting slot open was not tried. |

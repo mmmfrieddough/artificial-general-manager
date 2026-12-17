@@ -799,9 +799,10 @@ adds naming the bench took an open starting slot; the executed record named
 the slot taken, not the one asked for. A full roster refused an add or a claim
 whatever slot it named, the league manager's add included, and a claim that
 found the roster full at the run failed `FAILED_ROSTERLIMIT` with the slot
-empty, including one whose team activated its IR player after filing
+empty, including two whose teams activated their IR player after filing
 (IRIL-C13). Two claims against one open spot were both accepted and the second
-failed, in either order. Accepted claims naming the slot landed on the bench or
-in an open starting slot (IRIL-C25, WAIV-C42, WAIV-C43). Lineup items were
+failed once the first executed, in either order. Accepted claims naming the
+slot landed on the bench, and a claim naming the bench with a starting slot
+open took that slot (IRIL-C25, WAIV-C42, WAIV-C43). Lineup items were
 refused in add and claim transactions and add items in roster ones, and an add
 or claim dropping a healthy IR occupant drew his refusal (IRIL-C18, WAIV-C39).

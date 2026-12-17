@@ -70,9 +70,9 @@ is filed; one filed before he became ineligible still
 processes (`MECH-IRIL`).
 
 **Where an acquired player lands is ESPN's choice.** An add or a claim puts its
-player in a starting slot his team has open and he can fill, and on the bench
-where none is open. It never puts him in an IR/IL slot, whatever slot it asks
-for, so it needs an open spot on the active roster, or a drop, both when it is
+player in a starting slot his team has open and he can fill, even when it asks
+for the bench, and on the bench where none is open. It never puts him in an
+IR/IL slot, whatever slot it asks for, so it needs an open spot on the active roster, or a drop, both when it is
 filed and when it processes.
 
 ## Concepts and terminology
@@ -146,7 +146,7 @@ and proceed. Enforced at processing time: maximum roster size, position limits,
 IR-slot eligibility, and roster space already committed to a pending trade. Maximum roster size is checked when a claim is filed as well: one
 with no drop from a full roster is refused at once, whichever slot it names.
 Two claims against one open spot are both accepted, and at the run the second
-fails.
+fails once the first has taken the spot.
 
 Position limits apply to a player's **primary** position — the first listed —
 regardless of which slot the acquiring team intends. A

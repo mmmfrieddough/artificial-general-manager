@@ -521,9 +521,10 @@ locked. The run that opened the week had put every unrostered player on waivers
 until Wednesday's, so the adds ran with the acquisition system switched to
 `FREEAGENCY`, as §1 did, and the claims after it was switched back. That
 returned the 906 waiting players to waivers with their Wednesday 03:00 clearing
-time, and the three dropped in between stayed free agents, as in §1. Every add
-and claim was the body the adapter sends with `toLineupSlotId` varied, and every
-roster was read back through `mRoster` three seconds after the write.
+time, and the three dropped in between stayed free agents, as in §1. Every
+plain add and claim was the body the adapter sends with `toLineupSlotId`
+varied, and every roster was read back through `mRoster` three seconds after
+the write.
 "Outside" counts the players outside the IR slot, whose limit is 16.
 
 ```
@@ -563,8 +564,9 @@ with default position WR (maximum 8)."
 | 9 | 16, the slot empty | The commissioner adds Deshaun Watson, `INJURY_RESERVE`, to slot 21 as league manager | the same |
 | 2 | 16, Robinson in the slot | Add Chimere Dike, `INJURY_RESERVE`, to slot 21, dropping Robinson from it | the same |
 
-The league manager's refusal carried the resolution "You must drop at least 1
-player to clear your roster for the incoming player."
+Every one of these refusals, the league manager's included, carried the
+resolution "You must drop at least 1 player to clear your roster for the
+incoming player."
 
 **Observed: the move into the slot cannot travel with the acquisition.** Each
 team was at 16 outside with the slot empty:
@@ -660,21 +662,26 @@ slot its player landed in, as an executed add does.
 
 **Derived.**
 
-- **Nothing is acquired straight into the IR slot.** An add, a league
-  manager's add and a claim each put the player where ESPN seats him: a
-  starting slot his team has open and he can fill, the bench otherwise, never
-  the IR slot, whatever slot the request names. Had the slot been honoured,
-  team 4's, 10's and 1's players would have read slot 21 (or team 1's claim
-  failed on a full slot), and team 8's claim and team 9's second would have
-  executed into the empty slot; none did.
+- **Nothing is acquired straight into the IR slot.** Every add and claim
+  naming slot 21 that executed landed on the bench, and one naming the empty
+  slot from a full roster was refused or failed, the league manager's add
+  included. Had the slot been honoured, team 4's, 10's and 1's players would
+  have read slot 21 (or team 1's claim failed on a full slot), team 8's claim
+  and team 3's second would have executed into the empty slot, and team 9's
+  second would have taken the bench place its first left free; none did.
+- **A player arriving with a starting slot open takes it.** All three such
+  arrivals, two adds and a claim, each named the bench and took the open RB
+  slot, one with a bench place free. A request naming slot 21 with a starting
+  slot open was not tried.
 - **An acquisition needs a place outside the slot, both when it is filed and
   when it runs.** A full roster refused the add and the claim at once, whatever
   slot either named, and a claim filed with a place open failed at the run
   once the place was gone, with the slot empty. Dropping the slot's own
   occupant frees nothing, since his place was never counted.
 - **So one open place takes one player per run.** Two claims against one place
-  are both accepted when filed, and the second fails at the run whichever of
-  them names the slot. Filling the slot and the place in one run needs the
+  are both accepted when filed, and once the first executes the second fails
+  at the run, whichever of them names the slot. A first claim that fails, for
+  a player another team took, was not tried; it would leave the place open. Filling the slot and the place in one run needs the
   slot filled from the roster first, which opens a second place.
 - **The move into the slot is always its own transaction.** `FREEAGENT` and
   `WAIVER` refuse a `LINEUP` item and `ROSTER` refuses an `ADD`.
