@@ -870,6 +870,27 @@ sources:
       waivers, so no add could execute for an owner and the adds show only
       which check refused them. The accepted trade was vetoed.
 
+  - id: SRC-OBS-IRADD-20261216
+    title: "Adds and waiver claims naming the IR slot, in the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-16
+    revalidate: RM-01
+    retrieval: >-
+      Free agent adds, a league manager's add, waiver claims and roster moves
+      POSTed from the three test accounts on December 15, 2026, in week 15,
+      each naming the IR slot or the bench for the incoming player, against
+      teams with an open roster spot or a full roster and the slot empty,
+      eligibly held or held by a healthy player; then the claims' outcomes at
+      the December 16 run, and every roster read back.
+      `docs/research/espn-rule-probes.md` §10 holds every attempt and its
+      answer.
+    limitations: >-
+      One ten-team league with one IR slot, under traditional waivers; the adds
+      were made while the acquisition system was switched to No Waivers. No
+      claim carried a budget bid. Every request went through ESPN's API, so
+      whether its own screens offer a slot was not seen.
+
   - id: SRC-OBS-DEADLINE-20261202
     title: "The trade deadline, offer expiry and a trade limit, in the project's private ESPN test leagues"
     type: espn-api-observation

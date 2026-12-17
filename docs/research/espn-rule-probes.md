@@ -1,7 +1,8 @@
 # ESPN Rules the Help Center Contradicts, Probed
 
 **Research date:** October 15 and 16, 2026, extended to November 1, 23 and
-24, 2026 (§6 to §8) and November 24 to December 2, 2026 (§9)
+24, 2026 (§6 to §8), November 24 to December 2, 2026 (§9) and December 15 and
+16, 2026 (§10)
 **Status:** Dated observation. Not a specification, and it authorizes no
 feature.
 **Related:** #485, which this answers for C-02, C-03, C-08, C-10 and C-12 of
@@ -25,15 +26,17 @@ drafted, one IR slot, a 16-player limit, `INDIVIDUAL_GAME` locks,
 `allowHealthyIRPlayer: false`, a 24-hour trade review), whose teams 1, 2, 3 and
 4 are the commissioner, manager, third and third accounts. §9 ran in
 `AGM Test League 4` (league `490040603`, 12 teams, its IR slots raised to three
-for it), where `tools/ir-claim-probe` kept a claim standing on every team.
+for it), where `tools/ir-claim-probe` kept a claim standing on every team. §10
+ran in `AGM Test League 6` again, whose ten teams it describes.
 
 **Scope:** whether the settings ESPN locks at the draft can change in season,
 which designations the IR slot admits, when a draft list stops being editable,
 and when a player dropped soon after his add returns to waivers; then what a
 lock and a full IR slot do to a move into it, what a player left in the slot
 after his designation clears stops his team doing, whether a swap repairs it,
-and whether a claim outlasts its team's IR player turning healthy. §10 names
-what this leaves open.
+and whether a claim outlasts its team's IR player turning healthy; then whether
+an add or a claim can put a player straight into the IR slot. §11 names what
+this leaves open.
 
 ## 1. The acquisition system changes in season, and so does the waiver period
 
@@ -504,7 +507,196 @@ one that holds for a claim filed in time.
 were not raised in season. Every claim here was a plain claim into an open
 roster spot under traditional waivers.
 
-## 10. What this did not settle
+## 10. An add or a claim aimed at the IR slot
+
+Whether a team can take an injured player straight into its IR slot, so that a
+full roster with the slot empty needs no drop.
+
+**Observed** on Tuesday December 15 from 20:28 to 20:48 Eastern in
+`AGM Test League 6` (league `2074324012`, ten teams, one IR slot, a 16-player
+limit, `INDIVIDUAL_GAME` locks, `WAIVERS_TRADITIONAL` with `waiverHours: 24`),
+whose team 1 is the commissioner's, team 7 the manager's and the rest the third
+account's. Week 15 was open and none of its games had started, so no player was
+locked. The run that opened the week had put every unrostered player on waivers
+until Wednesday's, so the adds ran with the acquisition system switched to
+`FREEAGENCY`, as §1 did, and the claims after it was switched back. That
+returned the 906 waiting players to waivers with their Wednesday 03:00 clearing
+time, and the three dropped in between stayed free agents, as in §1. Every
+plain add and claim was the body the adapter sends with `toLineupSlotId`
+varied, and every roster was read back through `mRoster` three seconds after
+the write.
+"Outside" counts the players outside the IR slot, whose limit is 16.
+
+```
+POST {WRITES}/…/leagues/2074324012/transactions/
+{"isLeagueManager":false,"teamId":2,"memberId":"{SWID}","type":"FREEAGENT",
+ "executionType":"EXECUTE","scoringPeriodId":15,"items":[
+  {"playerId":4241474,"type":"ADD","fromTeamId":0,"toTeamId":2,
+   "fromLineupSlotId":-1,"toLineupSlotId":21}]}
+→ 200, {"type": "FREEAGENT", "status": "EXECUTED", …, "items": [
+        {"playerId": 4241474, "type": "ADD", "fromTeamId": 0, "toTeamId": 2,
+         "fromLineupSlotId": -1, "toLineupSlotId": 20, …}]}
+```
+
+**Observed: an add lands where ESPN puts it.**
+
+| Team | Outside, before | Added | Slot asked | Result | Landed |
+|---|---|---|---|---|---|
+| 2 | 15, the slot empty | Brian Robinson Jr., `INJURY_RESERVE` | 21 | `200 EXECUTED` | bench |
+| 4 | 15, the slot empty | Jonah Coleman, `ACTIVE` | 21 | `200 EXECUTED` | bench |
+| 2 | 15, Robinson in the slot | Jaylin Noel, `INJURY_RESERVE` | 21 | `200 EXECUTED` | bench |
+| 4 | 15, an RB slot open, the bench full | Emmett Johnson, `ACTIVE` | 20 | `200 EXECUTED` | the open RB slot |
+| 4 | 14, an RB slot open, a bench place free | Braelon Allen, `ACTIVE` | 20 | `200 EXECUTED` | the open RB slot |
+
+Each executed record names the slot its player landed in rather than the one
+asked for. Coleman, `ACTIVE`, drew no refusal for naming the slot. Before him an
+add of Jordyn Tyson, `ACTIVE`, to slot 21 for the same team, then holding eight
+WRs, was refused `409 TRAN_ROSTER_POSITION_LIMIT_EXCEEDED`, "Too many players
+with default position WR (maximum 8)."
+
+**Observed: a full roster refuses the add, whatever slot it names.**
+
+| Team | Outside, before | Attempt | Result |
+|---|---|---|---|
+| 3 | 16, the slot empty | Add Malik Washington, `INJURY_RESERVE`, to slot 21 | `409 TRAN_ROSTER_LIMIT_EXCEEDED_ONE`, "Too many players on roster (maximum 16)." |
+| 8 | 16, the slot empty | Add Dontayvion Wicks, `INJURY_RESERVE`, to the bench | the same |
+| 6 | 16, the slot empty | Add Keenan Allen, `ACTIVE`, to slot 21 | the same |
+| 9 | 16, the slot empty | The commissioner adds Deshaun Watson, `INJURY_RESERVE`, to slot 21 as league manager | the same |
+| 2 | 16, Robinson in the slot | Add Chimere Dike, `INJURY_RESERVE`, to slot 21, dropping Robinson from it | the same |
+
+Every one of these refusals, the league manager's included, carried the
+resolution "You must drop at least 1 player to clear your roster for the
+incoming player."
+
+**Observed: the move into the slot cannot travel with the acquisition.** Each
+team was at 16 outside with the slot empty:
+
+| Team | Type | Items | Result |
+|---|---|---|---|
+| 3 | `FREEAGENT` | Add Washington to the bench; move him from the bench to 21 | `409 TRAN_INVALID_MOVETYPE`, "MoveType LINEUP is not supported for TransactionType FREEAGENT." |
+| 8 | `FREEAGENT` | Add Wicks to the bench; move De'Zhaun Stribling, `INJURY_RESERVE`, from the bench to 21 | the same |
+| 6 | `FREEAGENT` | Add Keenan Allen to the bench; move Jadarian Price, `INJURY_RESERVE`, from the bench to 21 | the same |
+| 3 | `ROSTER` | Add Washington to the bench; move him from the bench to 21 | `409 TRAN_INVALID_MOVETYPE`, "MoveType ADD is not supported for TransactionType ROSTER." |
+| 3 | `ROSTER` | Add Washington to slot 21 | the same |
+| 9 | `WAIVER` | Claim Drew Lock to the bench; move Davante Adams, `INJURY_RESERVE`, from a WR slot to 21 | `409 TRAN_INVALID_MOVETYPE`, "MoveType LINEUP is not supported for TransactionType WAIVER." |
+
+**Observed: dropping a healthy occupant in the same add does not lift his
+block.** Team 5 still held Romeo Doubs in its slot, moved there in §6 while
+designated `INJURY_RESERVE` and now `ACTIVE`, with 15 outside. "IR" is §7's
+`TRAN_ROSTER_ADD_IR_VIOLATION`:
+
+| Attempt | Result |
+|---|---|
+| Add George Holani, `INJURY_RESERVE`, to the bench | IR |
+| Add James Conner, `INJURY_RESERVE`, to slot 21, dropping Doubs from it | IR |
+| Claim Conner to slot 21, dropping Doubs from it | IR |
+
+**Observed: the claims filed.** Under traditional waivers again, each with
+`bidAmount: 0`:
+
+| Team | Outside, at filing | Claim | Result |
+|---|---|---|---|
+| 3 | 16, the slot empty | Washington to slot 21, no drop | `409 TRAN_ROSTER_LIMIT_EXCEEDED_ONE` |
+| 6 | 16, the slot empty | Wicks to the bench, no drop | the same |
+| 2 | 16, Robinson in the slot | Dike to slot 21, dropping Robinson from it | the same |
+| 4 | 15, the slot empty, every starting slot filled | Holani to slot 21 | `200`, pending |
+| 10 | 15, the slot empty | Tyler Allgeier, `ACTIVE`, to slot 21 | `200`, pending |
+| 1 | 15, Terrance Ferguson, `INJURY_RESERVE`, in the slot | Michael Penix Jr., `INJURY_RESERVE`, to slot 21 | `200`, pending |
+| 8 | 15, Stribling in the slot | Christian Kirk, `INJURY_RESERVE`, to slot 21 | `200`, pending |
+| 6 | 15, Price in the slot | Kendrick Bourne, `INJURY_RESERVE`, to the bench | `200`, pending |
+| 7 | 14, an RB slot open, a bench place free | Dylan Sampson, `ACTIVE`, to the bench | `200`, pending |
+| 9 | 15, the slot empty | First Malik Willis, `INJURY_RESERVE`, to slot 21; then Justice Hill, `ACTIVE`, to the bench | `200`, pending, `subOrder` 1 and 2 |
+| 3 | 15, the slot empty | First Alvin Kamara, `ACTIVE`, to the bench; then Drew Lock, `INJURY_RESERVE`, to slot 21 | `200`, pending, `subOrder` 1 and 2 |
+
+The last two rows were filed at 20:48, each team's second claim accepted with
+its first pending and one place open.
+
+Straight after filing, teams 8 and 6 moved Stribling and Price from the slot to
+the bench, which left each at 16 outside with the slot empty for the run. A
+pending claim keeps the slot it named:
+
+```
+POST {WRITES}/…/leagues/2074324012/transactions/
+{"isLeagueManager":false,"teamId":4,"memberId":"{SWID}","type":"WAIVER",
+ "executionType":"EXECUTE","scoringPeriodId":15,"bidAmount":0,"items":[
+  {"playerId":4429835,"type":"ADD","fromTeamId":0,"toTeamId":4,
+   "fromLineupSlotId":-1,"toLineupSlotId":21}]}
+→ 200, {"type": "WAIVER", "status": "PENDING", "isPending": true, …, "items": [
+        {"playerId": 4429835, "type": "ADD", …, "toLineupSlotId": 21, …}]}
+```
+
+`mPendingTransactions` read each back the same way, its `processDate` at
+Wednesday's 03:00 run.
+
+**Observed: the claims decided.** The run of Wednesday December 16 processed
+every claim at 03:28:01 Eastern, each outcome the `PROCESS` record ESPN's
+nightly task wrote naming the claim in `relatedTransactionId`, and each roster
+read back that evening:
+
+| Team | Claim | Outcome | Landed |
+|---|---|---|---|
+| 4 | Holani to slot 21, a bench place free | `EXECUTED` | bench |
+| 10 | Allgeier, `ACTIVE`, to slot 21, a bench place free | `EXECUTED` | bench |
+| 1 | Penix to slot 21, Ferguson in the slot, a bench place free | `EXECUTED` | bench |
+| 7 | Sampson to the bench, an RB slot and a bench place free | `EXECUTED` | the open RB slot |
+| 8 | Kirk to slot 21, 16 outside, the slot empty | `FAILED_ROSTERLIMIT` | |
+| 6 | Bourne to the bench, 16 outside, the slot empty | `FAILED_ROSTERLIMIT` | |
+| 9 | Willis to slot 21, first of two, one place free | `EXECUTED` | bench |
+| 9 | Hill to the bench, second | `FAILED_ROSTERLIMIT` | |
+| 3 | Kamara to the bench, first of two, one place free | `EXECUTED` | bench |
+| 3 | Lock to slot 21, second | `FAILED_ROSTERLIMIT` | |
+
+```json
+{"type": "WAIVER", "status": "FAILED_ROSTERLIMIT", "executionType": "PROCESS",
+ "memberId": "NightlyLeagueUpdateTaskProcessor", "teamId": 8,
+ "scoringPeriodId": 15, "relatedTransactionId": "c4896f25-…",
+ "items": [{"playerId": 3895856, "type": "ADD", "toLineupSlotId": 21, …}]}
+{"type": "WAIVER", "status": "EXECUTED", "executionType": "PROCESS",
+ "memberId": "NightlyLeagueUpdateTaskProcessor", "teamId": 4,
+ "scoringPeriodId": 15, "relatedTransactionId": "0ed4c4e3-…",
+ "items": [{"playerId": 4429835, "type": "ADD", "toLineupSlotId": 20, …}]}
+```
+
+A failed record keeps the slot its claim asked for; an executed one names the
+slot its player landed in, as an executed add does.
+
+**Derived.**
+
+- **Nothing is acquired straight into the IR slot.** Every add and claim
+  naming slot 21 that executed landed on the bench, and one naming the empty
+  slot from a full roster was refused or failed, the league manager's add
+  included. Had the slot been honoured, team 4's, 10's and 1's players would
+  have read slot 21 (or team 1's claim failed on a full slot), team 8's claim
+  and team 3's second would have executed into the empty slot, and team 9's
+  second would have taken the bench place its first left free; none did.
+- **A player arriving with a starting slot open takes it.** All three such
+  arrivals, two adds and a claim, each named the bench and took the open RB
+  slot, one with a bench place free. A request naming slot 21 with a starting
+  slot open was not tried.
+- **An acquisition needs a place outside the slot, both when it is filed and
+  when it runs.** A full roster refused the add and the claim at once, whatever
+  slot either named, and a claim filed with a place open failed at the run
+  once the place was gone, with the slot empty. Dropping the slot's own
+  occupant frees nothing, since his place was never counted.
+- **So one open place takes one player per run.** Two claims against one place
+  are both accepted when filed, and once the first executes the second fails
+  at the run, whichever of them names the slot. A first claim that fails, for
+  a player another team took, was not tried; it would leave the place open. Filling the slot and the place in one run needs the
+  slot filled from the roster first, which opens a second place.
+- **The move into the slot is always its own transaction.** `FREEAGENT` and
+  `WAIVER` refuse a `LINEUP` item and `ROSTER` refuses an `ADD`.
+- **Clearing a healthy occupant is also its own transaction.** An add or a
+  claim that drops him is refused on his account, so the check reads the
+  roster before the transaction, not the one it would leave.
+- **Activating the slot's occupant before the run kills a claim that needed
+  his place**, as ESPN's waiver article says: team 6's claim, filed with a
+  place open, failed once activation took it.
+
+**Untested:** a budget bid, a league with more than one IR slot, and whether
+ESPN's own claim screen offers a slot at all; every request here was made
+through the API.
+
+## 11. What this did not settle
 
 - **The tiebreaker order after the first criterion (C-06).** It needs teams
   tied on record and on the first criterion, which a season produces.

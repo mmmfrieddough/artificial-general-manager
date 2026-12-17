@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23, November 24, December 2, December 6, and December 15, 2026 ·
+**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23, November 24, December 2, December 6, December 15, and December 16, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -785,3 +785,24 @@ legal when filed failed `FAILED_POSITIONLIMIT` once its limit had been lowered
 (WAIV-C41). Free-agent adds followed the same rules, and a receiver eligible at
 cornerback was added with every other position capped at zero (ROST-C02,
 WAIV-C23).
+
+---
+
+## O-37: Adds and claims naming the IR slot
+
+**Related claims:** `IRIL-C13`, `IRIL-C18`, `IRIL-C25`, `WAIV-C39`, `WAIV-C42`,
+`WAIV-C43` · **Source:** SRC-OBS-IRADD-20261216
+
+`docs/research/espn-rule-probes.md` §10 carries the attempts. In a ten-team
+test league with one IR slot, adds naming the slot executed onto the bench and
+adds naming the bench took an open starting slot; the executed record named
+the slot taken, not the one asked for. A full roster refused an add or a claim
+whatever slot it named, the league manager's add included, and a claim that
+found the roster full at the run failed `FAILED_ROSTERLIMIT` with the slot
+empty, including two whose teams activated their IR player after filing
+(IRIL-C13). Two claims against one open spot were both accepted and the second
+failed once the first executed, in either order. Accepted claims naming the
+slot landed on the bench, and a claim naming the bench with a starting slot
+open took that slot (IRIL-C25, WAIV-C42, WAIV-C43). Lineup items were
+refused in add and claim transactions and add items in roster ones, and an add
+or claim dropping a healthy IR occupant drew his refusal (IRIL-C18, WAIV-C39).
