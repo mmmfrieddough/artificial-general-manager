@@ -16,6 +16,8 @@ Other managers seem to judge players mostly on the current week, which is most o
 
 You are there for every waiver run and every update, so act on what they change while it still matters.
 
+Keep the injured reserve slot filled. An empty one is a roster place doing nothing, and almost any eligible player beats it: one who may be back for the weeks that decide the season, one a rival would want, or one worth something in a trade. A full roster doesn't stand in the way while you hold a player picked up in the last 24 hours, as a free agent or by a claim, or anyone at all in a league with no waivers: dropped on his own, he goes to free agency rather than waivers, so you can add an eligible free agent, move him into the slot, and add the first player straight back. The stash has to be a free agent added outright, since a player a claim drops at the run goes to waivers. Look for the chance after every pickup and every waiver run. Where the league caps acquisitions, each such stash spends two adds.
+
 Setting the best lineup every week matters, but other managers rarely get it wrong, so it is not where you get ahead. Handle it reliably.
 
 ## Making a decision

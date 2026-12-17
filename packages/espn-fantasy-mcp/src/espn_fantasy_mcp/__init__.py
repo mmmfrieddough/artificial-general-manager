@@ -3781,8 +3781,11 @@ def build_server(
         """Release a player from your roster, adding nobody in his place.
 
         A dropped player goes to waivers for this league's waiver period, and
-        any team can claim him there. Getting him back is a claim like anyone
-        else's, so this is not undone by adding him again.
+        any team can claim him there; getting him back is then a claim like
+        anyone else's. A player picked up less than 24 hours earlier, as a free
+        agent or by a waiver claim, and any player in a league with no waivers,
+        goes straight to free agency instead, where any team, yours included,
+        can add him at once.
 
         `dropped` is the player the drop names, and a dry run reports him
         having sent nothing. After `unacknowledged`, read the player back with
@@ -3809,7 +3812,8 @@ def build_server(
 
         Both happen or neither does, so the roster is never left a player short
         in between. It executes at once, and the dropped player goes to waivers
-        for this league's waiver period.
+        for this league's waiver period, or straight to free agency where he
+        was picked up less than 24 hours earlier or the league has no waivers.
 
         Nothing here checks the pair is legal or wise. Bring one
         `fantasy_simulate_roster_change` has priced, and read what comes back
