@@ -20,6 +20,7 @@ evidence:
   - SRC-HC-47186990340372
   - SRC-OBS-BIDS-20261205
   - SRC-OBS-CLIENTBRACKET-20261206
+  - SRC-OBS-IRADD-20261216
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRSWAP-20261124
   - SRC-OBS-POSLIMITS-20261215
@@ -107,6 +108,12 @@ ineligible player is already parked in an IR slot, a claim is refused when it
 is filed [WAIV-C39 · observed]; one filed before he became ineligible still
 processes (`MECH-IRIL`).
 
+**Where an acquired player lands is ESPN's choice.** An add or a claim puts its
+player in a starting slot his team has open and he can fill, and on the bench
+where none is open. It never puts him in an IR/IL slot, whatever slot it asks
+for, so it needs an open spot on the active roster, or a drop, both when it is
+filed and when it processes [WAIV-C43 · observed].
+
 ## Concepts and terminology
 
 **Waivers** are the queue an unrostered player sits in before anyone may take
@@ -178,7 +185,10 @@ the player pool is the fact.
 The platform refuses a claim that would break a roster rule; it does not warn
 and proceed. Enforced at processing time: maximum roster size, position limits,
 IR-slot eligibility, and roster space already committed to a pending trade
-[WAIV-C16].
+[WAIV-C16]. Maximum roster size is checked when a claim is filed as well: one
+with no drop from a full roster is refused at once, whichever slot it names.
+Two claims against one open spot are both accepted, and at the run the second
+fails [WAIV-C42 · observed].
 
 Position limits apply to a player's **primary** position — the first listed —
 regardless of which slot the acquiring team intends [WAIV-C23 · observed]. A
@@ -205,7 +215,8 @@ violation, not a mechanical one; see `MECH-COND`.
 
 - **IR/IL slots.** An ineligible player occupying an IR/IL slot blocks *all*
   acquisitions until the slot is cleared, a new claim included, which is
-  refused when filed [WAIV-C39 · observed]. See `MECH-IRIL` for what counts as
+  refused when filed, and an add or a claim that drops him in the same
+  transaction [WAIV-C39 · observed]. See `MECH-IRIL` for what counts as
   ineligible and for the timing traps around a claim in flight.
 - **Trades.** A pending imbalanced trade reserves roster space, and a claim
   that would then exceed maximum roster size is rejected [WAIV-C16].
@@ -285,6 +296,11 @@ No source says who can see a budget bid. Bids staged in a test league on
 December 3, 2026 settled it [WAIV-C31 · observed]; see
 `evidence/observations.md` O-34.
 
+Where an acquired player lands, and when a claim's roster room is checked, were
+staged in a test league in week 15 of 2026 with adds and claims naming the IR
+slot or the bench [WAIV-C42 · observed] [WAIV-C43 · observed]; see
+`evidence/observations.md` O-37.
+
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | WAIV-C01 | documented | SRC-HC-360000041152, SRC-HC-360012409752 | Four systems. ESPN also states the setting locks at draft start, which WAIV-C32 found it does not. |
@@ -325,6 +341,8 @@ December 3, 2026 settled it [WAIV-C31 · observed]; see
 | WAIV-C36 | observed | SRC-OBS-RULES-20261016 | Switching the acquisition system to No Waivers frees every waiting player at once; switching back restores their clearing times. |
 | WAIV-C37 | observed | SRC-OBS-WAIVERWEEK-20261020 | A player whose game has started cannot be dropped, and an unrostered one stays on waivers until the Wednesday run after the next week opens. |
 | WAIV-C38 | observed | SRC-OBS-WAIVERWEEK-20261020 | An LM settings change that recomputes the standings rebuilds the waiver order at once under the reset setting. |
-| WAIV-C39 | observed | SRC-HC-360029528571, SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | With an ineligible player in the IR slot, a claim is refused when filed, with or without a drop or an open spot; one with no drop was refused the same way with him unlocked. |
+| WAIV-C39 | observed | SRC-HC-360029528571, SRC-OBS-IRADD-20261216, SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | With an ineligible player in the IR slot, a claim is refused when filed, with or without a drop or an open spot; one with no drop was refused the same way with him unlocked, and an add and a claim that dropped him were refused too. |
 | WAIV-C40 | documented | SRC-OBS-CLIENTBRACKET-20261206 | Help text and options on ESPN's settings page, off by default. Never yet seen locking a team, and whether a claim counts as an add under it is not said. |
 | WAIV-C41 | observed | SRC-HC-360029528571, SRC-OBS-POSLIMITS-20261215 | Claims and adds over a limit refused at filing unless they drop at the position; a claim legal at filing failed `FAILED_POSITIONLIMIT` at the run once its limit was lowered; IR occupants not counted. |
+| WAIV-C42 | observed | SRC-OBS-IRADD-20261216 | A claim with no drop from a full roster was refused when filed, whether it named the bench or the empty IR slot. A team's second claim against its one open spot was accepted and failed `FAILED_ROSTERLIMIT` at the run, in either order. |
+| WAIV-C43 | observed | SRC-OBS-IRADD-20261216 | Adds and claims landed in an open starting slot or on the bench whatever slot they named, never in the IR slot; one naming the empty IR slot from a full roster was refused or failed. |

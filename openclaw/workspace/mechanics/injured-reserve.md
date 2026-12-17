@@ -17,7 +17,18 @@ waiver claims are refused when filed. Trades are
 blocked too: the team can neither offer nor accept one, except an offer that
 sends that player away. Lineup moves and drops still
 work, and ESPN never clears the slot on its own. The way out is to activate him into an open roster spot or, with no spot open, to move an eligible player into the slot in
-the same move.
+the same move. Clearing the slot has to come first, as a
+move of its own: an add or a claim that drops him in the same transaction is
+refused like any other.
+
+**Nothing is acquired straight into the slot.** An add or a waiver claim puts
+its player on the active roster whatever slot it asks for, so it needs an open
+roster spot, or a drop from outside the slot, both when it is filed and when it
+processes, even with the slot empty; dropping the slot's occupant frees nothing
+for it. The move into the slot is a separate transaction once the player has
+arrived. One open spot therefore takes one player per waiver run: to fill the
+slot and the spot from the same run, move an eligible player already on the
+roster into the slot first.
 
 Eligibility for the slot is by designation, not by injury severity or by time
 elapsed:

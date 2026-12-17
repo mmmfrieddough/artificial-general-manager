@@ -69,6 +69,12 @@ ineligible player is already parked in an IR slot, a claim is refused when it
 is filed; one filed before he became ineligible still
 processes (`MECH-IRIL`).
 
+**Where an acquired player lands is ESPN's choice.** An add or a claim puts its
+player in a starting slot his team has open and he can fill, and on the bench
+where none is open. It never puts him in an IR/IL slot, whatever slot it asks
+for, so it needs an open spot on the active roster, or a drop, both when it is
+filed and when it processes.
+
 ## Concepts and terminology
 
 **Waivers** are the queue an unrostered player sits in before anyone may take
@@ -137,7 +143,10 @@ the player pool is the fact.
 
 The platform refuses a claim that would break a roster rule; it does not warn
 and proceed. Enforced at processing time: maximum roster size, position limits,
-IR-slot eligibility, and roster space already committed to a pending trade.
+IR-slot eligibility, and roster space already committed to a pending trade. Maximum roster size is checked when a claim is filed as well: one
+with no drop from a full roster is refused at once, whichever slot it names.
+Two claims against one open spot are both accepted, and at the run the second
+fails.
 
 Position limits apply to a player's **primary** position — the first listed —
 regardless of which slot the acquiring team intends. A
@@ -162,7 +171,8 @@ violation, not a mechanical one; see `MECH-COND`.
 
 - **IR/IL slots.** An ineligible player occupying an IR/IL slot blocks *all*
   acquisitions until the slot is cleared, a new claim included, which is
-  refused when filed. See `MECH-IRIL` for what counts as
+  refused when filed, and an add or a claim that drops him in the same
+  transaction. See `MECH-IRIL` for what counts as
   ineligible and for the timing traps around a claim in flight.
 - **Trades.** A pending imbalanced trade reserves roster space, and a claim
   that would then exceed maximum roster size is rejected.
