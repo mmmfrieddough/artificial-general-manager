@@ -58,12 +58,11 @@ for it. The move into the slot is a separate transaction once the player has
 arrived. One open spot therefore takes one player per waiver run: to fill the
 slot and the spot from the same run, move an eligible player already on the
 roster into the slot first [IRIL-C25 · observed]. With the roster full, a
-player added in the last 24 hours, or claimed at the most recent waiver run,
+player picked up in the last 24 hours, as a free agent or by a waiver claim,
 can make room for an eligible free agent: dropped, he goes to free agency
 rather than waivers, so the free agent can be added and moved into the slot and
-the first player added straight back, all within seconds. A player received in
-a trade after more than a day on another roster cannot, since he goes to
-waivers [IRIL-C26 · observed].
+the first player added straight back, all within seconds
+[IRIL-C26 · observed].
 
 Eligibility for the slot is by designation, not by injury severity or by time
 elapsed [IRIL-C05]:
@@ -245,4 +244,4 @@ described by any ESPN Fantasy source found, and are not reconstructed here.
 | IRIL-C23 | observed | SRC-HC-360029528571, SRC-HC-360035123032, SRC-OBS-IRCLAIM-20261202 | A claim filed while the occupant was eligible processed with him healthy in the slot. Resolves C-13. |
 | IRIL-C24 | observed | SRC-OBS-POSLIMITS-20261215 | The slot's occupant counts toward no position limit; activation past a limit is refused, and moving a player into the slot brought his position back within it. |
 | IRIL-C25 | observed | SRC-OBS-IRADD-20261216 | Adds, a league manager's add and claims naming the slot all landed outside it or were refused or failed for roster size with it empty; lineup and add items cannot share a transaction; two claims against one open spot settled one player. |
-| IRIL-C26 | observed | SRC-OBS-QUICKDROP-20261216 | On two full rosters with the slot empty, dropping a player claimed or added within 24 hours, adding an eligible player, moving him into the slot and adding the first back all executed within seconds; a drafted player dropped the same evening, and two players dropped seconds after a trade brought them, went to waivers instead. |
+| IRIL-C26 | observed | SRC-OBS-QUICKDROP-20261216 | On two full rosters with the slot empty, dropping a player claimed or added within the day, adding an eligible free agent, moving him into the slot and adding the first back all executed within seconds; a drafted player dropped the same evening went to waivers and could not be added back. |

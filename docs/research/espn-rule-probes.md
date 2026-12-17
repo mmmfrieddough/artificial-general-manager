@@ -32,8 +32,8 @@ end of §5.
 
 **Scope:** whether the settings ESPN locks at the draft can change in season,
 which designations the IR slot admits, when a draft list stops being editable,
-and when a player dropped soon after his add returns to waivers, and whether
-how he arrived changes it; then what a
+and when a player dropped soon after his add returns to waivers, and whether a
+claim counts as one; then what a
 lock and a full IR slot do to a move into it, what a player left in the slot
 after his designation clears stops his team doing, whether a swap repairs it,
 and whether a claim outlasts its team's IR player turning healthy; then whether
@@ -215,12 +215,14 @@ dropped by hand went to waivers in `docs/research/espn-waiver-processing.md`
 §3. A drop at about 24 hours was not tried, so where exactly the boundary falls
 is **untested**.
 
-**Observed on Wednesday December 16, 2026: players received in a trade go to
-waivers.** The four players above were all free agent adds. In the league §10
-describes, from 20:42 to 20:48 Eastern with no game of week 15 started, players
-who had arrived other ways were dropped with the same `ROSTER` drop and their
-status read through `kona_player_info` two or three seconds later, and again
-two minutes later for Willis and the trade's two players. Each roster entry
+**Observed on Wednesday December 16, 2026: a claimed player counts.** The four
+players above were all free agent adds, which left open whether a player picked
+up by a waiver claim counts as added. In the league §10 describes, from 20:42 to
+20:48 Eastern with no game of week 15 started, players picked up other ways,
+and as checks a drafted player and the two sides of a trade, were dropped with
+the same `ROSTER` drop and their status read through `kona_player_info` two or
+three seconds later, and again two minutes later for Willis and the trade's two
+players. Each roster entry
 records the way: `acquisitionType` read `DRAFT`, `ADD` or `TRADE`, and a claimed
 player read `ADD`, with `acquisitionDate` at the moment the run processed his
 claim, 03:28:01 that morning.
@@ -285,21 +287,19 @@ one on the bench. Adding back Charbonnet, drafted and dropped a minute earlier,
 was refused `409 TRAN_PLAYER_NOT_FREEAGENT`, "Zach Charbonnet is not a free
 agent".
 
-**Derived.** Every player who came from the unrostered pool, by a free agent
-add, a claim or a league manager's add, went to free agency when dropped within
-a day of arriving, and both players received in the trade went to waivers
-though they had arrived seconds before. The claimed players were dropped about
+**Derived.** Every player picked up within the day, by a free agent add, a
+league manager's add or a claim, went to free agency when dropped, and every
+player who had been on rosters for more than a day went to waivers, the two
+traded seconds before their drops included. So joining a new team does not
+restart the 24 hours; picking a player up does. The claimed players were dropped about
 17 hours after the run that processed their claims, Holani 24 hours and 13
 minutes after his claim was filed, which fits a clock from the run under ESPN's
 stated 24 hours. Since where the boundary falls is untested, a clock from the
 filing with a later boundary is not ruled out.
 
-**Untested:** whether the trade result follows the roster entry's
-`acquisitionType` or how long the player had been rostered by anyone, since both
-trade players had been on rosters for more than a day; a player traded within a
-day of leaving the pool would separate the two. Also where the 24 hours end for
-a claimed player, and the cycle with a claim, or under continuous waivers, in
-place of the free agent add.
+**Untested:** where the 24 hours end for a claimed player, a player traded
+within a day of his pickup, and the cycle with a claim, or under continuous
+waivers, in place of the free agent add.
 
 ## 6. A locked player cannot enter the IR slot, and a full slot takes a swap
 

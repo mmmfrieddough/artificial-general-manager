@@ -892,7 +892,7 @@ sources:
       whether its own screens offer a slot was not seen.
 
   - id: SRC-OBS-QUICKDROP-20261216
-    title: "Drops within 24 hours by how the player arrived, in the project's private ESPN test league"
+    title: "Quick drops of claimed players, and an IR cycle, in the project's private ESPN test league"
     type: espn-api-observation
     authority: tier-3-empirical-observation
     accessed: 2026-12-16
@@ -908,9 +908,8 @@ sources:
       into the slot and the first player's add back.
       `docs/research/espn-rule-probes.md` §5 holds the drops and their answers.
     limitations: >-
-      One ten-team league under traditional waivers. One trade, both of whose
-      players had been on rosters for more than a day, so a trade of a player
-      who left the pool within the day was not tried. No claimed player was
+      One ten-team league under traditional waivers. A trade of a player
+      picked up within the day was not tried. No claimed player was
       dropped more than 24 hours after his run. The player put in the IR slot
       in each cycle was a free agent; a claim in his place was not tried.
 

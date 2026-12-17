@@ -809,18 +809,17 @@ or claim dropping a healthy IR occupant drew his refusal (IRIL-C18, WAIV-C39).
 
 ---
 
-## O-38: Drops within 24 hours, by how the player arrived
+## O-38: Quick drops of claimed players, and the IR cycle
 
-**Related claims:** `WAIV-C03`, `WAIV-C44`, `IRIL-C26` · **Source:**
+**Related claims:** `WAIV-C03`, `IRIL-C26` · **Source:**
 SRC-OBS-QUICKDROP-20261216
 
 `docs/research/espn-rule-probes.md` §5 carries the drops. In a ten-team test
-league, players who arrived by a free agent add, a league manager's add and a
+league, players picked up by a free agent add, a league manager's add and a
 waiver claim processed that morning went to free agency when dropped within a
-day of arriving, one of the two claimed players more than 24 hours after his
-claim was filed. Two players received in a trade seconds before their drops,
-each on a roster for more than a day before it, went to waivers, as did a
-drafted player. On two full rosters with the IR slot empty, a claimed and an
-added player were each dropped, an eligible free agent added and moved into
-the slot, and the first player added back, all within seconds (WAIV-C44,
-IRIL-C26).
+day of the pickup, one of the two claimed players more than 24 hours after his
+claim was filed. Players on rosters for more than a day went to waivers, two of
+them dropped seconds after a trade moved them. On two full rosters with the IR
+slot empty, a claimed and an added player were each dropped, an eligible free
+agent added and moved into the slot, and the first player added back, all
+within seconds (WAIV-C03, IRIL-C26).
