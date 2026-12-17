@@ -26,6 +26,7 @@ from espn_fantasy import (
 from espn_fantasy.game_summaries import GameSummary, read_game_summary, read_scoreboard
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_engine.coming_projections import Coming, coming_lines, readable
+from fantasy_engine.projection_chain import Chain, anchor_at
 from fantasy_engine.projection_model import (
     DST,
     QB,
@@ -228,7 +229,8 @@ PLAYOFF_ROUNDS = (1, 2, 3, 5)
 conference finals, then the final. Week 4 is the all-star game."""
 
 REWRITES_SINCE = 10 * 86400.0
-"""How far back the history is read for ESPN's passes: past the last one that
+"""How far back the history is read for ESPN's passes, from now or from the
+moment the chain anchors at if that is earlier: past the last one that
 re-rated the league before the played week's games."""
 
 PLAYED_MAX_AGE = 900.0
@@ -248,6 +250,7 @@ async def coming_projections(
     nfl: NflSeasonSchedule,
     now: float,
     kept: MutableMapping[Moment, Ratings | None],
+    chain: Chain,
 ) -> Coming | None:
     """What ESPN can be expected to publish once it has taken in every game
     over by `now`, the time of the history's latest read, or nothing before
@@ -334,10 +337,11 @@ async def coming_projections(
                 )
     fumbles = await _fumble_history(http, season) if estimating else {}
 
-    def state_at(at: float) -> State | None:
-        lines = history.weekly_lines(
-            season=season, at=at, weeks=range(week + 1, model_season.last_week + 1)
-        )
+    anchor = anchor_at(model_season)
+    since = (now if anchor is None else min(now, anchor)) - REWRITES_SINCE
+
+    def state_at(at: float, weeks: range) -> State | None:
+        lines = history.weekly_lines(season=season, at=at, weeks=weeks)
         if not lines:
             return None
         state: State = {}
@@ -358,7 +362,7 @@ async def coming_projections(
         model_season,
         week,
         now,
-        history.weekly_rewrites(season=season, since=now - REWRITES_SINCE, until=now),
+        history.weekly_rewrites(season=season, since=since, until=now),
         state_at,
         games=games,
         passing=passing,
@@ -366,6 +370,7 @@ async def coming_projections(
         pregame=pregame,
         fumble_history=fumbles,
         kept=kept,
+        chain=chain,
     )
 
 

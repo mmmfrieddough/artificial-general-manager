@@ -229,6 +229,9 @@ SHIFT_TOL = 0.03
 """The least change in a club's touchdowns, off the change most clubs share,
 that ESPN typed rather than what a rescaling leaves."""
 
+TENTH_TOL = 0.006
+"""How near whole tenths a typed level's change sits once rescaled."""
+
 REVIEW_SHARE = 0.3
 REVIEW_LEAST = 3
 """The share of idle clubs, and the fewest, whose two weeks the review moves
@@ -254,15 +257,18 @@ def line_verdicts(
     before and after it, `taken` the clubs it took in. A fit from so few weeks
     leaves constants free that move between reads, so nothing here is fitted:
     each statistic compares a line with itself, or a club's two weeks with
-    each other. A level typed afresh is not read."""
+    each other."""
     rows_before, *_ = clean_rows(season, before, weeks)
     rows_after, *_ = clean_rows(season, after, weeks)
     idle = _idle(rows_before, rows_after, set(taken))
+    reviewed, shifts, exact = (
+        _two_weeks(idle, weeks) if len(weeks) == 2 else _one_week(idle)
+    )
     return Verdicts(
         rerated=len(_carriers_moved(season, before, after)) >= MOVED,
         kickers_rerated=len(_kickers_moved(season, before, after)) >= MOVED,
-        reviewed=_two_weeks(idle, weeks) if len(weeks) == 2 else _one_week(idle),
-        retyped=False,
+        reviewed=reviewed,
+        retyped=any(_on_tenths(shift, exact) for shift in shifts),
     )
 
 
@@ -322,40 +328,62 @@ def _idle(
 
 def _two_weeks(
     idle: Mapping[int, Mapping[int, tuple[Row, Row]]], weeks: Sequence[int]
-) -> bool:
+) -> tuple[bool, list[float], bool]:
     """Whether the review moved defences' numbers, from how the difference
-    between each idle club's two weeks moved. A club's two weeks face two
-    defences, so a write to either moves their difference, while a rescaling
-    moves every difference alike and a level typed afresh moves none."""
+    between each idle club's two weeks moved; each idle club's level change
+    off the common one; and whether nothing was rescaled, which makes those
+    changes exact. A club's two weeks face two defences, so a write to either
+    moves their difference, while a rescaling moves every difference alike
+    and a level typed afresh moves none."""
     first, second = weeks
-    # Each club's difference between its weeks before and after the pass, and
-    # the difference of its venues.
-    moves: list[tuple[float, float, int]] = []
+    # Each club's difference between its weeks before and after the pass, the
+    # difference of its venues, and its two weeks' touchdowns summed before
+    # and after.
+    moves: list[tuple[float, float, int, float, float]] = []
     for by_week in idle.values():
         if first in by_week and second in by_week:
             (r1, a1), (r2, a2) = by_week[first], by_week[second]
             if r1["qb"] == r2["qb"]:
                 moves.append(
-                    (r1["td"] - r2["td"], a1["td"] - a2["td"], r1["h"] - r2["h"])
+                    (
+                        r1["td"] - r2["td"],
+                        a1["td"] - a2["td"],
+                        r1["h"] - r2["h"],
+                        r1["td"] + r2["td"],
+                        a1["td"] + a2["td"],
+                    )
                 )
-    seen, scale = _scale([(d0, d1) for d0, d1, dh in moves if dh == 0])
+    seen, scale = _scale([(d0, d1) for d0, d1, dh, _, _ in moves if dh == 0])
     if seen < 2:
         scale, slack = 1.0, SCALE_SPREAD
     else:
         slack = 0.0
     hits = 0
-    for d0, d1, dh in moves:
+    levels = []
+    for d0, d1, dh, before, after in moves:
         off = d1 - scale * d0 - HOME * NOMINAL_M * dh * (1 - scale)
         allowed = (
             2e-6
             + HOME * M_SPREAD * abs(dh) * abs(1 - scale)
             + slack * (abs(d0) + HOME * (NOMINAL_M + M_SPREAD) * abs(dh))
         )
-        hits += abs(off) > allowed
-    return hits >= max(REVIEW_LEAST, REVIEW_SHARE * len(moves))
+        if abs(off) > allowed:
+            hits += 1
+        else:
+            levels.append(0.5 * (after - scale * before))
+    common = _common(levels)
+    shifts = (
+        []
+        if common is None
+        else [v - common for v in levels if abs(v - common) > SHIFT_TOL]
+    )
+    reviewed = hits >= max(REVIEW_LEAST, REVIEW_SHARE * len(moves))
+    return reviewed, shifts, common == 0.0 and scale == 1.0
 
 
-def _one_week(idle: Mapping[int, Mapping[int, tuple[Row, Row]]]) -> bool:
+def _one_week(
+    idle: Mapping[int, Mapping[int, tuple[Row, Row]]],
+) -> tuple[bool, list[float], bool]:
     """The same from one week, where a defence's write and a club's level
     typed afresh both move the club's touchdowns off the common change, so a
     review shows only in how many clubs moved."""
@@ -365,12 +393,12 @@ def _one_week(idle: Mapping[int, Mapping[int, tuple[Row, Row]]]) -> bool:
         for row, later in by_week.values()
     ]
     common = _common(changes)
-    moved = (
+    shifts = (
         changes
         if common is None
-        else [v for v in changes if abs(v - common) > SHIFT_TOL]
+        else [v - common for v in changes if abs(v - common) > SHIFT_TOL]
     )
-    return len(moved) >= ONE_WEEK_REVIEW
+    return len(shifts) >= ONE_WEEK_REVIEW, shifts, common == 0.0
 
 
 def _scale(pairs: list[tuple[float, float]]) -> tuple[int, float]:
@@ -382,6 +410,13 @@ def _scale(pairs: list[tuple[float, float]]) -> tuple[int, float]:
         if n > best[0] or (n == best[0] and abs(s - 1) < abs(best[1] - 1)):
             best = (n, s)
     return best
+
+
+def _on_tenths(change: float, exact: bool) -> bool:
+    """A level change of whole tenths: exactly where nothing was rescaled,
+    else within what the rescaling leaves."""
+    tol = 2e-6 if exact else TENTH_TOL
+    return abs(change) > SHIFT_TOL and abs(change * 10 - round(change * 10)) < tol * 10
 
 
 def _common(changes: list[float]) -> float | None:

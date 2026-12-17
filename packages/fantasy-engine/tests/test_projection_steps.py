@@ -323,10 +323,14 @@ def test_the_lines_show_the_review_in_defences_moved_off_the_rescaling() -> None
     assert not line_verdicts(league_season, base, written, [6], ()).reviewed
 
 
-def test_a_level_typed_afresh_reads_as_no_review() -> None:
-    league_season, (base, typed) = apart(type_a_level)
+def test_a_level_typed_afresh_reads_as_one_and_as_no_review() -> None:
+    league_season, (base, typed, written) = apart(type_a_level, write_defences)
     for weeks in ([5, 6], [6]):
-        assert not line_verdicts(league_season, base, typed, weeks, ()).reviewed
+        verdicts = line_verdicts(league_season, base, typed, weeks, ())
+        assert verdicts.retyped and not verdicts.reviewed
+        # A write moves a club's touchdowns by its multiplier's share of a
+        # step, off the tenths.
+        assert not line_verdicts(league_season, base, written, weeks, ()).retyped
 
 
 def test_each_step_lands_with_the_pass_that_carries_it_read_from_the_lines() -> None:

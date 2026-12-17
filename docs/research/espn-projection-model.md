@@ -583,8 +583,8 @@ history's lines two days after each of weeks 5 to 13, inverted from weeks 16 to
 18 alone (no byes), gave multipliers from -4.04e+06 to 3.64e+06 at 7 of 9
 moments, each still reproducing every line; weeks 15 to 18 alone matched every
 later week to 1e-8 at all 9. With fewer than four later weeks the reading of
-the history therefore inverts nothing and reads each pass from the lines of the
-first one or two of them: a re-rating where carriers' yards per carry move
+the history therefore reads each pass from the lines of the first one or two of
+them: a re-rating where carriers' yards per carry move
 against 8 or more defences, a kicker re-rating where 8 or more kickers' make
 rate from 40 to 49 yards moves, and the review where the difference between an
 idle club's two later weeks moves off the common rescaling for at least 3 and
@@ -598,6 +598,33 @@ the reading from every later week at 202 moments, a club's projections read
 stale or fresh alike at 3,020 of 3,020 club-moments with three or two later
 weeks and 2,708 with one, never fresh early; the 312 others stay stale until
 that pass.
+
+**Derived, December 16.** The coming projections with fewer than four later
+weeks carry ESPN's TD inputs from the last read of four, just before the first
+game of the fourth week from the end is over. At each full pass since, the
+rules above step each computed multiplier and club TD level for the games the
+pass takes in, and carry the defence numbers by the map that holds the most of
+them exactly, the league's drives rescaling among those tried. What the rules
+leave, levels and multipliers typed afresh, defence writes, game edits, and
+each linked group's floating constant, is solved from the remaining weeks'
+lines as the reading the rules and the typed grids explain best. The other
+inputs are read from those lines with the TD inputs fixed, each additive fit's
+floating constants pinned where the read before had them, and a unit seen in
+one week given its receivers' yards bases from that read. The reading of each
+pass also takes a level typed afresh where an idle club's touchdowns move by
+whole tenths off the common change, which the estimate needs: a re-typing at an
+earlier pass otherwise stays pending and is applied twice. Replayed through
+the coming projections over weeks 5 to 12 at the same 202 moments, against the
+reading from every later week over the first two weeks after the played one,
+the estimate missed by 0.0013 points for skill players, 0.0009 for kickers, and
+0.0004 for D/STs with three later weeks; 0.0045, 0.0012, and 0.0011 with two;
+and 0.011 for each with one; no change missed by 0.12, 0.13, and 0.07. Against
+ESPN's settled lines for players whose game was over, it missed 0.254, 0.156,
+and 0.176 with two later weeks, against 0.324, 0.300, and 0.211 for no change.
+With one later week, 26 moments had no read to carry from, the history
+beginning after their anchor, and about 4% of the lines a full read gives had
+none, mostly clubs whose passer changed since the anchor. Club freshness
+agreed as before.
 
 ## 10. The backup promotion rebuilt on the model
 
