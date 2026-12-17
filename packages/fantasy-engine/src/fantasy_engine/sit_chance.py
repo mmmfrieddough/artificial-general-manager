@@ -32,9 +32,9 @@ def sit_chance(
     game without him. `final_report_out` says the final injury report for this
     week's game is published, and `first_report_out` that the week's first
     practice report is, which is when ESPN tags most of the week's Questionable
-    players. `reset_done` says ESPN has made its Tuesday afternoon pass, which
-    turns last week's Out into Questionable; before it, an Out on a player who
-    missed last week's game is that week's.
+    players. `reset_done` says ESPN has made its Tuesday pass, which turns last
+    week's Out into Questionable; before it, an Out on a player who missed last
+    week's game is that week's.
     """
     if designation == "OUT" and missed_last_game and not reset_done:
         designation = "QUESTIONABLE"
