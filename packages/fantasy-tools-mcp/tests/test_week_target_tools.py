@@ -194,17 +194,7 @@ def report(player_id: int, practice: str, reason: str, game: str, at: datetime) 
 
 def reported_without_him(at: datetime) -> None:
     """His club's first practice report of the week, which does not list him."""
-    file(
-        "DET",
-        at,
-        [
-            f"Player {FLEX_RUNNER}",
-            "RB",
-            "Knee",
-            "Limited Participation in Practice",
-            "",
-        ],
-    )
+    report(FLEX_RUNNER, "Limited Participation in Practice", "Knee", "", at)
 
 
 def tag(player_id: int, status: str, at: datetime) -> None:
@@ -591,9 +581,15 @@ def test_an_out_reads_by_whether_it_dates_from_the_game_he_missed(
     assert doubt_of(RUNNER)["chance"] == pytest.approx(chance)
 
 
-def midweek() -> datetime:
-    """Before the final report of a game kicking off two days from now."""
-    return datetime.now(UTC) - timedelta(days=1)
+def sunday_game(monkeypatch: pytest.MonkeyPatch) -> datetime:
+    """Puts the week's game on a Sunday at least three days out, and gives the
+    Thursday before it, when a midweek report comes."""
+    today = datetime.now(EASTERN)
+    days = (6 - today.weekday()) % 7
+    sunday = today + timedelta(days=days if days >= 3 else days + 7)
+    kickoff = sunday.replace(hour=13, minute=0, second=0, microsecond=0)
+    monkeypatch.setattr(league_fixture, "AHEAD", kickoff.astimezone(UTC))
+    return (kickoff - timedelta(days=3)).astimezone(UTC)
 
 
 @pytest.mark.parametrize(
@@ -608,7 +604,7 @@ def test_before_the_final_report_his_latest_midweek_line_sets_his_chance(
     monkeypatch: pytest.MonkeyPatch, practice: str, chance: float, words: str
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
-    report(RUNNER, practice, "Hamstring", "", midweek())
+    report(RUNNER, practice, "Hamstring", "", sunday_game(monkeypatch))
 
     doubt = doubt_of(RUNNER)
 
@@ -645,7 +641,13 @@ def test_a_thursday_games_reports_before_its_final_are_not_read(
     kickoff = thursday.replace(hour=20, minute=15, second=0, microsecond=0)
     monkeypatch.setattr(league_fixture, "AHEAD", kickoff.astimezone(UTC))
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
-    report(RUNNER, "Did Not Participate In Practice", "Hamstring", "", midweek())
+    report(
+        RUNNER,
+        "Did Not Participate In Practice",
+        "Hamstring",
+        "",
+        datetime.now(UTC) - timedelta(days=1),
+    )
 
     doubt = doubt_of(RUNNER)
 
@@ -660,7 +662,9 @@ def test_an_out_from_the_game_he_missed_reads_his_midweek_line(
     kickoff = late_club_last_played(monkeypatch, weeks_back=1)
     designate(monkeypatch, RUNNER, "OUT")
     tag(RUNNER, "OUT", kickoff)
-    report(RUNNER, "Did Not Participate In Practice", "Ankle", "", midweek())
+    report(
+        RUNNER, "Did Not Participate In Practice", "Ankle", "", sunday_game(monkeypatch)
+    )
 
     targets = call("fantasy_find_week_targets")
 

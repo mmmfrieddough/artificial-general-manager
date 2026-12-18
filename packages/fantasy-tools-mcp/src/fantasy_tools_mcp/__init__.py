@@ -1480,13 +1480,9 @@ class _RecordedWeek:
     """What the recorder kept of a week's injury news. Nothing is kept where the
     record cannot be read, and each report then reads as not yet in."""
 
-    finals: Mapping[str, InjuryReport] = field(default_factory=dict)
-    """Each club's own final report, by ESPN's abbreviation, for the clubs whose
-    final filing is in: only it carries game statuses."""
-
-    midweek: Mapping[str, InjuryReport] = field(default_factory=dict)
-    """Each club's own latest practice report, for the clubs that have filed one
-    but not their final report."""
+    reports: Mapping[str, InjuryReport] = field(default_factory=dict)
+    """Each club's own report as it stands, by ESPN's abbreviation: its latest
+    practice report, or its final one once that is in."""
 
     first_filed: Mapping[str, datetime] = field(default_factory=dict)
     """When each club's first practice report of the week was kept."""
@@ -1539,15 +1535,8 @@ def _recorded_week(
             (_status(change.injury_status), change.seen_at)
         )
     return _RecordedWeek(
-        finals={
-            club: replace(report, rows=tuple(rows))
-            for club, rows in by_club.items()
-            if any(row.designation in _REPORTED for row in rows)
-        },
-        midweek={
-            club: replace(report, rows=tuple(rows))
-            for club, rows in by_club.items()
-            if not any(row.designation in _REPORTED for row in rows)
+        reports={
+            club: replace(report, rows=tuple(rows)) for club, rows in by_club.items()
         },
         first_filed={
             espn_club(club): datetime.fromtimestamp(first, UTC)
@@ -3541,19 +3530,14 @@ def build_server(
             )
             if status == "ACTIVE" and not missed and active is not False:
                 return None
-            filing = (
-                None
-                if abbrev is None
-                else week.finals.get(abbrev) or week.midweek.get(abbrev)
-            )
+            filing = None if abbrev is None else week.reports.get(abbrev)
             filed = None if abbrev is None else week.last_filed.get(abbrev)
-            # A final report that designates nobody carries no game status, and
-            # only the day it came tells it from a practice report.
-            final = abbrev is not None and (
-                abbrev in week.finals
+            # Only the final report carries game statuses, and one that
+            # designates nobody is told from a practice report by its day.
+            final = filing is not None and (
+                any(row.designation in _REPORTED for row in filing.rows)
                 or (
-                    filing is not None
-                    and filed is not None
+                    filed is not None
                     and filed.astimezone(EASTERN).date() >= _final_report_day(kickoff)
                 )
             )

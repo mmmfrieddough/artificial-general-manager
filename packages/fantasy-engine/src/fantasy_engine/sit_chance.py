@@ -158,6 +158,21 @@ def sit_chance(
     """
     if active is False:
         return 1.0
+    if designation == "OUT":
+        # An Out that stands keeps his figure even when left active: the few
+        # regulars left active while Out sat.
+        if final_report:
+            return 1.0
+        if line_withdrawn:
+            return CEILING
+        if missed_last_game and tagged is Tagged.UNKNOWN and practice is None:
+            return 0.42
+        if not (missed_last_game and tagged in (Tagged.BY_LAST_GAME, Tagged.UNKNOWN)):
+            return 0.9
+        # His Out is the one from the game he missed, which ESPN has not yet
+        # moved on, or one of an unknown age that a midweek line speaks to: he
+        # sits as often as a Questionable who missed it.
+        designation = "QUESTIONABLE"
     chance = _before_the_list(
         designation,
         position=position,
@@ -169,44 +184,10 @@ def sit_chance(
         final_report=final_report,
         kickoff_near=kickoff_near,
     )
-    # Being left active only removes a way to sit, except for an Out that
-    # stands: the few regulars left active while Out sat.
-    standing = (
-        designation == "OUT"
-        and _standing_out(
-            missed_last_game=missed_last_game,
-            line_withdrawn=line_withdrawn,
-            tagged=tagged,
-            practice=practice,
-            final_report=final_report,
-        )
-        is not None
-    )
-    if active and chance is not None and not standing:
+    # Being left active only removes a way to sit.
+    if active and chance is not None:
         return min(chance, ACTIVE.get(position, ACTIVE[None]))
     return chance
-
-
-def _standing_out(
-    *,
-    missed_last_game: bool,
-    line_withdrawn: bool,
-    tagged: Tagged,
-    practice: PracticeLine | None,
-    final_report: bool,
-) -> float | None:
-    """An Out's chance, or nothing where it is the one from the game he missed,
-    which ESPN has not yet moved on, or one of an unknown age that a midweek
-    line speaks to: he then sits as often as a Questionable who missed it."""
-    if final_report:
-        return 1.0
-    if line_withdrawn:
-        return CEILING
-    if missed_last_game and tagged is Tagged.UNKNOWN and practice is None:
-        return 0.42
-    if not (missed_last_game and tagged in (Tagged.BY_LAST_GAME, Tagged.UNKNOWN)):
-        return 0.9
-    return None
 
 
 def _before_the_list(
@@ -221,17 +202,6 @@ def _before_the_list(
     final_report: bool,
     kickoff_near: bool,
 ) -> float | None:
-    if designation == "OUT":
-        standing = _standing_out(
-            missed_last_game=missed_last_game,
-            line_withdrawn=line_withdrawn,
-            tagged=tagged,
-            practice=practice,
-            final_report=final_report,
-        )
-        if standing is not None:
-            return standing
-        designation = "QUESTIONABLE"
     if designation == "DOUBTFUL":
         if final_report:
             return CEILING
@@ -239,15 +209,16 @@ def _before_the_list(
     if designation == "QUESTIONABLE":
         if line_withdrawn:
             return QUESTIONABLE_WITHDRAWN
+        group = position if position in (Position.QB, Position.K) else None
+        ill = (
+            practice is not None
+            and practice.participation == "did_not_participate"
+            and practice.illness
+            and not missed_last_game
+        )
         if final_report:
-            group = position if position in (Position.QB, Position.K) else None
             participation = None if practice is None else practice.participation
-            if (
-                practice is not None
-                and practice.participation == "did_not_participate"
-                and practice.illness
-                and not missed_last_game
-            ):
+            if ill:
                 chance = ILLNESS
             elif (
                 participation is None
@@ -273,13 +244,8 @@ def _before_the_list(
             by_tag = 0.14 if tagged is Tagged.FROM_PRACTICE_REPORT else 0.38
         if practice is None or position is Position.K:
             return by_tag
-        if (
-            practice.participation == "did_not_participate"
-            and practice.illness
-            and not missed_last_game
-        ):
+        if ill:
             return ILLNESS
-        group = Position.QB if position is Position.QB else None
         by_line = _MIDWEEK[group, missed_last_game][practice.participation]
         # Not practicing is the worst line there is, so it never leaves him
         # likelier to play than his tag alone does.
