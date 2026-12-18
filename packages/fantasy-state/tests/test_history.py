@@ -11,6 +11,7 @@ from fantasy_engine.projection_steps import Change
 from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
+    INACTIVES,
     INJURY_REPORT,
     LEAGUE,
     PLAYS,
@@ -310,6 +311,29 @@ def test_reads_the_weeks_filed_for_and_each_filing_as_it_stood(
         "DAL": (2.0, 4.0),
         "KC": (3.0, 3.0),
     }
+
+
+def test_reads_each_version_of_a_club_s_inactive_list(tmp_path: Path) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+
+    def listed(at: float, club: str, players: list[list[str]]) -> None:
+        log.record_attempt(
+            source=INACTIVES,
+            started_at=at - 0.5,
+            finished_at=at,
+            outcome="read",
+            season=2026,
+            facts=[Fact("inactives", (2026, 15, club), (json.dumps(players),))],
+        )
+
+    listed(1.0, "DAL", [["Name", "WR"]])
+    listed(2.0, "DAL", [["Name", "WR"], ["Other", "RB"]])
+
+    assert log.inactive_lists(season=2026, week=15, at=1) == {"DAL": [[["Name", "WR"]]]}
+    assert log.inactive_lists(season=2026, week=15, at=2) == {
+        "DAL": [[["Name", "WR"]], [["Name", "WR"], ["Other", "RB"]]]
+    }
+    assert log.inactive_lists(season=2026, week=14, at=2) == {}
 
 
 def test_reads_a_source_s_attempts_and_the_one_standing_at_any(

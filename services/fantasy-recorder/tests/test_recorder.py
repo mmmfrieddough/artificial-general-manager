@@ -38,6 +38,7 @@ from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
     HISTORY_PATH_VARIABLE,
+    INACTIVES,
     INJURY_REPORT,
     MATCHUPS,
     PLAYS,
@@ -65,6 +66,7 @@ sys.path.append(
 )
 
 import fixtures
+import inactive_fixtures
 import play_fixtures
 
 pytestmark = pytest.mark.anyio
@@ -443,14 +445,22 @@ def connect(
 class Nfl:
     """NFL.com's weekly injury report: each week's address serves the next of
     its pages, a body or a status, and a week with none redirects to week 1's,
-    as a week NFL.com has not reached yet redirects to the current week's."""
+    as a week NFL.com has not reached yet redirects to the current week's.
+    `articles` are other addresses it serves as given, the sitemap among them."""
 
-    def __init__(self, pages: dict[int, list[str | int]] | None = None) -> None:
+    def __init__(
+        self,
+        pages: dict[int, list[str | int]] | None = None,
+        articles: dict[str, str] | None = None,
+    ) -> None:
         self.pages = pages or {}
+        self.articles = articles or {}
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if request.url.path in self.articles:
+            return httpx.Response(200, text=self.articles[request.url.path])
         week = int(request.url.path.lower().rsplit("reg", 1)[1])
         if week not in self.pages:
             location = f"/injuries/league/{YEAR}/reg1"
@@ -1089,6 +1099,93 @@ async def test_a_page_that_fails_or_is_not_the_report_fails_the_read(
         ("read failed", INJURY_REPORT),
     ]
     assert rows("injury_reports", "week") == []
+
+
+SITEMAP = "/sitemap-fast-changing.xml"
+INACTIVE_ARTICLE = "/news/week-14-inactives-players-ruled-out"
+
+
+def week_14_article(
+    titans: tuple[str, ...] = ("S Amani Hooker", "LB Arden Key"),
+    jaguars: tuple[str, ...] = ("CB Keith Taylor",),
+) -> str:
+    return inactive_fixtures.STRIP + inactive_fixtures.game(
+        ("TEN", "titans"),
+        ("JAX", "jaguars"),
+        YEAR,
+        14,
+        inactive_fixtures.club("titans", *titans),
+        inactive_fixtures.club("jaguars", *jaguars),
+    )
+
+
+def inactives_published(*articles: str) -> dict[str, str]:
+    """The sitemap naming each inactive article, the first the newest, and the
+    articles: one wave's where none is given."""
+    articles = articles or (week_14_article(),)
+    index = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        + "".join(
+            f"<url><loc>https://www.nfl.com{INACTIVE_ARTICLE}-{number}</loc>"
+            f"<lastmod>2026-12-13T16:{30 - number}:00Z</lastmod></url>"
+            for number in range(len(articles))
+        )
+        + "</urlset>"
+    )
+    return {SITEMAP: index} | {
+        f"{INACTIVE_ARTICLE}-{number}": article
+        for number, article in enumerate(articles)
+    }
+
+
+async def test_each_club_s_inactive_list_is_kept_for_a_game_about_to_kick_off() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, 3600)))
+    await run(espn, nfl=Nfl(articles=inactives_published()))
+
+    assert rows("inactives", "season, week, club, listing") == [
+        (YEAR, 14, "TEN", '[["Amani Hooker","S"],["Arden Key","LB"]]'),
+        (YEAR, 14, "JAX", '[["Keith Taylor","CB"]]'),
+    ]
+    assert attempts(INACTIVES) == [("read", None, YEAR, '{"weeks": [14]}', 3, 2)]
+
+
+async def test_a_club_whose_list_reads_empty_is_not_kept() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, 3600)))
+    article = week_14_article(jaguars=())
+    await run(espn, nfl=Nfl(articles=inactives_published(article)))
+
+    assert rows("inactives", "club") == [("TEN",)]
+
+
+async def test_a_game_two_articles_carry_keeps_the_newer_list() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, 3600)))
+    newer = week_14_article(jaguars=("CB Keith Taylor", "WR Ray Other"))
+    await run(espn, nfl=Nfl(articles=inactives_published(newer, week_14_article())))
+
+    assert rows("inactives", "club, listing")[1:] == [
+        ("JAX", '[["Keith Taylor","CB"],["Ray Other","WR"]]')
+    ]
+
+
+async def test_an_article_with_no_game_fails_the_read_and_the_rest_is_kept() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, 3600)))
+    articles = inactives_published(inactive_fixtures.STRIP, week_14_article())
+    await run(espn, nfl=Nfl(articles=articles))
+
+    assert [(outcome, failure) for outcome, failure, *_ in attempts(INACTIVES)] == [
+        ("failed", "unreadable")
+    ]
+    assert rows("inactives", "club") == [("TEN",), ("JAX",)]
+
+
+async def test_with_no_kickoff_within_hours_the_inactives_are_not_due() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, DAY)))
+    nfl = Nfl(articles=inactives_published())
+    await run(espn, nfl=nfl)
+
+    assert SITEMAP not in {request.url.path for request in nfl.requests}
+    assert attempts(INACTIVES) == [("not_due", None, None, None, None, 0)]
 
 
 NBM = "ncep_nbm_conus"

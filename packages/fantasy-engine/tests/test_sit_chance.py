@@ -24,6 +24,8 @@ def chance(
     tagged: Tagged = Tagged.BY_LAST_GAME,
     practice: PracticeLine | None = None,
     final_report: bool = False,
+    kickoff_near: bool = False,
+    active: bool | None = None,
 ) -> float | None:
     return sit_chance(
         designation,
@@ -34,6 +36,8 @@ def chance(
         tagged=tagged,
         practice=practice,
         final_report=final_report,
+        kickoff_near=kickoff_near,
+        active=active,
     )
 
 
@@ -49,7 +53,7 @@ def chance(
         # Nothing says when ESPN set it: the rate over every age.
         ("OUT", {"missed": True, "tagged": Tagged.UNKNOWN}, 0.42),
         ("OUT", {"tagged": Tagged.UNKNOWN}, 0.9),
-        ("OUT", {"missed": True, "final_report": True}, None),
+        ("OUT", {"missed": True, "final_report": True}, 1.0),
         ("DOUBTFUL", {}, 0.75),
         ("DOUBTFUL", {"line_withdrawn": True}, 0.89),
         ("DOUBTFUL", {"final_report": True, "position": Position.QB}, 0.98),
@@ -157,6 +161,56 @@ def chance(
             },
             0.59,
         ),
+        # Within four hours of kickoff, the odds he sits fall.
+        (
+            "QUESTIONABLE",
+            {"practice": LIMITED, "final_report": True, "kickoff_near": True},
+            0.16 * 0.55 / (0.84 + 0.16 * 0.55),
+        ),
+        (
+            "QUESTIONABLE",
+            {
+                "missed": True,
+                "practice": SAT_OUT,
+                "final_report": True,
+                "kickoff_near": True,
+            },
+            0.75 * 0.55 / (0.25 + 0.75 * 0.55),
+        ),
+        # The inactive list settles it.
+        ("QUESTIONABLE", {"active": False, "final_report": True}, 1.0),
+        ("DOUBTFUL", {"active": False}, 1.0),
+        (
+            "QUESTIONABLE",
+            {"active": True, "practice": SAT_OUT, "final_report": True},
+            0.01,
+        ),
+        (
+            "QUESTIONABLE",
+            {"active": True, "position": Position.QB, "final_report": True},
+            0.1,
+        ),
+        (
+            "QUESTIONABLE",
+            {"active": True, "position": Position.K, "final_report": True},
+            0.02,
+        ),
+        (
+            "QUESTIONABLE",
+            {
+                "active": True,
+                "position": Position.QB,
+                "practice": FULL,
+                "final_report": True,
+            },
+            0.05,
+        ),
+        ("DOUBTFUL", {"active": True, "final_report": True}, 0.01),
+        ("OUT", {"active": True, "tagged": Tagged.AFTER_LAST_GAME}, 0.9),
+        ("INJURY_RESERVE", {"active": True}, None),
+        ("QUESTIONABLE", {"active": True, "line_withdrawn": True}, 0.01),
+        (None, {"active": True, "missed": True}, 0.01),
+        (None, {"active": True}, None),
         ("ACTIVE", {"missed": True}, 0.04),
         (None, {"missed": True, "final_report": True}, 0.04),
         (None, {"missed": True, "position": Position.QB, "final_report": True}, 0.22),

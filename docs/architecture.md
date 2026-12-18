@@ -755,6 +755,9 @@ Responsibilities:
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
   has one (ADR 0123);
+- every five minutes, with no login, read NFL.com's game-day inactive lists
+  while a game kicks off in the next three hours, keeping each club's list,
+  and keep the attempt as not due when none does (ADR 0137);
 - with no login, read Open-Meteo's forecast for each open-air regular-season
   game kicking off in the next seven days, again each time its model has run,
   keeping each game's hour-by-hour forecast with its site, a game under a roof
@@ -1306,8 +1309,8 @@ question about a week that has passed are not. The logical model includes:
   his details and his ownership, each team's results from ESPN's season
   simulation, the bound league's settings, teams, rosters, waivers,
   transactions, pending items, matchups, and results, each club's filing on
-  NFL.com's weekly injury report, each open-air game's weather forecast, and
-  each play of every game (§3.17).
+  NFL.com's weekly injury report and its game-day inactive list, each open-air
+  game's weather forecast, and each play of every game (§3.17).
   It is a file of its own, written only by the recorder and read by ESPN
   Fantasy MCP, Fantasy Events, and the health collector. It belongs with the durable half and is
   not capped: it grows all season, about 200 MB in a season's first 67 days,

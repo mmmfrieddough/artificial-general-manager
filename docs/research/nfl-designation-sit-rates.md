@@ -490,9 +490,18 @@ practice counted only where illness was not the reason:
   ESPN's Tuesday pass and after it: an Out ESPN kept had its line withdrawn.
   Every other Out sat (7/8 listed, 22/22 withdrawn).
 - **Observed.** After the final report, a Questionable whose line ESPN still
-  listed sat 23/84 at 36 hours before kickoff, 21/88 at 24, 20/85 at 12, 18/84
-  at 6, and 12/80 at 3 and at 2: those who will sit leave the tag on game day,
-  as ESPN moves them to Out.
+  listed sat 23/84 at 36 hours before kickoff, 21/88 at 24, 20/85 at 12 and at
+  8, 18/84 at 6, 14/82 at 5, and 12/80 from 4 hours on. The fall is those who
+  will sit leaving the tag or the line: of the 84 at 36 hours, by 4 hours ESPN
+  had withdrawn the line of 9 of the 23 who sat and moved 2 to Out, and had
+  cleared 3 of the 61 who played, leaving 12/70.
+- **Derived.** On game day the inactive list settles it. Of regulars with a
+  game-day roster status, 2019 week 5 to 2025, every one declared inactive sat
+  (Questionable 375/375, Doubtful 162/162, Out 999/999, and with no game
+  status, off a reserve list, 144/144), and an active Questionable regular sat
+  8/949 RB/WR/TE, 9/89 QB, and 1/47 K; an active regular with no game status
+  sat 228/19847. Two Doubtful regulars were left active and both played; two
+  left active while Out both sat.
 
 The figures `sit_chance` takes from this: at the final report, the table's
 cells by practice for a Questionable player, with the quarterback and kicker
@@ -519,4 +528,10 @@ over a value the next read took back, or from the recorder's last read where
 ESPN shows a tag it has not yet kept. Where nothing says when, because he
 already carried it when the recorder first saw him or nothing is recorded, a
 Questionable who played his last game is 0.2 (48/242 over every age) and an
-Out on one who missed it 0.42 (11/26).
+Out on one who missed it 0.42 (11/26). From four hours before kickoff, the
+odds that a Questionable whose line ESPN lists after the final report sits are
+multiplied by 0.55, the share of those who sat still on the tag with a line by
+then (12/23) against the share of those who played (58/61). Once his game's
+inactive list is out, an inactive player is ruled out whatever his tag, and an
+active one in doubt takes 0.01, a quarterback 0.1, and a kicker 0.02 where his
+figure is higher, except an Out, who keeps his.
