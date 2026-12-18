@@ -275,8 +275,8 @@ def _installed_assertion(files: list[InjectedFile], installed: Path) -> Assertio
     complaints = []
     for path in sorted(installed.iterdir()):
         # A name the runtime never mentions is either not a bootstrap file,
-        # which the workspace is free to carry, or one it withheld, which only
-        # the memory assertion below catches.
+        # which the workspace is free to carry, or one it withheld without
+        # saying so.
         entry = reported.get(path.name)
         if path.is_file() and entry and entry.reported["missing"]:
             complaints.append(f"{path.name}: installed, and not where the runtime read")
