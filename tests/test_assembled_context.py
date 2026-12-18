@@ -362,7 +362,6 @@ def test_a_memory_file_the_runtime_injected_passes(tmp_path: Path) -> None:
 
 
 def test_a_memory_file_the_runtime_left_out_fails(tmp_path: Path) -> None:
-    """A runtime that withholds one drops it from its report altogether."""
     state = _state(tmp_path)
     (tmp_path / WORKSPACE / "MEMORY.md").write_text("- An observation.\n")
 
