@@ -158,5 +158,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0142](0142-a-write-is-read-back-into-the-history.md) | A write the agent makes is read back into the history as it lands | Accepted; amends ADR 0114 and ADR 0139 |
 | [0143](0143-estimates-while-a-future-opponent-plays.md) | Keep a finished team's estimate while a future opponent plays | Accepted. Amends ADR 0119 and ADR 0121 |
 | [0144](0144-promotion-estimates-by-week.md) | Estimate a promotion for each requested week | Accepted. Extends ADR 0115 |
+| [0145](0145-no-memory-plugin.md) | No memory plugin loads, so the agent's memory files always reach the prompt | Accepted; amends ADR 0019 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
