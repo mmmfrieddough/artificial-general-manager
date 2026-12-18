@@ -337,8 +337,6 @@ def test_a_tag_he_carried_when_the_recorder_first_saw_him_takes_the_rate_over_ev
         ("Did Not Participate In Practice", "Hamstring, Illness", "Questionable", 0.5),
         ("Limited Participation in Practice", "Hamstring", "Questionable", 0.16),
         ("Full Participation in Practice", "Hamstring", "Questionable", 0.05),
-        # The final filing is not in yet: his latest midweek line.
-        ("Did Not Participate In Practice", "Hamstring", "", 0.25),
     ],
 )
 @pytest.mark.usefixtures("configured")
@@ -593,21 +591,66 @@ def test_an_out_reads_by_whether_it_dates_from_the_game_he_missed(
     assert doubt_of(RUNNER)["chance"] == pytest.approx(chance)
 
 
+def midweek() -> datetime:
+    """Before the final report of a game kicking off two days from now."""
+    return datetime.now(UTC) - timedelta(days=1)
+
+
+@pytest.mark.parametrize(
+    ("practice", "chance", "words"),
+    [
+        ("Limited Participation in Practice", 0.08, "limited in practice"),
+        ("Did Not Participate In Practice", 0.23, "did not practice"),
+    ],
+)
 @pytest.mark.usefixtures("configured")
 def test_before_the_final_report_his_latest_midweek_line_sets_his_chance(
+    monkeypatch: pytest.MonkeyPatch, practice: str, chance: float, words: str
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    report(RUNNER, practice, "Hamstring", "", midweek())
+
+    doubt = doubt_of(RUNNER)
+
+    assert doubt["chance"] == pytest.approx(chance)
+    # A midweek filing carries no game status, which clears nobody.
+    assert doubt["basis"].startswith("questionable, played his club's last game")
+    assert words in doubt["basis"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_final_report_that_designates_nobody_clears_him(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
     report(
-        RUNNER, "Limited Participation in Practice", "Hamstring", "", datetime.now(UTC)
+        RUNNER,
+        "Limited Participation in Practice",
+        "Hamstring",
+        "",
+        league_fixture.AHEAD - timedelta(days=1),
     )
+
+    doubts = call("fantasy_find_week_targets")["doubts"]
+
+    assert RUNNER not in {doubt["player_id"] for doubt in doubts}
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_thursday_games_reports_before_its_final_are_not_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    today = datetime.now(EASTERN)
+    thursday = today + timedelta(days=(3 - today.weekday()) % 7 + 7)
+    kickoff = thursday.replace(hour=20, minute=15, second=0, microsecond=0)
+    monkeypatch.setattr(league_fixture, "AHEAD", kickoff.astimezone(UTC))
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    report(RUNNER, "Did Not Participate In Practice", "Hamstring", "", midweek())
 
     doubt = doubt_of(RUNNER)
 
-    assert doubt["chance"] == pytest.approx(0.08)
-    # A midweek filing carries no game status, which clears nobody.
-    assert doubt["basis"].startswith("questionable, played his club's last game")
-    assert "limited in practice" in doubt["basis"]
+    assert doubt["chance"] == pytest.approx(0.2)
+    assert "did not practice" not in doubt["basis"]
 
 
 @pytest.mark.usefixtures("configured")
@@ -617,12 +660,12 @@ def test_an_out_from_the_game_he_missed_reads_his_midweek_line(
     kickoff = late_club_last_played(monkeypatch, weeks_back=1)
     designate(monkeypatch, RUNNER, "OUT")
     tag(RUNNER, "OUT", kickoff)
-    report(RUNNER, "Did Not Participate In Practice", "Ankle", "", datetime.now(UTC))
+    report(RUNNER, "Did Not Participate In Practice", "Ankle", "", midweek())
 
     targets = call("fantasy_find_week_targets")
 
     doubt = next(row for row in targets["doubts"] if row["player_id"] == RUNNER)
-    assert doubt["chance"] == pytest.approx(0.97)
+    assert doubt["chance"] == pytest.approx(0.94)
     assert RUNNER not in seats(targets)
 
 

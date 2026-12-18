@@ -15,7 +15,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import asdict, dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from importlib.metadata import version
 from math import copysign, floor, log10, sqrt
 from typing import Annotated, Any, Literal
@@ -1666,6 +1666,13 @@ def _active(
 
 
 _LAST_HOURS = timedelta(hours=4)
+
+
+def _final_report_day(kickoff: datetime) -> date:
+    """The day a club files its final injury report for a game: the day before a
+    Thursday game, two days before any other."""
+    day = kickoff.astimezone(EASTERN).date()
+    return day - timedelta(days=1 if day.weekday() == 3 else 2)
 
 
 def _practice_line(row: WeeklyInjuryReport) -> PracticeLine | None:
@@ -3534,12 +3541,26 @@ def build_server(
             )
             if status == "ACTIVE" and not missed and active is not False:
                 return None
-            final = abbrev is not None and abbrev in week.finals
             filing = (
                 None
                 if abbrev is None
                 else week.finals.get(abbrev) or week.midweek.get(abbrev)
             )
+            filed = None if abbrev is None else week.last_filed.get(abbrev)
+            # A final report that designates nobody carries no game status, and
+            # only the day it came tells it from a practice report.
+            final = abbrev is not None and (
+                abbrev in week.finals
+                or (
+                    filing is not None
+                    and filed is not None
+                    and filed.astimezone(EASTERN).date() >= _final_report_day(kickoff)
+                )
+            )
+            # A Thursday game's reports before its final one estimate practices
+            # that were not held, and nothing measured what they say.
+            if not final and kickoff.astimezone(EASTERN).weekday() == 3:
+                filing = None
             row = (
                 None
                 if filing is None or abbrev is None
@@ -3554,7 +3575,6 @@ def build_server(
                 # Set since the recorder last read ESPN's tags.
                 set_at = week.last_read
             designation = player.injury_status
-            filed = None if abbrev is None else week.last_filed.get(abbrev)
             # Once his club's final report is in, its designation stands over a
             # tag ESPN set before that filing and has not caught up with; one
             # ESPN set since, such as a game-day downgrade, is the newer news.
@@ -3574,8 +3594,11 @@ def build_server(
             practice = (
                 _practice_line(row)
                 if row is not None
-                and designation in ("QUESTIONABLE", "OUT")
                 and not pulled
+                and (
+                    designation == "QUESTIONABLE"
+                    or (designation == "OUT" and missed and not final)
+                )
                 else None
             )
             after_bye = last is not None and last.scoring_period < period - 1

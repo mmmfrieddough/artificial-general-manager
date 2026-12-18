@@ -224,25 +224,37 @@ def chance(
         (
             "QUESTIONABLE",
             {"practice": SAT_OUT, "tagged": Tagged.FROM_PRACTICE_REPORT},
-            0.25,
+            0.23,
+        ),
+        (
+            "QUESTIONABLE",
+            {"practice": SAT_OUT_ILL, "tagged": Tagged.FROM_PRACTICE_REPORT},
+            0.18,
         ),
         ("QUESTIONABLE", {"practice": LIMITED, "tagged": Tagged.AFTER_LAST_GAME}, 0.08),
         ("QUESTIONABLE", {"practice": FULL}, 0.02),
-        ("QUESTIONABLE", {"missed": True, "practice": SAT_OUT}, 0.97),
+        ("QUESTIONABLE", {"missed": True, "practice": SAT_OUT}, 0.94),
         (
             "QUESTIONABLE",
             {"missed": True, "after_bye": True, "practice": LIMITED},
-            0.42,
+            0.31,
         ),
-        ("QUESTIONABLE", {"position": Position.QB, "practice": SAT_OUT}, 0.44),
+        ("QUESTIONABLE", {"position": Position.QB, "practice": SAT_OUT}, 0.42),
+        # A kicker keeps the figure his tag gives.
         (
             "QUESTIONABLE",
             {"position": Position.K, "missed": True, "practice": FULL},
-            0.12,
+            0.44,
         ),
-        ("OUT", {"missed": True, "practice": SAT_OUT}, 0.97),
-        ("OUT", {"missed": True, "tagged": Tagged.UNKNOWN, "practice": LIMITED}, 0.42),
-        ("OUT", {"tagged": Tagged.AFTER_LAST_GAME, "practice": FULL}, 0.9),
+        ("OUT", {"missed": True, "practice": SAT_OUT}, 0.94),
+        ("OUT", {"missed": True, "tagged": Tagged.UNKNOWN, "practice": LIMITED}, 0.31),
+        (
+            "OUT",
+            {"missed": True, "tagged": Tagged.AFTER_LAST_GAME, "practice": FULL},
+            0.9,
+        ),
+        # An Out read as a Questionable is capped by the active list like one.
+        ("OUT", {"missed": True, "practice": SAT_OUT, "active": True}, 0.01),
     ],
 )
 def test_each_designation_reads_its_own_rate(
