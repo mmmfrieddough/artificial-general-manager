@@ -1,50 +1,175 @@
 """The chance a player sits this week's game, from what is known of him now.
 
-The figures after a game's final injury report are the share of regulars who
-sat at each designation in the official reports of 2016 to 2025. Those before
-it are rough placeholders from one week of ESPN's own tags and judgement, to
-be refit as ESPN's tags are recorded.
+The figures once his club's final injury report is in are the share of regulars
+who sat in the official reports of 2017 to 2024, by designation, last practice,
+and position. Those before it for a Questionable tag or a missed game are the
+share who sat in 2026 at the tag ESPN showed, by when ESPN set it, among players
+ESPN still projected, with a bye and a kicker's missed game read from the
+official reports. Those for Out and Doubtful are rough estimates, which the few
+such cases in 2026 did not contradict. A line ESPN has withdrawn is evidence of
+its own, read from 2026.
 """
 
-QUARTERBACK_EXTRA = 0.2
-"""A quarterback sits more often at every designation."""
+from dataclasses import dataclass
+from enum import Enum
+from typing import Literal
+
+from .position import Position
+
+type Participation = Literal["full", "limited", "did_not_participate"]
+
+
+@dataclass(frozen=True, slots=True)
+class PracticeLine:
+    """His last practice on the week's final injury report."""
+
+    participation: Participation
+    illness: bool
+    """The report gives illness as the reason."""
+
+
+class Tagged(Enum):
+    """When ESPN set the tag he carries, against his last game and his club's
+    first practice report of the week."""
+
+    BY_LAST_GAME = "by_last_game"
+    """On or before the day of his last game."""
+    AFTER_LAST_GAME = "after_last_game"
+    """Since that day, before his club's first practice report of the week: an
+    injury from the game, most often."""
+    FROM_PRACTICE_REPORT = "from_practice_report"
+    """At or after that report, which lists everyone held back in practice."""
+    UNKNOWN = "unknown"
+    """Nothing says when: he already carried it when the recorder first saw
+    him, or nothing is recorded."""
+
 
 CEILING = 0.98
 """Short of certain, which is a player ruled out rather than one in doubt."""
+
+QUESTIONABLE_WITHDRAWN = 0.76
+DOUBTFUL_WITHDRAWN = 0.89
+
+ILLNESS = 0.18
+"""A Questionable player kept out of practice by illness after playing his last
+game sits far less often than one kept out by an injury. Too few who missed the
+game were ill to tell apart from the rest."""
+
+_AFTER_REPORT: dict[tuple[Position | None, bool], dict[Participation | None, float]] = {
+    (None, False): {
+        "did_not_participate": 0.5,
+        "limited": 0.16,
+        "full": 0.05,
+        None: 0.21,
+    },
+    (None, True): {
+        "did_not_participate": 0.75,
+        "limited": 0.36,
+        "full": 0.13,
+        None: 0.34,
+    },
+    # A quarterback who practiced fully after playing sat in none of 22 weeks,
+    # and one who missed both the game and practice is too rare to measure:
+    # each takes everyone else's figure, being too few to tell apart from it.
+    (Position.QB, False): {
+        "did_not_participate": 0.6,
+        "limited": 0.44,
+        "full": 0.05,
+        None: 0.37,
+    },
+    (Position.QB, True): {
+        "did_not_participate": 0.75,
+        "limited": 0.67,
+        "full": 0.33,
+        None: 0.61,
+    },
+    (Position.K, False): {
+        "did_not_participate": 0.69,
+        "limited": 0.17,
+        "full": 0.17,
+        None: 0.28,
+    },
+    # Too few kickers miss a game to split them by practice.
+    (Position.K, True): {
+        "did_not_participate": 0.59,
+        "limited": 0.59,
+        "full": 0.59,
+        None: 0.59,
+    },
+}
+"""A Questionable player's chance once the final report is in, by position (a
+quarterback, a kicker, or anyone else), whether he missed his last game, and
+his last practice, or nothing where no practice is known."""
 
 
 def sit_chance(
     designation: str | None,
     *,
+    position: Position | None,
     missed_last_game: bool,
-    quarterback: bool,
-    final_report_out: bool,
-    reset_done: bool,
+    after_bye: bool,
+    line_withdrawn: bool,
+    tagged: Tagged,
+    practice: PracticeLine | None,
+    final_report: bool,
 ) -> float | None:
     """The chance he sits, or nothing where he is not in doubt: undesignated
     after playing his club's last game, or ruled out by the final report.
 
-    `designation` is ESPN's. `missed_last_game` says his club played its last
-    game without him. `final_report_out` says the final injury report for this
-    week's game is published. `reset_done` says ESPN has made its Tuesday
-    afternoon pass, which turns last week's Out into Questionable; before it,
-    an Out on a player who missed last week's game is that week's.
+    `designation` is ESPN's, or his club's where its final report lists him,
+    and `position` his own. `missed_last_game` says his club played its last
+    game without him, and `after_bye` that his club has had a bye since.
+    `line_withdrawn` says ESPN projects nothing for him this week, and `tagged`
+    when ESPN set his tag. `final_report` says his club's final injury report
+    for the game is in, and `practice` is his last practice on it, where it
+    lists him.
     """
-    if designation == "OUT" and missed_last_game and not reset_done:
-        designation = "QUESTIONABLE"
     if designation == "OUT":
-        chance = None if final_report_out else 0.9
-    elif designation == "DOUBTFUL":
-        chance = 0.98 if final_report_out else 0.75
-    elif designation == "QUESTIONABLE":
+        if final_report:
+            return None
+        if line_withdrawn:
+            return CEILING
+        if missed_last_game and tagged is Tagged.UNKNOWN:
+            return 0.42
+        if not (missed_last_game and tagged is Tagged.BY_LAST_GAME):
+            return 0.9
+        # His Out is the one from the game he missed, which ESPN has not yet
+        # moved on: he sits as often as a Questionable who missed it.
+        designation = "QUESTIONABLE"
+    if designation == "DOUBTFUL":
+        if final_report:
+            return CEILING
+        return DOUBTFUL_WITHDRAWN if line_withdrawn else 0.75
+    if designation == "QUESTIONABLE":
+        if line_withdrawn:
+            return QUESTIONABLE_WITHDRAWN
+        if final_report:
+            if (
+                practice is not None
+                and practice.participation == "did_not_participate"
+                and practice.illness
+                and not missed_last_game
+            ):
+                return ILLNESS
+            participation = None if practice is None else practice.participation
+            group = position if position in (Position.QB, Position.K) else None
+            if (
+                participation is None
+                and missed_last_game
+                and after_bye
+                and group is None
+            ):
+                return 0.21
+            return _AFTER_REPORT[group, missed_last_game][participation]
         if missed_last_game:
-            chance = 0.35 if final_report_out else 0.5
-        else:
-            chance = 0.15 if final_report_out else 0.25
-    elif designation in (None, "ACTIVE", "NORMAL") and missed_last_game:
-        chance = 0.04 if final_report_out else 0.15
-    else:
-        chance = None
-    if chance is None:
-        return None
-    return min(chance + QUARTERBACK_EXTRA, CEILING) if quarterback else chance
+            if position is Position.K:
+                return 0.44
+            return 0.2 if after_bye else 0.33
+        if tagged is Tagged.UNKNOWN:
+            return 0.2
+        return 0.14 if tagged is Tagged.FROM_PRACTICE_REPORT else 0.38
+    if designation in (None, "ACTIVE", "NORMAL") and missed_last_game:
+        if line_withdrawn:
+            return CEILING
+        return 0.22 if final_report and position is Position.QB else 0.04
+    return None

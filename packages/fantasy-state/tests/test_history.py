@@ -304,6 +304,12 @@ def test_reads_the_weeks_filed_for_and_each_filing_as_it_stood(
         "DAL": {"name": row},
         "KC": {"name": row},
     }
+    filed(4.0, "DAL", {"name": [*row[:4], "Questionable"]})
+    # A heading with no table is not a filing.
+    assert log.filing_times(season=2026, week=15) == {
+        "DAL": (2.0, 4.0),
+        "KC": (3.0, 3.0),
+    }
 
 
 def test_reads_a_source_s_attempts_and_the_one_standing_at_any(

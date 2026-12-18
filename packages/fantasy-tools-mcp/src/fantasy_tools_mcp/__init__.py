@@ -12,9 +12,9 @@ import logging
 import sqlite3
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
 from math import copysign, floor, log10, sqrt
@@ -54,6 +54,8 @@ from espn_fantasy import (
 )
 from espn_fantasy.games_feed import open_site_client, read_games_played
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
+from fantasy_data import InjuryReport, filed_report, find_players
+from fantasy_data.injuries import espn_club
 from fantasy_engine import (
     FORMULA_VERSION,
     NEAR_MISS,
@@ -71,6 +73,7 @@ from fantasy_engine import (
     DraftedPick,
     Holding,
     Horizon,
+    Identity,
     LineupCandidate,
     Move,
     OptimalLineup,
@@ -139,25 +142,31 @@ from fantasy_engine.claims import (
     plan_claims,
 )
 from fantasy_engine.scoring import ScoringRule as Rule
-from fantasy_engine.sit_chance import sit_chance
+from fantasy_engine.sit_chance import Participation as Practice
+from fantasy_engine.sit_chance import PracticeLine, Tagged, sit_chance
 from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
     EASTERN,
+    POLL_INTERVAL,
     POSITIONS,
     SEASON_RUNS,
     SEASON_SEED,
+    TEMPLATE,
     EspnPlayerStatus,
+    GameDesignation,
     Installation,
     NotConfigured,
     Overrides,
     Participation,
+    PracticeParticipation,
     SeasonReads,
     SeasonStages,
     Sits,
     Trade,
     UnknownSchema,
+    WeeklyInjuryReport,
     espn_availability,
     espn_participation,
     open_espn_cache,
@@ -186,7 +195,6 @@ SERVICE = "fantasy-tools-mcp"
 _logger = logging.getLogger(__name__)
 
 QUARTERBACK_SLOT = 0
-QUARTERBACK_POSITION = 1
 KICKER_POSITION = 5
 DEFENSE_POSITION = 16
 SUPERFLEX_SLOT = 7
@@ -924,6 +932,10 @@ class _WeekSolve:
     chances: Mapping[int, tuple[float, str]]
     """Each player in doubt's chance of sitting and what it was worked from."""
 
+    withdrawn: frozenset[int]
+    """The players in doubt ESPN projects nothing for this week, whom the
+    lineup cannot seat however likely they are to play."""
+
     found: WeekSolution
     named_players: Mapping[int, NamedPlayer]
 
@@ -1408,36 +1420,11 @@ so that narrowing it is the caller's choice rather than a cut's side effect."""
 SIT_THRESHOLD = 0.5
 """A player at least as likely to sit as to play is held out of the lineup."""
 
-FINAL_REPORT_HOUR = 16
-RESET_HOUR = 15
-"""ESPN's Tuesday pass over last week's Out tags has landed by mid-afternoon
-Eastern."""
 
-
-def _final_report_out(kickoff: datetime, *, now: datetime) -> bool:
-    """A club files its last report the day before a Thursday game and two
-    days before any other."""
-    local = kickoff.astimezone(EASTERN)
-    before = 1 if local.weekday() == 3 else 2
-    filed = (local - timedelta(days=before)).replace(
-        hour=FINAL_REPORT_HOUR, minute=0, second=0, microsecond=0
-    )
-    return now >= filed
-
-
-def _reset_done(kickoff: datetime, *, now: datetime) -> bool:
-    """Whether the Tuesday of the game's week has passed ESPN's reset."""
-    local = kickoff.astimezone(EASTERN)
-    tuesday = (local - timedelta(days=(local.weekday() - 1) % 7)).replace(
-        hour=RESET_HOUR, minute=0, second=0, microsecond=0
-    )
-    return now >= tuesday
-
-
-def _missed_last_game(
-    player: Player, schedule: NflSeasonSchedule, *, season: int, week: int
-) -> bool:
-    game = next(
+def _last_game(
+    player: Player, schedule: NflSeasonSchedule, *, week: int
+) -> NflGame | None:
+    return next(
         (
             game
             for earlier in range(week - 1, 0, -1)
@@ -1445,10 +1432,189 @@ def _missed_last_game(
         ),
         None,
     )
+
+
+def _missed(player: Player, game: NflGame | None, *, season: int) -> bool:
+    """Whether his club played this game without him."""
     if game is None:
         return False
     result = player.weekly_result(season=season, scoring_period=game.scoring_period)
     return result is None or result.game_id != game.game_id
+
+
+def _status(designation: str | None) -> str:
+    return "ACTIVE" if designation in (None, "NORMAL") else designation
+
+
+_PRACTICE: Mapping[PracticeParticipation, Practice] = {
+    PracticeParticipation.FULL: "full",
+    PracticeParticipation.LIMITED: "limited",
+    PracticeParticipation.DID_NOT_PARTICIPATE: "did_not_participate",
+}
+
+_PRACTICE_WORDS: Mapping[Practice, str] = {
+    "full": "practiced fully",
+    "limited": "limited in practice",
+    "did_not_participate": "did not practice",
+}
+
+
+_DESIGNATED: Mapping[GameDesignation, str | None] = {
+    GameDesignation.QUESTIONABLE: "QUESTIONABLE",
+    GameDesignation.DOUBTFUL: "DOUBTFUL",
+    GameDesignation.OUT: "OUT",
+    GameDesignation.NONE: None,
+}
+"""A club's designation in ESPN's words. On the final report, no status clears
+him."""
+
+_REPORTED = frozenset(_DESIGNATED) - {GameDesignation.NONE}
+
+_RULED_OUT_BY_ESPN = frozenset({"OUT", "INJURY_RESERVE", "SUSPENSION"})
+
+
+@dataclass(frozen=True, slots=True)
+class _RecordedWeek:
+    """What the recorder kept of a week's injury news. Nothing is kept where the
+    record cannot be read, and each report then reads as not yet in."""
+
+    finals: Mapping[str, InjuryReport] = field(default_factory=dict)
+    """Each club's own final report, by ESPN's abbreviation, for the clubs whose
+    final filing is in: only it carries game statuses."""
+
+    first_filed: Mapping[str, datetime] = field(default_factory=dict)
+    """When each club's first practice report of the week was kept."""
+
+    last_filed: Mapping[str, datetime] = field(default_factory=dict)
+    """When each club's filing as it stands was kept."""
+
+    tags: Mapping[int, tuple[str, datetime | None]] = field(default_factory=dict)
+    """Each player's latest status as kept, and when it was set, or nothing
+    where he already carried it when the recorder first saw him."""
+
+    last_read: datetime | None = None
+    """The recorder's latest read of ESPN's tags."""
+
+
+def _recorded_week(
+    *, season: int, week: int, tagged: Collection[int], now: datetime
+) -> _RecordedWeek:
+    try:
+        with closing(open_history(readonly=True)) as history:
+            latest = history.latest_attempt()
+            if latest is None:
+                return _RecordedWeek()
+            filings = history.filings_at(season=season, week=week, at=latest.attempt_id)
+            filed = history.filing_times(season=season, week=week)
+            changes = (
+                history.player_changes(season=season, player_ids=tagged)
+                if tagged
+                else ()
+            )
+            reads = history.read_between(source=TEMPLATE, season=season)
+    except (OSError, UnknownSchema, sqlite3.Error):
+        return _RecordedWeek()
+    report = filed_report(filings, season=season, week=week, observed_at=now)
+    by_club: dict[str, list[WeeklyInjuryReport]] = {}
+    for row in report.rows:
+        by_club.setdefault(row.team, []).append(row)
+    seen: dict[int, list[tuple[str, float]]] = {}
+    for change in changes:
+        seen.setdefault(change.player_id, []).append(
+            (_status(change.injury_status), change.seen_at)
+        )
+    return _RecordedWeek(
+        finals={
+            club: replace(report, rows=tuple(rows))
+            for club, rows in by_club.items()
+            if any(row.designation in _REPORTED for row in rows)
+        },
+        first_filed={
+            espn_club(club): datetime.fromtimestamp(first, UTC)
+            for club, (first, _) in filed.items()
+        },
+        last_filed={
+            espn_club(club): datetime.fromtimestamp(latest, UTC)
+            for club, (_, latest) in filed.items()
+        },
+        tags={player_id: _tag_since(statuses) for player_id, statuses in seen.items()},
+        last_read=None if reads is None else datetime.fromtimestamp(reads[1], UTC),
+    )
+
+
+def _tag_since(statuses: Sequence[tuple[str, float]]) -> tuple[str, datetime | None]:
+    """His latest status and when it was set, passing over a value the next read
+    took back, which is ESPN serving an older version for one poll."""
+    runs: list[tuple[str, float]] = []
+    for index, (status, at) in enumerate(statuses):
+        if runs and runs[-1][0] == status:
+            continue
+        following = statuses[index + 1] if index + 1 < len(statuses) else None
+        if (
+            following is not None
+            and runs
+            and following[0] == runs[-1][0]
+            and following[1] - at <= 1.5 * POLL_INTERVAL
+        ):
+            continue
+        runs.append((status, at))
+    status, since = runs[-1]
+    return status, None if len(runs) == 1 else datetime.fromtimestamp(since, UTC)
+
+
+def _tagged(
+    set_at: datetime | None,
+    *,
+    last_game: NflGame | None,
+    first_filed: datetime | None,
+) -> Tagged:
+    if set_at is None:
+        return Tagged.UNKNOWN
+    if (
+        last_game is not None
+        and last_game.kickoff is not None
+        and set_at.astimezone(EASTERN).date()
+        <= last_game.kickoff.astimezone(EASTERN).date()
+    ):
+        return Tagged.BY_LAST_GAME
+    # ESPN takes a club's report into its tags hours before NFL.com's page shows
+    # it, so a tag set on the day the report was first kept came with it.
+    if (
+        first_filed is not None
+        and set_at.astimezone(EASTERN).date() >= first_filed.astimezone(EASTERN).date()
+    ):
+        return Tagged.FROM_PRACTICE_REPORT
+    return Tagged.AFTER_LAST_GAME
+
+
+_TAGGED_WORDS: Mapping[Tagged, str] = {
+    Tagged.BY_LAST_GAME: "tagged by his last game",
+    Tagged.AFTER_LAST_GAME: "tagged after his last game",
+    Tagged.FROM_PRACTICE_REPORT: "tagged from the week's practice report",
+    Tagged.UNKNOWN: "tagged at a time not recorded",
+}
+
+
+def _final_row(
+    report: InjuryReport, player: Player, club: str
+) -> WeeklyInjuryReport | None:
+    """His row on his club's final report, where one row joins him."""
+    identity = Identity(
+        name=player.name,
+        club=club,
+        position=POSITION_NAMES.get(player.default_position_id),
+    )
+    found = find_players(report, [identity])
+    return found.matched[0].row if found.matched else None
+
+
+def _practice_line(row: WeeklyInjuryReport) -> PracticeLine | None:
+    participation = _PRACTICE.get(row.participation)
+    if participation is None:
+        return None
+    # As in the rates, illness counts only as his primary reason, listed first.
+    reason = (row.injury or "").split(",")[0]
+    return PracticeLine(participation, illness="illness" in reason.lower())
 
 
 STREAMED_POSITIONS = (KICKER_POSITION, DEFENSE_POSITION)
@@ -3246,48 +3412,149 @@ def build_server(
         }
         now = datetime.now(UTC)
 
-        def chance_of(player: Player) -> tuple[float, str] | None:
-            projection = player.pregame_projection(season=season, scoring_period=period)
+        listed = {
+            candidate.player_id: candidate.projection for candidate in reads.players
+        }
+
+        def withdrawn(player: Player) -> bool:
+            points = (
+                listed[player.player_id]
+                if player.player_id in listed
+                else _projected_points(
+                    player.pregame_projection(season=season, scoring_period=period)
+                )
+            )
+            return not points or points <= 0
+
+        # Only the roster and the players nobody holds can take a seat, and of
+        # them only one tagged or who missed his last game is in doubt.
+        doubted: list[tuple[Player, NflGame | None, bool, bool]] = []
+        for player in players.values():
+            if player.player_id not in listed and player.on_team_id:
+                continue
             game = schedule.team_week(player.pro_team_id, period).game
+            if game is None or game.kickoff is None or game.kickoff <= now:
+                continue
+            pulled = withdrawn(player)
+            # Nobody can add a player ESPN does not project to start him.
+            if pulled and player.player_id not in listed:
+                continue
+            last = _last_game(player, schedule, week=period)
+            missed = _missed(player, last, season=season)
+            if _status(player.injury_status) == "ACTIVE" and not missed:
+                continue
+            doubted.append((player, last, missed, pulled))
+        week = (
+            _recorded_week(
+                season=season,
+                week=period,
+                tagged=[
+                    player.player_id
+                    for player, *_ in doubted
+                    if _status(player.injury_status) != "ACTIVE"
+                ],
+                now=now,
+            )
+            if doubted
+            else _RecordedWeek()
+        )
+
+        def chance_of(
+            player: Player, last: NflGame | None, *, missed: bool, pulled: bool
+        ) -> tuple[float, str] | None:
+            status = _status(player.injury_status)
+            club = schedule.teams.get(player.pro_team_id)
+            abbrev = None if club is None else club.abbrev
+            final_report = None if abbrev is None else week.finals.get(abbrev)
+            final = final_report is not None
+            row = (
+                None
+                if final_report is None or abbrev is None
+                else _final_row(final_report, player, abbrev)
+            )
+            held = week.tags.get(player.player_id)
+            if held is None:
+                set_at = None
+            elif held[0] == status:
+                set_at = held[1]
+            else:
+                # Set since the recorder last read ESPN's tags.
+                set_at = week.last_read
+            designation = player.injury_status
+            filed = None if abbrev is None else week.last_filed.get(abbrev)
+            # Once his club's final report is in, its designation stands over a
+            # tag ESPN set before that filing and has not caught up with; one
+            # ESPN set since, such as a game-day downgrade, is the newer news.
             if (
-                projection is None
-                or not projection.points
-                or projection.points <= 0
-                or game is None
-                or game.kickoff is None
-                or game.kickoff <= now
+                row is not None
+                and row.designation in _DESIGNATED
+                and (set_at is None or filed is None or set_at <= filed)
             ):
-                return None
-            missed = _missed_last_game(player, schedule, season=season, week=period)
-            report = _final_report_out(game.kickoff, now=now)
-            reset = _reset_done(game.kickoff, now=now)
-            quarterback = player.default_position_id == QUARTERBACK_POSITION
+                designation = _DESIGNATED[row.designation]
+            tag = _tagged(
+                set_at,
+                last_game=last,
+                first_filed=None if abbrev is None else week.first_filed.get(abbrev),
+            )
+            position = POSITIONS.get(player.default_position_id)
+            practice = (
+                _practice_line(row)
+                if row is not None and designation == "QUESTIONABLE" and not pulled
+                else None
+            )
+            after_bye = last is not None and last.scoring_period < period - 1
             chance = sit_chance(
-                player.injury_status,
+                designation,
+                position=position,
                 missed_last_game=missed,
-                quarterback=quarterback,
-                final_report_out=report,
-                reset_done=reset,
+                after_bye=after_bye,
+                line_withdrawn=pulled,
+                tagged=tag,
+                practice=practice,
+                final_report=final,
             )
             if chance is None:
-                return None
-            designation = (player.injury_status or "ACTIVE").lower()
-            if designation == "out" and missed and not reset:
-                designation = "out carried over from last week"
-            elif designation in ("active", "normal"):
-                designation = "no designation"
-            basis = (
-                f"{designation}, {'missed' if missed else 'played'} his club's last "
-                f"game, {'after' if report else 'before'} the final report"
-                + (", quarterback" if quarterback else "")
+                # His club's final report rules him out; where ESPN has not
+                # caught up, the lineup would otherwise count him on its tag.
+                if designation != "OUT" or status in _RULED_OUT_BY_ESPN:
+                    return None
+                chance = 1.0
+            shown = _status(designation)
+            called = "no designation" if shown == "ACTIVE" else shown.lower()
+            evidence = [
+                f"{called}, {'missed' if missed else 'played'} his club's last game"
+            ]
+            if shown != status:
+                evidence.append(f"ESPN still shows {status.lower()}")
+            if status != "ACTIVE":
+                evidence.append(_TAGGED_WORDS[tag])
+            evidence.append(
+                "his club's final report in" if final else "no final report seen"
             )
-            return chance, basis
+            if after_bye:
+                evidence.append("after a bye")
+            if practice is not None:
+                evidence.append(
+                    _PRACTICE_WORDS[practice.participation]
+                    + (" through illness" if practice.illness else "")
+                )
+            if pulled:
+                evidence.append("ESPN projects nothing for him")
+            if position is Position.QB:
+                evidence.append("quarterback")
+            elif position is Position.K:
+                evidence.append("kicker")
+            return chance, ", ".join(evidence)
 
-        chances = {
-            player.player_id: worked
-            for player in players.values()
-            if (worked := chance_of(player)) is not None
-        }
+        chances: dict[int, tuple[float, str]] = {}
+        withdrawn_lines: set[int] = set()
+        for player, last, missed, pulled in doubted:
+            worked = chance_of(player, last, missed=missed, pulled=pulled)
+            if worked is None:
+                continue
+            chances[player.player_id] = worked
+            if pulled:
+                withdrawn_lines.add(player.player_id)
         found = find_week_targets(
             reads.players,
             [
@@ -3297,9 +3564,11 @@ def build_server(
                 for player in pool
                 if not player.on_team_id
             ],
+            # One with no line is never seated, so holding him out decides nothing.
             plays={
                 player_id: chance < SIT_THRESHOLD
                 for player_id, (chance, _) in chances.items()
+                if player_id not in withdrawn_lines
             },
             starting_slots=reads.starting,
             now=now,
@@ -3314,6 +3583,7 @@ def build_server(
             pool=pool,
             players=players,
             chances=chances,
+            withdrawn=frozenset(withdrawn_lines),
             found=found,
             named_players=named_players,
         )
@@ -3337,11 +3607,12 @@ def build_server(
         `fallbacks` are his claim chain, each with the best total then; they
         assume every other target is had.
 
-        `doubts` lists the players who may sit and matter here, each with his
-        `chance` of sitting, worked from his designation, a missed last game, a
-        quarterback's higher rate, and whether the week's final report is out,
-        as `basis` says. One at 0.5 or more is held out whatever ESPN tags him,
-        and `in_lineup` is false for one held out who would start if he played.
+        `doubts` lists the players who may sit and matter here: those the
+        lineup counts or would start if they played, and any starter of yours
+        in doubt whose line ESPN withdrew. Each carries his `chance` of sitting
+        and, as `basis`, the evidence it was worked from. One at 0.5 or more is
+        held out whatever ESPN tags him, and `in_lineup` says whether the
+        lineup counts him.
         """
         installation = read_installation()
         solve = await week_solve(installation)
@@ -3396,7 +3667,11 @@ def build_server(
                     in_lineup=player_id in in_lineup,
                 )
                 for player_id in sorted(
-                    (in_lineup & set(chances)) | set(found.would_start),
+                    (in_lineup & set(chances))
+                    | set(found.would_start)
+                    | (
+                        solve.withdrawn & set(_set_lineup(solve.roster, reads.starting))
+                    ),
                     key=lambda player_id: (-chances[player_id][0], player_id),
                 )
             ),
