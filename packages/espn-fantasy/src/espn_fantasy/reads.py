@@ -21,7 +21,12 @@ from .matchups import (
     parse_box_scores,
     parse_league_schedule,
 )
-from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
+from .nfl_games import (
+    NflScheduleRecords,
+    NflSeasonSchedule,
+    parse_nfl_schedule_records,
+    parse_nfl_season_schedule,
+)
 from .players import (
     _NO_RANKINGS,
     _SOURCE_IDS,
@@ -280,17 +285,33 @@ async def read_box_scores(
     )
 
 
-async def read_nfl_season_schedule(
-    http: EspnHttpClient, *, season: int, max_age: float = DEFAULT_MAX_AGE
-) -> NflSeasonSchedule:
-    """Kickoffs, byes, and lock eligibility for the whole NFL season."""
+async def _nfl_schedule_document(
+    http: EspnHttpClient, *, season: int, max_age: float
+) -> Any:
     answer = await http.get_json(
         operation=NFL_SCHEDULE,
         url=f"{READS_BASE}/seasons/{season}",
         params={"view": "proTeamSchedules_wl"},
         max_age=max_age,
     )
-    return _parsed(NFL_SCHEDULE, answer.payload, parse_nfl_season_schedule)
+    return answer.payload
+
+
+async def read_nfl_season_schedule(
+    http: EspnHttpClient, *, season: int, max_age: float = DEFAULT_MAX_AGE
+) -> NflSeasonSchedule:
+    """Kickoffs, byes, and lock eligibility for the whole NFL season."""
+    payload = await _nfl_schedule_document(http, season=season, max_age=max_age)
+    return _parsed(NFL_SCHEDULE, payload, parse_nfl_season_schedule)
+
+
+async def read_nfl_schedule_records(
+    http: EspnHttpClient, *, season: int, max_age: float = DEFAULT_MAX_AGE
+) -> NflScheduleRecords:
+    """The same document as `read_nfl_season_schedule`, each club's record and
+    each game's as ESPN gives them."""
+    payload = await _nfl_schedule_document(http, season=season, max_age=max_age)
+    return _parsed(NFL_SCHEDULE, payload, parse_nfl_schedule_records)
 
 
 async def read_players(

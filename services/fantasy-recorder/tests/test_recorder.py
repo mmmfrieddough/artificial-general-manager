@@ -3,6 +3,7 @@ failed read, or stopping, none of which anything would notice until the history
 was read."""
 
 import asyncio
+import copy
 import hashlib
 import json
 import logging
@@ -20,7 +21,8 @@ from typing import Any
 import fantasy_recorder
 import httpx
 import pytest
-from espn_fantasy import CredentialProvider, EspnCredentials
+from espn_fantasy import CredentialProvider, EspnCredentials, NflSeasonSchedule
+from espn_fantasy.nfl_games import parse_nfl_season_schedule
 from espn_fantasy.transport import (
     CACHE_SOURCE,
     EspnHttpClient,
@@ -41,6 +43,8 @@ from fantasy_state import (
     INACTIVES,
     INJURY_REPORT,
     MATCHUPS,
+    NFL_CLUB,
+    NFL_GAME,
     PLAYS,
     POLL_INTERVAL,
     REST_OF_SEASON,
@@ -55,6 +59,7 @@ from fantasy_state import (
     history_path,
     install_credentials,
     install_profile,
+    nfl_schedule_at,
     open_history,
     open_read_cache,
     read_credentials,
@@ -711,11 +716,17 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
         (YEAR, 11, None),
     ]
     assert rows("pro_teams", "season, pro_team_id, abbrev") == [(YEAR, 6, "Dal")]
-    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"first_week": 17}', 2, 13)]
+    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"first_week": 17}', 2, 14)]
     # Every row from one read shares its attempt, which dates them all.
     assert {
         attempt
-        for table in ("projections", "players", "ownership", "pro_teams")
+        for table in (
+            "projections",
+            "players",
+            "ownership",
+            "pro_teams",
+            "nfl_schedule",
+        )
         for (attempt,) in rows(table, "attempt_id")
     } == {1}
     [template] = espn.to(TEMPLATE_PATH)
@@ -773,7 +784,7 @@ async def test_only_what_changed_is_kept_again() -> None:
         (first, 11),
         (third, 10),
     ]
-    assert [changed for *_, changed in attempts(TEMPLATE)] == [11, 0, 3]
+    assert [changed for *_, changed in attempts(TEMPLATE)] == [12, 0, 3]
 
 
 async def test_a_failed_read_is_kept_and_the_loop_goes_on(
@@ -799,20 +810,100 @@ async def test_a_failed_read_is_kept_and_the_loop_goes_on(
     assert (10, WEEK, '{"53":4.0}') in rows("projections", "player_id, split, stats")
 
 
-async def test_a_schedule_that_cannot_be_read_costs_the_projections_nothing() -> None:
+def without_locking(games: dict[str, Any]) -> dict[str, Any]:
+    """A schedule whose game is missing a field the schedule's reader needs."""
+    for team in games["settings"]["proTeams"]:
+        for scheduled in team["proGamesByScoringPeriod"].values():
+            for game in scheduled:
+                del game["validForLocking"]
+    return games
+
+
+@pytest.mark.parametrize(
+    "games",
+    [{"settings": {}}, without_locking(schedule((18, 3600.0)))],
+    ids=["no clubs", "a game missing a field"],
+)
+async def test_a_schedule_that_cannot_be_read_costs_the_projections_nothing(
+    games: dict[str, Any],
+) -> None:
     espn = Espn(
         week=18,
         templates=[{"players": [player(10, stat(f"11{YEAR}18", {"53": 4.0}))]}],
-        games={"settings": {}},
+        games=games,
     )
     await run(espn)
 
     assert [
         (outcome, failure, json.loads(scope).get("failed"))
         for outcome, failure, _, scope, *_ in attempts(TEMPLATE)
-    ] == [("failed", "unreadable", {"pro teams": "unreadable"})]
+    ] == [("failed", "unreadable", {"NFL schedule": "unreadable"})]
     assert (10, WEEK, '{"53":4.0}') in rows("projections", "player_id, split, stats")
     assert rows("pro_teams", "pro_team_id") == []
+    assert rows("nfl_schedule", "id") == []
+
+
+async def test_the_nfl_schedule_is_kept_club_by_club_and_game_by_game() -> None:
+    games = schedule((18, 3600.0))
+    games["settings"]["proTeams"].append(
+        {
+            "id": 100,
+            "abbrev": "Hom",
+            "byeWeek": 9,
+            "proGamesByScoringPeriod": games["settings"]["proTeams"][0][
+                "proGamesByScoringPeriod"
+            ],
+        }
+    )
+    espn = Espn(week=18, templates=[{"players": []}], games=games)
+    await run(espn)
+
+    (game,) = games["settings"]["proTeams"][0]["proGamesByScoringPeriod"]["18"]
+    kept = {
+        (kind, key): json.loads(record)
+        for kind, key, record in rows("nfl_schedule", "kind, id, record")
+    }
+    assert kept == {
+        (NFL_CLUB, 6): {"id": 6, "abbrev": "Dal", "byeWeek": 10},
+        (NFL_CLUB, 100): {"id": 100, "abbrev": "Hom", "byeWeek": 9},
+        (NFL_GAME, game["id"]): game,
+    }
+    (attempt,) = attempt_ids(TEMPLATE)
+    assert kept_schedule(attempt) == parse_nfl_season_schedule(games)
+
+
+async def test_a_moved_kickoff_is_kept_again_and_a_game_no_longer_listed_as_removed() -> (
+    None
+):
+    games = schedule((17, 3600.0), (18, 7200.0))
+    by_week = games["settings"]["proTeams"][0]["proGamesByScoringPeriod"]
+    (moved,), (dropped,) = by_week["17"], by_week["18"]
+    espn = Espn(week=17, templates=[{"players": []}] * 3, games=games)
+    before = copy.deepcopy(games)
+
+    def between(poll: int) -> None:
+        if poll == 1:
+            moved["date"] += 86_400_000
+            del by_week["18"]
+
+    await run(espn, polls=2, between=between)
+
+    first, second = attempt_ids(TEMPLATE)
+    assert rows("nfl_schedule", "attempt_id, kind, id, record IS NULL") == [
+        (first, NFL_CLUB, 6, 0),
+        (first, NFL_GAME, moved["id"], 0),
+        (first, NFL_GAME, dropped["id"], 0),
+        (second, NFL_GAME, moved["id"], 0),
+        (second, NFL_GAME, dropped["id"], 1),
+    ]
+    assert kept_schedule(first) == parse_nfl_season_schedule(before)
+    assert kept_schedule(second) == parse_nfl_season_schedule(games)
+    assert kept_schedule(first - 1) is None
+
+
+def kept_schedule(at: int) -> NflSeasonSchedule | None:
+    with closing(open_history(readonly=True)) as history:
+        return nfl_schedule_at(history, season=YEAR, at=at)
 
 
 async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(

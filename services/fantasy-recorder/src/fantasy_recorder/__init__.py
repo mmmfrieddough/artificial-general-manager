@@ -21,6 +21,7 @@ from typing import Any
 from espn_fantasy import (
     ProjectionLine,
     SimulationRun,
+    read_nfl_schedule_records,
     read_nfl_season_schedule,
     read_season_simulation,
     read_season_state,
@@ -68,6 +69,8 @@ from fantasy_state import (
     INJURY_REPORT,
     LEAGUE,
     MATCHUPS,
+    NFL_CLUB,
+    NFL_GAME,
     PLAYS,
     POLL_INTERVAL,
     REFUSED,
@@ -354,20 +357,35 @@ async def _read_template(clients: Clients) -> Reading:
     }
     failed: dict[str, Exception] = {}
     clubs: tuple[Fact, ...] = ()
+    listed: tuple[Listing, ...] = ()
     try:
-        schedule = await read_nfl_season_schedule(clients.public, season=season)
+        schedule = await read_nfl_schedule_records(clients.public, season=season)
     except PART_FAILURES as failure:
-        failed["pro teams"] = failure
+        failed["NFL schedule"] = failure
     else:
         clubs = tuple(
-            Fact("pro_teams", (season, team_id), (team.abbrev,))
+            Fact("pro_teams", (season, team_id), (team["abbrev"],))
             for team_id, team in schedule.teams.items()
         )
+        for kind, records in ((NFL_CLUB, schedule.teams), (NFL_GAME, schedule.games)):
+            facts = tuple(
+                Fact("nfl_schedule", (season, kind, key), (_spelled(record),))
+                for key, record in records.items()
+            )
+            clubs += facts
+            listed += (
+                Listing(
+                    "nfl_schedule",
+                    (season, kind),
+                    frozenset(fact.key for fact in facts),
+                ),
+            )
     return Reading(
         season=season,
         scope={"first_week": state.scoring_period},
         entries=len(template.players),
         failed=failed,
+        listed=listed,
         facts=(
             *clubs,
             *(

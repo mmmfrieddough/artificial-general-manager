@@ -57,6 +57,13 @@ PLAYS = "plays"
 play, with each player in it and his role, and his own line for a play whose
 net yards can differ from his."""
 
+NFL_CLUB = "club"
+"""An NFL club's record in the season schedule: its bye week, without its
+games."""
+
+NFL_GAME = "game"
+"""An NFL game's record in the season schedule: its clubs, week, and kickoff."""
+
 type Run = Literal["current", "draft_day"]
 CURRENT: Run = "current"
 DRAFT_DAY: Run = "draft_day"
@@ -229,6 +236,21 @@ MIGRATIONS = (
         """,
         "CREATE INDEX inactives_club ON inactives (season, week, club, attempt_id)",
     ),
+    (
+        """
+        CREATE TABLE nfl_schedule (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            kind       TEXT NOT NULL,
+            id         INTEGER NOT NULL,
+            record     TEXT
+        )
+        """,
+        """
+        CREATE INDEX nfl_schedule_record
+            ON nfl_schedule (season, kind, id, attempt_id)
+        """,
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -252,6 +274,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "plays": (("season", "game_id", "play_id"), ("play", "lines")),
     "league_state": (("season", "league_id", "kind", "id"), ("record",)),
     "pro_teams": (("season", "pro_team_id"), ("abbrev",)),
+    "nfl_schedule": (("season", "kind", "id"), ("record",)),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
@@ -631,16 +654,28 @@ class SqliteHistory:
     ) -> dict[Any, Any]:
         """Each record of one kind as it stood at attempt `at`, by its id,
         leaving out those removed by then."""
+        return self._records_at(
+            "league_state", {"season": season, "league_id": league_id, "kind": kind}, at
+        )
+
+    def nfl_schedule(self, *, season: int, kind: str, at: int) -> dict[Any, Any]:
+        """Each NFL club's record, or each game's, as it stood at attempt `at`,
+        by its id, leaving out those removed by then."""
+        return self._records_at("nfl_schedule", {"season": season, "kind": kind}, at)
+
+    def _records_at(
+        self, table: str, scope: Mapping[str, Any], at: int
+    ) -> dict[Any, Any]:
+        where = " AND ".join(f"{column} = ?" for column in scope)
         return {
             key: json.loads(record)
             for key, record in self._connection.execute(
-                "SELECT l.id, l.record FROM league_state l"
-                " JOIN (SELECT id, MAX(attempt_id) AS kept FROM league_state"
-                "  WHERE season = ? AND league_id = ? AND kind = ? AND attempt_id <= ?"
-                "  GROUP BY id) latest"
-                " ON latest.id = l.id AND latest.kept = l.attempt_id"
-                " WHERE l.season = ? AND l.league_id = ? AND l.kind = ?",
-                (season, league_id, kind, at, season, league_id, kind),
+                f"SELECT r.id, r.record FROM {table} r"
+                f" JOIN (SELECT id, MAX(attempt_id) AS kept FROM {table}"
+                f"  WHERE {where} AND attempt_id <= ? GROUP BY id) latest"
+                " ON latest.id = r.id AND latest.kept = r.attempt_id"
+                f" WHERE {' AND '.join(f'r.{column} = ?' for column in scope)}",
+                (*scope.values(), at, *scope.values()),
             )
             if record is not None
         }

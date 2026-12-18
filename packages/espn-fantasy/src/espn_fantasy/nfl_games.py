@@ -4,7 +4,7 @@ The document is per NFL team: every scoring period the team plays, plus the
 week it declares as that team's bye.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum, auto
@@ -37,6 +37,8 @@ class ProTeam:
 
 FREE_AGENT_TEAM = 0
 """ESPN's placeholder club, carrying every player no NFL team has."""
+
+_GAMES = "proGamesByScoringPeriod"
 
 
 class TeamWeekKind(Enum):
@@ -97,34 +99,68 @@ def _kickoff(game: Mapping[str, Any]) -> datetime | None:
     return datetime.fromtimestamp(game["date"] / 1000, UTC)
 
 
-def parse_nfl_season_schedule(payload: Any) -> NflSeasonSchedule:
-    """Build the season's games and byes from `proTeamSchedules_wl`."""
+@dataclass(frozen=True, slots=True)
+class NflScheduleRecords:
+    """The season schedule as ESPN gives it: each club's record with its games
+    left out, and each game's record once, however many clubs list it."""
+
+    teams: Mapping[int, Mapping[str, Any]]
+    games: Mapping[int, Mapping[str, Any]]
+
+
+def _records(payload: Any) -> NflScheduleRecords:
     pro_teams = ((payload or {}).get("settings") or {}).get("proTeams")
     if not pro_teams:
         raise ValueError("no NFL teams for the season")
+    return NflScheduleRecords(
+        teams={
+            team["id"]: {key: value for key, value in team.items() if key != _GAMES}
+            for team in pro_teams
+        },
+        games={
+            game["id"]: game
+            for team in pro_teams
+            for scheduled in (team.get(_GAMES) or {}).values()
+            for game in scheduled
+        },
+    )
 
-    teams: dict[int, ProTeam] = {}
-    games: dict[tuple[int, int], NflGame] = {}
-    for pro_team in pro_teams:
-        team_id = pro_team["id"]
+
+def parse_nfl_schedule_records(payload: Any) -> NflScheduleRecords:
+    records = _records(payload)
+    # Built and discarded, so records that cannot rebuild the schedule fail here.
+    recorded_nfl_schedule(records.teams.values(), records.games.values())
+    return records
+
+
+def recorded_nfl_schedule(
+    teams: Iterable[Mapping[str, Any]], games: Iterable[Mapping[str, Any]]
+) -> NflSeasonSchedule:
+    """The season's games and byes from each club's record and each game's."""
+    clubs: dict[int, ProTeam] = {}
+    for team in teams:
+        team_id = team["id"]
         # The free-agent placeholder team reports week 0, which is no bye.
-        bye_week = pro_team.get("byeWeek") or None
-        teams[team_id] = ProTeam(
-            team_id=team_id, abbrev=pro_team["abbrev"], bye_week=bye_week
+        bye_week = team.get("byeWeek") or None
+        clubs[team_id] = ProTeam(
+            team_id=team_id, abbrev=team["abbrev"], bye_week=bye_week
         )
-        by_period = pro_team.get("proGamesByScoringPeriod") or {}
-        for scheduled in by_period.values():
-            for game in scheduled:
-                parsed = NflGame(
-                    game_id=game["id"],
-                    scoring_period=game["scoringPeriodId"],
-                    home_team_id=game["homeProTeamId"],
-                    away_team_id=game["awayProTeamId"],
-                    kickoff=_kickoff(game),
-                    valid_for_locking=game["validForLocking"],
-                )
-                # Keyed off the game rather than the row it was found under, so
-                # a game listed under only one side still answers for both.
-                games[(parsed.home_team_id, parsed.scoring_period)] = parsed
-                games[(parsed.away_team_id, parsed.scoring_period)] = parsed
-    return NflSeasonSchedule(teams=teams, games=games)
+    scheduled: dict[tuple[int, int], NflGame] = {}
+    for game in games:
+        parsed = NflGame(
+            game_id=game["id"],
+            scoring_period=game["scoringPeriodId"],
+            home_team_id=game["homeProTeamId"],
+            away_team_id=game["awayProTeamId"],
+            kickoff=_kickoff(game),
+            valid_for_locking=game["validForLocking"],
+        )
+        scheduled[(parsed.home_team_id, parsed.scoring_period)] = parsed
+        scheduled[(parsed.away_team_id, parsed.scoring_period)] = parsed
+    return NflSeasonSchedule(teams=clubs, games=scheduled)
+
+
+def parse_nfl_season_schedule(payload: Any) -> NflSeasonSchedule:
+    """Build the season's games and byes from `proTeamSchedules_wl`."""
+    records = _records(payload)
+    return recorded_nfl_schedule(records.teams.values(), records.games.values())
