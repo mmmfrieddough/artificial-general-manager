@@ -5,7 +5,9 @@ who sat in the official reports of 2017 to 2024, by designation, last practice,
 and position. Those before it for a Questionable tag or a missed game are the
 share who sat in 2026 at the tag ESPN showed, by when ESPN set it, among players
 ESPN still projected, with a bye and a kicker's missed game read from the
-official reports. Those for Out and Doubtful are rough estimates, which the few
+official reports. Where his club's midweek practice report lists him, his latest
+line there is read instead, from the web archive's captures of NFL.com's reports
+for 2019 to 2025. Those for Out and Doubtful are rough estimates, which the few
 such cases in 2026 did not contradict. A line ESPN has withdrawn is evidence of
 its own, read from 2026. On game day the inactive list settles it, and the fall
 in the last hours before kickoff is read from 2026.
@@ -112,6 +114,18 @@ _AFTER_REPORT: dict[tuple[Position | None, bool], dict[Participation | None, flo
 quarterback, a kicker, or anyone else), whether he missed his last game, and
 his last practice, or nothing where no practice is known."""
 
+_MIDWEEK: dict[tuple[Position | None, bool], dict[Participation, float]] = {
+    (None, False): {"did_not_participate": 0.25, "limited": 0.08, "full": 0.02},
+    (None, True): {"did_not_participate": 0.97, "limited": 0.42, "full": 0.12},
+    (Position.QB, False): {"did_not_participate": 0.44, "limited": 0.25, "full": 0.02},
+    # Too few quarterbacks who missed their last game were held back midweek to
+    # tell sitting out from a limited practice apart.
+    (Position.QB, True): {"did_not_participate": 0.89, "limited": 0.89, "full": 0.25},
+}
+"""A Questionable player's chance before the final report, by his latest line on
+his club's midweek practice reports, whether he missed his last game, and
+whether he is a quarterback: kickers are too few to measure apart."""
+
 
 def sit_chance(
     designation: str | None,
@@ -136,7 +150,8 @@ def sit_chance(
     `line_withdrawn` says ESPN projects nothing for him this week, and `tagged`
     when ESPN set his tag. `final_report` says his club's final injury report
     for the game is in, and `practice` is his last practice on it, where it
-    lists him. `kickoff_near` says his game kicks off within four hours, and
+    lists him, or before it his latest line on a midweek practice report.
+    `kickoff_near` says his game kicks off within four hours, and
     `active` whether he is on the active roster once his game's inactive list
     is out, or nothing before it is or where the list cannot say.
     """
@@ -177,12 +192,13 @@ def _before_the_list(
             return 1.0
         if line_withdrawn:
             return CEILING
-        if missed_last_game and tagged is Tagged.UNKNOWN:
+        if missed_last_game and tagged is Tagged.UNKNOWN and practice is None:
             return 0.42
-        if not (missed_last_game and tagged is Tagged.BY_LAST_GAME):
+        if not (missed_last_game and tagged in (Tagged.BY_LAST_GAME, Tagged.UNKNOWN)):
             return 0.9
         # His Out is the one from the game he missed, which ESPN has not yet
-        # moved on: he sits as often as a Questionable who missed it.
+        # moved on, or one of an unknown age that a midweek line now speaks to:
+        # he sits as often as a Questionable who missed it.
         designation = "QUESTIONABLE"
     if designation == "DOUBTFUL":
         if final_report:
@@ -216,11 +232,22 @@ def _before_the_list(
             return chance
         if missed_last_game:
             if position is Position.K:
-                return 0.44
-            return 0.2 if after_bye else 0.33
-        if tagged is Tagged.UNKNOWN:
-            return 0.2
-        return 0.14 if tagged is Tagged.FROM_PRACTICE_REPORT else 0.38
+                by_tag = 0.44
+            else:
+                by_tag = 0.2 if after_bye else 0.33
+        elif tagged is Tagged.UNKNOWN:
+            by_tag = 0.2
+        else:
+            by_tag = 0.14 if tagged is Tagged.FROM_PRACTICE_REPORT else 0.38
+        if practice is None:
+            return by_tag
+        group = Position.QB if position is Position.QB else None
+        by_line = _MIDWEEK[group, missed_last_game][practice.participation]
+        # Not practicing is the worst line there is, so it never leaves him
+        # likelier to play than his tag alone does.
+        if practice.participation == "did_not_participate":
+            return max(by_line, by_tag)
+        return by_line
     if designation in (None, "ACTIVE", "NORMAL") and missed_last_game:
         if line_withdrawn:
             return CEILING

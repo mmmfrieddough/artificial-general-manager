@@ -192,6 +192,21 @@ def report(player_id: int, practice: str, reason: str, game: str, at: datetime) 
     file("DET", at, [f"Player {player_id}", "RB", reason, practice, game])
 
 
+def reported_without_him(at: datetime) -> None:
+    """His club's first practice report of the week, which does not list him."""
+    file(
+        "DET",
+        at,
+        [
+            f"Player {FLEX_RUNNER}",
+            "RB",
+            "Knee",
+            "Limited Participation in Practice",
+            "",
+        ],
+    )
+
+
 def tag(player_id: int, status: str, at: datetime) -> None:
     """ESPN's tag on him as the recorder saw it change, from none a day before."""
     for seen, shown in ((at - timedelta(days=1), None), (at, status)):
@@ -288,7 +303,7 @@ def test_a_questionable_tag_reads_by_when_espn_set_it(
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
     filed = yesterday_at(17, 36)
-    report(RUNNER, "Limited Participation in Practice", "Hamstring", "", filed)
+    reported_without_him(filed)
     tag(RUNNER, "QUESTIONABLE", filed + tagged_after)
 
     assert doubt_of(RUNNER)["chance"] == pytest.approx(chance)
@@ -300,7 +315,7 @@ def test_a_tag_he_carried_when_the_recorder_first_saw_him_takes_the_rate_over_ev
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
     filed = yesterday_at(17, 36)
-    report(RUNNER, "Limited Participation in Practice", "Hamstring", "", filed)
+    reported_without_him(filed)
     keep(
         TEMPLATE,
         filed + timedelta(minutes=5),
@@ -322,8 +337,8 @@ def test_a_tag_he_carried_when_the_recorder_first_saw_him_takes_the_rate_over_ev
         ("Did Not Participate In Practice", "Hamstring, Illness", "Questionable", 0.5),
         ("Limited Participation in Practice", "Hamstring", "Questionable", 0.16),
         ("Full Participation in Practice", "Hamstring", "Questionable", 0.05),
-        # The final filing is not in yet, so the line is not read.
-        ("Did Not Participate In Practice", "Hamstring", "", 0.2),
+        # The final filing is not in yet: his latest midweek line.
+        ("Did Not Participate In Practice", "Hamstring", "", 0.25),
     ],
 )
 @pytest.mark.usefixtures("configured")
@@ -349,7 +364,7 @@ def test_a_tag_espn_shows_that_the_recorder_has_not_kept_dates_from_its_last_rea
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
     filed = yesterday_at(17, 36)
-    report(RUNNER, "Limited Participation in Practice", "Hamstring", "", filed)
+    reported_without_him(filed)
     # The recorder last read him untagged, that evening.
     tag(RUNNER, "ACTIVE", yesterday_at(21))
 
@@ -576,6 +591,39 @@ def test_an_out_reads_by_whether_it_dates_from_the_game_he_missed(
     tag(RUNNER, "OUT", kickoff + tagged_after_kickoff)
 
     assert doubt_of(RUNNER)["chance"] == pytest.approx(chance)
+
+
+@pytest.mark.usefixtures("configured")
+def test_before_the_final_report_his_latest_midweek_line_sets_his_chance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    report(
+        RUNNER, "Limited Participation in Practice", "Hamstring", "", datetime.now(UTC)
+    )
+
+    doubt = doubt_of(RUNNER)
+
+    assert doubt["chance"] == pytest.approx(0.08)
+    # A midweek filing carries no game status, which clears nobody.
+    assert doubt["basis"].startswith("questionable, played his club's last game")
+    assert "limited in practice" in doubt["basis"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_out_from_the_game_he_missed_reads_his_midweek_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kickoff = late_club_last_played(monkeypatch, weeks_back=1)
+    designate(monkeypatch, RUNNER, "OUT")
+    tag(RUNNER, "OUT", kickoff)
+    report(RUNNER, "Did Not Participate In Practice", "Ankle", "", datetime.now(UTC))
+
+    targets = call("fantasy_find_week_targets")
+
+    doubt = next(row for row in targets["doubts"] if row["player_id"] == RUNNER)
+    assert doubt["chance"] == pytest.approx(0.97)
+    assert RUNNER not in seats(targets)
 
 
 @pytest.mark.usefixtures("configured")

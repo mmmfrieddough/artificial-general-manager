@@ -1484,6 +1484,10 @@ class _RecordedWeek:
     """Each club's own final report, by ESPN's abbreviation, for the clubs whose
     final filing is in: only it carries game statuses."""
 
+    midweek: Mapping[str, InjuryReport] = field(default_factory=dict)
+    """Each club's own latest practice report, for the clubs that have filed one
+    but not their final report."""
+
     first_filed: Mapping[str, datetime] = field(default_factory=dict)
     """When each club's first practice report of the week was kept."""
 
@@ -1539,6 +1543,11 @@ def _recorded_week(
             club: replace(report, rows=tuple(rows))
             for club, rows in by_club.items()
             if any(row.designation in _REPORTED for row in rows)
+        },
+        midweek={
+            club: replace(report, rows=tuple(rows))
+            for club, rows in by_club.items()
+            if not any(row.designation in _REPORTED for row in rows)
         },
         first_filed={
             espn_club(club): datetime.fromtimestamp(first, UTC)
@@ -1616,10 +1625,10 @@ _TAGGED_WORDS: Mapping[Tagged, str] = {
 }
 
 
-def _final_row(
+def _report_row(
     report: InjuryReport, player: Player, club: str
 ) -> WeeklyInjuryReport | None:
-    """His row on his club's final report, where one row joins him."""
+    """His row on his club's report, where one row joins him."""
     identity = Identity(
         name=player.name,
         club=club,
@@ -3525,12 +3534,16 @@ def build_server(
             )
             if status == "ACTIVE" and not missed and active is not False:
                 return None
-            final_report = None if abbrev is None else week.finals.get(abbrev)
-            final = final_report is not None
+            final = abbrev is not None and abbrev in week.finals
+            filing = (
+                None
+                if abbrev is None
+                else week.finals.get(abbrev) or week.midweek.get(abbrev)
+            )
             row = (
                 None
-                if final_report is None or abbrev is None
-                else _final_row(final_report, player, abbrev)
+                if filing is None or abbrev is None
+                else _report_row(filing, player, abbrev)
             )
             held = week.tags.get(player.player_id)
             if held is None:
@@ -3546,7 +3559,8 @@ def build_server(
             # tag ESPN set before that filing and has not caught up with; one
             # ESPN set since, such as a game-day downgrade, is the newer news.
             if (
-                row is not None
+                final
+                and row is not None
                 and row.designation in _DESIGNATED
                 and (set_at is None or filed is None or set_at <= filed)
             ):
@@ -3559,7 +3573,9 @@ def build_server(
             position = POSITIONS.get(player.default_position_id)
             practice = (
                 _practice_line(row)
-                if row is not None and designation == "QUESTIONABLE" and not pulled
+                if row is not None
+                and designation in ("QUESTIONABLE", "OUT")
+                and not pulled
                 else None
             )
             after_bye = last is not None and last.scoring_period < period - 1
