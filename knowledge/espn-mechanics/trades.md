@@ -25,6 +25,7 @@ evidence:
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRSWAP-20261124
   - SRC-OBS-POSLIMITS-20261215
+  - SRC-OBS-TRADECOUNTER-20261218
   - SRC-OBS-TRADEDROPS-20261218
   - SRC-OBS-TRADEKICKOFF-20261020
   - SRC-OBS-TRADES-20261004
@@ -43,10 +44,11 @@ expiry, or veto ending it at various points.
 
 The proposing manager selects players to receive and must give up at least one
 player in return [TRAD-C02]. An unanswered offer is cancelled automatically
-[TRAD-C03], 48 hours after it was sent or at the trade deadline if that comes
-first. The expiry is fixed when the offer is made, so a deadline moved later
-afterwards does not extend it, and leagues cannot change the 48 hours
-[TRAD-C28 · observed].
+[TRAD-C03] at the expiry its proposer set when sending it, or 48 hours after it
+was sent where none was set, and at the trade deadline if that comes first
+[TRAD-C41 · observed]. The expiry is fixed when the offer is made, so a
+deadline moved later afterwards does not extend it, and leagues cannot change
+the 48 hours [TRAD-C28 · observed].
 
 Acceptance does not complete a trade, and neither side can withdraw it once
 given; only a veto stops it [TRAD-C32 · observed]. Acceptance also cancels the
@@ -119,7 +121,11 @@ grandfathered to the settings in force when it was accepted [TRAD-C14].
 ## Lifecycle and timing
 
 1. A manager proposes; the offer appears as a pending move on both teams.
-2. The recipient accepts, declines, or lets it expire.
+   ESPN's trade screen keeps it open for one to seven days, two by default, and
+   any later time before the deadline can be set [TRAD-C41 · observed].
+2. The recipient accepts, declines, or lets it expire. There is no counter-offer
+   of its own: ESPN's Decline & Counter declines the offer and opens a new one
+   to the same team, which stands on its own [TRAD-C42 · observed].
 3. On acceptance the league is emailed and review begins.
 4. Managers vote to uphold or veto, the trade's own two included [TRAD-C29 · observed].
 5. At the end of the review period, the trade processes unless vetoed. The
@@ -266,6 +272,17 @@ limit, a drop player traded elsewhere while an offer carrying him stands, a
 drop the proposer names from the other team, and a trade executing in the
 overnight run that opens a period. See `evidence/observations.md` O-40.
 
+Offers with chosen expiries, and counters, were staged in a test league on
+December 18, 2026, beside ESPN's web client read for what its trade pages send.
+Expiries a day, seven days and ten days ahead were kept as sent, one past the
+deadline was cut to it, one already past was replaced by the 48 hours, and an
+offer given four minutes lapsed then [TRAD-C41 · observed]. ESPN refused a
+counter as a request type of its own; a proposal naming the offer it answered
+was taken and left that offer standing [TRAD-C42 · observed]. Not observed:
+whether anything happens to an offer at a traded player's kickoff, and what
+ESPN's own pages show of a proposal naming another offer. See
+`evidence/observations.md` O-41.
+
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | TRAD-C01 | documented | SRC-HC-360000036731, SRC-HC-115003850391 | Trade states from proposal to processing. |
@@ -295,7 +312,7 @@ overnight run that opens a period. See `evidence/observations.md` O-40.
 | TRAD-C25 | documented | SRC-HC-115003850351, SRC-HC-360012530592 | LM final authority and visibility of the tally. |
 | TRAD-C26 | observed | SRC-HC-360000036731, SRC-OBS-DEFAULTS-20260901, SRC-OBS-TRADES-20261004 | The setting is an hours count and governs; a one-hour window processed after one hour. |
 | TRAD-C27 | observed | SRC-HC-115003850331, SRC-OBS-DEADLINE-20261202 | Voting closed at the deadline; 1-hour trades straddling it executed with `processDate` at their reviews' ends. |
-| TRAD-C28 | observed | SRC-OBS-TRADES-20261004, SRC-OBS-DEADLINE-20261202 | Offers lapse 48 hours after they are sent, or at the deadline in force then if sooner; no setting carries the span, and moving the deadline does not move it. |
+| TRAD-C28 | observed | SRC-OBS-TRADES-20261004, SRC-OBS-DEADLINE-20261202, SRC-OBS-TRADECOUNTER-20261218 | Offers sent with no expiry lapse 48 hours after they are sent, or at the deadline in force then if sooner; no setting carries the span, and moving the deadline does not move it. |
 | TRAD-C29 | observed | SRC-HC-115003850351, SRC-HC-47191636761492, SRC-OBS-TRADES-20261004 | ESPN excludes the trade's own teams from voting; a party's veto was accepted and counted, in an LM league with a veto threshold of 1 or 2. |
 | TRAD-C30 | observed | SRC-OBS-TRADES-20261004 | An uphold vote is recorded, ends no review early and offsets no veto. |
 | TRAD-C31 | observed | SRC-OBS-TRADES-20261004, SRC-OBS-TRADEKICKOFF-20261020 | In season, a review outlasting a traded player's kickoff runs to the period's end. |
@@ -308,3 +325,5 @@ overnight run that opens a period. See `evidence/observations.md` O-40.
 | TRAD-C38 | observed | SRC-OBS-DEADLINE-20261202 | A trade counted from acceptance and a veto returned it; at the limit a team's offers and acceptances of its offers were refused, others' offers to it were not; a limit of 0 refused the one offer tried. |
 | TRAD-C39 | documented | SRC-OBS-CLIENTBRACKET-20261206 | Help text and options on ESPN's settings page, off by default; the client counts a team able to trade only while it is not locked. Never yet seen locking a team. |
 | TRAD-C40 | observed | SRC-OBS-TRADEDROPS-20261218 | Drops on an offer and an acceptance executed with a pushed-through trade and two that ran out their reviews; withdrawn, declined and expired offers and trades vetoed by a vote and by the LM left the players; a drop player dropped while his offer stood withdrew it, and was refused as trade-locked once it was accepted. |
+| TRAD-C41 | observed | SRC-OBS-TRADECOUNTER-20261218 | A proposal's expiry was kept as sent, ten days included, cut to the deadline, and replaced by the 48 hours when already past; the offer lapsed at it; ESPN's client offers one to seven days, two by default. |
+| TRAD-C42 | observed | SRC-OBS-TRADECOUNTER-20261218 | A counter type was refused as invalid input; ESPN's client counters with a decline and a fresh offer; a proposal naming the offer it answered left that offer standing. |

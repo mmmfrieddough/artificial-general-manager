@@ -866,3 +866,24 @@ dropping a running back was taken (TRAD-C17, ROST-C13). A drop player dropped
 on his own while his offer stood withdrew the offer; once the trade was
 accepted, dropping one on his own was refused as trade-locked and moving one to
 the bench was not, and the trade still executed his drop (TRAD-C40).
+
+---
+
+## O-41: Chosen expiries and counters
+
+**Related claims:** `TRAD-C28`, `TRAD-C41`, `TRAD-C42` · **Source:**
+SRC-OBS-TRADECOUNTER-20261218
+
+`docs/research/espn-trade-counter-and-expiry.md` carries the writes, the
+answers, and what ESPN's web client sends. In a four-team test league on
+December 18, 2026, a trade proposal took `expirationDate` as an ISO time or as
+epoch milliseconds and kept it to the millisecond, ten days ahead included;
+twenty days ahead was cut to the trade deadline, and an hour past was replaced
+by 48 hours from the offer. The recipient read the same expiry, and an offer
+given four minutes was lapsed by ESPN's trade task 18 seconds before it
+(TRAD-C41). A request typed `TRADE_AND_COUNTER` was refused as invalid input.
+A proposal naming another offer in `relatedTransactionId` was taken and left
+that offer standing; accepting it withdrew the named offer only when the two
+shared players (TRAD-C42). ESPN's client keeps an offer open one to seven
+days, two by default, and its Decline & Counter sends a decline and opens the
+trade builder for a fresh offer.
