@@ -615,6 +615,26 @@ def test_before_the_final_report_his_latest_midweek_line_sets_his_chance(
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_player_espn_leaves_untagged_is_in_doubt_once_his_final_report_lists_him() -> (
+    None
+):
+    report(
+        RUNNER,
+        "Limited Participation in Practice",
+        "Hamstring",
+        "Questionable",
+        datetime.now(UTC),
+    )
+
+    doubt = doubt_of(RUNNER)
+
+    assert doubt["chance"] == pytest.approx(0.16)
+    assert doubt["basis"].startswith(
+        "questionable, played his club's last game, ESPN still shows active"
+    )
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_final_report_that_designates_nobody_clears_him(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

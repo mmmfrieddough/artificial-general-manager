@@ -3528,8 +3528,6 @@ def build_server(
                 if abbrev is None
                 else _active(week.inactive.get(abbrev, ()), player, abbrev)
             )
-            if status == "ACTIVE" and not missed and active is not False:
-                return None
             filing = None if abbrev is None else week.reports.get(abbrev)
             filed = None if abbrev is None else week.last_filed.get(abbrev)
             # Only the final report carries game statuses, and one that
@@ -3545,11 +3543,18 @@ def build_server(
             # that were not held, and nothing measured what they say.
             if not final and kickoff.astimezone(EASTERN).weekday() == 3:
                 filing = None
+            # Untagged and fresh from playing, he is in doubt only where his
+            # club has declared him inactive or its final report designates him.
+            untagged = status == "ACTIVE" and not missed and active is not False
+            if untagged and not final:
+                return None
             row = (
                 None
                 if filing is None or abbrev is None
                 else _report_row(filing, player, abbrev)
             )
+            if untagged and (row is None or row.designation not in _REPORTED):
+                return None
             held = week.tags.get(player.player_id)
             if held is None:
                 set_at = None

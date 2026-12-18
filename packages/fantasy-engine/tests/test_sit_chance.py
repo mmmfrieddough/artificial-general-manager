@@ -218,18 +218,13 @@ def chance(
         ("ACTIVE", {"line_withdrawn": True}, None),
         ("INJURY_RESERVE", {}, None),
         # Before the final report his latest midweek line stands over when ESPN
-        # set his tag, and over a bye, though missing practice for anything but
-        # illness never lowers the figure his tag gives.
+        # set his tag, and over a bye, though missing practice never lowers the
+        # figure his tag gives.
         ("QUESTIONABLE", {"practice": SAT_OUT}, 0.38),
         (
             "QUESTIONABLE",
             {"practice": SAT_OUT, "tagged": Tagged.FROM_PRACTICE_REPORT},
             0.23,
-        ),
-        (
-            "QUESTIONABLE",
-            {"practice": SAT_OUT_ILL, "tagged": Tagged.FROM_PRACTICE_REPORT},
-            0.18,
         ),
         ("QUESTIONABLE", {"practice": LIMITED, "tagged": Tagged.AFTER_LAST_GAME}, 0.08),
         ("QUESTIONABLE", {"practice": FULL}, 0.02),

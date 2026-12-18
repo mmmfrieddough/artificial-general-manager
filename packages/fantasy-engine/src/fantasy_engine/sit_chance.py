@@ -244,8 +244,6 @@ def _before_the_list(
             by_tag = 0.14 if tagged is Tagged.FROM_PRACTICE_REPORT else 0.38
         if practice is None or position is Position.K:
             return by_tag
-        if ill:
-            return ILLNESS
         by_line = _MIDWEEK[group, missed_last_game][practice.participation]
         # Not practicing is the worst line there is, so it never leaves him
         # likelier to play than his tag alone does.

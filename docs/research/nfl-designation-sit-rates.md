@@ -592,9 +592,12 @@ captured, Thursday's line stands. Rates are sat/n.
   after playing his last game, 18/18 of those ruled Out, 4/4 Doubtful, 14/45
   Questionable, and 0/100 with no status or not listed, and 17/62 after
   missing it: 12/12, 5/22 Questionable, and 0/28 with no status.
-- **Observed.** No regular's line gave rest as its reason. NFL.com's pages,
-  archived and as recorded in 2026, give "Not injury related - personal
-  matter" alone, and only on players ruled Out.
+- **Observed.** NFL.com's reports give a reason only beside a game status, so
+  a midweek line has none: none of the 1,459 archived midweek lines on a QB,
+  RB, WR, or TE gives one, and in week 15 of 2026 none of the 637 midweek rows
+  did, against all 31 rows on final reports. A rest day cannot be told from an
+  injury midweek, and illness and the injury itself are known from the final
+  report on.
 - **Derived.** Each season's share of these regulars who sat falls between 23%
   and 27%: 20/74 in 2019, 33/123 in 2020, 39/158 in 2021, 16/67 in 2022, 18/67
   in 2023, and 28/120 in 2025.
@@ -611,12 +614,11 @@ quarterback 0.42, 0.25, and 0.02; after missing, 0.94, 0.31, and 0.1, and a
 quarterback 0.82 when he did not practice or was limited, too few to tell
 apart, and 0.25 when full. Not practicing, the worst line there is, never
 takes him below the figure his tag gives on its own, so a Questionable tagged
-from his game who did not practice keeps 0.38, but a DNP through illness after
-playing takes the final report's 0.18. A kicker keeps the figure his tag
-gives, since too few were listed to measure and practice sorted none of those
-who missed at the final report. A Thursday game's reports before its final
-one, which estimate practices not held, are not read. A filing without a game
-status kept on or after the day a club's final report is due, the day before a
-Thursday game and two days before any other, is its final report. How a line
-and the tag's timing combine is not measured, since the archive keeps no tags
-and one installation's recorded filings begin in December 2026.
+from his game who did not practice keeps 0.38. A kicker keeps the figure his
+tag gives, since too few were listed to measure and practice sorted none of
+those who missed at the final report. A Thursday game's reports before its
+final one, which estimate practices not held, are not read. A filing without a
+game status kept on or after the day a club's final report is due, the day
+before a Thursday game and two days before any other, is its final report. How
+a line and the tag's timing combine is not measured, since the archive keeps
+no tags and one installation's recorded filings begin in December 2026.
