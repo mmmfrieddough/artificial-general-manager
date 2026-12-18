@@ -1161,3 +1161,22 @@ sources:
       the primary position was tested with a receiver eligible at cornerback. A
       cap of zero on a position with players, a key missing from the map, and
       two trades that each passed landing together were not tried.
+
+  - id: SRC-OBS-TRADEDROPS-20261218
+    title: "Drops carried in trade offers and acceptances, in the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-18
+    revalidate: RM-01
+    retrieval: >-
+      Trade offers and acceptances carrying drops POSTed from the three test
+      accounts in a four-team test league on December 18, 2026, in week 15,
+      each followed by every team's roster and pending view: the trades then
+      withdrawn, declined, vetoed, left to expire, pushed through by the league
+      manager, or left to run out a one-hour review, and the drop players
+      dropped or moved on their own while their trades were pending.
+      `docs/research/espn-trade-drops.md` holds them.
+    limitations: >-
+      One league, with no player in any trade locked for his game. A league
+      manager's veto, a drop player traded elsewhere while his offer stood, and
+      a proposer naming a drop from the other team were not tried.

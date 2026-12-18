@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23, November 24, December 2, December 6, December 15, and December 16, 2026 ·
+**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23, November 24, December 2, December 6, December 15, December 16, and December 18, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -844,3 +844,24 @@ and was passed over for three teams, one of whose pairs never met (SCHD-C05).
 Fifteen finished seasons from outside the project, seeded again from their
 regular seasons, gave ESPN's order every time, in six of them only because
 division winners went first (SCHD-C03, SCHD-C04).
+
+---
+
+## O-40: Drops carried in a trade
+
+**Related claims:** `TRAD-C17`, `TRAD-C40`, `ROST-C13` · **Source:**
+SRC-OBS-TRADEDROPS-20261218
+
+`docs/research/espn-trade-drops.md` carries the writes and answers. In a
+four-team test league on December 18, 2026, an offer took the proposer's drop
+and an acceptance the accepting side's, each as a `DROP` item, and neither
+moved a player when it was filed. Offers withdrawn, declined, and left to
+expire, and a trade vetoed under review, left every drop player on his team. A
+trade the league manager pushed through, and two that ran out a one-hour
+review, executed both sides' drops in the record that executed the trade, and
+the players went to waivers (TRAD-C40). Over a running back limit of five, an
+acceptance with no drop and one dropping a receiver were refused, and one
+dropping a running back was taken (TRAD-C17, ROST-C13). A drop player dropped
+on his own while his offer stood withdrew the offer; once the trade was
+accepted, dropping one on his own was refused as trade-locked and moving one to
+the bench was not, and the trade still executed his drop (TRAD-C40).

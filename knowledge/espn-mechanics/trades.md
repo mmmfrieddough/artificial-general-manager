@@ -4,7 +4,7 @@ title: Trades, review, veto, and deadlines
 topics: [trades, trade-review, veto, trade-deadline, trade-limit, pending-trades]
 applicability: ESPN Fantasy Football; review and veto settings are LM-configurable
 season: 2026
-last_verified: 2026-12-15
+last_verified: 2026-12-18
 evidence:
   - SRC-HC-115003850331
   - SRC-HC-115003850351
@@ -25,6 +25,7 @@ evidence:
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRSWAP-20261124
   - SRC-OBS-POSLIMITS-20261215
+  - SRC-OBS-TRADEDROPS-20261218
   - SRC-OBS-TRADEKICKOFF-20261020
   - SRC-OBS-TRADES-20261004
   - SRC-OBS-TRADESLOTS-20261018
@@ -146,9 +147,19 @@ voting closed at the deadline and processes on schedule the day after
 Position limits apply to the roster each side would be left with, counted at
 every position: an offer is refused when the proposing side's would go over,
 and an acceptance when the accepting side's would. A drop of a player at that
-position may ride in the proposal and clears it. Neither an offer standing nor
-a trade under review counts toward a limit, so each is judged against the
-rosters as they stand [TRAD-C17 · observed].
+position may ride in the proposal, or in the acceptance for the accepting side,
+and clears it. Neither an offer standing nor a trade under review counts toward
+a limit, so each is judged against the rosters as they stand
+[TRAD-C17 · observed].
+
+A drop either side carries in a trade, needed or not, is executed only when
+the trade executes, at the end of its review or when it is pushed through, and
+the player goes to waivers like any dropped player. A trade withdrawn,
+declined, vetoed, or left to expire leaves him on his team. While the offer
+stands he is still the proposer's to move, and dropping him on his own
+withdraws the offer. From acceptance he is trade-locked like the traded
+players: he can be moved within the lineup but not dropped apart from the trade
+[TRAD-C40 · observed].
 
 A pending trade reserves roster space, and an imbalanced pending trade can
 therefore cause a waiver claim to be rejected for exceeding maximum roster size
@@ -243,6 +254,17 @@ two [TRAD-C17 · observed]. Not observed: what happens when two trades that each
 passed would together leave a roster over a limit as the second executes. See
 `evidence/observations.md` O-36.
 
+Drops carried in trades were staged in a test league on December 18, 2026:
+drops on the offer and on the acceptance, the trade then withdrawn, declined,
+vetoed, left to expire, pushed through, or left to run out a one-hour review.
+Each drop executed with the trade that executed and with no other, and an
+acceptance over a running back limit was taken only with a running back
+dropped in it [TRAD-C17 · observed] [TRAD-C40 · observed]. While a trade is
+pending, ESPN's pending view shows each team only its own drop, though the
+history shows both. Not observed: a drop player traded elsewhere while an offer
+carrying him stands, and a drop the proposer names from the other team. See
+`evidence/observations.md` O-40.
+
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | TRAD-C01 | documented | SRC-HC-360000036731, SRC-HC-115003850391 | Trade states from proposal to processing. |
@@ -261,7 +283,7 @@ passed would together leave a roster over a limit as the second executes. See
 | TRAD-C14 | documented | SRC-HC-115003850351 | Pending trades are grandfathered to the settings at acceptance. |
 | TRAD-C15 | documented | SRC-HC-115003850331 | Processing time is acceptance plus the review period. |
 | TRAD-C16 | observed | SRC-HC-115003850331, SRC-HC-47090276933908, SRC-OBS-DEADLINE-20261202 | Trades accepted before the deadline executed around their reviews' ends after it, 1-hour and 24-hour reviews alike; votes and LM vetoes and approvals were refused after it. |
-| TRAD-C17 | observed | SRC-HC-115003850391, SRC-OBS-POSLIMITS-20261215 | Each side is judged on the whole roster it would be left with, the proposer at the offer and the accepter at acceptance; a drop in the proposal clears it; nothing pending counts. |
+| TRAD-C17 | observed | SRC-HC-115003850391, SRC-OBS-POSLIMITS-20261215, SRC-OBS-TRADEDROPS-20261218 | Each side is judged on the whole roster it would be left with, the proposer at the offer and the accepter at acceptance; a drop in the proposal or the acceptance clears it; nothing pending counts. |
 | TRAD-C18 | documented | SRC-HC-360029528571 | Pending imbalanced trades can block a waiver claim. |
 | TRAD-C19 | documented | SRC-HC-115003850391, SRC-HC-115003903111, SRC-HC-115003850351 | Severely unbalanced trades treated as collusion; Standard members expected to veto. |
 | TRAD-C20 | documented | SRC-HC-360000041232 | Trade-acquired players do not count against signing limits. |
@@ -284,3 +306,4 @@ passed would together leave a roster over a limit as the second executes. See
 | TRAD-C37 | observed | SRC-OBS-DEADLINE-20261202 | No settings, status, team or player field changed at the deadline but the pending lists; players were not marked trade-locked. |
 | TRAD-C38 | observed | SRC-OBS-DEADLINE-20261202 | A trade counted from acceptance and a veto returned it; at the limit a team's offers and acceptances of its offers were refused, others' offers to it were not; a limit of 0 refused the one offer tried. |
 | TRAD-C39 | documented | SRC-OBS-CLIENTBRACKET-20261206 | Help text and options on ESPN's settings page, off by default; the client counts a team able to trade only while it is not locked. Never yet seen locking a team. |
+| TRAD-C40 | observed | SRC-OBS-TRADEDROPS-20261218 | Drops on an offer and an acceptance executed with a pushed-through trade and two that ran out their reviews; withdrawn, declined, vetoed and expired offers left the players; a drop player dropped while his offer stood withdrew it, and was refused as trade-locked once it was accepted. |

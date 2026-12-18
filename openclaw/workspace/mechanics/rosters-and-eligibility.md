@@ -89,7 +89,8 @@ narrows the excess is refused, or by moving an eligible one into an IR slot.
 
 - Acquisitions blocked by position limits are in `MECH-WAIV`. The same rule
   governs trades, where each side is judged on the roster it would be left
-  with and a drop at the position may ride in the proposal; see `MECH-TRAD`.
+  with and a drop at the position may ride in the proposal or the
+  acceptance; see `MECH-TRAD`.
 - IR and IL slots are roster slots with their own eligibility rule; see
   `MECH-IRIL`.
 - Lineup movement between slots is `MECH-LINE`.

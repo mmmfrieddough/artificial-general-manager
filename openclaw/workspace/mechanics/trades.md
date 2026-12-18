@@ -105,9 +105,17 @@ voting closed at the deadline and processes on schedule the day after.
 Position limits apply to the roster each side would be left with, counted at
 every position: an offer is refused when the proposing side's would go over,
 and an acceptance when the accepting side's would. A drop of a player at that
-position may ride in the proposal and clears it. Neither an offer standing nor
-a trade under review counts toward a limit, so each is judged against the
-rosters as they stand.
+position may ride in the proposal, or in the acceptance for the accepting side,
+and clears it. Neither an offer standing nor a trade under review counts toward
+a limit, so each is judged against the rosters as they stand.
+
+A drop either side carries in a trade, needed or not, is executed only when
+the trade executes, at the end of its review or when it is pushed through, and
+the player goes to waivers like any dropped player. A trade withdrawn,
+declined, vetoed, or left to expire leaves him on his team. While the offer
+stands he is still the proposer's to move, and dropping him on his own
+withdraws the offer. From acceptance he is trade-locked like the traded
+players: he can be moved within the lineup but not dropped apart from the trade.
 
 A pending trade reserves roster space, and an imbalanced pending trade can
 therefore cause a waiver claim to be rejected for exceeding maximum roster size.

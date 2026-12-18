@@ -4,7 +4,7 @@ title: Rosters, slots, position eligibility, and limits
 topics: [rosters, slots, eligibility, position-limits, flex, idp]
 applicability: ESPN Fantasy Football; custom slots apply to LM leagues
 season: 2026
-last_verified: 2026-12-15
+last_verified: 2026-12-18
 evidence:
   - SRC-HC-115003847311
   - SRC-HC-115003849751
@@ -23,6 +23,7 @@ evidence:
   - SRC-OBS-LEAGUE-20260901
   - SRC-OBS-POSLIMITS-20261215
   - SRC-OBS-SLOTS-20261202
+  - SRC-OBS-TRADEDROPS-20261218
 ---
 
 # Rosters, slots, position eligibility, and limits
@@ -120,8 +121,8 @@ narrows the excess is refused, or by moving an eligible one into an IR slot
 
 - Acquisitions blocked by position limits are in `MECH-WAIV`. The same rule
   governs trades, where each side is judged on the roster it would be left
-  with and a drop at the position may ride in the proposal; see `MECH-TRAD`
-  [ROST-C13 · observed].
+  with and a drop at the position may ride in the proposal or the
+  acceptance; see `MECH-TRAD` [ROST-C13 · observed].
 - IR and IL slots are roster slots with their own eligibility rule; see
   `MECH-IRIL`.
 - Lineup movement between slots is `MECH-LINE`.
@@ -194,7 +195,7 @@ against a limit was not tried.
 | ROST-C10 | documented | SRC-HC-360012409752 | Bench and IR counts may increase, never decrease. |
 | ROST-C11 | documented | SRC-HC-115003927611 | Standard-league default of 9 starters and 7 bench. |
 | ROST-C12 | documented | SRC-HC-115003847311 | Ineligible slot moves return an error. |
-| ROST-C13 | observed | SRC-HC-115003850391, SRC-OBS-POSLIMITS-20261215 | Trades, adds and claims over a limit are refused unless the same move drops a player of the position. |
+| ROST-C13 | observed | SRC-HC-115003850391, SRC-OBS-POSLIMITS-20261215, SRC-OBS-TRADEDROPS-20261218 | Trades, adds and claims over a limit are refused unless the same move drops a player of the position; a trade's acceptance counts its own drop. |
 | ROST-C14 | documented | SRC-HC-115003902651 | Player-supply and hoarding consequences of roster settings. |
 | ROST-C15 | documented | SRC-HC-115003849751 | Stated for the one two-way player ESPN works through, not as a general rule. |
 | ROST-C16 | documented | SRC-HC-115003849751 | Without IDP only Miscellaneous-category defensive stats carry; counted in total, absent from breakdown. |
