@@ -156,5 +156,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0140](0140-the-recorder-keeps-the-nfl-schedule.md) | The recorder keeps the NFL schedule | Accepted; amends ADR 0114 |
 | [0141](0141-a-deploy-stops-the-gateway-only-when-it-must.md) | A deploy stops the gateway, and the liveness timer with it, only for a repair the state still needs | Accepted; amends ADR 0133 |
 | [0142](0142-a-write-is-read-back-into-the-history.md) | A write the agent makes is read back into the history as it lands | Accepted; amends ADR 0114 and ADR 0139 |
+| [0143](0143-no-memory-plugin.md) | No memory plugin loads, so the agent's memory files always reach the prompt | Accepted; amends ADR 0019 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

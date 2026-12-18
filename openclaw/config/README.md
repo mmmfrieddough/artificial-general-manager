@@ -342,7 +342,7 @@ in configuration.
 | --- | --- |
 | The release's starter workspace files | `agents.defaults.skipBootstrap`, above |
 | The bundled `session-memory` hook, which writes a dated note under the workspace on `/new` and `/reset` | `hooks.internal.enabled`, which is `false` and takes every bundled hook with it. The section below covers why the switch is global |
-| Dreaming | `plugins.entries.memory-core.config.dreaming` |
+| Dreaming | `plugins.slots.memory`, which is `none`, so the memory plugin that dreams does not load |
 | The pre-compaction memory flush | `agents.defaults.compaction.memoryFlush`. Its write path is a dated note that no custom prompt redirects, so this is off rather than pointed elsewhere |
 | Anything else arriving under a dated path | Nothing writes one once those are off. The catalog holds no tool that can create a file, and the workspace root has to stay writable for the files the agent writes, so what keeps the path empty is the absence of a writer rather than the filesystem |
 
@@ -456,22 +456,25 @@ edits whose damage is silent, and the first two announce themselves on the
 first request by removing every fantasy operation the agent has, so they live
 here as prose instead. Its README carries the rules.
 
-`memory_search` and `memory_get` are deliberately not in `tools.alsoAllow`,
-which is a correction rather than a tightening. They answer `disabled` in this
-installation, and both describe themselves in terms a model acts on anyway:
-`memory_get` as an excerpt read that takes a path, and `memory_search` as a
-mandatory recall step whose own description tells the model to surface the
-failure to the user. A wake looking for a skill file reached for `memory_get`,
-took the refusal as the file being unreadable, and told the owner so instead of
-reconciling anything. The memory layer the agent actually writes is `read` and
-`edit` over its own files, which are allowlisted above.
+`memory_search` and `memory_get` belong to the memory plugin, which does not
+load, so neither exists here. The memory layer the agent actually writes is
+`read` and `edit` over its own files, which are allowlisted above.
 
 `plugins.allow` is a positive allowlist and names two things. `openai` is the
 provider plugin the route needs. `agm-context` is this repository's own, which
 puts the mechanics core and the strategy at the head of the system prompt,
-carries the scheduling tool and the wake, and is the only plugin here that a `plugins.load.paths` entry has to find. The memory
-plugin loads because it owns the memory slot, and the Telegram plugin because
-its channel is enabled, so neither appears there and neither is optional.
+carries the scheduling tool and the wake, and is the only plugin here that a `plugins.load.paths` entry has to find. The Telegram
+plugin loads because its channel is enabled, so it does not appear there and is
+not optional.
+
+`plugins.slots.memory` is `none`, so no memory plugin loads. The release's own
+puts `USER.md` and `MEMORY.md` in the prompt only while it trusts the last
+write to each, and it distrusts any write made after a tool result from an MCP
+server, which is every lookup this agent makes, or in a turn the owner did not
+start. The agent records what it learns exactly that way, so the plugin kept
+both files out of the prompt. With no
+memory plugin the release injects both whatever their record says. The deploy
+asserts that they arrived (`infra/assembled-context/README.md`).
 
 Widening that list is a reviewed capability change rather than a configuration
 edit, and admitting this one was recorded as a decision.

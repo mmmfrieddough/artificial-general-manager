@@ -587,8 +587,7 @@ knowledge-graph store.
 
 Dated notes, the session-memory hook, dreaming, and `DREAMS.md` are absent
 through configuration and filesystem lockdown rather than prompt instruction,
-and the prompt content this project authors does not enumerate them. Memory search uses deliberate keyword-only mode initially,
-without an embedding API dependency. Budgets are set from measured seed output
+and the prompt content this project authors does not enumerate them. No memory plugin loads, so there is no memory search. Budgets are set from measured seed output
 rather than chosen in advance, governed by attention hygiene rather than token
 cost.
 

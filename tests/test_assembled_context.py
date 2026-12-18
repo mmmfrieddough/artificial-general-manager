@@ -329,6 +329,18 @@ def test_a_file_the_deployment_installs_and_the_runtime_missed_fails(
     assert "AGENTS.md: installed, and not where the runtime read" in result.stdout
 
 
+def test_a_memory_file_the_runtime_left_out_fails(tmp_path: Path) -> None:
+    """A runtime that withholds one drops it from its report altogether."""
+    state = _state(tmp_path)
+    (tmp_path / WORKSPACE / "MEMORY.md").write_text("- An observation.\n")
+
+    result = _emit(state, tmp_path / "artifact.md")
+
+    assert result.returncode == 1
+    assert "FAIL every memory file the agent keeps" in result.stdout
+    assert "MEMORY.md: in the workspace, and not in the prompt" in result.stdout
+
+
 def test_a_bootstrap_file_injected_short_fails(tmp_path: Path) -> None:
     contract = "# Operating contract\n" + "The owner settled this.\n" * 40
     state = _state(tmp_path, contract=contract, injected=contract[:200], truncated=True)
