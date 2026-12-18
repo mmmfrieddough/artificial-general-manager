@@ -1,12 +1,7 @@
 """What the season model said about the league as it stood: each team's chance
 of the playoffs, a bye, and the title, with when the league was read and the
-version of the model.
-
-A run is kept only where it says something the run in force before it does
-not: other odds, another run count or seed, or another version of the model.
-A kept run is never replaced, since it is what the model said then, which is
-also what the agent saw. Nothing is capped: a cap would throw out the oldest
-runs, which are the ones a question about the season needs.
+version of the model. A kept run is never replaced or removed: it is what the
+model said then.
 """
 
 import sqlite3
