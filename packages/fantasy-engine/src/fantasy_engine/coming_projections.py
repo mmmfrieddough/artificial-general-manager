@@ -4,20 +4,10 @@ has run every update step the played week's games still owe them."""
 from collections.abc import Callable, Iterable, Mapping, MutableMapping
 from dataclasses import dataclass
 
+from .projection_chain import LATER_WEEKS, Chain, Linked
 from .projection_model import Inversion, Season, State, invert, project_week
-from .projection_steps import OVER, Change, Ratings, full_passes, steps
+from .projection_steps import OVER, Change, Ratings, full_passes, ratings_of, steps
 from .projection_update import Game, Passing, Pending, Played, Stats, predicted_inputs
-
-LATER_WEEKS = 4
-"""The fewest weeks after the played one whose lines pin ESPN's touchdown
-inputs down: with three the fit has no row to spare, and is singular or nearly
-so at most moments."""
-
-
-def readable(season: Season, week: int) -> bool:
-    """Whether enough weeks follow `week` to read ESPN's inputs from their
-    lines."""
-    return season.last_week - week >= LATER_WEEKS
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,8 +17,7 @@ class Coming:
 
     lines: Mapping[tuple[int, int], Stats]
     """By player and week after the played one, the stat line ESPN can be
-    expected to publish, and none where fewer than `LATER_WEEKS` weeks follow
-    the played one."""
+    expected to publish, and none where the inputs could not be read."""
 
     pending: Mapping[int, Pending | None]
     """By club whose game in the played week is over, the steps still to come,
@@ -41,7 +30,7 @@ def coming_lines(
     week: int,
     now: float,
     rewrites: Iterable[Change],
-    state_at: Callable[[float], State | None],
+    state_at: Callable[[float, range], State | None],
     *,
     games: Mapping[int, Mapping[int, Game]],
     passing: Mapping[tuple[int, int], Passing],
@@ -49,44 +38,41 @@ def coming_lines(
     pregame: Mapping[int, tuple[int, Stats]],
     fumble_history: Mapping[int, tuple[float, float]],
     kept: MutableMapping[tuple[int, float], Ratings | None],
+    chain: Chain,
 ) -> Coming | None:
     """The lines once ESPN has taken in `week`'s games, from its lines at `now`,
     or before a pass not yet settled then, and the history before, or nothing
     where those lines do not read back into the model. Where fewer than
-    `LATER_WEEKS` weeks follow the played one, nothing is inverted: each pass
-    is read from the lines themselves, and there are no lines to give.
-    `state_at` gives every weekly line live at a time, and `kept` holds what
-    `steps` inverted at each earlier moment of each played week, between
-    calls."""
-    weeks = list(range(week + 1, season.last_week + 1))
-    read = readable(season, week)
+    `LATER_WEEKS` weeks follow the played one, each pass is read from the lines
+    themselves, and the inputs are those `Linked` carries from the last read
+    of that many weeks. `state_at` gives the lines of some weeks live at a
+    time; `kept` holds what `steps` inverted at each earlier moment of each
+    played week, and `chain` what the chain carried, between calls."""
+    weeks = range(week + 1, season.last_week + 1)
+    passes = full_passes(rewrites, season)
+    current: Inversion | None
+    if len(weeks) >= LATER_WEEKS:
 
-    def inverted(at: float) -> Inversion | None:
-        state = state_at(at)
-        return None if state is None else invert(season, state, weeks)
+        def inverted(at: float) -> Inversion | None:
+            state = state_at(at, weeks)
+            return None if state is None else invert(season, state, weeks)
 
-    def ratings_at(at: float) -> Ratings | None:
-        if not read:
+        def ratings_at(at: float) -> Ratings | None:
+            if (week, at) not in kept:
+                found = inverted(at)
+                kept[(week, at)] = None if found is None else ratings_of(found)
+            return kept[(week, at)]
+
+        found = steps(season, week, now, passes, ratings_at)
+        current = inverted(found.at)
+        if current is None:
             return None
-        if (week, at) not in kept:
-            found = inverted(at)
-            kept[(week, at)] = (
-                None
-                if found is None
-                else Ratings(
-                    units=found["units"], defs=found["defs"], kickers=found["kickers"]
-                )
-            )
-        return kept[(week, at)]
-
-    found = steps(
-        season,
-        week,
-        now,
-        full_passes(rewrites, season),
-        ratings_at,
-        None if read else state_at,
-    )
+    else:
+        linked = Linked(season, games, state_at, passes, chain)
+        found = steps(
+            season, week, now, passes, linked.ratings_at, lambda at: state_at(at, weeks)
+        )
+        current = linked.inputs_at(found.at)
     missing = {
         club
         for (club, w), (_, _, kickoff) in season.game.items()
@@ -96,11 +82,8 @@ def coming_lines(
         club: None if club in missing else to_come
         for club, to_come in found.pending.items()
     }
-    if not read:
-        return Coming(week=week, lines={}, pending=pending)
-    current = inverted(found.at)
     if current is None:
-        return None
+        return Coming(week=week, lines={}, pending=pending)
     played = Played(
         week=week,
         games=games,

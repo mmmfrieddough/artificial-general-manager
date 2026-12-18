@@ -4,13 +4,17 @@ missing a week, a club or a game."""
 import copy
 from collections.abc import Callable, Iterable
 
+import pytest
 from fantasy_engine.coming_projections import Coming, coming_lines
+from fantasy_engine.projection_chain import Chain
 from fantasy_engine.projection_model import DST_BASE, K, Season, State
 from fantasy_engine.projection_steps import FULL, OVER, Change, Ratings
 from fantasy_engine.projection_update import Game, Pending
 from projection_league import (
     CLUBS,
     RB1,
+    by_the_rules,
+    counted_games,
     league,
     player,
     published,
@@ -70,16 +74,17 @@ def full_pass(season: Season, week: int, at: float) -> list[Change]:
 
 def coming(
     season: Season,
-    state_at: Callable[[float], State],
+    state_at: Callable[[float, range], State],
     games: dict[int, dict[int, Game]],
     kept: dict[tuple[int, float], Ratings | None],
     rewrites: Iterable[Change] = (),
     played: int = WEEK,
+    now: float | None = None,
 ) -> Coming | None:
     return coming_lines(
         season,
         played,
-        moment(season, played),
+        moment(season, played) if now is None else now,
         rewrites,
         state_at,
         games=games,
@@ -88,6 +93,7 @@ def coming(
         pregame={},
         fumble_history={},
         kept=kept,
+        chain=Chain(),
     )
 
 
@@ -101,7 +107,7 @@ def test_every_week_after_the_played_one_comes_back_moved_by_its_games() -> None
     asked: list[float] = []
     kept: dict[tuple[int, float], Ratings | None] = {}
 
-    def state_at(at: float) -> State:
+    def state_at(at: float, weeks: range) -> State:
         asked.append(at)
         return lines
 
@@ -137,10 +143,10 @@ def test_a_pass_not_yet_settled_is_predicted_from_the_lines_before_it() -> None:
         Change(player(club, RB1), WEEK + 1, now) for club in CLUBS
     ]
 
-    unwritten = coming(season, lambda at: before, games, {})
-    moved = coming(season, lambda at: after, games, {})
+    unwritten = coming(season, lambda at, weeks: before, games, {})
+    moved = coming(season, lambda at, weeks: after, games, {})
     found = coming(
-        season, lambda at: before if at < first else after, games, {}, written
+        season, lambda at, weeks: before if at < first else after, games, {}, written
     )
 
     assert unwritten is not None and moved is not None and found is not None
@@ -148,7 +154,7 @@ def test_a_pass_not_yet_settled_is_predicted_from_the_lines_before_it() -> None:
     assert found.lines == unwritten.lines
 
 
-def test_three_later_weeks_read_each_pass_from_the_lines_and_give_none() -> None:
+def test_three_later_weeks_read_each_pass_from_the_lines_and_need_an_anchor() -> None:
     season, inputs = league()
     played = 3
     games = played_games(season, played)
@@ -159,9 +165,11 @@ def test_three_later_weeks_read_each_pass_from_the_lines_and_give_none() -> None
     intake = full_pass(season, played + 1, over + 60.0)
     rating = full_pass(season, played + 1, over + 1800.0)
 
-    def state_at(at: float) -> State:
+    def state_at(at: float, weeks: range) -> State:
         return after if at >= over + 1800.0 else base
 
+    # No pass settled before the last read of four weeks, so nothing carries
+    # the inputs on from it.
     found = [
         coming(season, state_at, games, {}, rewrites, played=played)
         for rewrites in ([], intake, intake + rating)
@@ -175,6 +183,56 @@ def test_three_later_weeks_read_each_pass_from_the_lines_and_give_none() -> None
     assert all(c is not None and c.lines == {} for c in found)
 
 
+def test_fewer_than_four_later_weeks_carry_on_the_last_read_of_four() -> None:
+    season, inputs = league()
+    played = 3
+    over = {week: first + OVER for week, (first, _) in season.kickoffs.items()}
+    taken_in = by_the_rules(inputs, played)
+    rerate(taken_in)
+    reviewed = copy.deepcopy(taken_in)
+    retyped = next(unit for (club, _), unit in reviewed["units"].items() if club == 1)
+    level = retyped["a"]
+    assert level is not None
+    retyped["a"] = level + 0.3
+    for club in (5, 6, 7):
+        reviewed["defs"][club]["D"] += 0.1
+    stages = [
+        (over[played - 1] + 3600.0, by_the_rules(inputs, played - 1)),
+        (over[played] + 3600.0, taken_in),
+        (over[played] + 86400.0, reviewed),
+    ]
+    rewrites = [
+        change
+        for at, _ in stages
+        for change in full_pass(season, played + 1 if at > over[played] else played, at)
+    ]
+    lines = [(at, published(season, stage)) for at, stage in stages]
+
+    def state_at(at: float, weeks: range) -> State:
+        live = next(state for start, state in reversed(lines) if start <= at)
+        return {key: line for key, line in live.items() if key[1] in weeks}
+
+    found = coming(
+        season,
+        state_at,
+        counted_games(season),
+        {},
+        rewrites,
+        played=played,
+        now=over[played] + 2 * 86400.0,
+    )
+
+    assert found is not None
+    assert found.pending == {
+        club: Pending(False, False, False, False) for club in CLUBS
+    }
+    # Every step has landed, so the lines carried on are ESPN's own.
+    expected = {key: line for key, line in lines[-1][1].items() if key[1] > played}
+    assert found.lines.keys() == expected.keys()
+    for key, (_, _, stats, _) in expected.items():
+        assert found.lines[key] == pytest.approx(stats, rel=1e-9, abs=1e-9)
+
+
 def test_a_club_missing_a_game_has_no_steps() -> None:
     season, inputs = league()
     games = played_games(season)
@@ -184,7 +242,7 @@ def test_a_club_missing_a_game_has_no_steps() -> None:
 
     state = published(season, inputs)
 
-    found = coming(season, lambda at: state, games, {})
+    found = coming(season, lambda at, weeks: state, games, {})
 
     assert found is not None
     assert {club for club, steps in found.pending.items() if steps is None} == {

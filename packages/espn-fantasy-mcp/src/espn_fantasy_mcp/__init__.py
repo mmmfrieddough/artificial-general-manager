@@ -96,6 +96,7 @@ from fantasy_engine import (
     starter_lines,
 )
 from fantasy_engine.coming_projections import Coming
+from fantasy_engine.projection_chain import Chain
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
@@ -1507,6 +1508,7 @@ def build_server(
     espn = connect()
     public: list[EspnHttpClient] = []
     kept = Recent()
+    chains: dict[int, Chain] = {}
     # The coming projections as of a read of the history, by season, figured
     # once for every caller until the next read.
     figuring: dict[int, tuple[float, asyncio.Task[Coming | None]]] = {}
@@ -1517,7 +1519,13 @@ def build_server(
                 if not public:
                     public.append(connect_public())
                 return await coming_projections(
-                    public[0], history, season=season, nfl=nfl, now=now, kept=kept
+                    public[0],
+                    history,
+                    season=season,
+                    nfl=nfl,
+                    now=now,
+                    kept=kept,
+                    chain=chains.setdefault(season, Chain()),
                 )
         except (OSError, UnknownSchema, sqlite3.Error, EspnTransportError):
             return None

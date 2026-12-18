@@ -25,7 +25,8 @@ from espn_fantasy import (
 )
 from espn_fantasy.game_summaries import GameSummary, read_game_summary, read_scoreboard
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
-from fantasy_engine.coming_projections import Coming, coming_lines, readable
+from fantasy_engine.coming_projections import Coming, coming_lines
+from fantasy_engine.projection_chain import Chain, anchor_at
 from fantasy_engine.projection_model import (
     DST,
     QB,
@@ -228,8 +229,10 @@ PLAYOFF_ROUNDS = (1, 2, 3, 5)
 conference finals, then the final. Week 4 is the all-star game."""
 
 REWRITES_SINCE = 10 * 86400.0
-"""How far back the history is read for ESPN's passes: past the last one that
-re-rated the league before the played week's games."""
+"""How far back the history is read for ESPN's passes, from now or from where
+the chain goes on if that is earlier: past the last pass that re-rated the
+league before the played week's games, or the last pass before where the
+chain goes on."""
 
 PLAYED_MAX_AGE = 900.0
 """A finished game's summary and the season's results move for a while after
@@ -248,12 +251,12 @@ async def coming_projections(
     nfl: NflSeasonSchedule,
     now: float,
     kept: MutableMapping[Moment, Ratings | None],
+    chain: Chain,
 ) -> Coming | None:
     """What ESPN can be expected to publish once it has taken in every game
     over by `now`, the time of the history's latest read, or nothing before
     any game of the season is over or where its lines do not read back into
-    the model. Too near the season's end to read the model's inputs back from
-    its lines, it holds only the steps still to come."""
+    the model."""
     ended = over(nfl, now)
     if not ended:
         return None
@@ -313,14 +316,12 @@ async def coming_projections(
         for key, line in template.results.items()
         if key[1] <= week and line.pro_team_id
     }
-    # The pregame projections and the fumbles serve only the estimate.
-    estimating = readable(model_season, week)
     # Each player's projection for the played week as it stood at his club's
     # kickoff, which the history keeps: ESPN's stored projection for the week
     # is the one it last wrote, often after kickoff.
     kickoffs: dict[float, set[int]] = {}
     for g, kickoff in ended:
-        if estimating and g.scoring_period == week:
+        if g.scoring_period == week:
             kickoffs.setdefault(kickoff, set()).update((g.home_team_id, g.away_team_id))
     pregame: dict[int, tuple[int, Stats]] = {}
     for kickoff, clubs in kickoffs.items():
@@ -332,12 +333,13 @@ async def coming_projections(
                     line.pro_team_id,
                     {s: float(v) for s, v in line.stats.items()},
                 )
-    fumbles = await _fumble_history(http, season) if estimating else {}
+    fumbles = await _fumble_history(http, season)
 
-    def state_at(at: float) -> State | None:
-        lines = history.weekly_lines(
-            season=season, at=at, weeks=range(week + 1, model_season.last_week + 1)
-        )
+    resume = chain.resumes_at(anchor_at(model_season))
+    since = (now if resume is None else min(now, resume)) - REWRITES_SINCE
+
+    def state_at(at: float, weeks: range) -> State | None:
+        lines = history.weekly_lines(season=season, at=at, weeks=weeks)
         if not lines:
             return None
         state: State = {}
@@ -358,7 +360,7 @@ async def coming_projections(
         model_season,
         week,
         now,
-        history.weekly_rewrites(season=season, since=now - REWRITES_SINCE, until=now),
+        history.weekly_rewrites(season=season, since=since, until=now),
         state_at,
         games=games,
         passing=passing,
@@ -366,6 +368,7 @@ async def coming_projections(
         pregame=pregame,
         fumble_history=fumbles,
         kept=kept,
+        chain=chain,
     )
 
 

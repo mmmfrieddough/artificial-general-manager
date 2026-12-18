@@ -2,7 +2,8 @@
 inputs: eight clubs in a round robin over six weeks."""
 
 import collections
-from collections.abc import Iterable
+import copy
+from collections.abc import Iterable, Sequence
 
 from fantasy_engine.projection_model import (
     DST_BASE,
@@ -12,6 +13,8 @@ from fantasy_engine.projection_model import (
     Team,
     project_week,
 )
+from fantasy_engine.projection_steps import OVER
+from fantasy_engine.projection_update import Game
 
 CLUBS = range(1, 9)
 WEEKS = [1, 2, 3, 4, 5, 6]
@@ -172,3 +175,72 @@ def published(season: Season, inputs: Inputs) -> State:
             club = DST_BASE - pid if pid < DST_BASE else pid // 100
             state[(pid, week)] = (points, club, stats, 0.0)
     return state
+
+
+TYPED = range(1, 5)
+"""Clubs whose touchdown level and drive multiplier are typed; the rest are
+computed by ESPN's rules."""
+
+
+def drives(club: int, week: int) -> int:
+    return 10 + (club + 2 * week) % 5
+
+
+def touchdowns(club: int, week: int) -> int:
+    return 1 + (club + week) % 4
+
+
+def counted_games(season: Season) -> dict[int, dict[int, Game]]:
+    """Every club's side of every game, with the drives and touchdowns
+    `by_the_rules` counts."""
+    found: dict[int, dict[int, Game]] = {}
+    for week, pairs in schedule().items():
+        for home, away in pairs:
+            for club, opponent in ((home, away), (away, home)):
+                found.setdefault(club, {})[week] = Game(
+                    week=week,
+                    opponent=opponent,
+                    over_at=season.game[(club, week)][2] + OVER,
+                    drives=drives(club, week),
+                    passing_tds=touchdowns(club, week),
+                    rushing_tds=0,
+                    other_tds=0,
+                    two_point_tries=0,
+                    attempts=34,
+                    completions=22,
+                    carries=25,
+                    passing_yards=240.0,
+                    rushing_yards=105.0,
+                    interceptions=1,
+                    scrimmage_plays=63,
+                    field_goal_attempts=2,
+                    field_goals=(),
+                )
+    return found
+
+
+def _weighted(values: Sequence[float]) -> float:
+    n = len(values)
+    return sum((i + 1) * v for i, v in enumerate(values)) / (n * (n + 1) / 2)
+
+
+def by_the_rules(inputs: Inputs, through: int) -> Inputs:
+    """The inputs with every typed club's level on tenths, and each computed
+    club's multiplier and level as ESPN's rules give them from its games
+    through `through`: the weighted drives over ten, and ten times that times
+    the weighted touchdowns per drive."""
+    stepped = copy.deepcopy(inputs)
+    for (club, _), unit in stepped["units"].items():
+        if club in TYPED:
+            level = unit["a"]
+            assert level is not None
+            unit["a"] = round(level, 1)
+            continue
+        counts = [drives(club, week) for week in range(1, through + 1)]
+        tds = [touchdowns(club, week) for week in range(1, through + 1)]
+        m = _weighted(counts) / 10
+        unit["m"] = m
+        unit["a"] = (
+            10 * m * _weighted([t / d for t, d in zip(tds, counts, strict=True)])
+        )
+    return stepped
