@@ -3,6 +3,7 @@ exactly like a right one, and nothing would notice until it was queried."""
 
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -228,8 +229,8 @@ def test_reads_players_as_they_stood_and_their_changes_since(tmp_path: Path) -> 
     )
 
 
-def league(log: SqliteHistory, at: float, kind: str, records: dict[Any, Any]) -> None:
-    log.record_attempt(
+def league(log: SqliteHistory, at: float, kind: str, records: dict[Any, Any]) -> int:
+    return log.record_attempt(
         source=LEAGUE,
         started_at=at - 0.5,
         finished_at=at,
@@ -536,3 +537,38 @@ def test_a_file_from_a_newer_version_is_refused(tmp_path: Path) -> None:
     connection.close()
     with pytest.raises(UnknownSchema):
         open_history_store(path)
+
+
+def test_a_read_is_judged_against_what_another_writer_kept(tmp_path: Path) -> None:
+    path = tmp_path / "history.sqlite3"
+    recorder, tool = open_history_store(path), open_history_store(path)
+
+    assert league(recorder, 1.0, "pending", {"p1": "offer"}) == 1
+    # A claim another process filed and kept straight away.
+    assert league(tool, 2.0, "pending", {"p1": "offer", "p2": "claim"}) == 1
+    # The recorder's next poll sees it too, and keeps nothing new.
+    assert league(recorder, 3.0, "pending", {"p1": "offer", "p2": "claim"}) == 0
+    # Once the claim runs, the recorder keeps it as gone, though it never kept
+    # the claim itself.
+    assert league(recorder, 4.0, "pending", {"p1": "offer"}) == 1
+    assert pending(path) == {"p1": "offer"}
+
+
+def test_a_read_begun_before_one_already_kept_keeps_nothing(tmp_path: Path) -> None:
+    path = tmp_path / "history.sqlite3"
+    recorder, tool = open_history_store(path), open_history_store(path)
+
+    assert league(recorder, 1.5, "pending", {"p1": "offer"}) == 1
+    # The tool reads the league back after a claim lands, while a poll that
+    # began before the claim is still reading.
+    assert league(tool, 3.5, "pending", {"p1": "offer", "p2": "claim"}) == 1
+    # That poll saves last, and keeps nothing of what it saw before the claim.
+    assert league(recorder, 2.5, "pending", {"p1": "offer"}) == 0
+    assert pending(path) == {"p1": "offer", "p2": "claim"}
+
+
+def pending(path: Path) -> dict[str, Any]:
+    with closing(open_history_store(path, readonly=True)) as reader:
+        return dict(
+            reader.league_state(season=2026, league_id=7, kind="pending", at=10)
+        )

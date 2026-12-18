@@ -9,11 +9,7 @@ from typing import Any
 
 import pytest
 from fantasy_reference import DatasetState, SourceNote
-from fantasy_reference.assembly import (
-    RECORDED_CURRENT,
-    RECORDED_LIMIT,
-    _recorded_league,
-)
+from fantasy_reference.assembly import RECORDED_CURRENT, RECORDED_LIMIT, _recorded
 from fantasy_state import (
     LEAGUE,
     Fact,
@@ -153,6 +149,30 @@ LEAGUE_FACTS = [
 ]
 
 
+def move(transaction_id: str, period: int) -> dict[str, Any]:
+    """A transaction as a transaction view sends it, and the history keeps it."""
+    return {
+        "id": transaction_id,
+        "teamId": 1,
+        "type": "FREEAGENT",
+        "status": "EXECUTED",
+        "executionType": "EXECUTE",
+        "scoringPeriodId": period,
+        "bidAmount": 0,
+        "isLeagueManager": False,
+        "proposedDate": int(READ_AT.timestamp() * 1000),
+        "items": [],
+    }
+
+
+ALL = (
+    "league settings",
+    "standings",
+    "outstanding transactions",
+    "transaction history",
+)
+
+
 @pytest.fixture
 def history(tmp_path: Path) -> SqliteHistory:
     history = open_history_store(tmp_path / "history.sqlite3")
@@ -165,18 +185,41 @@ def test_the_league_and_its_standings_are_what_the_recorder_kept(
 ) -> None:
     notes: list[SourceNote] = []
 
-    league, teams = _recorded_league(
-        notes, history, INSTALLATION, now=READ_AT + timedelta(minutes=1)
-    )
+    kept = _recorded(notes, history, INSTALLATION, now=READ_AT + timedelta(minutes=1))
 
     assert notes == []
-    assert league is not None and teams is not None
-    assert (league.name, league.current_scoring_period) == ("Test League", 2)
-    first, second = teams
+    assert kept.league is not None and kept.teams is not None
+    assert (kept.league.name, kept.league.current_scoring_period) == ("Test League", 2)
+    first, second = kept.teams
     assert first.owners == ("Pat Smith",)
     assert first.playoff_outlook is not None
     assert first.playoff_outlook.clinch == "PLAYOFFS"
     assert second.playoff_outlook is None
+
+
+def test_what_is_pending_and_the_moves_the_window_reaches_are_what_was_kept(
+    tmp_path: Path,
+) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    read(
+        history,
+        LEAGUE,
+        {"league_id": LEAGUE_ID, "scoring_period": 5},
+        [
+            *LEAGUE_FACTS,
+            *kept("pending", {"p1": move("p1", 5) | {"status": "PENDING"}}),
+            *kept("transaction", {"old": move("old", 2), "new": move("new", 4)}),
+        ],
+    )
+    notes: list[SourceNote] = []
+
+    kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
+
+    assert notes == []
+    assert kept_now.pending is not None and kept_now.history is not None
+    assert [record.transaction_id for record in kept_now.pending] == ["p1"]
+    # Period 2 is outside the three the window reaches from period 5.
+    assert [record.transaction_id for record in kept_now.history] == ["new"]
 
 
 def test_a_league_read_with_a_part_that_failed_still_orients_the_turn(
@@ -187,9 +230,13 @@ def test_a_league_read_with_a_part_that_failed_still_orients_the_turn(
     read(history, LEAGUE, scope, LEAGUE_FACTS, failed=True)
     notes: list[SourceNote] = []
 
-    league, teams = _recorded_league(notes, history, INSTALLATION, now=READ_AT)
+    kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
 
-    assert (league is None, teams is None, notes) == (False, False, [])
+    assert (kept_now.league is None, kept_now.teams is None, notes) == (
+        False,
+        False,
+        [],
+    )
 
 
 def test_a_league_the_recorder_has_not_read_lately_says_when_it_was_read(
@@ -198,9 +245,7 @@ def test_a_league_the_recorder_has_not_read_lately_says_when_it_was_read(
     notes: list[SourceNote] = []
     later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
 
-    league, _ = _recorded_league(notes, history, INSTALLATION, now=later)
-
-    assert league is not None
+    assert _recorded(notes, history, INSTALLATION, now=later).league is not None
     assert notes == [
         SourceNote(
             dataset,
@@ -208,7 +253,7 @@ def test_a_league_the_recorder_has_not_read_lately_says_when_it_was_read(
             "the recorder has not read it since",
             retrieved_at=READ_AT,
         )
-        for dataset in ("league settings", "standings")
+        for dataset in ALL
     ]
 
 
@@ -218,10 +263,10 @@ def test_a_league_the_recorder_last_read_over_a_day_ago_is_not_shown(
     notes: list[SourceNote] = []
     later = READ_AT + timedelta(seconds=RECORDED_LIMIT + 1)
 
-    assert _recorded_league(notes, history, INSTALLATION, now=later) == (None, None)
-    assert {(note.state, note.detail) for note in notes} == {
-        (DatasetState.UNAVAILABLE, "the recorder has not read the league in over a day")
-    }
+    assert _recorded(notes, history, INSTALLATION, now=later).league is None
+    assert [(note.dataset, note.state) for note in notes] == [
+        (dataset, DatasetState.UNAVAILABLE) for dataset in ALL
+    ]
 
 
 def test_a_league_bound_since_the_recorder_s_last_read_is_unread(
@@ -230,27 +275,26 @@ def test_a_league_bound_since_the_recorder_s_last_read_is_unread(
     notes: list[SourceNote] = []
     rebound = Installation(season=SEASON, league_id=LEAGUE_ID + 1, team_id=1)
 
-    assert _recorded_league(notes, history, rebound, now=READ_AT) == (None, None)
+    assert _recorded(notes, history, rebound, now=READ_AT).league is None
     assert {note.detail for note in notes} == {
         "the recorder has not read the league yet"
     }
 
 
-def test_a_history_that_cannot_be_read_costs_the_turn_only_the_league(
+def test_a_history_that_cannot_be_read_costs_the_turn_only_what_it_holds(
     history: SqliteHistory,
 ) -> None:
     history.close()
     notes: list[SourceNote] = []
 
-    assert _recorded_league(notes, history, INSTALLATION, now=READ_AT) == (None, None)
+    assert _recorded(notes, history, INSTALLATION, now=READ_AT).league is None
     assert [(note.dataset, note.state) for note in notes] == [
-        ("league settings", DatasetState.UNAVAILABLE),
-        ("standings", DatasetState.UNAVAILABLE),
+        (dataset, DatasetState.UNAVAILABLE) for dataset in ALL
     ]
 
 
-def test_with_no_history_both_league_datasets_are_named_and_neither_is_shown() -> None:
+def test_with_no_history_every_dataset_it_holds_is_named_and_none_is_shown() -> None:
     notes: list[SourceNote] = []
 
-    assert _recorded_league(notes, None, INSTALLATION, now=READ_AT) == (None, None)
-    assert [note.dataset for note in notes] == ["league settings", "standings"]
+    assert _recorded(notes, None, INSTALLATION, now=READ_AT).league is None
+    assert [note.dataset for note in notes] == list(ALL)

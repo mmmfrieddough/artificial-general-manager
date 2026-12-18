@@ -966,9 +966,11 @@ outer-turn preparation
   -> insertion at the end of the system prompt, ahead of the history
 ```
 
-The league's settings, status, and standings are read from the recorder's
-history rather than refreshed during preparation, and are shown with when they
-were read once the recorder has not read them within two polls (ADR 0139).
+The league's settings, status, standings, pending items, and transactions are
+read from the recorder's history rather than refreshed during preparation, and
+are shown with when they were read once the recorder has not read them within
+two polls (ADR 0139). A write the agent makes is read back into the history as
+it lands (ADR 0142).
 
 The reference is rendered on demand during preparation for each outer agent
 turn; no process continuously rewrites a reference file initially. Local
@@ -1320,8 +1322,9 @@ question about a week that has passed are not. The logical model includes:
   NFL.com's weekly injury report and its game-day inactive list, the NFL's
   season schedule, each open-air game's weather forecast, and each play of
   every game (§3.17).
-  It is a file of its own, written only by the recorder and read by ESPN
-  Fantasy MCP, Fantasy Events, and the health collector. It belongs with the durable half and is
+  It is a file of its own, written by the recorder and by ESPN Fantasy MCP
+  as a write lands (ADR 0142), and read by ESPN Fantasy MCP, the reference
+  renderer, Fantasy Events, and the health collector. It belongs with the durable half and is
   not capped: it grows all season, about 200 MB in a season's first 67 days,
   and a cap would lose the record it exists to keep.
 - the kept runs: each team's chance of the playoffs, a bye, and the title from

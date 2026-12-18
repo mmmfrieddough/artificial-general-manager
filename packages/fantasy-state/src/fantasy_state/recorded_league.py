@@ -3,7 +3,14 @@ attempt."""
 
 from dataclasses import dataclass
 
-from espn_fantasy import League, Team, recorded_league, recorded_teams
+from espn_fantasy import (
+    League,
+    Team,
+    Transaction,
+    recorded_league,
+    recorded_teams,
+    recorded_transactions,
+)
 
 from .history import LEAGUE, Attempt, SqliteHistory
 
@@ -45,4 +52,33 @@ def teams_at(
     return recorded_teams(
         history.league_state(**where, kind="team", at=at),
         history.league_state(**where, kind="managers", at=at),
+    )
+
+
+def _kept_transactions(
+    history: SqliteHistory, *, season: int, league_id: int, kind: str, at: int
+) -> tuple[Transaction, ...]:
+    return recorded_transactions(
+        history.league_state(
+            season=season, league_id=league_id, kind=kind, at=at
+        ).values()
+    )
+
+
+def pending_at(
+    history: SqliteHistory, *, season: int, league_id: int, at: int
+) -> tuple[Transaction, ...]:
+    """What was pending for the bound team as it stood at attempt `at`: its own
+    claims and offers, and the offers made to it."""
+    return _kept_transactions(
+        history, season=season, league_id=league_id, kind="pending", at=at
+    )
+
+
+def transactions_at(
+    history: SqliteHistory, *, season: int, league_id: int, at: int
+) -> tuple[Transaction, ...]:
+    """Every transaction of the season kept by attempt `at`, oldest first."""
+    return _kept_transactions(
+        history, season=season, league_id=league_id, kind="transaction", at=at
     )

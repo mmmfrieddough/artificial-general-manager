@@ -4,11 +4,14 @@ Resolving a transaction never rewrites the record it resolves, so a record's
 own status says the stage it was created at rather than where it stands.
 """
 
+import logging
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum, auto
 from typing import Any
+
+_logger = logging.getLogger(__name__)
 
 LEAGUE_PROCESSOR_MEMBER = "NightlyLeagueUpdateTaskProcessor"
 """What ESPN's own nightly job writes where a member's SWID goes. It matches no
@@ -238,6 +241,22 @@ def _records(payloads: Any) -> tuple[Transaction, ...]:
     # would put a decline before the offer it answers.
     records.sort(key=lambda record: record.proposed_at)
     return tuple(records)
+
+
+def recorded_transactions(
+    records: Iterable[Mapping[str, Any]],
+) -> tuple[Transaction, ...]:
+    """Records as the history keeps them, each as a transaction view sent it,
+    oldest first. One that cannot be read is left out rather than failing the
+    rest: the history never changes what it kept, so it would fail every read
+    after it."""
+    parsed = []
+    for record in records:
+        try:
+            parsed.append(parse_transaction(record))
+        except (KeyError, TypeError, ValueError) as failure:
+            _logger.warning("record unread", extra={"detail": repr(failure)})
+    return tuple(sorted(parsed, key=lambda one: one.proposed_at))
 
 
 def parse_transactions(payload: Any) -> tuple[Transaction, ...]:

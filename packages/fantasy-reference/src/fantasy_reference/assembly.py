@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import Enum
+from typing import NamedTuple
 
 import httpx
 from espn_fantasy import (
@@ -32,12 +33,10 @@ from espn_fantasy import (
     read_activity_since,
     read_league_schedule,
     read_nfl_season_schedule,
-    read_pending_transactions,
     read_players,
     read_roster,
     read_rosters,
     read_season_projections,
-    read_transactions,
 )
 from espn_fantasy.games_feed import read_games_played
 from espn_fantasy.transactions import TRADE_ACCEPTED
@@ -85,9 +84,11 @@ from fantasy_state import (
     espn_participation,
     league_at,
     model_version,
+    pending_at,
     season_stages,
     season_weeks,
     teams_at,
+    transactions_at,
     under_review,
     unsupported,
 )
@@ -281,51 +282,90 @@ async def _dataset[T](
     return stored
 
 
-def _recorded_league(
+class _Recorded(NamedTuple):
+    """What the turn reads from the history, each part nothing where it could
+    not be read."""
+
+    league: League | None = None
+    teams: tuple[Team, ...] | None = None
+    pending: tuple[Transaction, ...] | None = None
+    history: tuple[Transaction, ...] | None = None
+
+
+def _window_periods(league: League) -> range:
+    """Every period the tape's window can reach, a period being a week."""
+    reach = WINDOW // timedelta(weeks=1) + 1
+    current = league.current_scoring_period
+    return range(max(league.first_scoring_period, current - reach + 1), current + 1)
+
+
+def _recorded(
     notes: list[SourceNote],
     history: SqliteHistory | None,
     installation: Installation,
     *,
     now: datetime,
-) -> tuple[League | None, tuple[Team, ...] | None]:
-    """The league's settings and standings as the recorder last kept them, with
-    a note for each one it has not read lately."""
+) -> _Recorded:
+    """The league, its standings, and its transactions as the recorder last
+    kept them, with a note for each one it has not read lately."""
+    datasets = (
+        "league settings",
+        "standings",
+        "outstanding transactions",
+        "transaction history",
+    )
 
-    def unshown(datasets: Sequence[str], detail: str) -> None:
+    def unshown(unread: Sequence[str], detail: str) -> None:
         notes.extend(
-            SourceNote(dataset, DatasetState.UNAVAILABLE, detail)
-            for dataset in datasets
+            SourceNote(dataset, DatasetState.UNAVAILABLE, detail) for dataset in unread
         )
 
-    both = ("league settings", "standings")
     if history is None:
-        unshown(both, "the recorder's history could not be opened")
-        return None, None
+        unshown(datasets, "the recorder's history could not be opened")
+        return _Recorded()
     where = {"season": installation.season, "league_id": installation.league_id}
     try:
         latest = history.latest_attempt()
         at = 0 if latest is None else latest.attempt_id
         recorded = league_at(history, **where, at=at)
     except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
-        unshown(both, f"what the recorder kept could not be read: {failure!r}")
-        return None, None
+        unshown(datasets, f"what the recorder kept could not be read: {failure!r}")
+        return _Recorded()
     if recorded is None:
-        unshown(both, "the recorder has not read the league yet")
-        return None, None
+        unshown(datasets, "the recorder has not read the league yet")
+        return _Recorded()
     read = recorded.read
     if now.timestamp() - read.finished_at > RECORDED_LIMIT:
-        unshown(both, "the recorder has not read the league in over a day")
-        return None, None
+        unshown(datasets, "the recorder has not read the league in over a day")
+        return _Recorded()
 
     shown = ["league settings"]
-    teams = None
-    try:
-        teams = teams_at(history, **where, at=at)
-    except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
-        unshown(["standings"], f"what the recorder kept could not be read: {failure!r}")
-    else:
-        shown.append("standings")
 
+    def part[T](dataset: str, rebuild: Callable[[], T]) -> T | None:
+        try:
+            rebuilt = rebuild()
+        except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
+            unshown([dataset], f"what the recorder kept could not be read: {failure!r}")
+            return None
+        shown.append(dataset)
+        return rebuilt
+
+    periods = _window_periods(recorded.league)
+    parts = _Recorded(
+        league=recorded.league,
+        teams=part("standings", lambda: teams_at(history, **where, at=at)),
+        pending=part(
+            "outstanding transactions", lambda: pending_at(history, **where, at=at)
+        ),
+        history=part(
+            "transaction history",
+            lambda: tuple(
+                record
+                for record in transactions_at(history, **where, at=at)
+                if record.scoring_period in periods
+            ),
+        ),
+    )
     if now.timestamp() - read.finished_at > RECORDED_CURRENT:
         notes.extend(
             SourceNote(
@@ -336,7 +376,7 @@ def _recorded_league(
             )
             for dataset in shown
         )
-    return recorded.league, teams
+    return parts
 
 
 async def _answered[T](
@@ -422,29 +462,6 @@ def _feed_since(history: Sequence[Transaction], run_at: datetime) -> datetime:
         if record.stage == TRADE_ACCEPTED and not record.items
     )
     return min(unnamed, default=window_start(run_at))
-
-
-async def _history(
-    http: EspnHttpClient,
-    installation: Installation,
-    *,
-    current: int | None,
-    first: int | None,
-    max_age: float,
-) -> tuple[Transaction, ...]:
-    """Every period the tape's window can reach. ESPN answers one per request,
-    and a period is a week."""
-    where = {"season": installation.season, "league_id": installation.league_id}
-    if current is None or first is None:
-        return await read_transactions(http, **where, max_age=max_age)
-    reach = WINDOW // timedelta(weeks=1) + 1
-    periods = await asyncio.gather(
-        *(
-            read_transactions(http, **where, scoring_period=period, max_age=max_age)
-            for period in range(max(first, current - reach + 1), current + 1)
-        )
-    )
-    return tuple(record for period in periods for record in period)
 
 
 def _named_players(
@@ -775,7 +792,9 @@ async def assemble(
     notes: list[SourceNote] = []
     where = {"season": installation.season, "league_id": installation.league_id}
 
-    league, teams = _recorded_league(notes, recorded, installation, now=run_at)
+    league, teams, pending, history = _recorded(
+        notes, recorded, installation, now=run_at
+    )
     nfl = await _dataset(
         notes,
         deadline,
@@ -803,31 +822,6 @@ async def assemble(
         deadline,
         "fantasy schedule",
         lambda age: read_league_schedule(http, **where, max_age=age),
-        LIVE,
-    )
-    pending = await _dataset(
-        notes,
-        deadline,
-        "outstanding transactions",
-        lambda age: read_pending_transactions(
-            http,
-            season=installation.season,
-            league_id=installation.league_id,
-            max_age=age,
-        ),
-        LIVE,
-    )
-    history = await _dataset(
-        notes,
-        deadline,
-        "transaction history",
-        lambda age: _history(
-            http,
-            installation,
-            current=None if league is None else league.current_scoring_period,
-            first=None if league is None else league.first_scoring_period,
-            max_age=age,
-        ),
         LIVE,
     )
     feed = await _dataset(

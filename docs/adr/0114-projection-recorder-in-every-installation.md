@@ -1,6 +1,6 @@
 # ADR 0114: The recorder runs in every installation, and the agent may read its history
 
-**Status:** Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117, ADR 0123, ADR 0125, ADR 0126, ADR 0127, ADR 0132, ADR 0137, and ADR 0140  
+**Status:** Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117, ADR 0123, ADR 0125, ADR 0126, ADR 0127, ADR 0132, ADR 0137, ADR 0140, and ADR 0142  
 **Date:** December 5, 2026
 
 ## Context

@@ -405,25 +405,47 @@ class SqliteHistory:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
         self._latest: dict[str, dict[tuple[Any, ...], tuple[Any, ...]]] = {}
+        self._seen: dict[str, int] = {}
+        """The last row of each table folded into `_latest`."""
 
-    def _load(self) -> None:
+    def _load(self, tables: Iterable[str]) -> None:
         """What was kept last for each key of each table's latest season, which
         a new read is compared against, since no source reads a season past.
-        Loaded on the first write, so a reader never pays for it."""
-        if self._latest:
-            return
-        latest = {}
-        for table, (key, values) in TABLES.items():
+        Loaded for a table on the first write to it, so a reader, or a writer
+        to one table, never pays for the rest."""
+        for table in tables:
+            if table in self._latest:
+                continue
+            key, values = TABLES[table]
             columns = ", ".join((*key, *values))
-            latest[table] = {
+            # Bounded by a rowid taken first, so a row written during the load
+            # is left to `_catch_up` rather than skipped.
+            seen = self._connection.execute(
+                f"SELECT COALESCE(MAX(rowid), 0) FROM {table}"
+            ).fetchone()[0]
+            self._latest[table] = {
                 row[: len(key)]: row[len(key) :]
                 for row in self._connection.execute(
                     f"SELECT {columns} FROM {table}"
-                    f" WHERE season = (SELECT MAX(season) FROM {table})"
-                    " ORDER BY attempt_id, rowid"
+                    f" WHERE season = (SELECT MAX(season) FROM {table}) AND rowid <= ?"
+                    " ORDER BY attempt_id, rowid",
+                    (seen,),
                 )
             }
-        self._latest = latest
+            self._seen[table] = seen
+
+    def _catch_up(self) -> None:
+        """Fold in what other processes kept since this one last looked, since
+        any of them may write and a read is judged against the file."""
+        for table, kept in self._latest.items():
+            key, values = TABLES[table]
+            columns = ", ".join((*key, *values))
+            for rowid, *row in self._connection.execute(
+                f"SELECT rowid, {columns} FROM {table} WHERE rowid > ? ORDER BY rowid",
+                (self._seen[table],),
+            ):
+                kept[tuple(row[: len(key)])] = tuple(row[len(key) :])
+                self._seen[table] = rowid
 
     def record_attempt(
         self,
@@ -443,20 +465,46 @@ class SqliteHistory:
         values differ from the last kept for its key, returning how many facts
         were kept. A first fact that found nothing is kept too, so a read that
         found nothing for a key is told apart from no read of it."""
-        self._load()
-        dropped = [
-            Fact(listing.table, key, (None,) * len(TABLES[listing.table][1]))
-            for listing in listed
-            for key in self._latest[listing.table]
-            if key[: len(listing.scope)] == listing.scope and key not in listing.keys
-        ]
-        changed = [
-            fact
-            for fact in (*facts, *dropped)
-            if self._latest[fact.table].get(fact.key) != fact.values
-        ]
+        facts, listed = tuple(facts), tuple(listed)
+        self._load({fact.table for fact in facts} | {one.table for one in listed})
         with self._connection:
-            self._connection.execute("BEGIN")
+            # Held from the comparison to the write, so no other process keeps
+            # a fact between the two.
+            self._connection.execute("BEGIN IMMEDIATE")
+            self._catch_up()
+            # A read begun before one already kept of the same source saw an
+            # older state, and keeping it would undo the newer one's.
+            superseded = (
+                bool(facts or listed)
+                and self._connection.execute(
+                    "SELECT 1 FROM attempts WHERE source = ? AND outcome IN ('read', 'failed')"
+                    " AND finished_at > ? AND started_at > ? AND scope IS NOT NULL LIMIT 1",
+                    (source, started_at, started_at),
+                ).fetchone()
+                is not None
+            )
+            changed = (
+                []
+                if superseded
+                else [
+                    fact
+                    for fact in (
+                        *facts,
+                        *(
+                            Fact(
+                                listing.table,
+                                key,
+                                (None,) * len(TABLES[listing.table][1]),
+                            )
+                            for listing in listed
+                            for key in self._latest[listing.table]
+                            if key[: len(listing.scope)] == listing.scope
+                            and key not in listing.keys
+                        ),
+                    )
+                    if self._latest[fact.table].get(fact.key) != fact.values
+                ]
+            )
             attempt_id = self._connection.execute(
                 "INSERT INTO attempts (source, started_at, finished_at, outcome,"
                 " failure, season, scope, entries, changed)"
@@ -481,8 +529,6 @@ class SqliteHistory:
                     f" VALUES ({', '.join('?' * len(columns))})",
                     (attempt_id, *fact.key, *fact.values),
                 )
-        for fact in changed:
-            self._latest[fact.table][fact.key] = fact.values
         return len(changed)
 
     def projection_changes(
