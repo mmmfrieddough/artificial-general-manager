@@ -113,7 +113,6 @@ from .schedule_strength import (
     schedule_strength,
 )
 from .season_odds import (
-    SEASON_ODDS_FORMULA_VERSION,
     Fixture,
     PlayoffOpponent,
     Result,
@@ -195,7 +194,6 @@ __all__ = [
     "FORMULA_VERSION",
     "NEAR_MISS",
     "SCHEDULE_FORMULA_VERSION",
-    "SEASON_ODDS_FORMULA_VERSION",
     "SURPLUS_FLOOR",
     "UNPROJECTED",
     "WIN_CHANCE_FORMULA_VERSION",

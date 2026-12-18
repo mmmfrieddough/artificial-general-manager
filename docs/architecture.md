@@ -680,7 +680,9 @@ Responsibilities:
   from the same reading.
 - the season model's stages, from the league as read to the season the engine
   plays out, so the reference's season odds and the agent's runs of the model
-  are one calculation.
+  are one calculation;
+- what the season model said about the league as it stood, run by run, under
+  the version of the model, a digest of the code it runs (ADR 0138).
 
 It does not expose model-facing schemas or choose prompt content, and the
 season model's stages call the engine for every calculation they make. SQLite is
@@ -1315,6 +1317,11 @@ question about a week that has passed are not. The logical model includes:
   Fantasy MCP, Fantasy Events, and the health collector. It belongs with the durable half and is
   not capped: it grows all season, about 200 MB in a season's first 67 days,
   and a cap would lose the record it exists to keep.
+- the kept runs: each team's chance of the playoffs, a bye, and the title from
+  each run of the season model on the league as it stood, kept where it
+  changed, with when the league was read and the model's version (ADR 0138).
+  A file of its own, written by the reference renderer and read by Fantasy
+  Tools, durable and not capped for the history's reason.
 
 Required properties:
 
@@ -1916,7 +1923,7 @@ CI store  -> provisioning secrets, application secrets, installation values
 regenerated -> ESPN credentials via Telegram, canonical cache from ESPN,
                event checkpoints via periodic reconciliation
 lost      -> USER.md, MEMORY.md, and APPROVALS.md, prior conversations,
-             the history
+             the history, the season model's kept runs
 ```
 
 Losing an approval is safe by construction: a turn with no entry covering a

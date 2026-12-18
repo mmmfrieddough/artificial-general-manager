@@ -7,6 +7,7 @@ the source integrations already share.
 import asyncio
 import logging
 import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 
 from espn_fantasy.games_feed import open_site_client
@@ -20,6 +21,7 @@ from fantasy_state import (
     UnknownSchema,
     open_activity_topics,
     open_espn_cache,
+    open_model_runs,
     open_projections,
     read_credentials,
     read_installation,
@@ -82,7 +84,7 @@ async def _assemble(installation: Installation) -> Snapshot:
     football = open_shared_client()
     site = open_site_client()
     try:
-        return await assemble(
+        snapshot = await assemble(
             http, installation, projections, football, site, activity=activity
         )
     finally:
@@ -93,6 +95,27 @@ async def _assemble(installation: Installation) -> Snapshot:
             projections.close()
         if activity is not None:
             activity.close()
+    _keep_run(installation, snapshot)
+    return snapshot
+
+
+def _keep_run(installation: Installation, snapshot: Snapshot) -> None:
+    """Keep the turn's season odds as what the model said then. A run that
+    cannot be kept costs the record that run and the turn nothing."""
+    outlook = snapshot.season
+    if outlook is None or outlook.odds is None or outlook.model is None:
+        return
+    try:
+        with closing(open_model_runs()) as runs:
+            runs.record(
+                season=installation.season,
+                league_id=installation.league_id,
+                as_of=snapshot.run_at,
+                model=outlook.model,
+                odds=outlook.odds,
+            )
+    except (OSError, UnknownSchema, sqlite3.Error) as failure:
+        _logger.warning("season odds not kept", extra={"detail": str(failure)})
 
 
 async def build() -> str:

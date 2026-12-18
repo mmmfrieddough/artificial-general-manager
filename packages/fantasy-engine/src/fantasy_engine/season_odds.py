@@ -18,8 +18,6 @@ from time import monotonic
 from .byes import bye_count
 from .win_chance import Starter, lineup_spread, projected_points
 
-SEASON_ODDS_FORMULA_VERSION = "season-odds/1"
-
 HEAD_TO_HEAD = "H2H_RECORD"
 POINTS_FOR = "TOTAL_POINTS_SCORED"
 DIVISION_RECORD = "INTRA_DIVISION_RECORD"
