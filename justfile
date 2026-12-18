@@ -298,8 +298,14 @@ _gateway kind subject:
                 "originatingTo": os.environ["AGM_OWNER_TELEGRAM_ID"],
                 "idempotencyKey": key,
             })
-            # A session command starts no turn, so nothing answers it.
+            # A session command starts no turn. The Gateway acts on it after
+            # admitting it, and a message that arrives in between is refused or
+            # dropped with the conversation it joined, so this waits for the
+            # acknowledgement the Gateway writes once the conversation is new.
             if sys.argv[1].split()[:1] in (["/new"], ["/reset"]):
+                async with asyncio.timeout(30):
+                    while not await after(socket, key):
+                        await asyncio.sleep(0.2)
                 print("(a fresh conversation)")
                 return
             # A message sent while a turn runs is answered by that turn or a later
