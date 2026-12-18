@@ -116,6 +116,9 @@ def _pro_teams(payload: Any) -> list[Mapping[str, Any]]:
 
 
 def parse_nfl_schedule_records(payload: Any) -> NflScheduleRecords:
+    # Refused where a live read would refuse it, so what is kept always
+    # rebuilds the schedule.
+    parse_nfl_season_schedule(payload)
     pro_teams = _pro_teams(payload)
     return NflScheduleRecords(
         teams={

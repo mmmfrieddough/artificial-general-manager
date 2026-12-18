@@ -3,6 +3,7 @@ failed read, or stopping, none of which anything would notice until the history
 was read."""
 
 import asyncio
+import copy
 import hashlib
 import json
 import logging
@@ -20,7 +21,8 @@ from typing import Any
 import fantasy_recorder
 import httpx
 import pytest
-from espn_fantasy import CredentialProvider, EspnCredentials
+from espn_fantasy import CredentialProvider, EspnCredentials, NflSeasonSchedule
+from espn_fantasy.nfl_games import parse_nfl_season_schedule
 from espn_fantasy.transport import (
     CACHE_SOURCE,
     EspnHttpClient,
@@ -57,6 +59,7 @@ from fantasy_state import (
     history_path,
     install_credentials,
     install_profile,
+    nfl_schedule_at,
     open_history,
     open_read_cache,
     read_credentials,
@@ -807,11 +810,27 @@ async def test_a_failed_read_is_kept_and_the_loop_goes_on(
     assert (10, WEEK, '{"53":4.0}') in rows("projections", "player_id, split, stats")
 
 
-async def test_a_schedule_that_cannot_be_read_costs_the_projections_nothing() -> None:
+def without_locking(games: dict[str, Any]) -> dict[str, Any]:
+    """A schedule whose game is missing a field the schedule's reader needs."""
+    for team in games["settings"]["proTeams"]:
+        for scheduled in team["proGamesByScoringPeriod"].values():
+            for game in scheduled:
+                del game["validForLocking"]
+    return games
+
+
+@pytest.mark.parametrize(
+    "games",
+    [{"settings": {}}, without_locking(schedule((18, 3600.0)))],
+    ids=["no clubs", "a game missing a field"],
+)
+async def test_a_schedule_that_cannot_be_read_costs_the_projections_nothing(
+    games: dict[str, Any],
+) -> None:
     espn = Espn(
         week=18,
         templates=[{"players": [player(10, stat(f"11{YEAR}18", {"53": 4.0}))]}],
-        games={"settings": {}},
+        games=games,
     )
     await run(espn)
 
@@ -850,6 +869,8 @@ async def test_the_nfl_schedule_is_kept_club_by_club_and_game_by_game() -> None:
         (NFL_CLUB, 100): {"id": 100, "abbrev": "Hom", "byeWeek": 9},
         (NFL_GAME, game["id"]): game,
     }
+    (attempt,) = attempt_ids(TEMPLATE)
+    assert kept_schedule(attempt) == parse_nfl_season_schedule(games)
 
 
 async def test_a_moved_kickoff_is_kept_again_and_a_game_no_longer_listed_as_removed() -> (
@@ -859,6 +880,7 @@ async def test_a_moved_kickoff_is_kept_again_and_a_game_no_longer_listed_as_remo
     by_week = games["settings"]["proTeams"][0]["proGamesByScoringPeriod"]
     (moved,), (dropped,) = by_week["17"], by_week["18"]
     espn = Espn(week=17, templates=[{"players": []}] * 3, games=games)
+    before = copy.deepcopy(games)
 
     def between(poll: int) -> None:
         if poll == 1:
@@ -875,6 +897,14 @@ async def test_a_moved_kickoff_is_kept_again_and_a_game_no_longer_listed_as_remo
         (second, NFL_GAME, moved["id"], 0),
         (second, NFL_GAME, dropped["id"], 1),
     ]
+    assert kept_schedule(first) == parse_nfl_season_schedule(before)
+    assert kept_schedule(second) == parse_nfl_season_schedule(games)
+    assert kept_schedule(first - 1) is None
+
+
+def kept_schedule(at: int) -> NflSeasonSchedule | None:
+    with closing(open_history(readonly=True)) as history:
+        return nfl_schedule_at(history, season=YEAR, at=at)
 
 
 async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
