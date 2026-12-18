@@ -17,8 +17,8 @@ as_agent() {
 # A configuration this user cannot read is replaced with the release's own
 # defaults, so the turn below fails at a built-in route's missing credential
 # rather than at the configuration nothing loaded. Stderr, since stdout carries
-# the summary. Started here and collected below, so it runs during the wait
-# for the gateway rather than ahead of it.
+# the summary. In the background, since the command takes seconds to start and
+# the wait below has to pass anyway.
 as_agent config validate >&2 &
 validating=$!
 
@@ -29,15 +29,16 @@ set +a
 
 # The deploy restarts the gateway as it ends, and on this host it takes half a
 # minute to come up. A turn sent before then is refused with nothing to say why.
-# Asked of the gateway's own readiness endpoint, on the release's default port,
-# which the unit leaves alone: each `openclaw` command takes seconds to start
-# here.
-tries=0
+# The gateway's startup endpoint says when, whatever state its channels are in,
+# on the release's default port, which the unit leaves alone.
+deadline=$(($(date +%s) + 300))
 until curl --fail --silent --output /dev/null --max-time 2 \
-    http://127.0.0.1:18789/readyz; do
-    tries=$((tries + 1))
-    if [ "$tries" -ge 120 ]; then
-        echo "the gateway did not come up within two minutes" >&2
+    http://127.0.0.1:18789/startupz; do
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+        # A gateway given a configuration it cannot load never comes up, and
+        # the validation's own failure is the one worth reporting.
+        wait "$validating"
+        echo "the gateway did not come up within five minutes" >&2
         exit 1
     fi
     sleep 1
