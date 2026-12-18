@@ -863,7 +863,6 @@ async def test_the_nfl_schedule_is_kept_club_by_club_and_game_by_game() -> None:
         (kind, key): json.loads(record)
         for kind, key, record in rows("nfl_schedule", "kind, id, record")
     }
-    # A game both its clubs list is kept once, and a club without its games.
     assert kept == {
         (NFL_CLUB, 6): {"id": 6, "abbrev": "Dal", "byeWeek": 10},
         (NFL_CLUB, 100): {"id": 100, "abbrev": "Hom", "byeWeek": 9},

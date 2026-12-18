@@ -128,8 +128,7 @@ def _records(payload: Any) -> NflScheduleRecords:
 
 def parse_nfl_schedule_records(payload: Any) -> NflScheduleRecords:
     records = _records(payload)
-    # Refused where the schedule cannot be built from them, so what is kept
-    # always rebuilds it.
+    # Built and discarded, so records that cannot rebuild the schedule fail here.
     recorded_nfl_schedule(records.teams.values(), records.games.values())
     return records
 
@@ -156,8 +155,6 @@ def recorded_nfl_schedule(
             kickoff=_kickoff(game),
             valid_for_locking=game["validForLocking"],
         )
-        # Keyed off the game rather than the club listing it, so a game listed
-        # under only one side still answers for both.
         scheduled[(parsed.home_team_id, parsed.scoring_period)] = parsed
         scheduled[(parsed.away_team_id, parsed.scoring_period)] = parsed
     return NflSeasonSchedule(teams=clubs, games=scheduled)

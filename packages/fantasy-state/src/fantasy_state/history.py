@@ -666,7 +666,6 @@ class SqliteHistory:
     def _records_at(
         self, table: str, scope: Mapping[str, Any], at: int
     ) -> dict[Any, Any]:
-        """The records of `table` in `scope`, each as it stood at attempt `at`."""
         where = " AND ".join(f"{column} = ?" for column in scope)
         return {
             key: json.loads(record)
