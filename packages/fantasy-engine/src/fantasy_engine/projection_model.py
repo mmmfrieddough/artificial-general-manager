@@ -817,15 +817,14 @@ def _repaired(
     season: Season,
     lines: list[tuple[int, Stats, float, float]],
     od: Stats | None,
+    cutoff: float,
     with_kicker: bool,
 ) -> Attempt | None:
-    """`lines` read whole, or failing that with the lines written ten minutes
-    or more before the latest set aside as stale, or failing that with any one
-    or two lines set aside."""
+    """`lines` read whole, or failing that with the lines written by `cutoff`
+    set aside as stale, or failing that with any one or two lines set aside."""
     row = _attempt(season, lines, od, with_kicker)
     if row is not None:
         return row
-    cutoff = max(x[2] for x in lines) - 600
     fresh = [x for x in lines if x[2] > cutoff]
     if len(fresh) < len(lines):
         row = _attempt(season, fresh, od, with_kicker)
@@ -866,19 +865,20 @@ def clean_rows(
         opp_entry = cw[(o, w)]["dst"] if (o, w) in cw else None
         od = opp_entry[0] if opp_entry else None
         lines = r["lines"]
-        row = _repaired(season, lines, od, True) or _repaired(season, lines, od, False)
-        if row is not None:
-            cutoff = max(x[2] for x in lines) - 600
-            kept_players = {p for p, st, pts in row["lines"]}
-            for p, st, seen, pts in lines:
-                if pos(p) in (1, 2, 3, 4, 5) and p not in kept_players:
-                    if seen > cutoff:
-                        nfresh += 1
-                    else:
-                        nstale += 1
+        cutoff = max(x[2] for x in lines) - 600
+        row = _repaired(season, lines, od, cutoff, True) or _repaired(
+            season, lines, od, cutoff, False
+        )
         if row is None:
             bad.append((c, w))
             continue
+        kept_players = {p for p, st, pts in row["lines"]}
+        for p, st, seen, pts in lines:
+            if pos(p) in (1, 2, 3, 4, 5) and p not in kept_players:
+                if seen > cutoff:
+                    nfresh += 1
+                else:
+                    nstale += 1
         own = r["dst"]
         row = cast(Row, row)  # completed by the assignments below
         row.update(

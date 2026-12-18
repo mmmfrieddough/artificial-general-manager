@@ -96,7 +96,7 @@ def test_a_week_the_strict_check_can_repair_keeps_its_kicker() -> None:
     # A kicker ESPN has since replaced, whose line was written before the rest.
     replaced = 9001
     season.positions[replaced] = K
-    for key, (points, club, stats, _) in list(state.items()):
+    for key, (points, club, stats, _) in state.items():
         if key[1] == week and club == 1:
             state[key] = (points, club, stats, 1000.0)
     state[(replaced, week)] = state[(player(1, KICKER), week)][:3] + (0.0,)
