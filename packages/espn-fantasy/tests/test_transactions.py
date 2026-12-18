@@ -124,8 +124,6 @@ def test_an_acceptance_record_carrying_no_status_parses() -> None:
 
 
 def test_a_drop_riding_in_a_trade_leaves_for_the_pool() -> None:
-    # ESPN names -1 as the destination of a drop in a trade, where a drop on
-    # its own names the pool, and both leave the player on no team.
     (trade,) = parse_transactions(
         {
             "transactions": [

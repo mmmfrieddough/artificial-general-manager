@@ -285,9 +285,8 @@ async def submit_trade_answer(
 ) -> TradeWrite:
     """Answer an outstanding offer once, and name what happened to it.
 
-    Only an acceptance's drops are planned, against this team's roster read
-    fresh, so a dry run reports them and otherwise has nothing beyond not
-    having sent. Whether the offer is still outstanding is settled by ESPN's
+    Any drops are planned against this team's roster, read fresh, so a dry
+    run reports them and otherwise has nothing beyond not having sent. Whether the offer is still outstanding is settled by ESPN's
     refusal rather than by a read taken here.
     """
     if mode == "disabled":
