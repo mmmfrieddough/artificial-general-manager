@@ -53,10 +53,11 @@ def coming_lines(
     """The lines once ESPN has taken in `week`'s games, from its lines at `now`,
     or before a pass not yet settled then, and the history before, or nothing
     where those lines do not read back into the model. Where fewer than
-    `LATER_WEEKS` weeks follow the played one, no lines are read, so a club's
-    steps are all still to come until ESPN takes its game in, and unknown after.
+    `LATER_WEEKS` weeks follow the played one, nothing is inverted: each pass
+    is read from the lines themselves, and there are no lines to give.
     `state_at` gives every weekly line live at a time, and `kept` holds what
-    `steps` read of each earlier moment of each played week between calls."""
+    `steps` inverted at each earlier moment of each played week, between
+    calls."""
     weeks = list(range(week + 1, season.last_week + 1))
     read = readable(season, week)
 
@@ -78,7 +79,14 @@ def coming_lines(
             )
         return kept[(week, at)]
 
-    found = steps(season, week, now, full_passes(rewrites, season), ratings_at)
+    found = steps(
+        season,
+        week,
+        now,
+        full_passes(rewrites, season),
+        ratings_at,
+        None if read else state_at,
+    )
     missing = {
         club
         for (club, w), (_, _, kickoff) in season.game.items()

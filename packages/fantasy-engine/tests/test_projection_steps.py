@@ -1,11 +1,18 @@
 """A step read as landed before it has, which the estimate would then leave
 out, or as still to come after it has, which it would apply twice."""
 
+import copy
+import functools
+from collections.abc import Callable
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
 from fantasy_engine.projection_model import (
     DST_BASE,
     Defence,
     Inputs,
     Season,
+    State,
     Team,
     Unit,
 )
@@ -17,12 +24,14 @@ from fantasy_engine.projection_steps import (
     Pass,
     full_passes,
     kickers_rerated,
+    line_verdicts,
     moved_defences,
     rerated,
     retyped,
     steps,
 )
 from fantasy_engine.projection_update import Pending
+from projection_league import QB, league, player, published, rerate
 
 KICKOFF = 1.8e9
 WEEK = 1
@@ -257,3 +266,116 @@ def test_a_gap_in_the_history_leaves_the_steps_unknown() -> None:
     taken = Pass(over + 3600.0, over + 3700.0)
     found = steps(season(), WEEK, taken.end + 600.0, [taken], lambda t: None)
     assert found.pending[1] is None
+
+
+def moved(*changes: Callable[[Inputs], None]) -> tuple[Season, list[State]]:
+    """The synthetic league's lines, then the same once each change in turn
+    has moved its inputs further."""
+    league_season, inputs = league()
+    states = [published(league_season, inputs)]
+    for change in changes:
+        inputs = copy.deepcopy(inputs)
+        change(inputs)
+        states.append(published(league_season, inputs))
+    return league_season, states
+
+
+def apart(*changes: Callable[[Inputs], None]) -> tuple[Season, list[State]]:
+    """The synthetic league's lines, then the same once each change alone has
+    moved its inputs."""
+    league_season, (base,) = moved()
+    return league_season, [base] + [moved(change)[1][1] for change in changes]
+
+
+def write_defences(inputs: Inputs) -> None:
+    for club in range(1, 5):
+        inputs["defs"][club]["D"] += 0.1
+
+
+def rescale_defences(inputs: Inputs) -> None:
+    for defence in inputs["defs"].values():
+        defence["D"] = 1.01 * defence["D"] + 0.02
+
+
+def type_a_level(inputs: Inputs) -> None:
+    unit = inputs["units"][(7, player(7, QB))]
+    level = unit["a"]
+    assert level is not None
+    unit["a"] = level + 0.1
+
+
+def test_the_lines_show_a_rerating_of_every_defence_and_every_kicker() -> None:
+    league_season, (base, all_moved, few_moved) = apart(
+        rerate, functools.partial(rerate, clubs=range(1, 3))
+    )
+    every = line_verdicts(league_season, base, all_moved, [5, 6], ())
+    few = line_verdicts(league_season, base, few_moved, [5, 6], ())
+    assert (every.rerated, every.kickers_rerated) == (True, True)
+    assert (few.rerated, few.kickers_rerated) == (False, False)
+    assert not every.reviewed and not every.retyped
+
+
+def test_the_lines_show_the_review_in_defences_moved_off_the_rescaling() -> None:
+    league_season, (base, written, rescaled) = apart(write_defences, rescale_defences)
+    assert line_verdicts(league_season, base, written, [5, 6], ()).reviewed
+    assert not line_verdicts(league_season, base, rescaled, [5, 6], ()).reviewed
+    # One week shows a review only in how many clubs moved, and four is few.
+    assert not line_verdicts(league_season, base, written, [6], ()).reviewed
+
+
+def test_a_level_typed_afresh_reads_as_no_review() -> None:
+    league_season, (base, typed) = apart(type_a_level)
+    for weeks in ([5, 6], [6]):
+        assert not line_verdicts(league_season, base, typed, weeks, ()).reviewed
+
+
+def test_each_step_lands_with_the_pass_that_carries_it_read_from_the_lines() -> None:
+    league_season, (base, rated, reviewed) = moved(rerate, write_defences)
+    over = league_season.game[(1, 4)][2] + OVER
+    intake = Pass(over + 3600.0, over + 3700.0)
+    rating = Pass(over + 7200.0, over + 7300.0)
+    review = Pass(over + 10800.0, over + 10900.0)
+
+    def lines_at(t: float) -> State:
+        return base if t < rating.end else rated if t < review.end else reviewed
+
+    def at(now: float) -> Pending | None:
+        passes = [intake, rating, review]
+        found = steps(league_season, 4, now, passes, lambda t: None, lines_at)
+        return found.pending[1]
+
+    assert at(rating.start) == Pending(False, True, True, True)
+    assert at(review.start) == Pending(False, False, True, True)
+    assert at(review.end + 600.0) == Pending(False, False, False, False)
+
+
+def test_the_typed_steps_land_after_a_weeks_monday_night_game() -> None:
+    eastern = ZoneInfo("America/New_York")
+
+    def pending(monday_night: bool) -> list[Pending | None]:
+        league_season, (base,) = moved()
+        kickoff = league_season.game[(1, 5)][2]
+        last = kickoff
+        if monday_night:
+            day = datetime.fromtimestamp(kickoff, eastern).date()
+            monday = day + timedelta(days=(7 - day.weekday()) % 7 or 7)
+            last = datetime.combine(monday, time(20, 15), eastern).timestamp()
+            for club in (7, 8):
+                opponent, side, _ = league_season.game[(club, 5)]
+                league_season.game[(club, 5)] = (opponent, side, last)
+            league_season.kickoffs[5] = (kickoff, last)
+        intake = Pass(kickoff + OVER + 3600.0, kickoff + OVER + 3700.0)
+        after_last = Pass(last + OVER + 3600.0, last + OVER + 3700.0)
+        found = []
+        for passes in ([intake], [intake, after_last])[: 2 if monday_night else 1]:
+            now = passes[-1].end + 600.0
+            at = steps(league_season, 5, now, passes, lambda t: None, lambda t: base)
+            found.append(at.pending[1])
+        return found
+
+    # No review shows in the lines, as one week cannot always show one.
+    assert pending(monday_night=True) == [
+        Pending(False, True, True, True),
+        Pending(False, True, False, False),
+    ]
+    assert pending(monday_night=False) == [Pending(False, True, True, True)]

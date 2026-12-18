@@ -578,6 +578,27 @@ that moves them, as well as at an earlier full pass seen typing one afresh, so
 that a level typed before the review is not expected again. Week 14's review
 came with Monday night's game on Tuesday, December 15, at 9:39 AM EST.
 
+**Derived, December 16.** Three later weeks do not pin the TD form down. The
+history's lines two days after each of weeks 5 to 13, inverted from weeks 16 to
+18 alone (no byes), gave multipliers from -4.04e+06 to 3.64e+06 at 7 of 9
+moments, each still reproducing every line; weeks 15 to 18 alone matched every
+later week to 1e-8 at all 9. With fewer than four later weeks the reading of
+the history therefore inverts nothing and reads each pass from the lines of the
+first one or two of them: a re-rating where carriers' yards per carry move
+against 8 or more defences, a kicker re-rating where 8 or more kickers' make
+rate from 40 to 49 yards moves, and the review where the difference between an
+idle club's two later weeks moves off the common rescaling for at least 3 and
+30% of the idle clubs listing one passer in both, or, from one week, where 12 or
+more idle clubs' touchdowns move off the common change. So few weeks cannot show
+a review merged into the pass that takes in most of the week's games, so the
+typed steps also land at the first full pass after a week's Monday-night game,
+by which every step had landed in weeks 5 to 12. Replayed over weeks 5 to 12
+with the season cut three, two, and one weeks after each played week, against
+the reading from every later week at 202 moments, a club's projections read
+stale or fresh alike at 3,020 of 3,020 club-moments with three or two later
+weeks and 2,708 with one, never fresh early; the 312 others stay stale until
+that pass.
+
 ## 10. The backup promotion rebuilt on the model
 
 **Method.** `espn-backup-promotion.md` estimates, with fitted points

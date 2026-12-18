@@ -14,11 +14,26 @@ in. Most full passes re-rate every kicker's skill against the league's kicks,
 and the history shows which did.
 """
 
-from collections.abc import Callable, Iterable
+import math
+import statistics
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TypedDict
+from zoneinfo import ZoneInfo
 
-from .projection_model import DST, Defence, K, Kicker, Season, Unit
+from .projection_model import (
+    DST,
+    HOME,
+    Defence,
+    K,
+    Kicker,
+    Row,
+    Season,
+    State,
+    Unit,
+    clean_rows,
+)
 from .projection_update import Pending
 
 GAP = 600.0
@@ -181,22 +196,235 @@ def moved_defences(before: Ratings, after: Ratings) -> set[int]:
     }
 
 
+@dataclass(frozen=True, slots=True)
+class Verdicts:
+    """What a full pass did, read across it."""
+
+    rerated: bool
+    """It re-rated the defences' yardage numbers."""
+
+    kickers_rerated: bool
+    """It re-rated the kickers' skill."""
+
+    reviewed: bool
+    """It moved defences' touchdown numbers off their common rescaling: the
+    week's review."""
+
+    retyped: bool
+    """It typed a club level afresh for a club it did not take in."""
+
+
+NOMINAL_M = 1.1
+"""A drive multiplier, where only its size matters: the home term moves a
+club's difference between two weeks by the rescaling times its multiplier."""
+
+M_SPREAD = 0.35
+"""How far a club's drive multiplier sits from `NOMINAL_M` at most."""
+
+SCALE_SPREAD = 0.005
+"""How far one pass rescales the defences' touchdown numbers at most, for
+when the lines do not show it."""
+
+SHIFT_TOL = 0.03
+"""The least change in a club's touchdowns, off the change most clubs share,
+that ESPN typed rather than what a rescaling leaves."""
+
+REVIEW_SHARE = 0.3
+REVIEW_LEAST = 3
+"""The share of idle clubs, and the fewest, whose two weeks the review moves
+apart: it writes the numbers of many defences, and each such write reaches
+the clubs facing it."""
+
+ONE_WEEK_REVIEW = 12
+"""The fewest idle clubs whose one week moves off the common change at a
+review: a review that types club levels alone moves far fewer."""
+
+REVIEW_ZONE = ZoneInfo("America/New_York")
+"""Where the day ESPN reviews the week's lines, its Monday, is told."""
+
+
+def line_verdicts(
+    season: Season,
+    before: State,
+    after: State,
+    weeks: Sequence[int],
+    taken: Collection[int],
+) -> Verdicts:
+    """What a pass did, read from the lines of one or two later weeks just
+    before and after it, `taken` the clubs it took in. A fit from so few weeks
+    leaves constants free that move between reads, so nothing here is fitted:
+    each statistic compares a line with itself, or a club's two weeks with
+    each other. A level typed afresh is not read."""
+    rows_before, *_ = clean_rows(season, before, weeks)
+    rows_after, *_ = clean_rows(season, after, weeks)
+    idle = _idle(rows_before, rows_after, set(taken))
+    return Verdicts(
+        rerated=len(_carriers_moved(season, before, after)) >= MOVED,
+        kickers_rerated=len(_kickers_moved(season, before, after)) >= MOVED,
+        reviewed=_two_weeks(idle, weeks) if len(weeks) == 2 else _one_week(idle),
+        retyped=False,
+    )
+
+
+def _carriers_moved(season: Season, before: State, after: State) -> set[int]:
+    """Defences faced by a carrier whose yards per carry moved: his own number
+    and the defence's are its only terms, and both move only at a rate
+    pass."""
+
+    def per_carry(state: State) -> dict[tuple[int, int], tuple[int, float]]:
+        return {
+            (player, w): (club, stats[24] / stats[23])
+            for (player, w), (_, club, stats, _) in state.items()
+            if player > 0 and season.pos(player) != K and club and stats.get(23, 0) > 0
+        }
+
+    then, now = per_carry(before), per_carry(after)
+    return {
+        season.game[(now[key][0], key[1])][0]
+        for key in then.keys() & now.keys()
+        if abs(now[key][1] - then[key][1]) > 1e-6
+        and (now[key][0], key[1]) in season.game
+    }
+
+
+def _kickers_moved(season: Season, before: State, after: State) -> set[int]:
+    """Kickers whose skill moved, read off one line: his make rate from 40 to
+    49 yards is his skill less a fixed drop."""
+
+    def skill(state: State) -> dict[tuple[int, int], float]:
+        return {
+            (player, w): stats[77] / stats[78]
+            for (player, w), (_, _, stats, _) in state.items()
+            if season.pos(player) == K and stats.get(78, 0) > 0
+        }
+
+    then, now = skill(before), skill(after)
+    return {
+        key[0] for key in then.keys() & now.keys() if abs(now[key] - then[key]) > 1e-6
+    }
+
+
+def _idle(
+    before: Mapping[tuple[int, int], Row],
+    after: Mapping[tuple[int, int], Row],
+    taken: set[int],
+) -> dict[int, dict[int, tuple[Row, Row]]]:
+    """By club the pass did not take in, then week, its rows before and after
+    the pass, where one passer is listed in both: a club's level and
+    multiplier hold across such a pass unless it is reviewed."""
+    idle: dict[int, dict[int, tuple[Row, Row]]] = {}
+    for (club, w), row in before.items():
+        later = after.get((club, w))
+        if club not in taken and later is not None and later["qb"] == row["qb"]:
+            idle.setdefault(club, {})[w] = (row, later)
+    return idle
+
+
+def _two_weeks(
+    idle: Mapping[int, Mapping[int, tuple[Row, Row]]], weeks: Sequence[int]
+) -> bool:
+    """Whether the review moved defences' numbers, from how the difference
+    between each idle club's two weeks moved. A club's two weeks face two
+    defences, so a write to either moves their difference, while a rescaling
+    moves every difference alike and a level typed afresh moves none."""
+    first, second = weeks
+    # Each club's difference between its weeks before and after the pass, and
+    # the difference of its venues.
+    moves: list[tuple[float, float, int]] = []
+    for by_week in idle.values():
+        if first in by_week and second in by_week:
+            (r1, a1), (r2, a2) = by_week[first], by_week[second]
+            if r1["qb"] == r2["qb"]:
+                moves.append(
+                    (r1["td"] - r2["td"], a1["td"] - a2["td"], r1["h"] - r2["h"])
+                )
+    seen, scale = _scale([(d0, d1) for d0, d1, dh in moves if dh == 0])
+    if seen < 2:
+        scale, slack = 1.0, SCALE_SPREAD
+    else:
+        slack = 0.0
+    hits = 0
+    for d0, d1, dh in moves:
+        off = d1 - scale * d0 - HOME * NOMINAL_M * dh * (1 - scale)
+        allowed = (
+            2e-6
+            + HOME * M_SPREAD * abs(dh) * abs(1 - scale)
+            + slack * (abs(d0) + HOME * (NOMINAL_M + M_SPREAD) * abs(dh))
+        )
+        hits += abs(off) > allowed
+    return hits >= max(REVIEW_LEAST, REVIEW_SHARE * len(moves))
+
+
+def _one_week(idle: Mapping[int, Mapping[int, tuple[Row, Row]]]) -> bool:
+    """The same from one week, where a defence's write and a club's level
+    typed afresh both move the club's touchdowns off the common change, so a
+    review shows only in how many clubs moved."""
+    changes = [
+        later["td"] - row["td"]
+        for by_week in idle.values()
+        for row, later in by_week.values()
+    ]
+    common = _common(changes)
+    moved = (
+        changes
+        if common is None
+        else [v for v in changes if abs(v - common) > SHIFT_TOL]
+    )
+    return len(moved) >= ONE_WEEK_REVIEW
+
+
+def _scale(pairs: list[tuple[float, float]]) -> tuple[int, float]:
+    """The factor most same-venue clubs' week differences share across a pass,
+    which is the defences' common rescaling, with how many share it."""
+    best = (0, 1.0)
+    for s in [1.0] + [d1 / d0 for d0, d1 in pairs if abs(d0) > 0.05]:
+        n = sum(abs(d1 - s * d0) < 2e-6 for d0, d1 in pairs)
+        if n > best[0] or (n == best[0] and abs(s - 1) < abs(best[1] - 1)):
+            best = (n, s)
+    return best
+
+
+def _common(changes: list[float]) -> float | None:
+    """The change most clubs share: zero where two or more are exactly
+    unchanged, else the middle of the largest crowd, or nothing where no two
+    agree."""
+    if sum(abs(v) < 1e-6 for v in changes) >= 2:
+        return 0.0
+    best: tuple[int, float | None] = (1, None)
+    for v in changes:
+        near = [x for x in changes if abs(x - v) < SHIFT_TOL / 3]
+        if len(near) > best[0]:
+            best = (len(near), statistics.median(near))
+    return best[1]
+
+
 def steps(
     season: Season,
     week: int,
     now: float,
     passes: list[Pass],
     inputs_at: Callable[[float], Ratings | None],
+    lines_at: Callable[[float], State | None] | None = None,
 ) -> Steps:
     """The steps still to come for each club whose game in `week` is over by
     `now`. `inputs_at` inverts the lines live at a time, or gives nothing
-    where the history cannot."""
+    where the history cannot. Given `lines_at`, which gives the lines
+    themselves, each pass is read from those instead, as `line_verdicts`
+    does. Read that way, the lines cannot show a review merged into the pass
+    that takes in most of the week's games, so with `lines_at` the typed steps
+    also land at the first full pass after a week's Monday-night game, by
+    which ESPN has reviewed the week."""
     over = {
         club: kickoff + OVER
         for (club, w), (_, _, kickoff) in season.game.items()
         if w == week and kickoff + OVER <= now
     }
     done = [p for p in passes if p.end + SETTLED <= now]
+    since = [p for p in done if p.start >= min(over.values(), default=math.inf)]
+    intake = {
+        club: next((p for p in since if p.start >= end), None)
+        for club, end in over.items()
+    }
     states: dict[Pass, tuple[Ratings | None, Ratings | None]] = {}
 
     def around(p: Pass) -> tuple[Ratings | None, Ratings | None]:
@@ -204,15 +432,42 @@ def steps(
             states[p] = (inputs_at(p.start - BEFORE), inputs_at(p.end + SETTLED))
         return states[p]
 
-    def last_moving(moved: Callable[[Ratings, Ratings], bool]) -> Pass | None:
+    later = list(range(week + 1, season.last_week + 1))[:2]
+    cache: dict[Pass, Verdicts | None] = {}
+
+    def verdicts(p: Pass) -> Verdicts | None:
+        if p not in cache:
+            taken = {c for c, q in intake.items() if q == p}
+            if lines_at is not None:
+                old, new = lines_at(p.start - BEFORE), lines_at(p.end + SETTLED)
+                cache[p] = (
+                    None
+                    if old is None or new is None
+                    else line_verdicts(season, old, new, later, taken)
+                )
+            else:
+                before, after = around(p)
+                cache[p] = (
+                    None
+                    if before is None or after is None
+                    else Verdicts(
+                        rerated=rerated(before, after),
+                        kickers_rerated=kickers_rerated(before, after),
+                        reviewed=len(moved_defences(before, after)) >= MOVED,
+                        retyped=retyped(before, after, taken),
+                    )
+                )
+        return cache[p]
+
+    def last_moving(moved: Callable[[Verdicts], bool]) -> Pass | None:
         for p in reversed(done):
-            before, after = around(p)
-            if before is not None and after is not None and moved(before, after):
+            found = verdicts(p)
+            if found is not None and moved(found):
                 return p
         return None
 
-    last_rerating = last_moving(rerated)
-    last_kicker_rerating = last_moving(kickers_rerated)
+    last_rerating = last_moving(lambda v: v.rerated)
+    last_kicker_rerating = last_moving(lambda v: v.kickers_rerated)
     held: frozenset[int] = frozenset()
     if last_rerating is not None:
         before, after = around(last_rerating)
@@ -226,23 +481,16 @@ def steps(
             )
     pending: dict[int, Pending | None] = {}
     if over:
-        since = [p for p in done if p.start >= min(over.values())]
-        intake = {
-            club: next((p for p in since if p.start >= end), None)
-            for club, end in over.items()
-        }
-        reviews, defence_reviews, rates = [], [], []
-        for p in since:
-            before, after = around(p)
-            if before is None or after is None:
-                continue
-            if rerated(before, after):
-                rates.append(p)
-            if retyped(before, after, {c for c, q in intake.items() if q == p}):
-                reviews.append(p)
-            if len(moved_defences(before, after)) >= MOVED:
-                defence_reviews.append(p)
-        unread = any(None in around(p) for p in since)
+        found = {p: verdicts(p) for p in since}
+        unread = None in found.values()
+        read = [(p, v) for p, v in found.items() if v is not None]
+        rates = [p for p, v in read if v.rerated]
+        reviewed = any(v.reviewed for _, v in read)
+        retyped_afresh = any(v.retyped for _, v in read)
+        last = season.kickoffs[week][1]
+        monday = datetime.fromtimestamp(last, REVIEW_ZONE).weekday() == 0
+        if lines_at is not None and monday:
+            reviewed = reviewed or any(p.start >= last + OVER for p in since)
         for club, first in intake.items():
             if first is None:
                 pending[club] = Pending(
@@ -254,8 +502,8 @@ def steps(
                 pending[club] = Pending(
                     shares=False,
                     rates=not any(p.start >= first.start for p in rates),
-                    typed_level=not (reviews or defence_reviews),
-                    typed_defence=not defence_reviews,
+                    typed_level=not (retyped_afresh or reviewed),
+                    typed_defence=not reviewed,
                 )
     return Steps(
         at=min([now, *(p.start - BEFORE for p in passes if p not in done)]),

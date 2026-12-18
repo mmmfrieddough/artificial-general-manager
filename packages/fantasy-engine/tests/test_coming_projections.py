@@ -8,7 +8,15 @@ from fantasy_engine.coming_projections import Coming, coming_lines
 from fantasy_engine.projection_model import DST_BASE, K, Season, State
 from fantasy_engine.projection_steps import FULL, OVER, Change, Ratings
 from fantasy_engine.projection_update import Game, Pending
-from projection_league import CLUBS, RB1, league, player, published, schedule
+from projection_league import (
+    CLUBS,
+    RB1,
+    league,
+    player,
+    published,
+    rerate,
+    schedule,
+)
 
 WEEK = 2
 
@@ -118,8 +126,7 @@ def test_every_week_after_the_played_one_comes_back_moved_by_its_games() -> None
 def test_a_pass_not_yet_settled_is_predicted_from_the_lines_before_it() -> None:
     season, inputs = league()
     rerated = copy.deepcopy(inputs)
-    for defence in rerated["defs"].values():
-        defence["dR"] += 0.05
+    rerate(rerated)
     before, after = published(season, inputs), published(season, rerated)
     games = played_games(season)
     now = moment(season)
@@ -141,26 +148,31 @@ def test_a_pass_not_yet_settled_is_predicted_from_the_lines_before_it() -> None:
     assert found.lines == unwritten.lines
 
 
-def test_three_later_weeks_give_the_steps_by_their_timing_and_no_lines() -> None:
+def test_three_later_weeks_read_each_pass_from_the_lines_and_give_none() -> None:
     season, inputs = league()
     played = 3
     games = played_games(season, played)
-    asked: list[float] = []
+    rerated = copy.deepcopy(inputs)
+    rerate(rerated)
+    base, after = published(season, inputs), published(season, rerated)
+    over = moment(season, played) - 3600.0
+    intake = full_pass(season, played + 1, over + 60.0)
+    rating = full_pass(season, played + 1, over + 1800.0)
 
     def state_at(at: float) -> State:
-        asked.append(at)
-        return published(season, inputs)
+        return after if at >= over + 1800.0 else base
 
-    before = coming(season, state_at, games, {}, played=played)
-    # Taken in by a pass that cannot be read: never landed, only unknown.
-    intake = full_pass(season, played + 1, moment(season, played) - 300.0)
-    after = coming(season, state_at, games, {}, intake, played=played)
+    found = [
+        coming(season, state_at, games, {}, rewrites, played=played)
+        for rewrites in ([], intake, intake + rating)
+    ]
 
-    assert before is not None and after is not None
-    assert before.pending == {club: Pending(True, True, True, True) for club in CLUBS}
-    assert after.pending == dict.fromkeys(CLUBS)
-    assert before.lines == after.lines == {}
-    assert asked == []
+    assert [None if c is None else c.pending[1] for c in found] == [
+        Pending(True, True, True, True),
+        Pending(False, True, True, True),
+        Pending(False, False, True, True),
+    ]
+    assert all(c is not None and c.lines == {} for c in found)
 
 
 def test_a_club_missing_a_game_has_no_steps() -> None:

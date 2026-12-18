@@ -252,8 +252,8 @@ async def coming_projections(
     """What ESPN can be expected to publish once it has taken in every game
     over by `now`, the time of the history's latest read, or nothing before
     any game of the season is over or where its lines do not read back into
-    the model. Too near the season's end to read its lines, it holds only the
-    steps still to come."""
+    the model. Too near the season's end to read the model's inputs back from
+    its lines, it holds only the steps still to come."""
     ended = over(nfl, now)
     if not ended:
         return None
