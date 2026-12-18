@@ -628,6 +628,29 @@ unit seen in that one week takes its receivers' yards bases from the read
 before, which a club whose passer changed since, or whose lines were not clean
 at the link before, does not have. Club freshness agreed as before.
 
+**Derived, December 17.** The history's reading holds a club's week to one
+passer, receivers summing to him in catches, yards and touchdowns, one kicker,
+and the facing D/ST's yards allowed, and a week that fails, even with a stale
+line or two set aside, is read for nobody. Read once an hour through each update
+window of played weeks 5 to 14, 2.9% of the next two weeks' club-weeks were set
+aside at a time, 70 in all: 48% of those hours for no kicker line or two, 33% for
+receivers' catches 1% to 11% short of the passer's completions, 12% for
+receivers' touchdowns off the passer's by at most 0.03%, all in weeks 13 and 14,
+and 7% for no passer line or two. The touchdown cases are ESPN rewriting some of
+a club's lines between full passes and not the rest: at 3:31 PM on December 13,
+during the Lions' week-14 game, it rewrote four receivers' week-15 lines and not
+the passer's, leaving their touchdowns 0.000047 apart until its 9:15 PM pass. A
+week with no single kicker line that no repair reads is now read for everyone but
+its kicker, the share of scores followed by a 2-point try taken from the passer's
+2-point conversions (stat 19 is 0.3243 × tries) in place of the kicker's
+extra-point tries, which leaves 1.5% set aside. Replayed every six hours over the
+same weeks against ESPN's settled lines, the recovered lines rebuild ESPN's own
+where nothing is owed, and for stale skill players whose line then moved a point
+or more the estimate pointed the right way 81% of the time, missing by 1.51 points
+against 1.89 for the stale line, though over every stale skill line it missed by
+0.98 against 0.88. Read the same way, the touchdown cases' estimates tracked
+nothing ESPN then did (correlation 0.06), so those weeks stay set aside.
+
 ## 10. The backup promotion rebuilt on the model
 
 **Method.** `espn-backup-promotion.md` estimates, with fitted points
