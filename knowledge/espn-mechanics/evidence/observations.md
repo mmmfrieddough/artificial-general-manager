@@ -899,3 +899,19 @@ test league with no playoff tie rule set, both semifinals ended 0 to 0. The
 nightly run gave each to the higher seed, which was also the home team, writing
 the winner as `HOME`, and drew the final and the third-place game from that
 (SCHD-C19).
+
+---
+
+## O-43: The undroppable list changes in season
+
+**Related claims:** `WAIV-C18`, `WAIV-C44` · **Source:**
+SRC-OBS-UNDROPPABLE-20261218
+
+`docs/research/espn-read-capability-matrix.md` §11.23 carries the reads. ESPN
+marked 18 players undroppable in a preseason test league on September 26,
+2026, and 12 on December 8 and again on December 17, the same 12 in a test
+league and in the template. One player had been added since September and
+seven removed. ESPN's article says only that players are put on the list
+before the season (WAIV-C18), so the changes are observed rather than
+documented. Past seasons' template reads carried between 8 and 19 players
+each (WAIV-C44).

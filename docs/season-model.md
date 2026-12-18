@@ -331,8 +331,9 @@ across the league as projections move.
 - Player data and league data are recorded directly, not rebuilt from
   transactions. Player data (every future week's projected stat lines, season
   and rest-of-season projections, injury status, NFL team, position and
-  eligible slots, when ESPN last had news on him, ESPN's ownership across every
-  league, and the NFL's official injury report with practice participation)
+  eligible slots, when ESPN last had news on him, whether he is on ESPN's
+  undroppable list, ESPN's ownership across every league, and the NFL's
+  official injury report with practice participation)
   needs no credentials.
   League data (rosters, each player's availability in the league, lineups,
   waiver order, offers to us, transactions, standings, schedule, settings, and

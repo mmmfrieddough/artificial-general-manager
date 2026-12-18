@@ -127,6 +127,7 @@ def player(
     *stats: dict[str, Any],
     status: str | None = "ACTIVE",
     owned: dict[str, float] | None = None,
+    droppable: bool = True,
 ) -> dict[str, Any]:
     fields: dict[str, Any] = {
         "id": player_id,
@@ -135,6 +136,7 @@ def player(
         "defaultPositionId": 2,
         "eligibleSlots": [2, 23],
         "lastNewsDate": 1796477428000,
+        "droppable": droppable,
         "stats": list(stats),
     }
     if status is not None:
@@ -819,7 +821,7 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
                         status="QUESTIONABLE",
                         owned=OWNED,
                     ),
-                    player(11, status=None),
+                    player(11, status=None, droppable=False),
                 ]
             }
         ],
@@ -844,10 +846,10 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
     assert rows(
         "players",
         "season, player_id, name, pro_team_id, position_id, eligible_slots,"
-        " injury_status, last_news_at",
+        " injury_status, last_news_at, droppable",
     ) == [
-        (YEAR, 10, "Player 10", 3, 2, "[2,23]", "QUESTIONABLE", 1796477428.0),
-        (YEAR, 11, "Player 11", 3, 2, "[2,23]", None, 1796477428.0),
+        (YEAR, 10, "Player 10", 3, 2, "[2,23]", "QUESTIONABLE", 1796477428.0, 1),
+        (YEAR, 11, "Player 11", 3, 2, "[2,23]", None, 1796477428.0, 0),
     ]
     assert rows("ownership", "season, player_id, ownership") == [
         (YEAR, 10, '{"percentChange":0.02,"percentOwned":99.6,"percentStarted":97.1}'),
