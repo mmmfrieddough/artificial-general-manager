@@ -10,10 +10,12 @@ from typing import Any
 
 import anyio
 import fantasy_tools_mcp
+import httpx
 import league_fixture
 import pytest
+from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from fantasy_engine import SeasonOdds, TeamOdds
-from fantasy_state import model_version, open_model_runs
+from fantasy_state import model_version, open_model_runs, read_credentials
 from fantasy_tools_mcp import build_server
 from league_fixture import (
     LEAGUE_ID,
@@ -649,3 +651,59 @@ def test_a_value_set_beside_as_of_is_refused_since_a_kept_run_holds_none() -> No
     )
 
     assert "`statuses` cannot be given with `as_of` or `since`" in refused
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_run_kept_for_another_team_s_change_is_left_out_of_yours() -> None:
+    keep(MONDAY, 0.5)
+    with closing(open_model_runs()) as runs:
+        runs.record(
+            season=SEASON,
+            league_id=LEAGUE_ID,
+            as_of=MONDAY + timedelta(hours=1),
+            model="a1b2c3d4e5f6",
+            odds=SeasonOdds(
+                runs=2_000,
+                seed=0,
+                teams=(
+                    TeamOdds(TEAM_ID, 0.5, 0.0, 0.25),
+                    TeamOdds(OTHER_TEAM_ID, 0.5, 0.0, 0.5),
+                ),
+            ),
+        )
+    keep(MONDAY + timedelta(hours=2), 0.75)
+
+    report = call(since=MONDAY.isoformat())
+
+    assert [datetime.fromisoformat(run["as_of"]) for run in report["kept"]] == [
+        MONDAY,
+        MONDAY + timedelta(hours=2),
+    ]
+
+
+def test_what_was_kept_answers_while_espn_does_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    league_fixture.install(tmp_path, monkeypatch)
+    keep(MONDAY, 0.5)
+
+    def refused() -> EspnHttpClient:
+        return EspnHttpClient(
+            credentials=read_credentials,
+            policy=TransportPolicy(max_attempts=1),
+            transport=httpx.MockTransport(lambda request: httpx.Response(503)),
+            telemetry=lambda record: None,
+        )
+
+    result = anyio.run(
+        build_server(refused, games_feed()).call_tool,
+        TOOL,
+        {"as_of": MONDAY.isoformat()},
+    )
+
+    assert isinstance(result, CallToolResult) and not result.is_error, result.content
+    teams = result.structured_content["teams"]
+    assert [(row["team_id"], row["name"]) for row in teams] == [
+        (TEAM_ID, f"team {TEAM_ID}"),
+        (OTHER_TEAM_ID, f"team {OTHER_TEAM_ID}"),
+    ]

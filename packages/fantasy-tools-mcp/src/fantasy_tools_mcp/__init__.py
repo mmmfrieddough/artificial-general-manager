@@ -4220,11 +4220,6 @@ def build_server(
         if since is not None and since > until:
             raise ValueError("`since` is later than `as_of`")
         where = {"season": installation.season, "league_id": installation.league_id}
-        teams = await read_teams(espn, **where)
-        names = {team.team_id: team.name for team in teams}
-        selected = set(team_ids or (installation.team_id,))
-        if unknown := sorted(selected - names.keys()):
-            raise ValueError(f"team {unknown[0]} is not in this league")
         kept: tuple[KeptRun, ...] = ()
         if model_runs_path().exists():
             with closing(open_model_runs(readonly=True)) as store:
@@ -4240,6 +4235,16 @@ def build_server(
                 else f"no run of the season model was kept for this league between"
                 f" {since} and {until}"
             )
+        selected = set(team_ids or (installation.team_id,))
+        if unknown := sorted(selected - {team.team_id for team in kept[-1].odds.teams}):
+            raise ValueError(f"team {unknown[0]} is not in this league")
+        try:
+            names = {
+                team.team_id: team.name for team in await read_teams(espn, **where)
+            }
+        except EspnTransportError:
+            # What was kept answers without ESPN, each team under its number.
+            names = {}
 
         def rows(
             run: KeptRun, wanted: Callable[[int], bool]
@@ -4270,6 +4275,17 @@ def build_server(
                 model=run.model,
                 as_of=run.as_of,
             )
+        series: list[KeptRunRow] = []
+        for run in kept:
+            row = KeptRunRow(
+                as_of=run.as_of,
+                model=run.model,
+                runs=run.odds.runs,
+                teams=rows(run, selected.__contains__),
+            )
+            # A run kept for another team's change shows nothing new for these.
+            if not series or replace(row, as_of=series[-1].as_of) != series[-1]:
+                series.append(row)
         report = SeasonModelReport(
             runs=None,
             seed=None,
@@ -4279,20 +4295,12 @@ def build_server(
             games=None,
             season=None,
             paths=None,
-            kept=tuple(
-                KeptRunRow(
-                    as_of=run.as_of,
-                    model=run.model,
-                    runs=run.odds.runs,
-                    teams=rows(run, selected.__contains__),
-                )
-                for run in kept
-            ),
+            kept=tuple(series),
         )
         size = len(json.dumps(asdict(report), indent=2, default=str))
         if size > MAX_RESULT_CHARACTERS:
             raise ValueError(
-                f"the {len(kept)} runs kept since then run to {size:,} characters,"
+                f"the {len(series)} runs kept since then run to {size:,} characters,"
                 f" more than the {MAX_RESULT_CHARACTERS:,} one call returns: ask"
                 " from a later time, or name fewer teams"
             )
@@ -4561,7 +4569,7 @@ def build_server(
             if set_too:
                 raise ValueError(
                     f"`{set_too[0]}` cannot be given with `as_of` or `since`: a"
-                    " kept run holds each team's chance of the playoffs, a bye"
+                    " kept run holds each team's chance of the playoffs, a bye,"
                     " and the title for the league as it stood, and nothing else"
                 )
             return await kept_runs(

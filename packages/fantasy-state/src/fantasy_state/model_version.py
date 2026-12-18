@@ -36,6 +36,10 @@ so their code stays where the repository holds it."""
 
 _ADDRESS = re.compile(r" at 0x[0-9a-f]+")
 
+_LOCALS = ("FAST", "DEREF", "CELL")
+"""What an instruction's name holds where it reads or writes a local, a
+parameter included, or a variable a closure shares."""
+
 
 @cache
 def model_version() -> str:
@@ -148,7 +152,9 @@ def _class(cls: type, parts: set[str]) -> Iterator[object]:
             )
             for field in fields(cls)
         ]
-        parts.add(f"{where} {vars(cls)['__dataclass_params__']} {shape}")
+        # A subclass left undecorated takes its parameters from its base.
+        params = getattr(cls, "__dataclass_params__", None)
+        parts.add(f"{where} {params} {shape}")
         yield from found
     yield from _annotated(cls)
 
@@ -197,22 +203,16 @@ def _compiled(code: types.CodeType, found: list[object]) -> tuple[str, set[str]]
             nested, inner = _compiled(argument, found)
             names |= inner
             steps.append(f"{instruction.opname} <{nested}>")
-        elif "FAST" in instruction.opname:
+        elif any(kind in instruction.opname for kind in _LOCALS):
             # A local's slot rather than its name.
             steps.append(f"{instruction.opname} {instruction.arg}")
         else:
             steps.append(f"{instruction.opname} {_canonical(argument, found)}")
-    arguments = (
-        code.co_argcount
-        + code.co_kwonlyargcount
-        + bool(code.co_flags & inspect.CO_VARARGS)
-        + bool(code.co_flags & inspect.CO_VARKEYWORDS)
-    )
     signature = (
+        code.co_argcount,
         code.co_posonlyargcount,
         code.co_kwonlyargcount,
         code.co_flags & ~inspect.CO_HAS_DOCSTRING,
-        code.co_varnames[:arguments],
     )
     return f"{signature} {';'.join(steps)} {code.co_exceptiontable.hex()}", names
 

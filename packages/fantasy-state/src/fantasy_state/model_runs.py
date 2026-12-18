@@ -111,19 +111,16 @@ class SqliteModelRuns:
 
     def at(self, *, season: int, league_id: int, as_of: datetime) -> KeptRun | None:
         """The run in force at `as_of`: the last kept at or before it."""
-        latest = self._connection.execute(
-            "SELECT id FROM runs WHERE season = ? AND league_id = ? AND as_of <= ?"
-            " ORDER BY as_of DESC, id DESC LIMIT 1",
-            (season, league_id, as_of.timestamp()),
-        ).fetchone()
-        if latest is None:
-            return None
-        (run,) = _runs(
+        found = _runs(
             self._connection.execute(
-                f"{_SELECTED} WHERE r.id = ? ORDER BY o.team_id", (latest[0],)
+                f"{_SELECTED} WHERE r.id = (SELECT id FROM runs"
+                "  WHERE season = ? AND league_id = ? AND as_of <= ?"
+                "  ORDER BY as_of DESC, id DESC LIMIT 1)"
+                " ORDER BY o.team_id",
+                (season, league_id, as_of.timestamp()),
             )
         )
-        return run
+        return found[0] if found else None
 
     def between(
         self, *, season: int, league_id: int, since: datetime, until: datetime

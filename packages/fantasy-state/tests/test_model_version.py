@@ -22,11 +22,12 @@ LIMIT = 3
 
 def entry(values):
     """The values, each capped, added up."""
-    return sum(capped(value) for value in values)
+    cap = LIMIT
+    return sum(capped(value, cap) for value in values)
 
 
-def capped(value):
-    return min(value, LIMIT)
+def capped(value, cap):
+    return min(value, cap)
 
 
 def unreached(value):
@@ -39,14 +40,15 @@ LIMIT = 3
 
 def entry(values: list[int]) -> int:
     # Every value counts only up to the limit.
+    ceiling = LIMIT
     return sum(
-        capped(each) for each in values
+        capped(each, ceiling) for each in values
     )
 
 
-def capped(value: int) -> int:
+def capped(value: int, bound: int) -> int:
     """No value counts past the limit."""
-    return min(value, LIMIT)
+    return min(value, bound)
 
 
 def unreached(value: int) -> int:
@@ -54,10 +56,15 @@ def unreached(value: int) -> int:
 '''
 
 HANDED = """
-class Box:
-    def __init__(self, size):
-        self.size = size
+from dataclasses import dataclass
 
+
+@dataclass
+class Sized:
+    size: int
+
+
+class Box(Sized):
     def capped(self):
         return min(self.size, 3)
 
@@ -89,9 +96,7 @@ def version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Version:
 
 
 def test_a_change_to_what_the_model_runs_changes_its_version(version: Version) -> None:
-    assert version(BASE) != version(
-        BASE.replace("min(value, LIMIT)", "max(value, LIMIT)")
-    )
+    assert version(BASE) != version(BASE.replace("min(value, cap)", "max(value, cap)"))
 
 
 def test_a_constant_the_model_reads_is_part_of_its_version(version: Version) -> None:
