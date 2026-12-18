@@ -234,6 +234,26 @@ def late_club_last_played(
     return kickoff
 
 
+def played_last_week(monkeypatch: pytest.MonkeyPatch, player_id: int) -> None:
+    """The late club's game of last week, five days ago, with a result of his."""
+    late_club_last_played(monkeypatch, weeks_back=1)
+    for entry in league_fixture.EVERY_ENTRY:
+        if entry["id"] == player_id:
+            result = {
+                "id": f"01{SEASON}{PERIOD - 1}",
+                "statSourceId": 0,
+                "statSplitTypeId": 1,
+                "seasonId": SEASON,
+                "scoringPeriodId": PERIOD - 1,
+                "externalId": "3",
+                "appliedTotal": 10.0,
+                "stats": {},
+            }
+            monkeypatch.setitem(
+                entry["player"], "stats", [*entry["player"]["stats"], result]
+            )
+
+
 def declare_inactive(club: str, *players: tuple[str, str]) -> None:
     """A club's inactive list for the week's game, as the recorder kept it."""
     listing = json.dumps(players)
@@ -292,6 +312,7 @@ def test_a_questionable_tag_reads_by_when_espn_set_it(
     monkeypatch: pytest.MonkeyPatch, tagged_after: timedelta, chance: float
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    played_last_week(monkeypatch, RUNNER)
     filed = yesterday_at(17, 36)
     reported_without_him(filed)
     tag(RUNNER, "QUESTIONABLE", filed + tagged_after)
@@ -304,6 +325,7 @@ def test_a_tag_he_carried_when_the_recorder_first_saw_him_takes_the_rate_over_ev
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    played_last_week(monkeypatch, RUNNER)
     filed = yesterday_at(17, 36)
     reported_without_him(filed)
     keep(
@@ -351,6 +373,7 @@ def test_a_tag_espn_shows_that_the_recorder_has_not_kept_dates_from_its_last_rea
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    played_last_week(monkeypatch, RUNNER)
     filed = yesterday_at(17, 36)
     reported_without_him(filed)
     # The recorder last read him untagged, that evening.
@@ -369,7 +392,19 @@ def test_a_value_the_next_read_took_back_does_not_redate_a_tag() -> None:
         ("QUESTIONABLE", thursday + 300),
     ]
 
-    assert _tag_since(statuses) == ("QUESTIONABLE", datetime.fromtimestamp(monday, UTC))
+    since = datetime.fromtimestamp(monday, UTC)
+    assert _tag_since(statuses) == ("QUESTIONABLE", since, since)
+
+
+def test_a_player_is_first_listed_when_his_unbroken_run_of_tags_began() -> None:
+    monday, friday = 1_000_000.0, 1_000_000.0 + 4 * 86400
+    statuses = [("ACTIVE", monday - 86400), ("OUT", monday), ("QUESTIONABLE", friday)]
+
+    assert _tag_since(statuses) == (
+        "QUESTIONABLE",
+        datetime.fromtimestamp(friday, UTC),
+        datetime.fromtimestamp(monday, UTC),
+    )
 
 
 @pytest.mark.usefixtures("configured")
@@ -651,6 +686,7 @@ def test_a_missed_practice_reads_by_whether_espn_tagged_him_from_his_game(
     counted: bool,
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    played_last_week(monkeypatch, RUNNER)
     filed = sunday_game(monkeypatch)
     report(RUNNER, "Did Not Participate In Practice", "Hamstring", "", filed)
     tag(RUNNER, "QUESTIONABLE", filed + tagged_after)
@@ -701,6 +737,25 @@ def test_a_thursday_games_reports_before_its_final_are_not_read(
 
     assert doubt["chance"] == pytest.approx(0.2)
     assert "did not practice" not in doubt["basis"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_thursday_games_final_report_reads_no_tag_timing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    today = datetime.now(EASTERN)
+    thursday = today + timedelta(days=(3 - today.weekday()) % 7 + 7)
+    kickoff = thursday.replace(hour=20, minute=15, second=0, microsecond=0)
+    monkeypatch.setattr(league_fixture, "AHEAD", kickoff.astimezone(UTC))
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    played_last_week(monkeypatch, RUNNER)
+    filed = kickoff.astimezone(UTC) - timedelta(days=1)
+    report(
+        RUNNER, "Did Not Participate In Practice", "Hamstring", "Questionable", filed
+    )
+    tag(RUNNER, "QUESTIONABLE", filed - timedelta(days=2))
+
+    assert doubt_of(RUNNER)["chance"] == pytest.approx(0.5)
 
 
 @pytest.mark.usefixtures("configured")

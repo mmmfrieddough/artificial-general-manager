@@ -1509,9 +1509,12 @@ class _RecordedWeek:
     last_filed: Mapping[str, datetime] = field(default_factory=dict)
     """When each club's filing as it stands was kept."""
 
-    tags: Mapping[int, tuple[str, datetime | None]] = field(default_factory=dict)
-    """Each player's latest status as kept, and when it was set, or nothing
-    where he already carried it when the recorder first saw him."""
+    tags: Mapping[int, tuple[str, datetime | None, datetime | None]] = field(
+        default_factory=dict
+    )
+    """Each player's latest status as kept, when it was set, and since when he
+    has carried any tag without a break: each nothing where it reaches back to
+    when the recorder first saw him."""
 
     last_read: datetime | None = None
     """The recorder's latest read of ESPN's tags."""
@@ -1580,9 +1583,12 @@ def _recorded_week(
     )
 
 
-def _tag_since(statuses: Sequence[tuple[str, float]]) -> tuple[str, datetime | None]:
-    """His latest status and when it was set, passing over a value the next read
-    took back, which is ESPN serving an older version for one poll."""
+def _tag_since(
+    statuses: Sequence[tuple[str, float]],
+) -> tuple[str, datetime | None, datetime | None]:
+    """His latest status, when it was set, and when he was first tagged in the
+    unbroken run of tags it ends, passing over a value the next read took back,
+    which is ESPN serving an older version for one poll."""
     runs: list[tuple[str, float]] = []
     for index, (status, at) in enumerate(statuses):
         if runs and runs[-1][0] == status:
@@ -1597,7 +1603,15 @@ def _tag_since(statuses: Sequence[tuple[str, float]]) -> tuple[str, datetime | N
             continue
         runs.append((status, at))
     status, since = runs[-1]
-    return status, None if len(runs) == 1 else datetime.fromtimestamp(since, UTC)
+    untagged = [index for index, (value, _) in enumerate(runs) if value == "ACTIVE"]
+    listed = (
+        runs[untagged[-1] + 1][1] if untagged and untagged[-1] + 1 < len(runs) else None
+    )
+    return (
+        status,
+        None if len(runs) == 1 else datetime.fromtimestamp(since, UTC),
+        None if listed is None else datetime.fromtimestamp(listed, UTC),
+    )
 
 
 def _tagged(
@@ -1606,12 +1620,11 @@ def _tagged(
     last_game: NflGame | None,
     first_filed: datetime | None,
 ) -> Tagged:
-    if set_at is None:
+    # With no last game, the timing says nothing the rates were measured on.
+    if set_at is None or last_game is None or last_game.kickoff is None:
         return Tagged.UNKNOWN
     if (
-        last_game is not None
-        and last_game.kickoff is not None
-        and set_at.astimezone(EASTERN).date()
+        set_at.astimezone(EASTERN).date()
         <= last_game.kickoff.astimezone(EASTERN).date()
     ):
         return Tagged.BY_LAST_GAME
@@ -3582,12 +3595,13 @@ def build_server(
                 return None
             held = week.tags.get(player.player_id)
             if held is None:
-                set_at = None
+                set_at = listed_since = None
             elif held[0] == status:
-                set_at = held[1]
+                _, set_at, listed_since = held
             else:
                 # Set since the recorder last read ESPN's tags.
                 set_at = week.last_read
+                listed_since = week.last_read if held[0] == "ACTIVE" else held[2]
             designation = player.injury_status
             # Once his club's final report is in, its designation stands over a
             # tag ESPN set before that filing and has not caught up with; one
@@ -3599,11 +3613,18 @@ def build_server(
                 and (set_at is None or filed is None or set_at <= filed)
             ):
                 designation = _DESIGNATED[row.designation]
+            # A Questionable reads by when ESPN first listed him, whatever tags
+            # he has carried since; an Out, by when that Out was set.
             tag = _tagged(
-                set_at,
+                listed_since if designation == "QUESTIONABLE" else set_at,
                 last_game=last,
                 first_filed=None if abbrev is None else week.first_filed.get(abbrev),
             )
+            # A Thursday game's first report comes the day after his last game,
+            # the day ESPN tags that game's injuries, so once the final report
+            # is in the day cannot say which a tag was.
+            if final and kickoff.astimezone(EASTERN).weekday() == 3:
+                tag = Tagged.UNKNOWN
             position = POSITIONS.get(player.default_position_id)
             practice = (
                 _practice_line(row)

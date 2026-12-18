@@ -291,7 +291,7 @@ def chance(
                 "practice": SAT_OUT,
                 "tagged": Tagged.FROM_PRACTICE_REPORT,
             },
-            0.42,
+            0.27,
         ),
         # A quarterback who missed his last game and is limited sits about half
         # the time, far less than one who is not practicing.

@@ -8,11 +8,12 @@ ESPN still projected, with a bye and a kicker's missed game read from the
 official reports. Where his club's midweek practice report lists him, his latest
 line there is read too, and for one who played his last game a practice line
 reads by whether ESPN tagged him from that game, before the final report and
-after it: both from the web archive's captures of NFL.com's reports and of
-ESPN's injury listings, 2016 to 2025, which also give Doubtful. The figure for
-an Out is a rough estimate, which the few such cases in 2026 did not
-contradict. A line ESPN has withdrawn is evidence of its own, read from 2026. On game day the inactive list settles it, and the fall
-in the last hours before kickoff is read from 2026.
+after it. Those come from the web archive's captures of NFL.com's reports, 2019
+to 2025, and of ESPN's injury listings, 2016 to 2024, which also give Doubtful.
+The figure for an Out is a rough estimate, which the few such cases in 2026 did
+not contradict. A line ESPN has withdrawn is evidence of its own, read from
+2026. On game day the inactive list settles it, and the fall in the last hours
+before kickoff is read from 2026.
 """
 
 from dataclasses import dataclass
@@ -139,9 +140,9 @@ _MIDWEEK_PLAYED: dict[
     (None, True): {"did_not_participate": 0.7, "limited": 0.21, "full": 0.02},
     (None, False): {"did_not_participate": 0.28, "limited": 0.05, "full": 0.02},
     (None, None): {"did_not_participate": 0.45, "limited": 0.08, "full": 0.02},
-    (Position.QB, True): {"did_not_participate": 0.8, "limited": 0.25, "full": 0.02},
-    (Position.QB, False): {"did_not_participate": 0.42, "limited": 0.25, "full": 0.02},
-    (Position.QB, None): {"did_not_participate": 0.42, "limited": 0.25, "full": 0.02},
+    (Position.QB, True): {"did_not_participate": 0.8, "limited": 0.22, "full": 0.02},
+    (Position.QB, False): {"did_not_participate": 0.27, "limited": 0.22, "full": 0.02},
+    (Position.QB, None): {"did_not_participate": 0.57, "limited": 0.22, "full": 0.02},
 }
 """A Questionable player's chance before the final report after playing his last
 game, by his latest line on his club's midweek practice reports, whether he is a
