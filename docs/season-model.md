@@ -320,4 +320,5 @@ anything it describes changes it in the same pull request.
   rules to the model's own choices and running again with the better rules is
   the general way to widen what the model can value; it comes after the work
   on the model's fidelity.
-- **The draft** comes later; nothing about it is decided.
+- **The draft** is the model's fourth stage, due before the 2027 draft. How the
+  model reaches it is not decided yet, and takes a decision record of its own.
