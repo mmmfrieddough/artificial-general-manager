@@ -81,8 +81,6 @@ def test_a_club_without_a_kicker_line_is_read_for_everyone_else() -> None:
     rebuilt = project_week(season, inverted, week)
     others = {p for p, w in state if w == week and p // 100 == 1}
     assert others and others <= rebuilt.keys()
-    # The 2-point conversions on them read the share of scores followed by a
-    # 2-point try, which the kicker's extra-point tries give otherwise.
     for p in others:
         assert rebuilt[p][0] == pytest.approx(state[(p, week)][2], rel=1e-9, abs=1e-12)
     # The facing D/ST's points allowed count the club's field goals.

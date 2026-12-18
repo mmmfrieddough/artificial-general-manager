@@ -820,8 +820,6 @@ def _repaired(
     cutoff: float,
     with_kicker: bool,
 ) -> Attempt | None:
-    """`lines` read whole, or failing that with the lines written by `cutoff`
-    set aside as stale, or failing that with any one or two lines set aside."""
     row = _attempt(season, lines, od, with_kicker)
     if row is not None:
         return row
