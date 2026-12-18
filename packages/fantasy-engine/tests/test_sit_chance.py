@@ -161,10 +161,7 @@ def chance(
             },
             0.59,
         ),
-        # Within four hours of kickoff, about half of those who will sit have
-        # left the tag or the line, and nearly everyone who will play is still
-        # on it: the odds he sits fall without crossing from held out to
-        # counted unless they were close.
+        # Within four hours of kickoff, the odds he sits fall.
         (
             "QUESTIONABLE",
             {"practice": LIMITED, "final_report": True, "kickoff_near": True},

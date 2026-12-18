@@ -52,14 +52,14 @@ QUESTIONABLE_WITHDRAWN = 0.76
 DOUBTFUL_WITHDRAWN = 0.89
 
 ACTIVE: dict[Position | None, float] = {Position.QB: 0.1, Position.K: 0.02, None: 0.01}
-"""The chance he sits once his game's inactive list is out and he is not on it:
-a quarterback left active is now and then the backup who does not play."""
+"""The highest chance he sits once his game's inactive list is out and he is not
+on it: a quarterback left active is now and then the backup who does not play."""
 
 LAST_HOURS = 0.55
-"""What the odds that a Questionable player whose line ESPN still lists sits
-are multiplied by within four hours of kickoff: by then the game-day news has
-moved about half of those who will sit off the tag or the line, and almost
-none of those who will play."""
+"""What the odds he sits are multiplied by within four hours of kickoff, for a
+Questionable player whose line ESPN still lists after his club's final report:
+by then the game-day news has moved about half of those who will sit off the
+tag or the line, and almost none of those who will play."""
 
 ILLNESS = 0.18
 """A Questionable player kept out of practice by illness after playing his last

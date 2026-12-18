@@ -37,7 +37,7 @@ club's filing, word for word."""
 
 INACTIVES = "inactives"
 """The source reading NFL.com's game-day inactive lists, with no login: each
-club's list for a game, published about ninety minutes before it kicks off."""
+club's list for a game."""
 
 WEATHER = "weather"
 """The source reading Open-Meteo's forecasts, with no login: each open-air

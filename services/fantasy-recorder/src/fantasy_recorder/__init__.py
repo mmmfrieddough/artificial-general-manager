@@ -584,8 +584,8 @@ published about ninety minutes before."""
 
 
 async def _read_inactives(clients: Clients) -> Reading:
-    """Each club's inactive list for a game still to kick off within
-    `INACTIVES_AHEAD`: each player's name and position as published."""
+    """Each club's inactive list for every week with a game still to kick off
+    within `INACTIVES_AHEAD`: each player's name and position as published."""
     season, now, ahead = await _games(clients, after=0.0, until=INACTIVES_AHEAD)
     weeks = sorted({week for week, _ in ahead.values()})
     reports = await read_current_inactives(

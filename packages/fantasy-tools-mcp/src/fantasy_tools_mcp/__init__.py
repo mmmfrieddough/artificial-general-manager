@@ -3477,9 +3477,7 @@ def build_server(
             )
             return not points or points <= 0
 
-        # Only the roster and the players nobody holds can take a seat, and of
-        # them only one tagged, who missed his last game, or whom his club has
-        # declared inactive is in doubt.
+        # Only the roster and the players nobody holds can take a seat.
         seatable: list[tuple[Player, NflGame | None, datetime, bool, bool]] = []
         for player in players.values():
             if player.player_id not in listed and player.on_team_id:
