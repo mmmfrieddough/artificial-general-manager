@@ -21,9 +21,11 @@ from .reads import PLAYERS as PLAYERS_READ
 from .reads import ROSTER as ROSTER_READ
 from .reads import ROSTERS as ROSTERS_READ
 from .reads import TRANSACTIONS as TRANSACTIONS_READ
+from .rosters import Roster
 from .transactions import (
     DROPPED,
     FREE_AGENCY,
+    OFF_ROSTERS,
     PENDING,
     ROSTER_CHANGE,
     STANDING_STATUSES,
@@ -388,13 +390,43 @@ def classify_trade_write_refusal(error: EspnStatusError) -> TradeWriteRefusal:
 
 @dataclass(frozen=True, slots=True)
 class TradeItem:
-    """One player crossing between two rosters."""
+    """One player a trade moves: across to the other roster, or off his own."""
 
     player_id: int
     from_team_id: int
     to_team_id: int
+    """`OFF_ROSTERS` for a drop."""
+
     from_lineup_slot_id: int
     """The slot he holds on the roster he leaves, read for this submission."""
+
+    action: str = TRADE_ITEM
+    """`TRADE_ITEM`, or `DROPPED` for a player his own side lets go. A drop
+    executes with the trade and only then."""
+
+
+def _held(roster: Roster) -> dict[int, int]:
+    return {entry.player.player_id: entry.lineup_slot_id for entry in roster.entries}
+
+
+def _drop_items(
+    team_id: int, held: Mapping[int, int], drops: Sequence[int]
+) -> list[TradeItem]:
+    items = []
+    for player_id in drops:
+        slot = held.get(player_id)
+        if slot is None:
+            raise ValueError(f"team {team_id} is not holding player {player_id}")
+        items.append(
+            TradeItem(
+                player_id=player_id,
+                from_team_id=team_id,
+                to_team_id=OFF_ROSTERS,
+                from_lineup_slot_id=slot,
+                action=DROPPED,
+            )
+        )
+    return items
 
 
 async def plan_trade(
@@ -406,8 +438,11 @@ async def plan_trade(
     counterparty_team_id: int,
     sends: Sequence[int],
     receives: Sequence[int],
+    drops: Sequence[int] = (),
 ) -> tuple[TradeItem, ...]:
     """What offering this exchange would move, against both rosters now.
+
+    `drops` are the proposer's own players, let go as part of the trade.
 
     Each item has to name the roster its player is leaving and the slot he
     holds there, so both rosters are read here rather than taken from the
@@ -419,8 +454,8 @@ async def plan_trade(
     """
     if team_id == counterparty_team_id:
         raise ValueError("a trade needs two teams")
-    named = [*sends, *receives]
-    if not named:
+    named = [*sends, *receives, *drops]
+    if not sends and not receives:
         raise ValueError("a trade moves at least one player")
     twice = sorted({player_id for player_id in named if named.count(player_id) > 1})
     if twice:
@@ -428,12 +463,7 @@ async def plan_trade(
     rosters = await read_rosters(
         http, season=season, league_id=league_id, max_age=BEFORE_WRITE_MAX_AGE
     )
-    held = {
-        roster.team_id: {
-            entry.player.player_id: entry.lineup_slot_id for entry in roster.entries
-        }
-        for roster in rosters
-    }
+    held = {roster.team_id: _held(roster) for roster in rosters}
     items: list[TradeItem] = []
     for owner, receiver, players in (
         (team_id, counterparty_team_id, sends),
@@ -454,7 +484,33 @@ async def plan_trade(
                     from_lineup_slot_id=slot,
                 )
             )
+    items.extend(_drop_items(team_id, held[team_id], drops))
     return tuple(items)
+
+
+async def plan_drops(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    drops: Sequence[int],
+) -> tuple[TradeItem, ...]:
+    """The drops an acceptance would carry, against this team's roster now.
+
+    Each has to name the slot its player is leaving, so the roster is read
+    fresh here.
+    """
+    if len(set(drops)) < len(drops):
+        raise ValueError(f"named twice: {sorted(set(drops))}")
+    roster = await read_roster(
+        http,
+        season=season,
+        league_id=league_id,
+        team_id=team_id,
+        max_age=BEFORE_WRITE_MAX_AGE,
+    )
+    return tuple(_drop_items(team_id, _held(roster), drops))
 
 
 def _filed(operation: str, payload: object) -> str | None:
@@ -481,6 +537,18 @@ TRADE_INVALIDATES = (PENDING_READ, TRANSACTIONS_READ, ROSTER_READ, ROSTERS_READ)
 """What any trade action may have changed. The rosters are in it because a
 player named in an outstanding trade reads as trade locked, which every one of
 these actions starts or ends."""
+
+
+def _trade_item(item: TradeItem) -> dict[str, int | str]:
+    return {
+        "playerId": item.player_id,
+        "type": item.action,
+        "fromTeamId": item.from_team_id,
+        "toTeamId": item.to_team_id,
+        "fromLineupSlotId": item.from_lineup_slot_id,
+        # ESPN ignores this for a traded player and seats him itself.
+        "toLineupSlotId": OFF_ROSTER_SLOT if item.action == DROPPED else BENCH_SLOT,
+    }
 
 
 async def propose_trade(
@@ -513,18 +581,7 @@ async def propose_trade(
                 "type": TRADE_OFFER,
                 "executionType": "EXECUTE",
                 "scoringPeriodId": scoring_period,
-                "items": [
-                    {
-                        "playerId": item.player_id,
-                        "type": TRADE_ITEM,
-                        "fromTeamId": item.from_team_id,
-                        "toTeamId": item.to_team_id,
-                        "fromLineupSlotId": item.from_lineup_slot_id,
-                        # ESPN ignores this and seats the player itself.
-                        "toLineupSlotId": BENCH_SLOT,
-                    }
-                    for item in items
-                ],
+                "items": [_trade_item(item) for item in items],
             },
             invalidates=TRADE_INVALIDATES,
         ),
@@ -551,8 +608,11 @@ async def answer_trade(
     scoring_period: int,
     member_id: str,
     transaction_id: str,
+    drops: Sequence[TradeItem] = (),
 ) -> str | None:
     """Answer an outstanding offer, and return the record ESPN filed.
+
+    `drops` ride on an acceptance, as `plan_drops` names them.
 
     The offer is named through `relatedTransactionId` rather than `id`, which
     is the field ESPN reports as null when a write sends the wrong one. Its
@@ -581,7 +641,7 @@ async def answer_trade(
                 "executionType": execution,
                 "scoringPeriodId": scoring_period,
                 "relatedTransactionId": transaction_id,
-                "items": [],
+                "items": [_trade_item(item) for item in drops],
             },
             invalidates=TRADE_INVALIDATES,
         ),

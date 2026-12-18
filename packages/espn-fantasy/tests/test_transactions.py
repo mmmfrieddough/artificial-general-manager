@@ -6,6 +6,7 @@ import httpx
 import pytest
 from conftest import SWID, FakeClock, build_client
 from espn_fantasy import (
+    FREE_AGENCY,
     read_pending_transactions,
     read_transactions,
     resolutions,
@@ -120,6 +121,27 @@ def test_an_acceptance_record_carrying_no_status_parses() -> None:
     )
 
     assert accepted.status is None
+
+
+def test_a_drop_riding_in_a_trade_leaves_for_the_pool() -> None:
+    # ESPN names -1 as the destination of a drop in a trade, where a drop on
+    # its own names the pool, and both leave the player on no team.
+    (trade,) = parse_transactions(
+        {
+            "transactions": [
+                record_body(
+                    "trade",
+                    "TRADE_ACCEPT",
+                    items=[
+                        item(1, from_team=OUR_TEAM, to_team=OTHER_TEAM),
+                        item(2, action="DROP", from_team=OUR_TEAM, to_team=-1),
+                    ],
+                )
+            ]
+        }
+    )
+
+    assert [entry.to_team_id for entry in trade.items] == [OTHER_TEAM, FREE_AGENCY]
 
 
 def test_espns_own_job_is_not_handed_back_as_a_member() -> None:

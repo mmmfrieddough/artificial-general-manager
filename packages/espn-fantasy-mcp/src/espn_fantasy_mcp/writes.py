@@ -26,6 +26,7 @@ from espn_fantasy import (
     classify_lineup_write_refusal,
     classify_trade_write_refusal,
     file_waiver_claim,
+    plan_drops,
     plan_roster_move,
     plan_slot_moves,
     plan_trade,
@@ -204,8 +205,9 @@ type TradeWriteReason = WriteMode | TradeWriteRefusal | Literal["cooling_down"]
 class TradeWrite:
     outcome: WriteOutcome
     offer: tuple[TradeItem, ...] = ()
-    """What the offer moves, planned against the rosters this submission read.
-    Empty where nothing was planned, which is every action but a proposal."""
+    """What the write moves, planned against the rosters this submission read:
+    a proposal's players and drops, or an acceptance's drops. Empty where
+    nothing was planned."""
 
     transaction_id: str | None = None
     """What ESPN filed the action under, where it accepted it and named one.
@@ -229,6 +231,7 @@ async def submit_trade_proposal(
     sends: Sequence[int],
     receives: Sequence[int],
     mode: WriteMode,
+    drops: Sequence[int] = (),
 ) -> TradeWrite:
     """Offer the trade once, and name what happened to it.
 
@@ -246,6 +249,7 @@ async def submit_trade_proposal(
             counterparty_team_id=counterparty_team_id,
             sends=sends,
             receives=receives,
+            drops=drops,
         )
         if mode == "dry_run":
             return TradeWrite(outcome="not_submitted", offer=items, reason=mode)
@@ -277,17 +281,29 @@ async def submit_trade_answer(
     member_id: str,
     transaction_id: str,
     mode: WriteMode,
+    drops: Sequence[int] = (),
 ) -> TradeWrite:
     """Answer an outstanding offer once, and name what happened to it.
 
-    There is nothing to plan against a read here: the payload names the offer
-    and carries no state it does not intend to change. So a dry run has
-    nothing to report beyond not having sent, and whether the offer is still
-    outstanding is settled by ESPN's refusal rather than by a read taken here.
+    Only an acceptance's drops are planned, against this team's roster read
+    fresh, so a dry run reports them and otherwise has nothing beyond not
+    having sent. Whether the offer is still outstanding is settled by ESPN's
+    refusal rather than by a read taken here.
     """
-    if mode != "enabled":
+    if mode == "disabled":
         return TradeWrite(outcome="not_submitted", reason=mode)
+    planned: tuple[TradeItem, ...] = ()
     try:
+        if drops:
+            planned = await plan_drops(
+                http,
+                season=season,
+                league_id=league_id,
+                team_id=team_id,
+                drops=drops,
+            )
+        if mode == "dry_run":
+            return TradeWrite(outcome="not_submitted", offer=planned, reason=mode)
         period = await _current_period(http, season=season, league_id=league_id)
     except EspnCooldownError:
         return TradeWrite(outcome="not_submitted", reason="cooling_down")
@@ -301,7 +317,9 @@ async def submit_trade_answer(
             scoring_period=period,
             member_id=member_id,
             transaction_id=transaction_id,
-        )
+            drops=planned,
+        ),
+        offer=planned,
     )
 
 

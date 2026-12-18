@@ -11,10 +11,12 @@ from espn_fantasy import (
     TradeWriteRefusal,
     answer_trade,
     classify_trade_write_refusal,
+    plan_drops,
     plan_trade,
     propose_trade,
 )
 from espn_fantasy.transport import EspnErrorEnvelope, EspnStatusError
+from test_lineup_writes import roster_body
 
 pytestmark = pytest.mark.anyio
 
@@ -131,7 +133,11 @@ def test_a_type_this_has_no_grounds_for_is_reported_rather_than_guessed_at() -> 
 
 
 async def plan(
-    handler: MockHandler, *, sends: list[int], receives: list[int]
+    handler: MockHandler,
+    *,
+    sends: list[int],
+    receives: list[int],
+    drops: list[int] | None = None,
 ) -> tuple[TradeItem, ...]:
     http = build_client(handler, clock=FakeClock())
     try:
@@ -143,6 +149,7 @@ async def plan(
             counterparty_team_id=OTHER_TEAM_ID,
             sends=sends,
             receives=receives,
+            drops=drops or (),
         )
     finally:
         await http.aclose()
@@ -202,6 +209,58 @@ async def test_a_player_nobody_in_the_trade_holds_is_refused() -> None:
 
     with pytest.raises(ValueError, match="is not holding player 4429205"):
         await plan(body, sends=[], receives=[4429205])
+
+
+async def test_a_drop_leaves_the_proposer_s_own_roster_from_the_slot_he_holds() -> None:
+    body = answering(
+        rosters_body(
+            {
+                TEAM_ID: {16800: RUNNING_BACK, 4429205: BENCH},
+                OTHER_TEAM_ID: {3139477: QUARTERBACK},
+            }
+        )
+    )
+
+    items = await plan(body, sends=[], receives=[3139477], drops=[4429205])
+
+    assert items[-1] == TradeItem(
+        player_id=4429205,
+        from_team_id=TEAM_ID,
+        to_team_id=-1,
+        from_lineup_slot_id=BENCH,
+        action="DROP",
+    )
+
+
+async def test_a_drop_of_a_player_the_proposer_does_not_hold_is_refused() -> None:
+    body = answering(
+        rosters_body(
+            {TEAM_ID: {16800: RUNNING_BACK}, OTHER_TEAM_ID: {3139477: QUARTERBACK}}
+        )
+    )
+
+    with pytest.raises(
+        ValueError, match=f"team {TEAM_ID} is not holding player 3139477"
+    ):
+        await plan(body, sends=[16800], receives=[], drops=[3139477])
+
+
+async def test_a_player_both_sent_and_dropped_is_refused() -> None:
+    body = answering(
+        rosters_body(
+            {TEAM_ID: {16800: RUNNING_BACK}, OTHER_TEAM_ID: {3139477: QUARTERBACK}}
+        )
+    )
+
+    with pytest.raises(ValueError, match="named twice"):
+        await plan(body, sends=[16800], receives=[3139477], drops=[16800])
+
+
+async def test_drops_alone_are_not_a_trade() -> None:
+    body = answering(rosters_body({TEAM_ID: {16800: RUNNING_BACK}, OTHER_TEAM_ID: {}}))
+
+    with pytest.raises(ValueError, match="at least one player"):
+        await plan(body, sends=[], receives=[], drops=[16800])
 
 
 async def test_an_exchange_moving_nobody_is_refused() -> None:
@@ -268,7 +327,10 @@ async def test_the_offer_reaches_the_writes_host_as_one_item_per_player() -> Non
 
 
 async def answered(
-    action: TradeAnswer, *, body: dict[str, object]
+    action: TradeAnswer,
+    *,
+    body: dict[str, object],
+    drops: tuple[TradeItem, ...] = (),
 ) -> tuple[httpx.Request, str | None]:
     seen: list[httpx.Request] = []
 
@@ -287,6 +349,7 @@ async def answered(
             scoring_period=5,
             member_id=MEMBER_ID,
             transaction_id=OFFER_ID,
+            drops=drops,
         )
     finally:
         await http.aclose()
@@ -358,3 +421,33 @@ async def test_a_status_espn_counts_as_a_failure_is_a_refusal_not_an_unknown() -
         )
 
     assert refused.value.detail == "ESPN filed the write FAILED_INVALIDPLAYER"
+
+
+async def test_an_acceptance_carries_the_accepting_side_s_drop() -> None:
+    http = build_client(
+        answering(roster_body({16800: RUNNING_BACK, 4429205: BENCH})),
+        clock=FakeClock(),
+    )
+    try:
+        drops = await plan_drops(
+            http,
+            season=SEASON,
+            league_id=LEAGUE_ID,
+            team_id=TEAM_ID,
+            drops=[4429205],
+        )
+    finally:
+        await http.aclose()
+
+    request, _ = await answered("accept", body={"id": "answer"}, drops=drops)
+
+    assert json.loads(request.content)["items"] == [
+        {
+            "playerId": 4429205,
+            "type": "DROP",
+            "fromTeamId": TEAM_ID,
+            "toTeamId": -1,
+            "fromLineupSlotId": BENCH,
+            "toLineupSlotId": -1,
+        }
+    ]

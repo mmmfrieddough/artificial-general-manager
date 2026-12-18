@@ -59,6 +59,10 @@ FREE_AGENCY = 0
 """What ESPN puts where a team id goes when the player is on no team. League
 team ids start at one, so this never collides with a real side."""
 
+OFF_ROSTERS = -1
+"""The destination ESPN names for a drop riding in a trade, where a drop on
+its own names `FREE_AGENCY`. Both leave the player on no team."""
+
 LEAGUE_PROCESSED = "PROCESS"
 """The execution type ESPN's own nightly job writes, and the only mark it
 leaves on a record it acted on."""
@@ -192,7 +196,9 @@ def _item(payload: Mapping[str, Any]) -> TransactionItem:
         player_id=payload["playerId"],
         action=payload["type"],
         from_team_id=payload["fromTeamId"],
-        to_team_id=payload["toTeamId"],
+        to_team_id=(
+            FREE_AGENCY if payload["toTeamId"] == OFF_ROSTERS else payload["toTeamId"]
+        ),
         from_lineup_slot_id=payload["fromLineupSlotId"],
         to_lineup_slot_id=payload["toLineupSlotId"],
     )

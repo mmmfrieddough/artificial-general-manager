@@ -17,6 +17,7 @@ from typing import Annotated, Literal
 
 from espn_fantasy import (
     AUTO_DRAFT_NAMES,
+    DROPPED,
     FREE_AGENCY,
     LAST_PROJECTED_WEEK,
     LINEUP_SLOT_NAMES,
@@ -919,6 +920,7 @@ class TradeResult:
 
     outcome: WriteOutcome
     offer: tuple[TradedPlayer, ...]
+    drops: tuple[NamedPlayer, ...]
     transaction_id: str | None
     reason: TradeWriteReason | None
     detail: str | None
@@ -3575,13 +3577,21 @@ def build_server(
                     to_team_id=item.to_team_id,
                 )
                 for item in write.offer
+                if item.action != DROPPED
+            ),
+            drops=tuple(
+                _named(players, item.player_id)
+                for item in write.offer
+                if item.action == DROPPED
             ),
             transaction_id=write.transaction_id,
             reason=write.reason,
             detail=write.detail,
         )
 
-    async def trade_answer(action: TradeAnswer, transaction_id: str) -> TradeResult:
+    async def trade_answer(
+        action: TradeAnswer, transaction_id: str, drops: Sequence[int] = ()
+    ) -> TradeResult:
         installation = read_installation()
         return await trade_result(
             installation,
@@ -3594,6 +3604,7 @@ def build_server(
                 member_id=read_credentials().swid,
                 transaction_id=transaction_id,
                 mode=configured_write_mode(),
+                drops=drops,
             ),
         )
 
@@ -3617,6 +3628,22 @@ def build_server(
         you_receive: Annotated[
             Sequence[int], Field(description="Ids of the players you get.")
         ] = (),
+        you_drop: Annotated[
+            Sequence[int],
+            Field(
+                description=(
+                    "Ids of your own players let go as part of the trade. A drop"
+                    " leaves your roster only when the trade executes, at the end"
+                    " of its review or when the league manager pushes it through;"
+                    " a trade withdrawn, declined, vetoed, or expired leaves him"
+                    " with you. ESPN counts it toward the position limits of the"
+                    " roster the trade would leave you, so a drop at a position the"
+                    " trade would put over its limit lets the offer through. Until"
+                    " the offer is accepted he is still yours to move, and"
+                    " dropping him on his own withdraws the offer."
+                ),
+            ),
+        ] = (),
     ) -> TradeResult:
         """Offer a trade to another team.
 
@@ -3624,19 +3651,18 @@ def build_server(
         and one neither side holds is refused, so a stale reading cannot offer
         a player somebody already traded away.
 
-        Nothing here checks the trade is legal or wise. Bring one
-        `fantasy_evaluate_trade` has answered on. A locked player, a passed
-        deadline, and a package this league does not permit are ESPN's to
-        refuse, and that refusal is the only legality check on this path.
+        ESPN's refusal is the only legality check on this path: a locked
+        player, a passed deadline, a position limit, and a package this league
+        does not permit are all ESPN's to refuse.
 
         The offer stands until the other team answers it or ESPN expires it, 48
         hours after it is made or at the trade deadline if that comes first; a
         deadline moved later does not extend it. Once filed it is in
         `espn_get_pending_transactions`, with `expires_at`.
 
-        `offer` is what the trade moves, each player named beside his
-        `player_id`, and a dry run reports it having sent nothing; on `refused`
-        it is the package ESPN turned down. Where `accepted` carries no
+        `offer` is what the trade moves and `drops` who it lets go, each player
+        named beside his `player_id`. A dry run reports both having sent
+        nothing; on `refused` they are the package ESPN turned down. Where `accepted` carries no
         `transaction_id`, read the offer's id from the pending transactions.
         After `unacknowledged`, read the pending transactions back: a second
         send is a second offer.
@@ -3653,6 +3679,7 @@ def build_server(
                 member_id=read_credentials().swid,
                 sends=you_send,
                 receives=you_receive,
+                drops=you_drop,
                 mode=configured_write_mode(),
             ),
         )
@@ -3676,6 +3703,22 @@ def build_server(
     @server.tool()
     async def espn_accept_trade(
         transaction_id: OfferId,
+        you_drop: Annotated[
+            Sequence[int],
+            Field(
+                description=(
+                    "Ids of your own players let go as part of the trade. A drop"
+                    " leaves your roster only when the trade executes, and a veto"
+                    " leaves him with you. ESPN counts it toward the position"
+                    " limits of the roster the trade would leave you, so an"
+                    " acceptance that would put a position over its limit goes"
+                    " through with a drop there. From acceptance he is trade"
+                    " locked, free to move within your lineup but not to be"
+                    " dropped apart from the trade. A drop the other team put on"
+                    " its offer is not shown to you."
+                ),
+            ),
+        ] = (),
     ) -> TradeResult:
         """Accept an offer another team made to this one.
 
@@ -3689,17 +3732,13 @@ def build_server(
         review every team can see the trade, and where the league requires
         veto votes it can still be stopped.
 
-        Nothing here checks the trade is worth taking. Bring one
-        `fantasy_evaluate_trade` has answered on, and read the roster back once
-        the window has passed rather than assuming the players moved.
-
         An offer already withdrawn or expired is refused. After
         `unacknowledged`, read the pending transactions back: an acceptance
         that landed leaves the trade there for the whole review, at a stage of
-        its own rather than as an offer awaiting an answer. A dry run has
-        nothing to preview and reports only that it sent nothing.
+        its own rather than as an offer awaiting an answer. `drops` is who the
+        acceptance lets go, and a dry run reports them having sent nothing.
         """
-        return await trade_answer("accept", transaction_id)
+        return await trade_answer("accept", transaction_id, you_drop)
 
     @server.tool()
     async def espn_reject_trade(
