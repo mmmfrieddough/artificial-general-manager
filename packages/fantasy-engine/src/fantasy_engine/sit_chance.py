@@ -33,7 +33,7 @@ class Tagged(Enum):
     first practice report of the week."""
 
     BY_LAST_GAME = "by_last_game"
-    """On or before the day of his last game, or never seen to change since."""
+    """On or before the day of his last game."""
     AFTER_LAST_GAME = "after_last_game"
     """Since that day, before his club's first practice report of the week: an
     injury from the game, most often."""
@@ -116,12 +116,13 @@ def sit_chance(
     """The chance he sits, or nothing where he is not in doubt: undesignated
     after playing his club's last game, or ruled out by the final report.
 
-    `designation` is ESPN's and `position` his own. `missed_last_game` says his
-    club played its last game without him, and `after_bye` that his club has
-    had a bye since. `line_withdrawn` says ESPN projects nothing for him this
-    week, and `tagged` when ESPN set his tag. `final_report` says his club's
-    final injury report for the game is in, and `practice` is his last
-    practice on it, where it lists him.
+    `designation` is ESPN's, or his club's where its final report lists him,
+    and `position` his own. `missed_last_game` says his club played its last
+    game without him, and `after_bye` that his club has had a bye since.
+    `line_withdrawn` says ESPN projects nothing for him this week, and `tagged`
+    when ESPN set his tag. `final_report` says his club's final injury report
+    for the game is in, and `practice` is his last practice on it, where it
+    lists him.
     """
     if designation == "OUT":
         if final_report:
@@ -166,7 +167,7 @@ def sit_chance(
             return 0.2 if after_bye else 0.33
         if tagged is Tagged.UNKNOWN:
             return 0.2
-        return 0.09 if tagged is Tagged.FROM_PRACTICE_REPORT else 0.37
+        return 0.14 if tagged is Tagged.FROM_PRACTICE_REPORT else 0.38
     if designation in (None, "ACTIVE", "NORMAL") and missed_last_game:
         if line_withdrawn:
             return CEILING

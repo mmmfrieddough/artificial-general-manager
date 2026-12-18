@@ -472,15 +472,19 @@ practice counted only where illness was not the reason:
   practice lines a report carries before its final one: nflverse keeps the
   final report's line only.
 - **Derived.** Before the final report, when ESPN set a Questionable tag
-  matters more than the day. Taking each club's first practice report as 4 PM
-  two days before its final one (the installation kept NFL.com's filings only
-  from December 11, and ESPN's Wednesday wave peaks in that hour), one whose
-  line ESPN listed, after playing his last game, sat 34/92 when the tag dated
-  from the game or came before the report, near that level even once the
-  report was out, and 14/150 when it came from the report; after missing the
-  game, 26/79 and 2/10. A tag still in force at the final report on one who
-  played sat 5/14 when it came within a day of the game, 6/24 at two to three
-  days, 6/41 at three to four, 2/13 at four to five, and 1/16 later.
+  matters more than the day. A tag counts as from a club's first practice
+  report when ESPN set it on that report's day or later: ESPN takes a report
+  into its tags hours before NFL.com's page shows it, and in week 15 the
+  installation first kept every club's filing at 5:36 PM on Wednesday, after
+  ESPN had tagged players from those reports from 3:55 PM. Taking that day as
+  Wednesday for a Sunday game in weeks 5 to 14, before the installation kept
+  filings, one whose line ESPN listed, after playing his last game, sat 22/58
+  when the tag dated from the game or came on an earlier day, near that level
+  even once the report was out, and 26/184 when it came on the report's day or
+  later; after missing the game, 26/77 and 2/12. A tag still in force at the
+  final report on one who played sat 5/14 when it came within a day of the
+  game, 6/24 at two to three days, 6/41 at three to four, 2/13 at four to
+  five, and 1/16 later.
 - **Derived.** An Out on a player who missed his last game that dated from
   that game sat 8/22 with his line listed and 13/13 with it withdrawn, before
   ESPN's Tuesday pass and after it: an Out ESPN kept had its line withdrawn.
@@ -499,12 +503,12 @@ a DNP through illness for a player who played his last game; and the "Any"
 column where no practice is known, or 0.21 for an RB/WR/TE who missed the game
 before a bye (8/38). Once his club's final report is in, its designation
 stands over ESPN's tag, and no status there clears him. Before it, a
-Questionable who played his last game is 0.37 when his tag dates from the game
-or came before his club's first practice report and 0.09 when it came from
-that report; one who missed the game is 0.2 after a bye (10/51 over the
-Tuesday view and 2026 together), and a kicker who missed it 0.44; and an Out
-from the game he missed, with his line listed, reads as a Questionable who
-missed it. A line ESPN has withdrawn makes a Questionable 0.76, a Doubtful
+Questionable who played his last game is 0.38 when his tag dates from the game
+or came before the day of his club's first practice report and 0.14 when it
+came on that day or later; one who missed the game is 0.2 after a bye (10/51
+over the Tuesday view and 2026 together), and a kicker who missed it 0.44; and
+an Out from the game he missed, with his line listed, reads as a Questionable
+who missed it. A line ESPN has withdrawn makes a Questionable 0.76, a Doubtful
 0.89 before the final report, and an Out, or an untagged player who missed the
 game, 0.98. A practice line before the final report is not read. A report
 counts as in once the recorder has kept its final filing, the one carrying

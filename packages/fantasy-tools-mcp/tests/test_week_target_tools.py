@@ -10,14 +10,14 @@ answers with a lineup that looks ordinary.
 
 import json
 from contextlib import closing
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
 import anyio
 import league_fixture
 import pytest
-from fantasy_state import INJURY_REPORT, TEMPLATE, Fact, open_history
+from fantasy_state import EASTERN, INJURY_REPORT, TEMPLATE, Fact, open_history
 from fantasy_tools_mcp import _tag_since, build_server
 from league_fixture import (
     EARLY_TEAM,
@@ -222,6 +222,12 @@ def late_club_last_played(
     return kickoff
 
 
+def yesterday_at(hour: int, minute: int = 0) -> datetime:
+    """A time of yesterday in Eastern time, which is where a day ends here."""
+    day = (datetime.now(UTC) - timedelta(days=1)).astimezone(EASTERN).date()
+    return datetime.combine(day, time(hour, minute), tzinfo=EASTERN)
+
+
 def doubt_of(player_id: int) -> Any:
     doubts = call("fantasy_find_week_targets")["doubts"]
     return next(doubt for doubt in doubts if doubt["player_id"] == player_id)
@@ -251,10 +257,12 @@ def test_a_questionable_starter_counts_and_is_listed_in_doubt(
 @pytest.mark.parametrize(
     ("tagged_after", "chance"),
     [
-        # Tagged before his club reported: an injury from the game.
-        (timedelta(hours=-1), 0.37),
+        # Tagged the day before his club reported: an injury from the game.
+        (timedelta(days=-1), 0.38),
         # Tagged from the practice report, which lists everyone held back.
-        (timedelta(minutes=5), 0.09),
+        (timedelta(minutes=5), 0.14),
+        # ESPN takes the report into its tags before NFL.com's page shows it.
+        (timedelta(hours=-1, minutes=-40), 0.14),
     ],
 )
 @pytest.mark.usefixtures("configured")
@@ -262,7 +270,7 @@ def test_a_questionable_tag_reads_by_when_espn_set_it(
     monkeypatch: pytest.MonkeyPatch, tagged_after: timedelta, chance: float
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
-    filed = datetime.now(UTC) - timedelta(days=1)
+    filed = yesterday_at(17, 36)
     report(RUNNER, "Limited Participation in Practice", "Hamstring", "", filed)
     tag(RUNNER, "QUESTIONABLE", filed + tagged_after)
 
@@ -274,7 +282,7 @@ def test_a_tag_he_carried_when_the_recorder_first_saw_him_takes_the_rate_over_ev
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
-    filed = datetime.now(UTC) - timedelta(days=1)
+    filed = yesterday_at(17, 36)
     report(RUNNER, "Limited Participation in Practice", "Hamstring", "", filed)
     keep(
         TEMPLATE,
@@ -319,29 +327,16 @@ def test_a_questionable_starters_last_practice_on_the_final_report_sets_his_chan
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_tag_first_seen_in_the_poll_that_found_the_report_came_with_it(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    designate(monkeypatch, RUNNER, "QUESTIONABLE")
-    filed = datetime.now(UTC) - timedelta(days=1)
-    # The recorder reads ESPN's tags a few seconds before the report.
-    tag(RUNNER, "QUESTIONABLE", filed - timedelta(seconds=20))
-    report(RUNNER, "Limited Participation in Practice", "Hamstring", "", filed)
-
-    assert doubt_of(RUNNER)["chance"] == pytest.approx(0.09)
-
-
-@pytest.mark.usefixtures("configured")
 def test_a_tag_espn_shows_that_the_recorder_has_not_kept_dates_from_its_last_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
-    filed = datetime.now(UTC) - timedelta(days=1)
+    filed = yesterday_at(17, 36)
     report(RUNNER, "Limited Participation in Practice", "Hamstring", "", filed)
-    # The recorder last read him untagged, after the report.
-    tag(RUNNER, "ACTIVE", filed + timedelta(hours=2))
+    # The recorder last read him untagged, that evening.
+    tag(RUNNER, "ACTIVE", yesterday_at(21))
 
-    assert doubt_of(RUNNER)["chance"] == pytest.approx(0.09)
+    assert doubt_of(RUNNER)["chance"] == pytest.approx(0.14)
 
 
 def test_a_value_the_next_read_took_back_does_not_redate_a_tag() -> None:

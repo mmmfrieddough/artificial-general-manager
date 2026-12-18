@@ -58,15 +58,15 @@ def chance(
         ("QUESTIONABLE", {"missed": True, "position": Position.K}, 0.44),
         # A tag from the game sits far more often than one from the practice
         # report, which lists everyone held back in practice.
-        ("QUESTIONABLE", {}, 0.37),
-        ("QUESTIONABLE", {"tagged": Tagged.AFTER_LAST_GAME}, 0.37),
-        ("QUESTIONABLE", {"tagged": Tagged.FROM_PRACTICE_REPORT}, 0.09),
+        ("QUESTIONABLE", {}, 0.38),
+        ("QUESTIONABLE", {"tagged": Tagged.AFTER_LAST_GAME}, 0.38),
+        ("QUESTIONABLE", {"tagged": Tagged.FROM_PRACTICE_REPORT}, 0.14),
         ("QUESTIONABLE", {"tagged": Tagged.UNKNOWN}, 0.2),
         ("QUESTIONABLE", {"tagged": Tagged.UNKNOWN, "missed": True}, 0.33),
         (
             "QUESTIONABLE",
             {"tagged": Tagged.FROM_PRACTICE_REPORT, "position": Position.QB},
-            0.09,
+            0.14,
         ),
         ("QUESTIONABLE", {"line_withdrawn": True}, 0.76),
         (
