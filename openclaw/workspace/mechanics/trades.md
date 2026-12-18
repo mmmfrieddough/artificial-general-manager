@@ -8,9 +8,10 @@ A trade moves players between two teams and passes through four states:
 expiry, or veto ending it at various points.
 
 The proposing manager selects players to receive and must give up at least one
-player in return. An unanswered offer is cancelled automatically, 48 hours after it was sent or at the trade deadline if that comes
-first. The expiry is fixed when the offer is made, so a deadline moved later
-afterwards does not extend it, and leagues cannot change the 48 hours.
+player in return. An unanswered offer is cancelled automatically at the expiry its proposer set when sending it, or 48 hours after it
+was sent where none was set, and at the trade deadline if that comes first. The expiry is fixed when the offer is made, so a
+deadline moved later afterwards does not extend it, and leagues cannot change
+the 48 hours.
 
 Acceptance does not complete a trade, and neither side can withdraw it once
 given; only a veto stops it. Acceptance also cancels the
@@ -80,7 +81,11 @@ grandfathered to the settings in force when it was accepted.
 ## Lifecycle and timing
 
 1. A manager proposes; the offer appears as a pending move on both teams.
-2. The recipient accepts, declines, or lets it expire.
+   ESPN's trade screen offers to keep it open for one to seven days, two by
+   default, and ESPN takes any later time a request names.
+2. The recipient accepts, declines, or lets it expire. There is no counter-offer
+   of its own: ESPN's Decline & Counter declines the offer and opens a new one
+   to the same team.
 3. On acceptance the league is emailed and review begins.
 4. Managers vote to uphold or veto, the trade's own two included.
 5. At the end of the review period, the trade processes unless vetoed. The

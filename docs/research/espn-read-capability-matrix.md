@@ -1716,6 +1716,12 @@ one sent is **untested**. So is a counter-offer: the bundle knows a
 `TRADE_PROPOSAL`, as another type, or with a `relatedTransactionId` that this
 count would drop was not tried.
 
+**Observed December 18, 2026:** ESPN refuses `TRADE_AND_COUNTER` as a request,
+and its client counters with a decline and a fresh `TRADE_PROPOSAL` carrying no
+`relatedTransactionId`, which this count finds. A proposal sent naming the
+offer it answers is taken with the link, and this count drops it.
+`docs/research/espn-trade-counter-and-expiry.md` §4 and §5 hold both.
+
 **What the other teams saw.** The same view read as each account, once E had
 executed and before offer I was made:
 

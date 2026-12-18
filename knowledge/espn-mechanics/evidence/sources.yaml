@@ -1182,3 +1182,21 @@ sources:
       lapsed at a deadline set minutes ahead rather than after 48 hours. A drop
       player traded elsewhere while his offer stood, and a proposer naming a
       drop from the other team, were not tried.
+
+  - id: SRC-OBS-TRADECOUNTER-20261218
+    title: "Chosen offer expiries and counters, in the project's private ESPN test league and ESPN's web client"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-18
+    revalidate: RM-01
+    retrieval: >-
+      Trade proposals with chosen expiries, a counter request type, proposals
+      naming another offer, declines, and acceptances POSTed from the three
+      test accounts in a four-team test league on December 18, 2026, in week
+      15, each read back from the pending view and the history; and ESPN's web
+      client bundle and trade page chunks read as public assets the same day.
+      `docs/research/espn-trade-counter-and-expiry.md` holds them.
+    limitations: >-
+      One league. No ESPN page was rendered, and the comment on an offer or a
+      decline was taken but returned by neither the pending view nor the
+      history; the league's communication feed was not read.

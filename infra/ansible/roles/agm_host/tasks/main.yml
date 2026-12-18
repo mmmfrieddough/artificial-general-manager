@@ -90,26 +90,6 @@
     name: nodejs
     state: latest
 
-# Replacing the release's files ends a running gateway, and systemd restarts it
-# on the new release, which then upgrades the state on its own before the repair
-# below can. So the gateway stays stopped from here until the tasks below start
-# it again. A first build has no unit to stop yet.
-- name: Stop the gateway before the release is installed
-  ansible.builtin.command:
-    cmd: systemctl stop openclaw-gateway.service
-  register: agm_gateway_stop
-  changed_when: false
-  failed_when: >-
-    agm_gateway_stop.rc != 0
-    and 'not loaded' not in agm_gateway_stop.stderr
-
-- name: Install the pinned OpenClaw release
-  community.general.npm:
-    name: openclaw
-    version: "{{ agm_openclaw_version }}"
-    global: true
-    state: present
-
 - name: Install uv
   ansible.builtin.get_url:
     url: https://astral.sh/uv/install.sh
@@ -389,133 +369,231 @@
     state: started
     daemon_reload: true
 
+- name: Ask whether the pinned OpenClaw release is installed
+  community.general.npm:
+    name: openclaw
+    version: "{{ agm_openclaw_version }}"
+    global: true
+    state: present
+  check_mode: true
+  register: agm_release_check
+
+- name: Read which release last repaired the state
+  ansible.builtin.slurp:
+    src: "{{ agm_repaired_release_file }}"
+  register: agm_repaired_release
+  failed_when: false
+
+- name: Ask whether OpenClaw is installed
+  ansible.builtin.stat:
+    path: /usr/bin/openclaw
+  register: agm_openclaw_binary
+
 # Asked of the release rather than of a table, because the store moves between
-# the agent database and the shared one. The release reads its store, and
-# repairs its state, only with the state to itself, which the stop before the
-# install gives it.
+# the agent database and the shared one. Its status command reads the store
+# without writing it, and answers while the gateway holds the state, which its
+# credential commands refuse to do. An installed release can fail to answer,
+# given configuration written for a newer one or state it has not migrated, and
+# the repair below is what settles both.
 - name: Read whether the agent already holds a credential
+  when: agm_openclaw_binary.stat.exists
   become: true
   become_user: "{{ agm_user }}"
   ansible.builtin.command:
-    cmd: /usr/bin/openclaw models auth --agent main list
+    cmd: /usr/bin/openclaw models status --agent main --json
   environment:
     OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
     OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
     PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
-  register: agm_credential_list
+  register: agm_model_status
   changed_when: false
-
-# The repair migrates the state written by an older release forward, which the
-# gateway refuses to start without, so a converge that installs a newer release
-# needs nothing of its own; on any other it finds nothing to do. It is also the
-# only automated way the release installs an OAuth credential, so a first build,
-# or a host whose profile was retired by hand, has the seed beside the store
-# while it runs. The release treats a seed beside a store that already holds a
-# profile as a pending migration and refuses turns, so the seed is delivered
-# only to an empty store and is on disk only while the repair runs.
-- name: Bring the state up to the installed release
-  block:
-    # Carrying no expiry has the repair refresh it as soon as it is adopted, so
-    # the access token delivered here does not have to be fresh.
-    - name: Deliver the seed the repair adopts
-      when: "'Profiles: (none)' in agm_credential_list.stdout"
-      ansible.builtin.copy:
-        dest: "{{ agm_state_dir }}/agents/main/agent/auth-profiles.json"
-        owner: "{{ agm_user }}"
-        group: "{{ agm_group }}"
-        mode: "0600"
-        content: >-
-          {{ {"version": 1,
-              "profiles": {"openai:default": {
-                "type": "oauth",
-                "provider": "openai",
-                "access": codex_tokens.access_token,
-                "refresh": codex_tokens.refresh_token}}} | to_json }}
-      vars:
-        codex_tokens: "{{ (agm_codex_auth_json | from_json).tokens }}"
-      no_log: true
-
-    # `OPENCLAW_NIX_MODE` refuses the repair outright. Without it the repair
-    # also rewrites the configuration, and fails on a directory it cannot
-    # write; the read-only mode keeps it to the state.
-    - name: Repair the state
-      become: true
-      become_user: "{{ agm_user }}"
-      ansible.builtin.command:
-        cmd: /usr/bin/openclaw doctor --fix --non-interactive
-      environment:
-        OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
-        OPENCLAW_CONFIG_READONLY: "1"
-        OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
-        OPENCLAW_SERVICE_REPAIR_POLICY: external
-        PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
-      register: agm_state_repair
-      changed_when: false
-      failed_when: agm_state_repair.rc != 0
-
-    # The repair archives a seed it has imported before without importing it
-    # again, and still exits 0. A host whose profile was retired by hand meets
-    # that when the secret was not replaced, so the store is read again.
-    - name: Read the adopted credential
-      when: "'Profiles: (none)' in agm_credential_list.stdout"
-      become: true
-      become_user: "{{ agm_user }}"
-      ansible.builtin.command:
-        cmd: /usr/bin/openclaw models auth --agent main list
-      environment:
-        OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
-        OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
-        PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
-      register: agm_credential_adopted
-      changed_when: false
-      failed_when: >-
-        agm_credential_adopted.rc != 0
-        or 'Profiles: (none)' in agm_credential_adopted.stdout
-  always:
-    # The adoption archives the seed beside itself, and a failed one leaves it
-    # in place; either would otherwise leave a copy of the credential at rest.
-    - name: Discard the seed and the copies the adoption archived
-      ansible.builtin.shell:
-        executable: /bin/bash
-        cmd: rm -f -- "{{ agm_state_dir }}"/agents/main/agent/auth-profiles.json*
-      changed_when: false
-
-# A gateway that failed five times two seconds apart is no longer startable at
-# all, whatever put it there, and a converge is the thing that repairs it.
-- name: Clear a start limit that would refuse the unit below
-  ansible.builtin.command:
-    cmd: systemctl reset-failed openclaw-gateway.service
-  changed_when: false
-  # A fresh host has no loaded unit to clear, which systemctl calls an error.
-  # Anything else it could report is reported again by the task below.
   failed_when: false
 
-- name: Enable the gateway
-  ansible.builtin.systemd_service:
-    name: openclaw-gateway.service
-    enabled: true
-    state: started
-    daemon_reload: true
+# Unanswered is not empty: no seed is delivered beside a store that may hold
+# a profile.
+- name: Decide whether the store needs a credential
+  ansible.builtin.set_fact:
+    agm_store_empty: >-
+      {{ not agm_openclaw_binary.stat.exists
+         or (agm_model_status.rc == 0
+             and (agm_model_status.stdout | from_json).auth.providers
+                 | map(attribute='profiles.count', default=0) | sum == 0) }}
 
-- name: Enable Fantasy Events
-  ansible.builtin.systemd_service:
-    name: fantasy-events.service
-    enabled: true
-    state: started
-    daemon_reload: true
+# A repair the pinned release has already run on this state finds nothing to
+# do. The record, not the install, says whether it has: a deploy that failed
+# partway can leave the release installed and the state unrepaired.
+- name: Decide whether the gateway stops for the repair
+  ansible.builtin.set_fact:
+    agm_gateway_stops: >-
+      {{ agm_store_empty
+         or (agm_model_status.rc | default(0)) != 0
+         or agm_release_check is changed
+         or (agm_repaired_release.content | default('') | b64decode | trim)
+            != agm_openclaw_version }}
 
-- name: Enable Fantasy Recorder
-  ansible.builtin.systemd_service:
-    name: fantasy-recorder.service
-    enabled: true
-    state: started
-    daemon_reload: true
+- name: Bring the host up with the health timer stopped while it changes
+  block:
+    # The repair migrates the state written by an older release forward, which
+    # the gateway refuses to start without, so a converge that installs a newer
+    # release needs nothing of its own. It is also the only automated way the
+    # release installs an OAuth credential, so an empty store has the seed
+    # beside it while it runs. The release treats a seed beside a store that
+    # already holds a profile as a pending migration and refuses turns, so the
+    # seed is delivered only to an empty store and is on disk only while the
+    # repair runs.
+    - name: Bring the release and the state up to date with the gateway stopped
+      block:
+        # The service too, to end a push already under way. Any push from here
+        # would report the gateway this play stops.
+        - name: Stop the health timer and any push under way
+          when: agm_gateway_stops
+          ansible.builtin.command:
+            cmd: systemctl stop agm-health.timer agm-health.service
+          changed_when: false
 
-# Last, once the units it reports on are up, so the first push does not page
-# the owner about a gateway this run had not started yet.
-- name: Enable the health timer
-  ansible.builtin.systemd_service:
-    name: agm-health.timer
-    enabled: true
-    state: started
-    daemon_reload: true
+        # The repair refuses to run while the gateway holds the state. Before
+        # an install the stop matters too: replacing the release's files ends
+        # a running gateway, and systemd restarts it on the new release, which
+        # upgrades the state itself before the repair can.
+        - name: Stop the gateway
+          when: agm_gateway_stops
+          ansible.builtin.systemd_service:
+            name: openclaw-gateway.service
+            state: stopped
+
+        - name: Install the pinned OpenClaw release
+          when: agm_release_check is changed
+          community.general.npm:
+            name: openclaw
+            version: "{{ agm_openclaw_version }}"
+            global: true
+            state: present
+
+        # Carrying no expiry has the repair refresh it as soon as it is
+        # adopted, so the access token delivered here does not have to be
+        # fresh.
+        - name: Deliver the seed the repair adopts
+          when: agm_store_empty
+          ansible.builtin.copy:
+            dest: "{{ agm_state_dir }}/agents/main/agent/auth-profiles.json"
+            owner: "{{ agm_user }}"
+            group: "{{ agm_group }}"
+            mode: "0600"
+            content: >-
+              {{ {"version": 1,
+                  "profiles": {"openai:default": {
+                    "type": "oauth",
+                    "provider": "openai",
+                    "access": codex_tokens.access_token,
+                    "refresh": codex_tokens.refresh_token}}} | to_json }}
+          vars:
+            codex_tokens: "{{ (agm_codex_auth_json | from_json).tokens }}"
+          no_log: true
+
+        # `OPENCLAW_NIX_MODE` refuses the repair outright. Without it the
+        # repair also rewrites the configuration, and fails on a directory it
+        # cannot write; the read-only mode keeps it to the state.
+        - name: Repair the state
+          when: agm_gateway_stops
+          become: true
+          become_user: "{{ agm_user }}"
+          ansible.builtin.command:
+            cmd: /usr/bin/openclaw doctor --fix --non-interactive
+          environment:
+            OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+            OPENCLAW_CONFIG_READONLY: "1"
+            OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+            OPENCLAW_SERVICE_REPAIR_POLICY: external
+            PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+          register: agm_state_repair
+          changed_when: false
+          failed_when: agm_state_repair.rc != 0
+
+        # The repair archives a seed it has imported before without importing
+        # it again, and still exits 0. A host whose profile was retired by hand
+        # meets that when the secret was not replaced, so the store is read
+        # again.
+        - name: Read the adopted credential
+          when: agm_store_empty
+          become: true
+          become_user: "{{ agm_user }}"
+          ansible.builtin.command:
+            cmd: /usr/bin/openclaw models status --agent main --json
+          environment:
+            OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+            OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+            PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+          register: agm_credential_adopted
+          changed_when: false
+          failed_when: >-
+            agm_credential_adopted.rc != 0
+            or (agm_credential_adopted.stdout | from_json).auth.providers
+               | map(attribute='profiles.count', default=0) | sum == 0
+      always:
+        # The adoption archives the seed beside itself, and a failed one leaves
+        # it in place; either would otherwise leave a copy of the credential at
+        # rest. It runs on every deploy, so one an interrupted run left is
+        # swept too.
+        - name: Discard the seed and the copies the adoption archived
+          ansible.builtin.shell:
+            executable: /bin/bash
+            cmd: rm -f -- "{{ agm_state_dir }}"/agents/main/agent/auth-profiles.json*
+          changed_when: false
+
+    # A gateway that failed five times two seconds apart is no longer startable
+    # at all, whatever put it there, and a converge is the thing that repairs
+    # it.
+    - name: Clear a start limit that would refuse the unit below
+      ansible.builtin.command:
+        cmd: systemctl reset-failed openclaw-gateway.service
+      changed_when: false
+      # A fresh host has no loaded unit to clear, which systemctl calls an
+      # error. Anything else it could report is reported again by the task
+      # below.
+      failed_when: false
+
+    # Before the units start, so a gateway the repair left stopped boots once
+    # rather than starting and then restarting.
+    - name: Restart what this run changed
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable the gateway
+      ansible.builtin.systemd_service:
+        name: openclaw-gateway.service
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    # Only once the gateway has started on the repaired state, so a deploy that
+    # fails before then repairs again.
+    - name: Record the release that repaired the state
+      when: agm_gateway_stops
+      ansible.builtin.copy:
+        dest: "{{ agm_repaired_release_file }}"
+        content: "{{ agm_openclaw_version }}\n"
+        mode: "0644"
+
+    - name: Enable Fantasy Events
+      ansible.builtin.systemd_service:
+        name: fantasy-events.service
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Enable Fantasy Recorder
+      ansible.builtin.systemd_service:
+        name: fantasy-recorder.service
+        enabled: true
+        state: started
+        daemon_reload: true
+  always:
+    # Last, once the units it reports on are up and restarted, so the first
+    # push, which comes as soon as the timer starts, does not page the owner
+    # about a gateway this run had not started yet. A deploy that fails starts
+    # it too, so the next push reports what the failure left.
+    - name: Enable the health timer
+      ansible.builtin.systemd_service:
+        name: agm-health.timer
+        enabled: true
+        state: started
+        daemon_reload: true
