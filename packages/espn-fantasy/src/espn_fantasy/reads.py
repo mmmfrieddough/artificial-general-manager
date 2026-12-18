@@ -482,7 +482,8 @@ class TemplatePlayer:
     """When ESPN last had news on the player, and nothing where it has none."""
 
     droppable: bool | None
-    """False for a player on ESPN's undroppable list."""
+    """False for a player on ESPN's undroppable list, and nothing where ESPN
+    carries no flag."""
 
     ownership: Mapping[str, Any] | None
     """ESPN's `ownership` across every league as it sent it: the share owning
