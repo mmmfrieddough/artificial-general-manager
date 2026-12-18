@@ -30,6 +30,7 @@ from .league import (
     StandingsRules,
     TieRule,
     TradeRules,
+    recorded_league,
     slot_name,
 )
 from .matchups import (
@@ -95,6 +96,7 @@ from .teams import (
     Team,
     TeamRecord,
     WinLoss,
+    recorded_teams,
     simulation_odds,
 )
 from .transactions import (
@@ -265,6 +267,8 @@ __all__ = [
     "read_template_projections",
     "read_template_season",
     "read_transactions",
+    "recorded_league",
+    "recorded_teams",
     "replace_json",
     "resolutions",
     "simulation_odds",

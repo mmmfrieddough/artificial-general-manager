@@ -1,0 +1,48 @@
+"""The bound league rebuilt from what the recorder kept, as it stood at any
+attempt."""
+
+from dataclasses import dataclass
+
+from espn_fantasy import League, Team, recorded_league, recorded_teams
+
+from .history import LEAGUE, Attempt, SqliteHistory
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedLeague:
+    league: League
+    read: Attempt
+    """The league read in force at the attempt asked about."""
+
+
+def league_at(
+    history: SqliteHistory, *, season: int, league_id: int, at: int
+) -> RecordedLeague | None:
+    """The league's settings and status as they stood at attempt `at`, and
+    nothing where the recorder had not read this league that season by then."""
+    read = history.last_kept(source=LEAGUE, at=at)
+    if read is None or (read.scope or {}).get("league_id") != league_id:
+        return None
+    where = {"season": season, "league_id": league_id}
+    settings = history.league_state(**where, kind="settings", at=at).get(0)
+    if settings is None:
+        return None
+    league = recorded_league(
+        **where,
+        scoring_period=(read.scope or {})["scoring_period"],
+        settings=settings,
+        status=history.league_state(**where, kind="status", at=at)[0],
+    )
+    return RecordedLeague(league, read)
+
+
+def teams_at(
+    history: SqliteHistory, *, season: int, league_id: int, at: int
+) -> tuple[Team, ...]:
+    """Every team of the league as it stood at attempt `at`: its record with
+    ESPN's playoff outlook, and its managers' names."""
+    where = {"season": season, "league_id": league_id}
+    return recorded_teams(
+        history.league_state(**where, kind="team", at=at),
+        history.league_state(**where, kind="managers", at=at),
+    )

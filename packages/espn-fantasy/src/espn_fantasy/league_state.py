@@ -1,7 +1,6 @@
 """The bound league's state, read with the installation's login: each part as
-ESPN gives it, without login ids or members' names, and without the player
-records a roster and the player pool carry, which the league template gives for
-every league."""
+ESPN gives it, without login ids, and without the player records a roster and
+the player pool carry, which the league template gives for every league."""
 
 import json
 from collections.abc import Collection, Mapping
@@ -10,6 +9,7 @@ from typing import Any
 
 from .players import _NO_RANKINGS
 from .reads import _league_url, _parsed
+from .teams import owner_names
 from .transactions import LEAGUE_PROCESSOR_MEMBER, TRADE_PROCESSOR_MEMBER
 from .transport import EspnHttpClient
 
@@ -56,6 +56,9 @@ class LeagueState:
     settings: Mapping[str, Any]
     status: Mapping[str, Any]
     teams: Mapping[int, Mapping[str, Any]]
+    managers: Mapping[int, tuple[str, ...]]
+    """Each team's owners' names, by team."""
+
     moves: Mapping[str, Mapping[str, Any]]
     """The current scoring period's transactions, by id."""
 
@@ -98,6 +101,7 @@ def parse_league_state(payload: Any) -> LeagueState:
         settings=settings,
         status=payload["status"],
         teams={team["id"]: _without(team, _PRIVATE) for team in teams},
+        managers=owner_names(payload),
         moves=_moves(payload.get("transactions")),
         pending={
             record["id"]: _unsigned(record)
@@ -141,13 +145,20 @@ def parse_matchup_scores(payload: Any) -> dict[int, dict[str, Any]]:
 async def read_league_state(
     http: EspnHttpClient, *, season: int, league_id: int
 ) -> LeagueState:
-    """The league's settings, status, and teams, with the current scoring
-    period's transactions and what is pending, in one read."""
+    """The league's settings, status, and teams with ESPN's playoff outlook for
+    each, with the current scoring period's transactions and what is pending,
+    in one read."""
     answer = await http.get_json(
         operation=LEAGUE_STATE,
         url=_league_url(season, league_id),
         params={
-            "view": ["mSettings", "mTeam", "mTransactions2", "mPendingTransactions"]
+            "view": [
+                "mSettings",
+                "mTeam",
+                "mStandings",
+                "mTransactions2",
+                "mPendingTransactions",
+            ]
         },
     )
     return _parsed(LEAGUE_STATE, answer.payload, parse_league_state)
