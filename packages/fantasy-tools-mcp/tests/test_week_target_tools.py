@@ -374,6 +374,23 @@ def test_once_the_final_report_is_in_his_club_s_designation_stands_over_espn_s(
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_player_his_club_s_final_report_rules_out_is_held_out_before_espn_follows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    report(RUNNER, "Did Not Participate In Practice", "Ankle", "Out", datetime.now(UTC))
+
+    targets = call("fantasy_find_week_targets")
+
+    doubt = next(row for row in targets["doubts"] if row["player_id"] == RUNNER)
+    assert doubt["chance"] == pytest.approx(1.0)
+    assert doubt["basis"].startswith(
+        "out, played his club's last game, ESPN still shows questionable"
+    )
+    assert RUNNER not in seats(targets)
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_player_his_club_s_final_report_clears_is_in_no_doubt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

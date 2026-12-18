@@ -1456,6 +1456,8 @@ him."""
 
 _REPORTED = frozenset(_DESIGNATED) - {GameDesignation.NONE}
 
+_RULED_OUT_BY_ESPN = frozenset({"OUT", "INJURY_RESERVE", "SUSPENSION"})
+
 
 @dataclass(frozen=True, slots=True)
 class _RecordedWeek:
@@ -3472,7 +3474,11 @@ def build_server(
                 final_report=final,
             )
             if chance is None:
-                return None
+                # His club's final report rules him out; where ESPN has not
+                # caught up, the lineup would otherwise count him on its tag.
+                if designation != "OUT" or status in _RULED_OUT_BY_ESPN:
+                    return None
+                chance = 1.0
             shown = _status(designation)
             called = "no designation" if shown == "ACTIVE" else shown.lower()
             evidence = [
