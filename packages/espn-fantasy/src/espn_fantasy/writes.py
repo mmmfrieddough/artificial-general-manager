@@ -501,8 +501,9 @@ async def plan_drops(
     Each has to name the slot its player is leaving, so the roster is read
     fresh here.
     """
-    if len(set(drops)) < len(drops):
-        raise ValueError(f"named twice: {sorted(set(drops))}")
+    twice = sorted({player_id for player_id in drops if drops.count(player_id) > 1})
+    if twice:
+        raise ValueError(f"named twice: {twice}")
     roster = await read_roster(
         http,
         season=season,

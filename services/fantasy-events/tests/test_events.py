@@ -204,6 +204,41 @@ def test_the_owner_s_offer_declined_is_announced_and_one_they_declined_is_not(
     ]
 
 
+def test_a_drop_riding_in_an_offer_is_told_as_a_drop_and_not_a_counterparty(
+    league: RecordedLeague,
+) -> None:
+    gift = [
+        item(WILSON, "TRADE", source=OWNER, to=RIVAL),
+        item(ROBINSON, "DROP", source=OWNER, to=-1),
+    ]
+    league.transactions["mine"] = record(
+        "mine", "TRADE_PROPOSAL", team=OWNER, items=gift, status="PENDING"
+    )
+    start = league.poll()
+    later = NOON + timedelta(minutes=30)
+    league.transactions["declined"] = record(
+        "declined", "TRADE_DECLINE", team=RIVAL, relatedTransactionId="mine", at=later
+    )
+    league.transactions["copy"] = record(
+        "copy",
+        "TRADE_PROPOSAL",
+        team=OWNER,
+        items=gift,
+        status="CANCELED",
+        relatedTransactionId="mine",
+        at=later,
+    )
+    league.poll()
+
+    assert told(league, start)[1:] == [
+        (
+            f"Mon 2026-12-14 17:30 UTC offer from {SANDBOX} to {GHOSTS} declined:"
+            f" {WILSON_NAMED} from {SANDBOX} to {GHOSTS},"
+            f" {ROBINSON_NAMED} dropped by {SANDBOX}"
+        )
+    ]
+
+
 def test_a_withdrawal_and_a_lapse_are_told_apart_by_who_filed_them(
     league: RecordedLeague,
 ) -> None:

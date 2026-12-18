@@ -790,7 +790,10 @@ def _move_line(record: Transaction, names: Names) -> str:
 def _offer_line(offer: OfferEnded, names: Names) -> str:
     record = offer.record
     counterparties = {
-        team for item in record.items for team in (item.from_team_id, item.to_team_id)
+        team
+        for item in record.items
+        if item.action != DROPPED
+        for team in (item.from_team_id, item.to_team_id)
     } - {record.team_id}
     to = ", ".join(_team(names, team) for team in sorted(counterparties))
     return (
@@ -821,7 +824,9 @@ def _review_end(record: Transaction, joined: str) -> str:
 
 def _trade(items: Iterable[TransactionItem], names: Names) -> str:
     return ", ".join(
-        f"{_player(names, item.player_id)} from {_team(names, item.from_team_id)}"
+        f"{_player(names, item.player_id)} dropped by {_team(names, item.from_team_id)}"
+        if item.action == DROPPED
+        else f"{_player(names, item.player_id)} from {_team(names, item.from_team_id)}"
         f" to {_team(names, item.to_team_id)}"
         for item in items
     )

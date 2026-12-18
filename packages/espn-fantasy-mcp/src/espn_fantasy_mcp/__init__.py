@@ -3662,10 +3662,10 @@ def build_server(
 
         `offer` is what the trade moves and `drops` who it lets go, each player
         named beside his `player_id`. A dry run reports both having sent
-        nothing; on `refused` they are the package ESPN turned down. Where `accepted` carries no
-        `transaction_id`, read the offer's id from the pending transactions.
-        After `unacknowledged`, read the pending transactions back: a second
-        send is a second offer.
+        nothing; on `refused` they are the package ESPN turned down. Where
+        `accepted` carries no `transaction_id`, read the offer's id from the
+        pending transactions. After `unacknowledged`, read the pending
+        transactions back: a second send is a second offer.
         """
         installation = read_installation()
         return await trade_result(
