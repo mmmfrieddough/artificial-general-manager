@@ -39,6 +39,10 @@ agm_state_dir: /var/lib/openclaw
 
 agm_source_dir: /opt/agm
 
+# Names the release whose state repair last succeeded on this host. The deploy
+# writes it, and a deploy that pins any other release repairs the state again.
+agm_repaired_release_file: /var/lib/agm/repaired-release
+
 # The wake runs inside this one, so its start is what the wake is given an
 # interval from rather than paged over a deploy that restarted it.
 agm_gateway_unit: openclaw-gateway.service

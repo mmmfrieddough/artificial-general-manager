@@ -4,7 +4,8 @@
 ADR 0071 and ADR 0072 on how the delivered credential is adopted, ADR 0072 on
 the compaction trigger and on the deploy carrying no migration, ADR 0077 on when
 compaction runs, ADR 0078 and ADR 0080 on injections joining a running turn,
-and ADR 0080 on the heartbeat setting
+and ADR 0080 on the heartbeat setting; amended by ADR 0141 on when a deploy
+runs the state repair
 **Date:** December 15, 2026
 **Evidence:** observed against `openclaw` 2026.11.33 from a local run while
 answering issue #555

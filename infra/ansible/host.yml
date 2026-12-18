@@ -2,5 +2,11 @@
 - name: Configure the agent host
   hosts: all
   remote_user: root
+  # Nothing in the role reads a fact.
+  gather_facts: false
+  vars:
+    # Each module runs over one SSH operation instead of being copied to the
+    # host first. The image's sudo, which `become` goes through, needs no tty.
+    ansible_pipelining: true
   roles:
     - agm_host

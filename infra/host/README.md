@@ -34,13 +34,18 @@ renewal from then on. The seed and the copy the repair archives beside it are
 both removed afterwards, since a seed left beside a stored profile makes the
 release refuse every turn.
 
-The same repair runs on every converge, seed or not, because it is also how the
-release migrates state an older release wrote, which the gateway refuses to
-start on. A deploy that happens to install a newer release therefore moves the
-host's state with it, and a deploy that does not finds nothing to do. The
-repair writes a backup of each database it migrates beside it, and an older
-release refuses a database a newer one has migrated, so going back means the
-pin and those backups together.
+The same repair is also how the release migrates state an older release wrote,
+which the gateway refuses to start on. Once a repair succeeds the deploy records
+the release that ran it in `/var/lib/agm/repaired-release`, and on every run it
+asks the release, with the gateway still running, whether the store holds a
+credential. Only a pinned release that is not installed or that the record does
+not name, or a store that is empty or does not answer, has the deploy stop the
+gateway, install the release, and run the repair, seed or not, before starting
+it again; the stopped gateway also keeps a new release from starting on the old
+state by itself. Otherwise the gateway keeps running until the play restarts it
+at the end. The repair writes a backup of each database it migrates beside it,
+and an older release refuses a database a newer one has migrated, so going back
+means the pin and those backups together.
 
 Handing over the Codex CLI's `auth.json` itself does not work here. The release
 no longer reads that file on its own, and a profile pointed at the access token
@@ -145,7 +150,10 @@ The service is deliberately not supervised into a retry loop and the timer is
 not persistent: a push that never arrives is the signal, and the check is what
 notices. The timer is enabled last, once the units it reports on are up, so the
 first push after a deploy does not report a gateway the run had not started
-yet.
+yet. A deploy that stops the gateway stops the timer, and any push under way,
+first, so no push reports a gateway stopped on purpose. If the deploy fails
+before starting the timer again, it starts it anyway, and the next push reports
+what the failure left.
 
 Nothing about this reaches the agent. No unit, file, or tool here is in its
 workspace or its catalog, and a failing agent is never asked to report on
