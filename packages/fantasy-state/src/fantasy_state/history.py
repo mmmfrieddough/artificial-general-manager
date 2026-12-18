@@ -654,32 +654,29 @@ class SqliteHistory:
     ) -> dict[Any, Any]:
         """Each record of one kind as it stood at attempt `at`, by its id,
         leaving out those removed by then."""
-        return {
-            key: json.loads(record)
-            for key, record in self._connection.execute(
-                "SELECT l.id, l.record FROM league_state l"
-                " JOIN (SELECT id, MAX(attempt_id) AS kept FROM league_state"
-                "  WHERE season = ? AND league_id = ? AND kind = ? AND attempt_id <= ?"
-                "  GROUP BY id) latest"
-                " ON latest.id = l.id AND latest.kept = l.attempt_id"
-                " WHERE l.season = ? AND l.league_id = ? AND l.kind = ?",
-                (season, league_id, kind, at, season, league_id, kind),
-            )
-            if record is not None
-        }
+        return self._records_at(
+            "league_state", {"season": season, "league_id": league_id, "kind": kind}, at
+        )
 
-    def nfl_schedule(self, *, season: int, kind: str, at: int) -> dict[int, Any]:
+    def nfl_schedule(self, *, season: int, kind: str, at: int) -> dict[Any, Any]:
         """Each NFL club's record, or each game's, as it stood at attempt `at`,
         by its id, leaving out those removed by then."""
+        return self._records_at("nfl_schedule", {"season": season, "kind": kind}, at)
+
+    def _records_at(
+        self, table: str, scope: Mapping[str, Any], at: int
+    ) -> dict[Any, Any]:
+        """The records of `table` in `scope`, each as it stood at attempt `at`."""
+        where = " AND ".join(f"{column} = ?" for column in scope)
         return {
             key: json.loads(record)
             for key, record in self._connection.execute(
-                "SELECT n.id, n.record FROM nfl_schedule n"
-                " JOIN (SELECT id, MAX(attempt_id) AS kept FROM nfl_schedule"
-                "  WHERE season = ? AND kind = ? AND attempt_id <= ? GROUP BY id) latest"
-                " ON latest.id = n.id AND latest.kept = n.attempt_id"
-                " WHERE n.season = ? AND n.kind = ?",
-                (season, kind, at, season, kind),
+                f"SELECT r.id, r.record FROM {table} r"
+                f" JOIN (SELECT id, MAX(attempt_id) AS kept FROM {table}"
+                f"  WHERE {where} AND attempt_id <= ? GROUP BY id) latest"
+                " ON latest.id = r.id AND latest.kept = r.attempt_id"
+                f" WHERE {' AND '.join(f'r.{column} = ?' for column in scope)}",
+                (*scope.values(), at, *scope.values()),
             )
             if record is not None
         }

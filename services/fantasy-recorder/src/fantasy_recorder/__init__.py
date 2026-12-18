@@ -363,26 +363,23 @@ async def _read_template(clients: Clients) -> Reading:
     except PART_FAILURES as failure:
         failed["NFL schedule"] = failure
     else:
-        kept = {NFL_CLUB: schedule.teams, NFL_GAME: schedule.games}
-        clubs = (
-            *(
-                Fact("pro_teams", (season, team_id), (team["abbrev"],))
-                for team_id, team in schedule.teams.items()
-            ),
-            *(
+        clubs = tuple(
+            Fact("pro_teams", (season, team_id), (team["abbrev"],))
+            for team_id, team in schedule.teams.items()
+        )
+        for kind, records in ((NFL_CLUB, schedule.teams), (NFL_GAME, schedule.games)):
+            facts = tuple(
                 Fact("nfl_schedule", (season, kind, key), (_spelled(record),))
-                for kind, records in kept.items()
                 for key, record in records.items()
-            ),
-        )
-        listed = tuple(
-            Listing(
-                "nfl_schedule",
-                (season, kind),
-                frozenset((season, kind, key) for key in records),
             )
-            for kind, records in kept.items()
-        )
+            clubs += facts
+            listed += (
+                Listing(
+                    "nfl_schedule",
+                    (season, kind),
+                    frozenset(fact.key for fact in facts),
+                ),
+            )
     return Reading(
         season=season,
         scope={"first_week": state.scoring_period},
