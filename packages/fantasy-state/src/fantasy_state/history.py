@@ -57,6 +57,13 @@ PLAYS = "plays"
 play, with each player in it and his role, and his own line for a play whose
 net yards can differ from his."""
 
+NFL_CLUB = "club"
+"""An NFL club's record in the season schedule: its bye week, without its
+games."""
+
+NFL_GAME = "game"
+"""An NFL game's record in the season schedule: its clubs, week, and kickoff."""
+
 type Run = Literal["current", "draft_day"]
 CURRENT: Run = "current"
 DRAFT_DAY: Run = "draft_day"
@@ -229,6 +236,21 @@ MIGRATIONS = (
         """,
         "CREATE INDEX inactives_club ON inactives (season, week, club, attempt_id)",
     ),
+    (
+        """
+        CREATE TABLE nfl_schedule (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            kind       TEXT NOT NULL,
+            id         INTEGER NOT NULL,
+            record     TEXT
+        )
+        """,
+        """
+        CREATE INDEX nfl_schedule_record
+            ON nfl_schedule (season, kind, id, attempt_id)
+        """,
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -252,6 +274,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "plays": (("season", "game_id", "play_id"), ("play", "lines")),
     "league_state": (("season", "league_id", "kind", "id"), ("record",)),
     "pro_teams": (("season", "pro_team_id"), ("abbrev",)),
+    "nfl_schedule": (("season", "kind", "id"), ("record",)),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
@@ -641,6 +664,22 @@ class SqliteHistory:
                 " ON latest.id = l.id AND latest.kept = l.attempt_id"
                 " WHERE l.season = ? AND l.league_id = ? AND l.kind = ?",
                 (season, league_id, kind, at, season, league_id, kind),
+            )
+            if record is not None
+        }
+
+    def nfl_schedule(self, *, season: int, kind: str, at: int) -> dict[int, Any]:
+        """Each NFL club's record, or each game's, as it stood at attempt `at`,
+        by its id, leaving out those removed by then."""
+        return {
+            key: json.loads(record)
+            for key, record in self._connection.execute(
+                "SELECT n.id, n.record FROM nfl_schedule n"
+                " JOIN (SELECT id, MAX(attempt_id) AS kept FROM nfl_schedule"
+                "  WHERE season = ? AND kind = ? AND attempt_id <= ? GROUP BY id) latest"
+                " ON latest.id = n.id AND latest.kept = n.attempt_id"
+                " WHERE n.season = ? AND n.kind = ?",
+                (season, kind, at, season, kind),
             )
             if record is not None
         }

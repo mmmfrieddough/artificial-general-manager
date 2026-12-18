@@ -36,6 +36,8 @@ from .history import (
     INJURY_REPORT,
     LEAGUE,
     MATCHUPS,
+    NFL_CLUB,
+    NFL_GAME,
     PLAYS,
     POLL_INTERVAL,
     REFUSED,
@@ -101,6 +103,7 @@ from .read_cache import (
     connect,
     open_read_cache,
 )
+from .recorded_nfl_schedule import nfl_schedule_at
 from .season_model import (
     SEASON_RUNS,
     SEASON_SEED,
@@ -133,6 +136,8 @@ __all__ = [
     "LEAGUE",
     "MATCHUPS",
     "MODEL_RUNS_PATH_VARIABLE",
+    "NFL_CLUB",
+    "NFL_GAME",
     "OBSERVATIONS_PATH_VARIABLE",
     "PLAYS",
     "POLL_INTERVAL",
@@ -210,6 +215,7 @@ __all__ = [
     "league_points",
     "model_runs_path",
     "model_version",
+    "nfl_schedule_at",
     "observations_path",
     "open_activity_topics",
     "open_cursors",

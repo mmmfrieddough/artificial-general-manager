@@ -41,7 +41,15 @@ from .matchups import (
     MatchupSide,
     WeekScore,
 )
-from .nfl_games import NflGame, NflSeasonSchedule, ProTeam, TeamWeek, TeamWeekKind
+from .nfl_games import (
+    NflGame,
+    NflScheduleRecords,
+    NflSeasonSchedule,
+    ProTeam,
+    TeamWeek,
+    TeamWeekKind,
+    recorded_nfl_schedule,
+)
 from .players import (
     POSITION_NAMES,
     Player,
@@ -72,6 +80,7 @@ from .reads import (
     read_league,
     read_league_schedule,
     read_lineup,
+    read_nfl_schedule_records,
     read_nfl_season_schedule,
     read_pending_transactions,
     read_players,
@@ -185,6 +194,7 @@ __all__ = [
     "MatchupSide",
     "MoveStage",
     "NflGame",
+    "NflScheduleRecords",
     "NflSeasonSchedule",
     "Player",
     "PlayerRead",
@@ -251,6 +261,7 @@ __all__ = [
     "read_league",
     "read_league_schedule",
     "read_lineup",
+    "read_nfl_schedule_records",
     "read_nfl_season_schedule",
     "read_pending_transactions",
     "read_players",
@@ -265,6 +276,7 @@ __all__ = [
     "read_template_projections",
     "read_template_season",
     "read_transactions",
+    "recorded_nfl_schedule",
     "replace_json",
     "resolutions",
     "simulation_odds",

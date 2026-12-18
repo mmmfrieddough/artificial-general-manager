@@ -4,7 +4,11 @@ from datetime import UTC, datetime
 
 import pytest
 from espn_fantasy import TeamWeekKind
-from espn_fantasy.nfl_games import parse_nfl_season_schedule
+from espn_fantasy.nfl_games import (
+    parse_nfl_schedule_records,
+    parse_nfl_season_schedule,
+    recorded_nfl_schedule,
+)
 
 KICKOFF_MS = 1789431300000
 TBD_PLACEHOLDER_MS = 1798358460000
@@ -110,3 +114,25 @@ def test_the_opponent_is_read_from_whichever_side_the_team_is_on() -> None:
 def test_a_body_without_teams_is_a_read_that_did_not_happen() -> None:
     with pytest.raises(ValueError):
         parse_nfl_season_schedule({"settings": None})
+
+
+def test_the_records_keep_each_game_once_and_each_club_without_its_games() -> None:
+    records = parse_nfl_schedule_records(payload())
+
+    assert records.games == {
+        WEEK_1["id"]: WEEK_1,
+        WEEK_3_UNDATED["id"]: WEEK_3_UNDATED,
+    }
+    assert records.teams == {
+        0: {"id": 0, "abbrev": "FA", "byeWeek": 0},
+        11: {"id": 11, "abbrev": "AAA", "byeWeek": 2},
+        22: {"id": 22, "abbrev": "BBB", "byeWeek": 4},
+    }
+
+
+def test_the_records_rebuild_the_schedule_they_came_from() -> None:
+    records = parse_nfl_schedule_records(payload())
+
+    assert recorded_nfl_schedule(
+        records.teams.values(), records.games.values()
+    ) == parse_nfl_season_schedule(payload())

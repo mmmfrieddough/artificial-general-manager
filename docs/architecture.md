@@ -743,8 +743,9 @@ Responsibilities:
 - every five minutes, from ESPN's PPR league template, with no login, read
   each player's projected stat lines for every week from the current one to
   the last projected, for the season and for the rest of the season, his
-  details, and ESPN's ownership across every league, and each NFL club's
-  abbreviation;
+  details, and ESPN's ownership across every league, each NFL club's
+  abbreviation, and the NFL's season schedule: each club's bye week and each
+  game's clubs, week, and kickoff (ADR 0140);
 - every three hours, for the bound league, with the installation's login, read
   ESPN's season simulation: each team's results from the latest run and from
   the draft's, with when ESPN ran each;
@@ -1311,8 +1312,9 @@ question about a week that has passed are not. The logical model includes:
   his details and his ownership, each team's results from ESPN's season
   simulation, the bound league's settings, teams, rosters, waivers,
   transactions, pending items, matchups, and results, each club's filing on
-  NFL.com's weekly injury report and its game-day inactive list, each open-air
-  game's weather forecast, and each play of every game (§3.17).
+  NFL.com's weekly injury report and its game-day inactive list, the NFL's
+  season schedule, each open-air game's weather forecast, and each play of
+  every game (§3.17).
   It is a file of its own, written only by the recorder and read by ESPN
   Fantasy MCP, Fantasy Events, and the health collector. It belongs with the durable half and is
   not capped: it grows all season, about 200 MB in a season's first 67 days,
