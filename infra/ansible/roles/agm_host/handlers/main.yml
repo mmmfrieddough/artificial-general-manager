@@ -16,8 +16,13 @@
     name: agm-workspace.service
     state: restarted
     daemon_reload: true
+  register: agm_workspace_reassembled
 
+# Restarting a unit restarts a running unit that requires it, so the
+# reassembly above has already restarted the gateway; a stopped one is started
+# by the play's own task.
 - name: Restart the gateway
+  when: agm_workspace_reassembled is not defined
   ansible.builtin.systemd_service:
     name: openclaw-gateway.service
     state: restarted
