@@ -374,6 +374,22 @@ def test_once_the_final_report_is_in_his_club_s_designation_stands_over_espn_s(
 
 
 @pytest.mark.usefixtures("configured")
+@pytest.mark.parametrize(("espn_moved", "doubted"), [(-1, True), (1, False)])
+def test_a_tag_espn_set_after_his_club_s_final_report_stands_over_it(
+    monkeypatch: pytest.MonkeyPatch, espn_moved: int, doubted: bool
+) -> None:
+    filed = datetime.now(UTC) - timedelta(hours=3)
+    report(RUNNER, "Limited Participation in Practice", "Ankle", "Questionable", filed)
+    designate(monkeypatch, RUNNER, "OUT")
+    tag(RUNNER, "OUT", filed + timedelta(hours=espn_moved))
+
+    targets = call("fantasy_find_week_targets")
+
+    assert (RUNNER in {row["player_id"] for row in targets["doubts"]}) is doubted
+    assert (RUNNER in seats(targets)) is doubted
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_player_his_club_s_final_report_rules_out_is_held_out_before_espn_follows(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

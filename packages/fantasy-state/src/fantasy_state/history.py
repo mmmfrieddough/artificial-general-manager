@@ -660,18 +660,20 @@ class SqliteHistory:
             )
         )
 
-    def first_filings(self, *, season: int, week: int) -> dict[str, float]:
-        """When each club's first injury report filing for a week was kept, by
-        NFL.com's abbreviation for the club."""
-        return dict(
-            self._connection.execute(
-                "SELECT r.club, MIN(a.finished_at) FROM injury_reports r"
-                " JOIN attempts a ON a.id = r.attempt_id"
+    def filing_times(self, *, season: int, week: int) -> dict[str, tuple[float, float]]:
+        """When each club's first injury report filing for a week was kept, and
+        when its filing as it stands was, by NFL.com's abbreviation for the
+        club."""
+        return {
+            club: (first, latest)
+            for club, first, latest in self._connection.execute(
+                "SELECT r.club, MIN(a.finished_at), MAX(a.finished_at)"
+                " FROM injury_reports r JOIN attempts a ON a.id = r.attempt_id"
                 " WHERE r.season = ? AND r.week = ? AND r.filing IS NOT NULL"
                 " GROUP BY r.club",
                 (season, week),
             )
-        )
+        }
 
     def filings_at(self, *, season: int, week: int, at: int) -> dict[str, Any]:
         """Each club's injury report filing for a week as it stood at attempt

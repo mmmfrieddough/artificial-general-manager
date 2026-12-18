@@ -1471,6 +1471,9 @@ class _RecordedWeek:
     first_filed: Mapping[str, datetime] = field(default_factory=dict)
     """When each club's first practice report of the week was kept."""
 
+    last_filed: Mapping[str, datetime] = field(default_factory=dict)
+    """When each club's filing as it stands was kept."""
+
     tags: Mapping[int, tuple[str, datetime | None]] = field(default_factory=dict)
     """Each player's latest status as kept, and when it was set, or nothing
     where he already carried it when the recorder first saw him."""
@@ -1488,7 +1491,7 @@ def _recorded_week(
             if latest is None:
                 return _RecordedWeek()
             filings = history.filings_at(season=season, week=week, at=latest.attempt_id)
-            first = history.first_filings(season=season, week=week)
+            filed = history.filing_times(season=season, week=week)
             changes = (
                 history.player_changes(season=season, player_ids=tagged)
                 if tagged
@@ -1513,8 +1516,12 @@ def _recorded_week(
             if any(row.designation in _REPORTED for row in rows)
         },
         first_filed={
-            espn_club(club): datetime.fromtimestamp(at, UTC)
-            for club, at in first.items()
+            espn_club(club): datetime.fromtimestamp(first, UTC)
+            for club, (first, _) in filed.items()
+        },
+        last_filed={
+            espn_club(club): datetime.fromtimestamp(latest, UTC)
+            for club, (_, latest) in filed.items()
         },
         tags={player_id: _tag_since(statuses) for player_id, statuses in seen.items()},
         last_read=None if reads is None else datetime.fromtimestamp(reads[1], UTC),
@@ -3438,11 +3445,6 @@ def build_server(
                 if final_report is None or abbrev is None
                 else _final_row(final_report, player, abbrev)
             )
-            designation = player.injury_status
-            # Once his club's final report is in, its designation stands over a
-            # tag ESPN has not caught up with.
-            if row is not None and row.designation in _DESIGNATED:
-                designation = _DESIGNATED[row.designation]
             held = week.tags.get(player.player_id)
             if held is None:
                 set_at = None
@@ -3451,6 +3453,17 @@ def build_server(
             else:
                 # Set since the recorder last read ESPN's tags.
                 set_at = week.last_read
+            designation = player.injury_status
+            filed = None if abbrev is None else week.last_filed.get(abbrev)
+            # Once his club's final report is in, its designation stands over a
+            # tag ESPN set before that filing and has not caught up with; one
+            # ESPN set since, such as a game-day downgrade, is the newer news.
+            if (
+                row is not None
+                and row.designation in _DESIGNATED
+                and (set_at is None or filed is None or set_at <= filed)
+            ):
+                designation = _DESIGNATED[row.designation]
             tag = _tagged(
                 set_at,
                 last_game=last,

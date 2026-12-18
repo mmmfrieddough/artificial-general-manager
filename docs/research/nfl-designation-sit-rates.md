@@ -502,20 +502,21 @@ cannot tell apart, and every kicker who missed his last game 0.59; 0.18 after
 a DNP through illness for a player who played his last game; and the "Any"
 column where no practice is known, or 0.21 for an RB/WR/TE who missed the game
 before a bye (8/38). Once his club's final report is in, its designation
-stands over ESPN's tag, and no status there clears him. Before it, a
-Questionable who played his last game is 0.38 when his tag dates from the game
-or came before the day of his club's first practice report and 0.14 when it
-came on that day or later; one who missed the game is 0.2 after a bye (10/51
-over the Tuesday view and 2026 together), and a kicker who missed it 0.44; and
-an Out from the game he missed, with his line listed, reads as a Questionable
-who missed it. A line ESPN has withdrawn makes a Questionable 0.76, a Doubtful
-0.89 before the final report, and an Out, or an untagged player who missed the
-game, 0.98. A practice line before the final report is not read. A report
-counts as in once the recorder has kept its final filing, the one carrying
-game statuses, so a club whose final report designates nobody reads as not yet
-in. A tag dates from when the recorder saw it change, passing over a value the
-next read took back, or from the recorder's last read where ESPN shows a tag
-it has not yet kept. Where nothing says when, because he already carried it
-when the recorder first saw him or nothing is recorded, a Questionable who
-played his last game is 0.2 (48/242 over every age) and an Out on one who
-missed it 0.42 (11/26).
+stands over a tag ESPN set before that filing, and no status there clears him;
+a tag ESPN set since, such as a game-day downgrade, stands over it. Before it,
+a Questionable who played his last game is 0.38 when his tag dates from the
+game or came before the day of his club's first practice report and 0.14 when
+it came on that day or later; one who missed the game is 0.2 after a bye
+(10/51 over the Tuesday view and 2026 together), and a kicker who missed it
+0.44; and an Out from the game he missed, with his line listed, reads as a
+Questionable who missed it. A line ESPN has withdrawn makes a Questionable
+0.76, a Doubtful 0.89 before the final report, and an Out, or an untagged
+player who missed the game, 0.98. A practice line before the final report is
+not read. A report counts as in once the recorder has kept its final filing,
+the one carrying game statuses, so a club whose final report designates nobody
+reads as not yet in. A tag dates from when the recorder saw it change, passing
+over a value the next read took back, or from the recorder's last read where
+ESPN shows a tag it has not yet kept. Where nothing says when, because he
+already carried it when the recorder first saw him or nothing is recorded, a
+Questionable who played his last game is 0.2 (48/242 over every age) and an
+Out on one who missed it 0.42 (11/26).
