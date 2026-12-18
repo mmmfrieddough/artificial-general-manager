@@ -274,8 +274,9 @@ def _installed_assertion(files: list[InjectedFile], installed: Path) -> Assertio
     reported = {entry.reported["name"]: entry for entry in files}
     complaints = []
     for path in sorted(installed.iterdir()):
-        # A name the runtime never mentions is one it does not treat as a
-        # bootstrap file, which the workspace is free to carry.
+        # A name the runtime never mentions is either not a bootstrap file,
+        # which the workspace is free to carry, or one it withheld, which only
+        # the memory assertion below catches.
         entry = reported.get(path.name)
         if path.is_file() and entry and entry.reported["missing"]:
             complaints.append(f"{path.name}: installed, and not where the runtime read")
@@ -287,15 +288,14 @@ def _installed_assertion(files: list[InjectedFile], installed: Path) -> Assertio
 
 
 def _memory_assertion(files: list[InjectedFile], workspace: Path) -> Assertion:
-    """The agent writes these itself, so the deployment installs no copy of
-    either, and a runtime that leaves one out of the prompt drops it from its
-    report rather than reporting it missing."""
-    reported = {entry.reported["name"]: entry for entry in files}
+    """The deployment seeds these once and then leaves them to the agent, so
+    they are not among the files it installs, and a runtime that withholds one
+    drops it from its report rather than reporting it missing."""
+    reported = {entry.reported["name"] for entry in files}
     complaints = [
         f"{name}: in the workspace, and not in the prompt"
         for name in MEMORY_FILES
-        if (workspace / name).is_file()
-        and (name not in reported or reported[name].reported["missing"])
+        if (workspace / name).is_file() and name not in reported
     ]
     return Assertion(
         "every memory file the agent keeps reached the prompt",
