@@ -68,6 +68,7 @@ def waiver_entry(player_id: int, clears: datetime) -> dict[str, Any]:
             "eligibleSlots": [2, 23],
             "proTeamId": 8,
             "injured": False,
+            "droppable": True,
         },
     }
 

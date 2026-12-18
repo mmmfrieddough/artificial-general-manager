@@ -1182,3 +1182,19 @@ sources:
       lapsed at a deadline set minutes ahead rather than after 48 hours. A drop
       player traded elsewhere while his offer stood, and a proposer naming a
       drop from the other team, were not tried.
+
+  - id: SRC-OBS-UNDROPPABLE-20261218
+    title: "The undroppable list read at three dates of the 2026 season, from ESPN player reads"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-18
+    revalidate: RM-01
+    retrieval: >-
+      Each player's `droppable` from player and roster reads stored on
+      September 26, December 8, and December 17, 2026: a preseason test league,
+      ESPN's PPR template read with no login, and another test league in week
+      15. `docs/research/espn-read-capability-matrix.md` §11.22 holds them.
+    limitations: >-
+      Three dates, two of them nine days apart, so when and how often the list
+      changes is not established. Whether a league that has switched the list
+      off still receives the flag was not read.

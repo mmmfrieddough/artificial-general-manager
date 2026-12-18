@@ -27,6 +27,7 @@ def entry_body(
         "eligibleSlots": [position, 20],
         "proTeamId": 12,
         "injured": False,
+        "droppable": True,
         # The view takes no filter, so ESPN sends a stat set of its own
         # choosing on every roster entry.
         "stats": [

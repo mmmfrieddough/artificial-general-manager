@@ -3341,3 +3341,19 @@ Every one of them answers `Cache-Control: must-revalidate`. Parsed as one
 team's roster with no week named, the `mMatchup` answer gave the same 16 entries
 as `mRoster` in every field but each player's `draftRanksByRankType` and
 `ownership`, which its player records leave out, as §11.19 found for the league's.
+
+### 11.22 The undroppable list changes in season
+
+**Observed December 18, 2026**, from response bodies the project's own reads had already stored, without a new request: each player's `droppable` as three reads of the 2026 season gave it.
+
+| Read | When (EST) | Players | `droppable: false` |
+|---|---|---|---|
+| `kona_player_info` and `mRoster`, AGM Draft Test 02 (league `2078126874`), preseason | September 26, 3:48 PM | 1,044 | 18 |
+| `kona_player_info` on the PPR template (`leaguedefaults/3`), with no login | December 8, 2:08 AM | 1,067 | 12 |
+| `kona_player_info` and `mRoster`, another test league in week 15 | December 17, 12:34 AM | 1,069 | 12 |
+
+The two December lists are the same 12 players. Between September and December ESPN added one, Kenneth Walker III, and took seven off: De'Von Achane, Drake Maye, Jalen Hurts, Jonathan Taylor, Justin Jefferson, Lamar Jackson, and Puka Nacua. ESPN's help article says only that players are put on the list before the season begins, so the changes are not documented anywhere. How often it changes, and on what day, is not established by two dates.
+
+The template carries the flag, so a read needing no login sees the list, and two test leagues and the template agree on it. Each past season's template read, taken the same night, carries a list of its own: 11 players for 2022 and 2023, 8 for 2024, and 19 for 2025. That is presumably each season's final list, since no read returns an earlier one.
+
+Not observed: whether a league that has switched the list off (`isUsingUndroppableList: false`) still receives `droppable: false` on these players.

@@ -225,6 +225,7 @@ def pool_entry(
             "eligibleSlots": eligible_slots,
             "proTeamId": pro_team_id,
             "injured": False,
+            "droppable": True,
             "injuryStatus": None,
             "draftRanksByRankType": ranks,
             "stats": [

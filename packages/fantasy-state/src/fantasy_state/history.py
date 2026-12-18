@@ -229,6 +229,7 @@ MIGRATIONS = (
         """,
         "CREATE INDEX inactives_club ON inactives (season, week, club, attempt_id)",
     ),
+    ("ALTER TABLE players ADD COLUMN droppable INTEGER",),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -242,6 +243,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "eligible_slots",
             "injury_status",
             "last_news_at",
+            "droppable",
         ),
     ),
     "ownership": (("season", "player_id"), ("ownership",)),

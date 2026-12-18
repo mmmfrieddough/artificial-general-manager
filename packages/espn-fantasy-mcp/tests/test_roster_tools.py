@@ -103,6 +103,7 @@ def pool_entry(
     eligible_slots: list[int],
     stats: list[dict[str, Any]],
     trade_locked: bool = False,
+    droppable: bool = True,
 ) -> dict[str, Any]:
     return {
         "id": player_id,
@@ -118,6 +119,7 @@ def pool_entry(
             "eligibleSlots": eligible_slots,
             "proTeamId": pro_team_id,
             "injured": False,
+            "droppable": droppable,
             "injuryStatus": "QUESTIONABLE",
             "stats": stats,
         },
@@ -139,6 +141,7 @@ def roster_body(team_id: int) -> dict[str, Any]:
                     eligible_slots=[0, 20],
                     # A figure ESPN holds nothing for still carries a total.
                     stats=[stat(components={}, split=1, total=0.0)],
+                    droppable=False,
                 ),
             },
             {
@@ -281,6 +284,7 @@ def test_a_roster_is_named_rather_than_numbered_and_starters_come_first() -> Non
     # neither is somewhere this player may be started.
     assert starter["eligible"] == ["RB"]
     assert starter["locks"] == ["trade"]
+    assert benched["locks"] == ["drop"]
     assert starter["injury"] == "QUESTIONABLE"
     # An id ESPN defines and the library has not decoded stays legible as one.
     assert benched["pro_team"] == f"NFL team {UNNAMED_PRO_TEAM}"

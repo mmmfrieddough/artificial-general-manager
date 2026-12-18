@@ -61,6 +61,7 @@ def rosters_body(teams: dict[int, dict[int, int]]) -> dict[str, object]:
                                     ],
                                     "proTeamId": 12,
                                     "injured": False,
+                                    "droppable": True,
                                     "stats": [],
                                 },
                             },

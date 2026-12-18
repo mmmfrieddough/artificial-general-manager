@@ -43,7 +43,9 @@ def week(player: int, n: int, stats: str | None) -> Fact:
 
 
 def details(player: int, status: str | None, team: int = 3, season: int = 2026) -> Fact:
-    return Fact("players", (season, player), ("Name", team, 2, "[2,23]", status, None))
+    return Fact(
+        "players", (season, player), ("Name", team, 2, "[2,23]", status, None, None)
+    )
 
 
 def read(log: SqliteHistory, at: float, *facts: Fact) -> int:
