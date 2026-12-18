@@ -30,7 +30,6 @@ from espn_fantasy import (
     TeamWeekKind,
     Transaction,
     read_activity_since,
-    read_league,
     read_league_schedule,
     read_nfl_season_schedule,
     read_pending_transactions,
@@ -38,7 +37,6 @@ from espn_fantasy import (
     read_roster,
     read_rosters,
     read_season_projections,
-    read_teams,
     read_transactions,
 )
 from espn_fantasy.games_feed import read_games_played
@@ -74,18 +72,22 @@ from fantasy_engine import (
 )
 from fantasy_state import (
     CACHE_LIFETIME,
+    POLL_INTERVAL,
     POSITIONS,
     SEASON_RUNS,
     SEASON_SEED,
     Installation,
     Participation,
     SeasonReads,
+    SqliteHistory,
     SqliteProjectionObservations,
     espn_availability,
     espn_participation,
+    league_at,
     model_version,
     season_stages,
     season_weeks,
+    teams_at,
     under_review,
     unsupported,
 )
@@ -106,9 +108,14 @@ SEASON_STRUCTURE = 21600.0
 again. The NFL schedule is published once and amended by a postponement, which
 is rare enough that meeting one hours late costs a lineup nothing."""
 
-LEAGUE_RULES = 900.0
-"""Seconds the league's own settings and standings are oriented from. A setting
-moves when the owner moves it, and a standing when a matchup finishes."""
+RECORDED_CURRENT = 2 * POLL_INTERVAL
+"""Seconds within which the recorder's latest read of the league is current. It
+reads the league every poll, so one poll running late is not news."""
+
+RECORDED_LIMIT = 86400.0
+"""Seconds past which the recorder's latest read of the league is too old to
+show: the reads still made live ask for the scoring period it names, which
+could by then be a week gone."""
 
 LIVE = 60.0
 """Seconds a roster, a projection, a score, or an outstanding claim is oriented
@@ -143,11 +150,13 @@ class DatasetState(Enum):
 
 @dataclass(frozen=True, slots=True)
 class SourceNote:
-    """One dataset that did not answer from ESPN, and what it said instead."""
+    """One dataset not shown as it stands now, and why."""
 
     dataset: str
     state: DatasetState
     detail: str
+    retrieved_at: datetime | None = None
+    """When what is shown in its place was retrieved, where that is known."""
 
 
 def _stored(notes: Sequence[SourceNote], dataset: str) -> bool:
@@ -270,6 +279,64 @@ async def _dataset[T](
         return None
     notes.append(SourceNote(dataset, DatasetState.STORED, detail))
     return stored
+
+
+def _recorded_league(
+    notes: list[SourceNote],
+    history: SqliteHistory | None,
+    installation: Installation,
+    *,
+    now: datetime,
+) -> tuple[League | None, tuple[Team, ...] | None]:
+    """The league's settings and standings as the recorder last kept them, with
+    a note for each one it has not read lately."""
+
+    def unshown(datasets: Sequence[str], detail: str) -> None:
+        notes.extend(
+            SourceNote(dataset, DatasetState.UNAVAILABLE, detail)
+            for dataset in datasets
+        )
+
+    both = ("league settings", "standings")
+    if history is None:
+        unshown(both, "the recorder's history could not be opened")
+        return None, None
+    where = {"season": installation.season, "league_id": installation.league_id}
+    try:
+        latest = history.latest_attempt()
+        at = 0 if latest is None else latest.attempt_id
+        recorded = league_at(history, **where, at=at)
+    except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
+        unshown(both, f"what the recorder kept could not be read: {failure!r}")
+        return None, None
+    if recorded is None:
+        unshown(both, "the recorder has not read the league yet")
+        return None, None
+    read = recorded.read
+    if now.timestamp() - read.finished_at > RECORDED_LIMIT:
+        unshown(both, "the recorder has not read the league in over a day")
+        return None, None
+
+    shown = ["league settings"]
+    teams = None
+    try:
+        teams = teams_at(history, **where, at=at)
+    except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
+        unshown(["standings"], f"what the recorder kept could not be read: {failure!r}")
+    else:
+        shown.append("standings")
+
+    if now.timestamp() - read.finished_at > RECORDED_CURRENT:
+        notes.extend(
+            SourceNote(
+                dataset,
+                DatasetState.STORED,
+                "the recorder has not read it since",
+                retrieved_at=datetime.fromtimestamp(read.finished_at, UTC),
+            )
+            for dataset in shown
+        )
+    return recorded.league, teams
 
 
 async def _answered[T](
@@ -698,6 +765,7 @@ async def assemble(
     football: PageClient | None = None,
     site: httpx.AsyncClient | None = None,
     activity: ActivityStore | None = None,
+    recorded: SqliteHistory | None = None,
 ) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
     # One clock for the turn, so the tape's window and the assembled time cannot
@@ -707,13 +775,7 @@ async def assemble(
     notes: list[SourceNote] = []
     where = {"season": installation.season, "league_id": installation.league_id}
 
-    league = await _dataset(
-        notes,
-        deadline,
-        "league settings",
-        lambda age: read_league(http, **where, max_age=age),
-        LEAGUE_RULES,
-    )
+    league, teams = _recorded_league(notes, recorded, installation, now=run_at)
     nfl = await _dataset(
         notes,
         deadline,
@@ -722,13 +784,6 @@ async def assemble(
             http, season=installation.season, max_age=age
         ),
         SEASON_STRUCTURE,
-    )
-    teams = await _dataset(
-        notes,
-        deadline,
-        "standings",
-        lambda age: read_teams(http, **where, max_age=age),
-        LEAGUE_RULES,
     )
     roster = await _dataset(
         notes,

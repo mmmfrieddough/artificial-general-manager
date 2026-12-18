@@ -469,9 +469,10 @@ def _whole(season: int, league_id: int, kind: str, facts: Iterable[Fact]) -> Lis
 
 
 async def _read_league(clients: Clients) -> Reading:
-    """The bound league: its settings, status, teams, transactions, and pending
-    items; the closed period's moves, and the coming one's while ESPN files
-    moves there; every roster; and the players on waivers."""
+    """The bound league: its settings, status, teams and their managers' names,
+    transactions, and pending items; the closed period's moves, and the coming
+    one's while ESPN files moves there; every roster; and the players on
+    waivers."""
     installation = read_installation()
     season, league_id = installation.season, installation.league_id
     where = {"season": season, "league_id": league_id}
@@ -496,6 +497,7 @@ async def _read_league(clients: Clients) -> Reading:
         *_league_facts(season, league_id, "settings", {0: state.settings}),
         *_league_facts(season, league_id, "status", {0: state.status}),
         *_league_facts(season, league_id, "team", state.teams),
+        *_league_facts(season, league_id, "managers", state.managers),
         *_league_facts(season, league_id, "transaction", moves),
         *pending,
     ]

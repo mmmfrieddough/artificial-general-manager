@@ -1,0 +1,256 @@
+"""A league read from the history that came back wrong, or passed off as current
+when the recorder had stopped reading it, would orient a turn from the wrong
+league with nothing to say so."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fantasy_reference import DatasetState, SourceNote
+from fantasy_reference.assembly import (
+    RECORDED_CURRENT,
+    RECORDED_LIMIT,
+    _recorded_league,
+)
+from fantasy_state import (
+    LEAGUE,
+    Fact,
+    Installation,
+    SqliteHistory,
+    open_history_store,
+)
+
+SEASON = 2026
+LEAGUE_ID = 7
+READ_AT = datetime(2026, 12, 18, 17, 0, tzinfo=UTC)
+INSTALLATION = Installation(season=SEASON, league_id=LEAGUE_ID, team_id=1)
+
+SETTINGS: dict[str, Any] = {
+    "name": "Test League",
+    "size": 2,
+    "acquisitionSettings": {
+        "acquisitionBudget": 100,
+        "acquisitionLimit": -1,
+        "acquisitionType": "WAIVERS_TRADITIONAL",
+        "isUsingAcquisitionBudget": False,
+        "matchupAcquisitionLimit": -1.0,
+        "matchupLimitPerScoringPeriod": True,
+        "transactionLockingEnabled": False,
+        "finalPlaceTransactionEligible": 0,
+        "minimumBid": 1,
+        "waiverHours": 24,
+        "waiverOrderReset": True,
+        "waiverProcessDays": ["WEDNESDAY"],
+        "waiverProcessHour": 11,
+    },
+    "rosterSettings": {
+        "isUsingUndroppableList": False,
+        "lineupLocktimeType": "INDIVIDUAL_GAME",
+        "lineupSlotCounts": {"0": 1, "20": 5},
+        "positionLimits": {},
+        "rosterLocktimeType": "INDIVIDUAL_GAME",
+    },
+    "scheduleSettings": {
+        "playoffTeamCount": 2,
+        "playoffSeedingRule": "TOTAL_POINTS_SCORED",
+        "playoffReseed": False,
+        "consolationLadderDisabled": False,
+        "matchupPeriodCount": 2,
+        "matchupPeriods": {"1": [1], "2": [2], "3": [3]},
+        "divisions": [{"id": 0, "name": "League Standings"}],
+    },
+    "scoringSettings": {
+        "matchupTieRule": "NONE",
+        "matchupTieRuleBy": 0,
+        "playoffMatchupTieRule": "NONE",
+        "playoffMatchupTieRuleBy": 0,
+        "scoringType": "H2H_POINTS",
+        "scoringItems": [],
+    },
+    "tradeSettings": {
+        "deadlineDate": 1796230800000,
+        "max": -1,
+        "revisionHours": 24,
+        "vetoVotesRequired": 1,
+    },
+}
+STATUS = {
+    "currentMatchupPeriod": 2,
+    "finalScoringPeriod": 3,
+    "firstScoringPeriod": 1,
+    "isActive": True,
+}
+
+
+def team(team_id: int) -> dict[str, Any]:
+    """A team as the history keeps it: `mTeam`'s record, with no owners."""
+    return {
+        "id": team_id,
+        "abbrev": f"T{team_id}",
+        "name": f"Team {team_id}",
+        "playoffSeed": team_id,
+        "divisionId": 0,
+        "waiverRank": team_id,
+        "isTransactionLocked": False,
+        "transactionCounter": {"acquisitionBudgetSpent": 0},
+        "record": {
+            "division": {"wins": 0, "losses": 0, "ties": 0},
+            "overall": {
+                "wins": 2 - team_id,
+                "losses": team_id - 1,
+                "ties": 0,
+                "pointsFor": 100.0,
+                "pointsAgainst": 90.0,
+                "gamesBack": 0.0,
+                "streakType": "WIN",
+                "streakLength": 1,
+            },
+        },
+    }
+
+
+def kept(kind: str, records: dict[Any, Any]) -> list[Fact]:
+    return [
+        Fact("league_state", (SEASON, LEAGUE_ID, kind, key), (json.dumps(record),))
+        for key, record in records.items()
+    ]
+
+
+def read(
+    history: SqliteHistory,
+    source: str,
+    scope: dict[str, Any],
+    facts: list[Fact],
+    at: datetime = READ_AT,
+    *,
+    failed: bool = False,
+) -> None:
+    history.record_attempt(
+        source=source,
+        started_at=at.timestamp() - 1,
+        finished_at=at.timestamp(),
+        outcome="failed" if failed else "read",
+        failure="refused" if failed else None,
+        season=SEASON,
+        scope=scope,
+        facts=facts,
+    )
+
+
+OUTLOOK = {
+    "modeRecord": {"wins": 3, "losses": 0, "ties": 0},
+    "playoffClinchType": "PLAYOFFS",
+    "playoffPct": 1.0,
+}
+
+LEAGUE_FACTS = [
+    *kept("settings", {0: SETTINGS}),
+    *kept("status", {0: STATUS}),
+    *kept("team", {1: team(1) | {"currentSimulationResults": OUTLOOK}, 2: team(2)}),
+    *kept("managers", {1: ["Pat Smith"], 2: []}),
+]
+
+
+@pytest.fixture
+def history(tmp_path: Path) -> SqliteHistory:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    read(history, LEAGUE, {"league_id": LEAGUE_ID, "scoring_period": 2}, LEAGUE_FACTS)
+    return history
+
+
+def test_the_league_and_its_standings_are_what_the_recorder_kept(
+    history: SqliteHistory,
+) -> None:
+    notes: list[SourceNote] = []
+
+    league, teams = _recorded_league(
+        notes, history, INSTALLATION, now=READ_AT + timedelta(minutes=1)
+    )
+
+    assert notes == []
+    assert league is not None and teams is not None
+    assert (league.name, league.current_scoring_period) == ("Test League", 2)
+    first, second = teams
+    assert first.owners == ("Pat Smith",)
+    assert first.playoff_outlook is not None
+    assert first.playoff_outlook.clinch == "PLAYOFFS"
+    assert second.playoff_outlook is None
+
+
+def test_a_league_read_with_a_part_that_failed_still_orients_the_turn(
+    tmp_path: Path,
+) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    scope = {"league_id": LEAGUE_ID, "scoring_period": 2, "failed": {"waivers": "x"}}
+    read(history, LEAGUE, scope, LEAGUE_FACTS, failed=True)
+    notes: list[SourceNote] = []
+
+    league, teams = _recorded_league(notes, history, INSTALLATION, now=READ_AT)
+
+    assert (league is None, teams is None, notes) == (False, False, [])
+
+
+def test_a_league_the_recorder_has_not_read_lately_says_when_it_was_read(
+    history: SqliteHistory,
+) -> None:
+    notes: list[SourceNote] = []
+    later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
+
+    league, _ = _recorded_league(notes, history, INSTALLATION, now=later)
+
+    assert league is not None
+    assert notes == [
+        SourceNote(
+            dataset,
+            DatasetState.STORED,
+            "the recorder has not read it since",
+            retrieved_at=READ_AT,
+        )
+        for dataset in ("league settings", "standings")
+    ]
+
+
+def test_a_league_the_recorder_last_read_over_a_day_ago_is_not_shown(
+    history: SqliteHistory,
+) -> None:
+    notes: list[SourceNote] = []
+    later = READ_AT + timedelta(seconds=RECORDED_LIMIT + 1)
+
+    assert _recorded_league(notes, history, INSTALLATION, now=later) == (None, None)
+    assert {(note.state, note.detail) for note in notes} == {
+        (DatasetState.UNAVAILABLE, "the recorder has not read the league in over a day")
+    }
+
+
+def test_a_league_bound_since_the_recorder_s_last_read_is_unread(
+    history: SqliteHistory,
+) -> None:
+    notes: list[SourceNote] = []
+    rebound = Installation(season=SEASON, league_id=LEAGUE_ID + 1, team_id=1)
+
+    assert _recorded_league(notes, history, rebound, now=READ_AT) == (None, None)
+    assert {note.detail for note in notes} == {
+        "the recorder has not read the league yet"
+    }
+
+
+def test_a_history_that_cannot_be_read_costs_the_turn_only_the_league(
+    history: SqliteHistory,
+) -> None:
+    history.close()
+    notes: list[SourceNote] = []
+
+    assert _recorded_league(notes, history, INSTALLATION, now=READ_AT) == (None, None)
+    assert [(note.dataset, note.state) for note in notes] == [
+        ("league settings", DatasetState.UNAVAILABLE),
+        ("standings", DatasetState.UNAVAILABLE),
+    ]
+
+
+def test_with_no_history_both_league_datasets_are_named_and_neither_is_shown() -> None:
+    notes: list[SourceNote] = []
+
+    assert _recorded_league(notes, None, INSTALLATION, now=READ_AT) == (None, None)
+    assert [note.dataset for note in notes] == ["league settings", "standings"]

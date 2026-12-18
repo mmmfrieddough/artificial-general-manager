@@ -1,7 +1,7 @@
 # ADR 0012: Inject a replaceable current fantasy reference on every outer turn
 
 **Status:** Accepted  
-**Amended by:** ADR 0075, ADR 0079, ADR 0110 for where the reference sits, ADR 0114 for the projection history every installation keeps  
+**Amended by:** ADR 0075, ADR 0079, ADR 0110 for where the reference sits, ADR 0114 for the projection history every installation keeps, ADR 0139 for reading the reference from the recorder's history  
 **Date:** July 25, 2026
 **Refined:** July 26, 2026
 

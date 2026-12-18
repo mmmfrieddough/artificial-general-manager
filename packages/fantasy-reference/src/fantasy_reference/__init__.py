@@ -17,10 +17,12 @@ from fantasy_state import (
     Installation,
     NotConfigured,
     SqliteActivityTopics,
+    SqliteHistory,
     SqliteProjectionObservations,
     UnknownSchema,
     open_activity_topics,
     open_espn_cache,
+    open_history,
     open_model_runs,
     open_projections,
     read_credentials,
@@ -74,6 +76,16 @@ def _activity(installation: Installation) -> SqliteActivityTopics | None:
         return None
 
 
+def _history() -> SqliteHistory | None:
+    """None where the recorder's history cannot be opened, as before its first
+    read: the league's settings and standings are then shown as unavailable."""
+    try:
+        return open_history(readonly=True)
+    except (OSError, UnknownSchema, sqlite3.Error) as failure:
+        _logger.warning("history unavailable", extra={"detail": str(failure)})
+        return None
+
+
 async def _assemble(installation: Installation) -> Snapshot:
     # Composed the way every process in this installation composes it, or they
     # stop sharing documents and their combined traffic outgrows the policy the
@@ -81,11 +93,18 @@ async def _assemble(installation: Installation) -> Snapshot:
     http = EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
     projections = _projections()
     activity = _activity(installation)
+    recorded = _history()
     football = open_shared_client()
     site = open_site_client()
     try:
         snapshot = await assemble(
-            http, installation, projections, football, site, activity=activity
+            http,
+            installation,
+            projections,
+            football,
+            site,
+            activity=activity,
+            recorded=recorded,
         )
     finally:
         await http.aclose()
@@ -95,6 +114,8 @@ async def _assemble(installation: Installation) -> Snapshot:
             projections.close()
         if activity is not None:
             activity.close()
+        if recorded is not None:
+            recorded.close()
     _keep_run(installation, snapshot)
     return snapshot
 

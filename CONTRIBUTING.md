@@ -99,7 +99,8 @@ It then runs the launcher an installation on a machine of its own runs
 (`infra/local/README.md`), with `.run/` as its prefix and the checkout as its
 source, holding the terminal until it is stopped. ESPN writes are enabled.
 `AGM_GATEWAY_ONLY=1` leaves the events service and the recorder out for a
-faster loop.
+faster loop. Without the recorder the reference has no league, which it reads
+from the recorder's history.
 
 The Gateway needs a token to authenticate operator connections against, and a
 port to listen on. The launcher settles both: the token is minted into

@@ -356,6 +356,23 @@ def test_reads_a_source_s_attempts_and_the_one_standing_at_any(
     assert log.last_attempt(source=LEAGUE, at=2) == Attempt(
         1, 1.0, "failed", "refused", None
     )
+    assert log.last_kept(source=LEAGUE, at=1) is None
+    assert log.last_kept(source=LEAGUE, at=3) == Attempt(
+        3, 3.0, "read", None, {"league_id": 7}
+    )
+    # A read with a part that failed still kept the rest.
+    log.record_attempt(
+        source=LEAGUE,
+        started_at=4.5,
+        finished_at=5.0,
+        outcome="failed",
+        failure="refused",
+        season=2026,
+        scope={"league_id": 7, "failed": {"waivers": "refused"}},
+    )
+    assert log.last_kept(source=LEAGUE, at=4) == Attempt(
+        4, 5.0, "failed", "refused", {"league_id": 7, "failed": {"waivers": "refused"}}
+    )
     assert log.attempts(source=LEAGUE, after=1, until=3) == (
         Attempt(3, 3.0, "read", None, {"league_id": 7}),
     )
