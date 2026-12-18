@@ -212,7 +212,7 @@ class Attempt(TypedDict):
     q: Stats
     recs: list[tuple[int, Stats]]
     cars: list[tuple[int, Stats]]
-    kicker: tuple[int, Stats]
+    kicker: tuple[int, Stats] | None
     lines: list[tuple[int, Stats, float]]
 
 
@@ -223,7 +223,7 @@ Row = TypedDict(
         "q": Stats,
         "recs": list[tuple[int, Stats]],
         "cars": list[tuple[int, Stats]],
-        "kicker": tuple[int, Stats],
+        "kicker": tuple[int, Stats] | None,
         "lines": list[tuple[int, Stats, float]],
         "club": int,
         "week": int,
@@ -768,7 +768,10 @@ def rel(a: float, b: float) -> float:
 
 
 def _attempt(
-    season: Season, lines: list[tuple[int, Stats, float, float]], od: Stats | None
+    season: Season,
+    lines: list[tuple[int, Stats, float, float]],
+    od: Stats | None,
+    with_kicker: bool,
 ) -> Attempt | None:
     pos = season.pos
     qbs = [(p, st) for p, st, seen, pts in lines if pos(p) == QB and st.get(0, 0) > 0]
@@ -791,7 +794,7 @@ def _attempt(
     ks = [
         (p, st) for p, st, seen, pts in lines if pos(p) == K and st.get(84) is not None
     ]
-    if len(ks) != 1:
+    if with_kicker and len(ks) != 1:
         return None
     if od is not None and 127 in od:
         rush = sum(st.get(24, 0) for p, st in cars)
@@ -803,11 +806,37 @@ def _attempt(
         "q": q,
         "recs": recs,
         "cars": cars,
-        "kicker": ks[0],
+        "kicker": ks[0] if len(ks) == 1 else None,
         "lines": [
             (p, st, pts) for p, st, seen, pts in lines if pos(p) in (1, 2, 3, 4, 5)
         ],
     }
+
+
+def _repaired(
+    season: Season,
+    lines: list[tuple[int, Stats, float, float]],
+    od: Stats | None,
+    cutoff: float,
+    with_kicker: bool,
+) -> Attempt | None:
+    row = _attempt(season, lines, od, with_kicker)
+    if row is not None:
+        return row
+    fresh = [x for x in lines if x[2] > cutoff]
+    if len(fresh) < len(lines):
+        row = _attempt(season, fresh, od, with_kicker)
+        if row is not None:
+            return row
+    sk = [i for i, x in enumerate(lines) if season.pos(x[0]) in (1, 2, 3, 4, 5)]
+    for drop in itertools.chain(
+        itertools.combinations(sk, 1), itertools.combinations(sk, 2)
+    ):
+        kept = [x for i, x in enumerate(lines) if i not in drop]
+        row = _attempt(season, kept, od, with_kicker)
+        if row is not None:
+            return row
+    return None
 
 
 def clean_rows(
@@ -818,8 +847,10 @@ def clean_rows(
     equal to the listed passing + rushing yards - SACK_YARDS x sacks. When a
     club-week fails, the lines written ten minutes or more before its latest
     write are set aside as stale, then, failing that, any one or two lines, and
-    the repair is kept only if every identity then holds. Returns (rows,
-    club-weeks set aside, stale lines set aside, fresh lines set aside)."""
+    the repair is kept only if every identity then holds. Only where no repair
+    holds with one kicker line is the club-week read the same way with none.
+    Returns (rows, club-weeks set aside, stale lines set aside, fresh lines set
+    aside)."""
     pos = season.pos
     cw = group(state, set(weeks))
     rows: dict[tuple[int, int], Row] = {}
@@ -832,33 +863,20 @@ def clean_rows(
         opp_entry = cw[(o, w)]["dst"] if (o, w) in cw else None
         od = opp_entry[0] if opp_entry else None
         lines = r["lines"]
-        row = _attempt(season, lines, od)
-        if row is None:
-            cutoff = max(x[2] for x in lines) - 600
-            fresh = [x for x in lines if x[2] > cutoff]
-            if len(fresh) < len(lines):
-                row = _attempt(season, fresh, od)
-            if row is None:
-                sk = [i for i, x in enumerate(lines) if pos(x[0]) in (1, 2, 3, 4, 5)]
-                drops = itertools.chain(
-                    itertools.combinations(sk, 1), itertools.combinations(sk, 2)
-                )
-                for drop in drops:
-                    kept = [x for i, x in enumerate(lines) if i not in drop]
-                    row = _attempt(season, kept, od)
-                    if row is not None:
-                        break
-            if row is not None:
-                kept_players = {p for p, st, pts in row["lines"]}
-                for p, st, seen, pts in lines:
-                    if pos(p) in (1, 2, 3, 4, 5) and p not in kept_players:
-                        if seen > cutoff:
-                            nfresh += 1
-                        else:
-                            nstale += 1
+        cutoff = max(x[2] for x in lines) - 600
+        row = _repaired(season, lines, od, cutoff, True) or _repaired(
+            season, lines, od, cutoff, False
+        )
         if row is None:
             bad.append((c, w))
             continue
+        kept_players = {p for p, st, pts in row["lines"]}
+        for p, st, seen, pts in lines:
+            if pos(p) in (1, 2, 3, 4, 5) and p not in kept_players:
+                if seen > cutoff:
+                    nfresh += 1
+                else:
+                    nstale += 1
         own = r["dst"]
         row = cast(Row, row)  # completed by the assignments below
         row.update(
@@ -1592,11 +1610,17 @@ def _unit_volume(
     tau = statistics.mode(_round_like_numpy(x, 9) for x in ct)
     U["tau"] = max(x for x in ct if abs(x - tau) < 1e-8)
     U["qbcp"] = qc[u]
-    tr = [
-        1.0 - r["kicker"][1][87] / (r["td"] + r["own_dst"].get(105, 0.0))
-        for r in R
-        if r["own_dst"] is not None
-    ]
+    tr: list[float] = []
+    for r in R:
+        if r["own_dst"] is None:
+            continue
+        scores = r["td"] + r["own_dst"].get(105, 0.0)
+        if r["kicker"] is not None:
+            tr.append(1.0 - r["kicker"][1][87] / scores)
+        elif 19 in r["q"]:
+            # Without the kicker's extra-point tries, the passer's 2-point
+            # conversions give the share of scores followed by a 2-point try.
+            tr.append(r["q"][19] / (P2_PASS * scores))
     U["try"] = statistics.median(tr) if tr else 0.0
     # Carries: the scramble rate from the quarterback's carries against the
     # lead rusher's, then the play base.
@@ -1779,6 +1803,8 @@ def _player_rates(season: Season, inp: Inversion, F: list[Row]) -> None:
                 kr[p].append(st.get(101, 0.0) / st[114])
             if st.get(115, 0) > 0:
                 pr[p].append(st.get(102, 0.0) / st[115])
+        if r["kicker"] is None:
+            continue
         kp, ks = r["kicker"]
         if ks.get(78, 0) > 0:
             kq[(r["club"], kp)].append(ks[77] / ks[78] + K_DROP[1])
@@ -1905,23 +1931,30 @@ def _club_week_inputs(
         }
         cw["s45"] = {p: st[45] for p, st in r["recs"] if 45 in st}
         cw["games"] = {p: st.get(210) for p, st, pts in r["lines"]}
-        cw["kicker"] = r["kicker"][0]
-        kin = inp["kickers"].get((c, r["kicker"][0]))
-        exp = venue_attempts(kin, r["h"]) if kin else None
-        if exp is None:
-            if w in fit_weeks and kin:
-                # A neutral site with one venue value unseen.
-                cw["fga_week"] = r["kicker"][1][84]
-            else:
-                cw["kicker"] = None
-                notes[
-                    "club-weeks whose kicker or venue value has no fit week (kicker and opposing D/ST not regenerated)"
-                ] += 1
-        elif w in fit_weeks and abs(r["kicker"][1][84] - exp) > 1e-6:
-            cw["fga_week"] = r["kicker"][1][84]
+        if r["kicker"] is None:
+            cw["kicker"] = None
             notes[
-                "fit club-weeks with their own field-goal attempts (a game-level edit)"
+                "club-weeks without one kicker line (kicker and opposing D/ST not regenerated)"
             ] += 1
+        else:
+            kp, ks = r["kicker"]
+            cw["kicker"] = kp
+            kin = inp["kickers"].get((c, kp))
+            exp = venue_attempts(kin, r["h"]) if kin else None
+            if exp is None:
+                if w in fit_weeks and kin:
+                    # A neutral site with one venue value unseen.
+                    cw["fga_week"] = ks[84]
+                else:
+                    cw["kicker"] = None
+                    notes[
+                        "club-weeks whose kicker or venue value has no fit week (kicker and opposing D/ST not regenerated)"
+                    ] += 1
+            elif w in fit_weeks and abs(ks[84] - exp) > 1e-6:
+                cw["fga_week"] = ks[84]
+                notes[
+                    "fit club-weeks with their own field-goal attempts (a game-level edit)"
+                ] += 1
         cw["twopt_blank"] = r["td"] > 0 and not any(
             k in st for p, st, pts in r["lines"] for k in TWO_POINT
         )

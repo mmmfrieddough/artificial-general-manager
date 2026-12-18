@@ -3,12 +3,15 @@ least squares the inversion stands on."""
 
 import pytest
 from fantasy_engine.projection_model import (
+    DST_BASE,
+    K,
     LeastSquares,
     TouchdownInputs,
+    clean_rows,
     invert,
     project_week,
 )
-from projection_league import FIT_WEEKS, WEEKS, league, published
+from projection_league import FIT_WEEKS, KICKER, WEEKS, league, player, published
 
 
 def test_inverted_inputs_rebuild_every_line_and_a_week_left_out_of_the_fit() -> None:
@@ -62,6 +65,44 @@ def test_supplied_touchdown_inputs_and_an_earlier_read_rebuild_a_single_week() -
     for club, defence in earlier["defs"].items():
         for number in ("dC", "dR", "dY"):
             assert found["defs"][club][number] == pytest.approx(defence[number])
+
+
+def test_a_club_without_a_kicker_line_is_read_for_everyone_else() -> None:
+    season, inputs = league()
+    state = published(season, inputs)
+    for week in WEEKS:
+        del state[(player(1, KICKER), week)]
+    week = 3
+    opponent = season.game[(1, week)][0]
+
+    inverted = invert(season, state, WEEKS, FIT_WEEKS)
+
+    assert inverted is not None
+    rebuilt = project_week(season, inverted, week)
+    others = {p for p, w in state if w == week and p // 100 == 1}
+    assert others and others <= rebuilt.keys()
+    for p in others:
+        assert rebuilt[p][0] == pytest.approx(state[(p, week)][2], rel=1e-9, abs=1e-12)
+    # The facing D/ST's points allowed count the club's field goals.
+    assert DST_BASE - opponent not in rebuilt
+
+
+def test_a_week_the_strict_check_can_repair_keeps_its_kicker() -> None:
+    season, inputs = league()
+    state = published(season, inputs)
+    week = 3
+    # A kicker ESPN has since replaced, whose line was written before the rest.
+    replaced = 9001
+    season.positions[replaced] = K
+    for key, (points, club, stats, _) in state.items():
+        if key[1] == week and club == 1:
+            state[key] = (points, club, stats, 1000.0)
+    state[(replaced, week)] = state[(player(1, KICKER), week)][:3] + (0.0,)
+
+    rows = clean_rows(season, state, WEEKS)[0]
+
+    kicker = rows[(1, week)]["kicker"]
+    assert kicker is not None and kicker[0] == player(1, KICKER)
 
 
 def test_least_squares_take_the_minimum_norm_solution_of_a_dependent_system() -> None:
