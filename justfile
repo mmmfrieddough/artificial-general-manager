@@ -113,8 +113,9 @@ export AGM_STATE_DIR="''' + agm_state + '''"
 launch=(python3 infra/local/agm.py --prefix "''' + agm_run + '''" --source "''' + justfile_directory() + '''")
 '''
 
-# Run the development installation from this checkout.
-agent:
+# Run the development installation from this checkout, on the configuration's `dev` model, the `configured` one, or any model named.
+[positional-arguments]
+agent model="dev":
     #!/usr/bin/env bash
     set -euo pipefail
     {{ agm_load_test_credentials }}
@@ -186,6 +187,9 @@ agent:
     # `just message` reaches the agent without it.
     if [ -z "${AGM_LOCAL_TELEGRAM:-}" ]; then
         launch+=(--without-telegram)
+    fi
+    if [ "$1" != configured ]; then
+        launch+=(--model "$1")
     fi
     exec "${launch[@]}"
 

@@ -252,7 +252,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   (`docs/testing-strategy.md` §5).
 
 - **A change is shown working in the development installation.** Start it with
-  `just agent`, open a fresh conversation from a second terminal with
+  `just agent configured`, open a fresh conversation from a second terminal with
   `just message "/new"`, since earlier turns colour the answer, and then ask
   what an owner would: a question or a decision the change is what makes
   right, naming no tool. Quote the exchange in the pull request. The test suite
