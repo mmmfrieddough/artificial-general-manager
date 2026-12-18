@@ -284,18 +284,10 @@ def test_a_roster_is_named_rather_than_numbered_and_starters_come_first() -> Non
     # neither is somewhere this player may be started.
     assert starter["eligible"] == ["RB"]
     assert starter["locks"] == ["trade"]
+    assert benched["locks"] == ["drop"]
     assert starter["injury"] == "QUESTIONABLE"
     # An id ESPN defines and the library has not decoded stays legible as one.
     assert benched["pro_team"] == f"NFL team {UNNAMED_PRO_TEAM}"
-
-
-@pytest.mark.usefixtures("configured")
-def test_only_a_player_on_espn_s_undroppable_list_is_marked() -> None:
-    roster = structured(answer, "espn_get_roster")
-
-    starter, benched = roster["players"]
-    assert benched["locks"] == ["drop"]
-    assert "drop" not in starter["locks"]
 
 
 @pytest.mark.usefixtures("configured")
