@@ -29,7 +29,7 @@ from espn_fantasy import (
     TransactionItem,
     WinLoss,
 )
-from espn_fantasy.activity import author_team, describe_setting
+from espn_fantasy.activity import describe_setting
 from espn_fantasy.league_activity import Activity
 from espn_fantasy.transactions import TRADE_OFFER
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
@@ -1083,11 +1083,6 @@ def _claim_event(
     return team, f"claim {activity.outcome}: {asked}{bid}{reason}"
 
 
-def _author(topic: ActivityTopic, teams: Sequence[Team] | None) -> str:
-    holder = author_team(topic.messages[0], teams or ()) if topic.messages else None
-    return "a member who holds no team" if holder is None else _text(holder.name)
-
-
 def _settings_event(
     topic: ActivityTopic, teams: Sequence[Team] | None
 ) -> tuple[str, str]:
@@ -1097,7 +1092,9 @@ def _settings_event(
         )
         for message in topic.messages
     )
-    return _author(topic, teams), f"settings changed: {changes}"
+    # The teams come from the history, which keeps no member's login id to
+    # match the author against.
+    return "not known", f"settings changed: {changes}"
 
 
 def _event_row(
@@ -1291,21 +1288,21 @@ def _now_block(snapshot: Snapshot) -> list[str]:
     return lines
 
 
+def _shown(note: SourceNote) -> str:
+    if note.state is not DatasetState.STORED:
+        return "nothing"
+    if note.retrieved_at is not None:
+        return f"what was retrieved at {_at(note.retrieved_at)}"
+    return f"what was retrieved earlier, at most {_STORED_HOURS} hours ago"
+
+
 def _health_block(notes: Sequence[SourceNote]) -> list[str]:
     lines = ["SOURCE HEALTH"]
     if not notes:
         lines.append("Every dataset answered.")
         return lines
     rows: list[dict[str, str | None]] = [
-        {
-            "Dataset": note.dataset,
-            "Detail": note.detail,
-            "Shown above": (
-                f"what was retrieved earlier, at most {_STORED_HOURS} hours ago"
-                if note.state is DatasetState.STORED
-                else "nothing"
-            ),
-        }
+        {"Dataset": note.dataset, "Detail": note.detail, "Shown above": _shown(note)}
         for note in notes
     ]
     lines.extend(_table(rows))

@@ -1,4 +1,4 @@
-"""A league read that kept who owns a team, read a view ESPN ignored as an
+"""A league read that kept a member's login id, read a view ESPN ignored as an
 empty league, or cut the waiver list short would leave the record wrong with
 nothing noticing."""
 
@@ -74,11 +74,12 @@ def league(**changes: Any) -> dict[str, Any]:
     }
 
 
-def test_the_state_leaves_out_who_owns_each_team_and_who_filed_each_move() -> None:
+def test_the_state_names_each_team_s_owners_and_keeps_no_login_id() -> None:
     state = parse_league_state(league())
 
     assert state.scoring_period == 14
     assert state.teams == {1: {"id": 1, "name": "John's Supreme Team", "waiverRank": 3}}
+    assert state.managers == {1: ("John Smith",)}
     assert state.moves == {"a1": dict(MOVE)}
     assert state.pending == {"p1": {"id": "p1", "type": "TRADE_PROPOSAL", "teamId": 2}}
 
@@ -119,7 +120,7 @@ async def test_a_view_espn_did_not_answer_is_unreadable(
         await read_league_state(http, season=2026, league_id=1)
 
 
-async def test_the_state_is_one_read_of_four_views() -> None:
+async def test_the_state_is_one_read_of_five_views() -> None:
     asked: list[httpx.Request] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -134,6 +135,7 @@ async def test_the_state_is_one_read_of_four_views() -> None:
     assert request.url.params.get_list("view") == [
         "mSettings",
         "mTeam",
+        "mStandings",
         "mTransactions2",
         "mPendingTransactions",
     ]

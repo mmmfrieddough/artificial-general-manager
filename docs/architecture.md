@@ -749,10 +749,11 @@ Responsibilities:
   ESPN's season simulation: each team's results from the latest run and from
   the draft's, with when ESPN ran each;
 - every five minutes, for the bound league, with the installation's login, read
-  its settings, status, teams, transactions, and what is pending for the
-  owner's team, every roster, the players on its waivers, and every matchup of
-  its season with its score and result, keeping no login id and no member's
-  name (ADR 0127);
+  its settings, status, teams with ESPN's playoff outlook for each,
+  transactions, and what is pending for the owner's team, every roster, the
+  players on its waivers, and every matchup of its season with its score and
+  result, keeping each team's managers' names and no login id (ADR 0127,
+  ADR 0139);
 - every five minutes, with no login, read NFL.com's weekly injury report for
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
@@ -963,6 +964,10 @@ outer-turn preparation
   -> final freshness and exceptional-health ledger
   -> insertion at the end of the system prompt, ahead of the history
 ```
+
+The league's settings, status, and standings are read from the recorder's
+history rather than refreshed during preparation, and are shown with when they
+were read once the recorder has not read them within two polls (ADR 0139).
 
 The reference is rendered on demand during preparation for each outer agent
 turn; no process continuously rewrites a reference file initially. Local

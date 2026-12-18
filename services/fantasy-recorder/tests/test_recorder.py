@@ -1806,7 +1806,7 @@ def league_kept(kind: str) -> list[tuple[Any, ...]]:
         ).fetchall()
 
 
-SMALL = "mSettings+mTeam+mTransactions2+mPendingTransactions"
+SMALL = "mSettings+mTeam+mStandings+mTransactions2+mPendingTransactions"
 
 
 def bound(league: League, polls: int) -> Espn:
@@ -1863,6 +1863,8 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
         (first, "status", 0),
         (first, "team", 1),
         (first, "team", 2),
+        (first, "managers", 1),
+        (first, "managers", 2),
         (first, "roster", 1),
         (first, "roster", 2),
         (first, "waiver", 301),
@@ -1875,6 +1877,10 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
         "waiverRank",
         "record",
     }
+    assert [json.loads(record) for _, _, record in league_kept("managers")] == [
+        ["Pat"],
+        ["Pat"],
+    ]
     assert next(json.loads(record) for _, _, record in league_kept("roster")) == [
         {
             "acquisitionType": "DRAFT",
@@ -1903,7 +1909,7 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
     ]
     assert [
         (outcome, changed) for outcome, _, _, _, _, changed in attempts(LEAGUE_SOURCE)
-    ] == [("read", 7), ("read", 0), ("read", 0)]
+    ] == [("read", 9), ("read", 0), ("read", 0)]
 
 
 async def test_a_lineup_change_is_kept_with_the_roster_it_changed() -> None:

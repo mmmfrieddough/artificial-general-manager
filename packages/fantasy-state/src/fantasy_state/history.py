@@ -762,6 +762,17 @@ class SqliteHistory:
         ).fetchone()
         return None if row is None else _attempt(row)
 
+    def last_kept(self, *, source: str, at: int) -> Attempt | None:
+        """The source's latest attempt at or before attempt `at` that kept what
+        it read, whole or with a part of it failed."""
+        row = self._connection.execute(
+            f"SELECT {_ATTEMPT} FROM attempts"
+            " WHERE +source = ? AND scope IS NOT NULL AND id <= ?"
+            " ORDER BY id DESC LIMIT 1",
+            (source, at),
+        ).fetchone()
+        return None if row is None else _attempt(row)
+
     def simulation_changes(
         self, *, season: int, league_id: int, team_ids: Iterable[int]
     ) -> tuple[SimulationChange, ...]:

@@ -101,6 +101,7 @@ from .read_cache import (
     connect,
     open_read_cache,
 )
+from .recorded_league import RecordedLeague, league_at, teams_at
 from .season_model import (
     SEASON_RUNS,
     SEASON_SEED,
@@ -176,6 +177,7 @@ __all__ = [
     "PracticeParticipation",
     "ProjectionChange",
     "PulledWeek",
+    "RecordedLeague",
     "Run",
     "SeasonReads",
     "SeasonStages",
@@ -207,6 +209,7 @@ __all__ = [
     "install_credentials",
     "install_profile",
     "is_bound",
+    "league_at",
     "league_points",
     "model_runs_path",
     "model_version",
@@ -235,6 +238,7 @@ __all__ = [
     "season_stages",
     "season_weeks",
     "state_path",
+    "teams_at",
     "turnover",
     "under_review",
     "unsupported",

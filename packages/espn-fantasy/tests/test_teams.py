@@ -3,7 +3,7 @@
 import httpx
 import pytest
 from conftest import SWID, FakeClock, build_client
-from espn_fantasy import PlayoffSimulation, WinLoss, read_teams
+from espn_fantasy import PlayoffSimulation, WinLoss, read_teams, recorded_teams
 from espn_fantasy.teams import parse_teams
 from espn_fantasy.transport import EspnUnavailableError
 
@@ -166,3 +166,25 @@ def test_an_incomplete_outlook_leaves_the_standing_readable() -> None:
 
     assert team.playoff_outlook is None
     assert team.playoff_seed == 1
+
+
+def test_a_team_rebuilt_from_the_history_has_its_owners_names_and_espn_s_outlook() -> (
+    None
+):
+    record = team_body(4, seed=1)
+    del record["owners"]
+    record["currentSimulationResults"] = {
+        "modeRecord": {"wins": 10, "losses": 4, "ties": 0},
+        "playoffClinchType": "PLAYOFFS",
+        "playoffPct": 1.0,
+    }
+
+    (team,) = recorded_teams({4: record}, {4: ("John Smith",)})
+
+    assert team.owners == ("John Smith",)
+    assert team.owner_ids == ()
+    assert team.playoff_outlook == PlayoffSimulation(
+        clinch="PLAYOFFS",
+        playoff_chance=1.0,
+        likely_record=WinLoss(wins=10, losses=4, ties=0),
+    )

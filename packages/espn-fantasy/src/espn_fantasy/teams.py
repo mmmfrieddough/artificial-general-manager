@@ -1,6 +1,6 @@
 """The league's teams: who owns each one, and where each stands."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -76,7 +76,8 @@ class Team:
     owner_ids: tuple[str, ...]
     """ESPN member ids, in the same braced form as the `SWID` cookie, so the
     installation's own credential names the team it owns. Empty where ESPN
-    reports no owner."""
+    reports no owner, and for a team rebuilt from the history, which keeps no
+    member's id."""
 
     owners: tuple[str, ...]
     """The owners' names as ESPN holds them. ESPN does not check them, so one
@@ -156,16 +157,19 @@ def _member_names(payload: Mapping[str, Any]) -> dict[str, str]:
     return names
 
 
-def _team(payload: Mapping[str, Any], names: Mapping[str, str]) -> Team:
+def _owner_ids(payload: Mapping[str, Any]) -> tuple[str, ...]:
     # Absent, not merely null, on a team nobody has claimed.
-    owner_ids = tuple(payload.get("owners") or ())
+    return tuple(payload.get("owners") or ())
+
+
+def _team(payload: Mapping[str, Any], owners: tuple[str, ...]) -> Team:
     return Team(
         team_id=payload["id"],
         # ESPN stores a team name as typed, padding included.
         name=payload["name"].strip(),
         abbrev=payload["abbrev"],
-        owner_ids=owner_ids,
-        owners=tuple(names[owner] for owner in owner_ids if owner in names),
+        owner_ids=_owner_ids(payload),
+        owners=owners,
         record=_record(payload["record"]["overall"]),
         division_id=payload["divisionId"],
         division_record=_win_loss(payload["record"]["division"]),
@@ -179,6 +183,18 @@ def _team(payload: Mapping[str, Any], names: Mapping[str, str]) -> Team:
     )
 
 
+def owner_names(payload: Any) -> dict[int, tuple[str, ...]]:
+    """Each team's owners' names from `mTeam`, by team, and nothing of the
+    members' ids."""
+    names = _member_names(payload)
+    return {
+        entry["id"]: tuple(
+            names[owner] for owner in _owner_ids(entry) if owner in names
+        )
+        for entry in payload.get("teams") or ()
+    }
+
+
 def parse_teams(payload: Any) -> tuple[Team, ...]:
     """Build team records from `mTeam` and `mStandings`.
 
@@ -189,5 +205,16 @@ def parse_teams(payload: Any) -> tuple[Team, ...]:
     entries = (payload or {}).get("teams")
     if entries is None:
         raise ValueError("no teams")
-    names = _member_names(payload)
-    return tuple(_team(entry, names) for entry in entries)
+    owners = owner_names(payload)
+    return tuple(_team(entry, owners[entry["id"]]) for entry in entries)
+
+
+def recorded_teams(
+    records: Mapping[int, Mapping[str, Any]], owners: Mapping[int, Sequence[str]]
+) -> tuple[Team, ...]:
+    """The teams as the history keeps them: each team's record from `mTeam`
+    and `mStandings`, and its owners' names."""
+    return tuple(
+        _team(records[team_id], tuple(owners.get(team_id, ())))
+        for team_id in sorted(records)
+    )

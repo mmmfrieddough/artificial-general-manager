@@ -358,3 +358,24 @@ def parse_league(payload: Any) -> League:
         trade=_trade(settings["tradeSettings"]),
         standings=_standings(settings["scheduleSettings"], scoring),
     )
+
+
+def recorded_league(
+    *,
+    league_id: int,
+    season: int,
+    scoring_period: int,
+    settings: Mapping[str, Any],
+    status: Mapping[str, Any],
+) -> League:
+    """The league as the history keeps it: `mSettings`' `settings` and
+    `status`, and the scoring period ESPN named in the read that kept them."""
+    return parse_league(
+        {
+            "id": league_id,
+            "seasonId": season,
+            "scoringPeriodId": scoring_period,
+            "settings": settings,
+            "status": status,
+        }
+    )
