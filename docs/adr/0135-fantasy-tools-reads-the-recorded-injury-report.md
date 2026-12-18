@@ -28,8 +28,8 @@ one shape two definitions that have to agree.
 
 ## Consequences
 
-- Where the recorder has kept no final filing, or a player matches no single
-  row, the chance goes without the practice line and takes the rate for any
-  practice.
+- Until the recorder has kept a club's final filing, its report reads as not
+  yet in, and where a player matches no single row the chance goes without
+  his practice line.
 - Fantasy Tools holds no credential for the report, which the recorder reads
   without a login.
