@@ -231,7 +231,7 @@ def late_club_last_played(
 
 def declare_inactive(club: str, *players: tuple[str, str]) -> None:
     """A club's inactive list for the week's game, as the recorder kept it."""
-    listing = json.dumps([list(player) for player in players])
+    listing = json.dumps(players)
     keep(
         INACTIVES,
         datetime.now(UTC),

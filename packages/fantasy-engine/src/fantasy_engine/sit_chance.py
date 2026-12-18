@@ -126,9 +126,9 @@ def sit_chance(
     kickoff_near: bool,
     active: bool | None,
 ) -> float | None:
-    """The chance he sits, or nothing where he is not in doubt: undesignated
-    after playing his club's last game, or ruled out by the final report or the
-    inactive list.
+    """The chance he sits: 1.0 where his club's final report or his game's
+    inactive list rules him out, and nothing where he is not in doubt,
+    undesignated after playing his club's last game.
 
     `designation` is ESPN's, or his club's where its final report lists him,
     and `position` his own. `missed_last_game` says his club played its last
@@ -141,7 +141,7 @@ def sit_chance(
     is out, or nothing before it is or where the list cannot say.
     """
     if active is False:
-        return None
+        return 1.0
     chance = _before_the_list(
         designation,
         position=position,
@@ -156,8 +156,7 @@ def sit_chance(
     # Being left active only removes a way to sit, except for an Out: the few
     # regulars left active while Out sat.
     if active and chance is not None and designation != "OUT":
-        group = position if position in (Position.QB, Position.K) else None
-        return min(chance, ACTIVE[group])
+        return min(chance, ACTIVE.get(position, ACTIVE[None]))
     return chance
 
 
@@ -173,10 +172,9 @@ def _before_the_list(
     final_report: bool,
     kickoff_near: bool,
 ) -> float | None:
-    group = position if position in (Position.QB, Position.K) else None
     if designation == "OUT":
         if final_report:
-            return None
+            return 1.0
         if line_withdrawn:
             return CEILING
         if missed_last_game and tagged is Tagged.UNKNOWN:
@@ -194,6 +192,8 @@ def _before_the_list(
         if line_withdrawn:
             return QUESTIONABLE_WITHDRAWN
         if final_report:
+            group = position if position in (Position.QB, Position.K) else None
+            participation = None if practice is None else practice.participation
             if (
                 practice is not None
                 and practice.participation == "did_not_participate"
@@ -201,17 +201,15 @@ def _before_the_list(
                 and not missed_last_game
             ):
                 chance = ILLNESS
+            elif (
+                participation is None
+                and missed_last_game
+                and after_bye
+                and group is None
+            ):
+                chance = 0.21
             else:
-                participation = None if practice is None else practice.participation
-                if (
-                    participation is None
-                    and missed_last_game
-                    and after_bye
-                    and group is None
-                ):
-                    chance = 0.21
-                else:
-                    chance = _AFTER_REPORT[group, missed_last_game][participation]
+                chance = _AFTER_REPORT[group, missed_last_game][participation]
             if kickoff_near:
                 odds = chance / (1 - chance) * LAST_HOURS
                 chance = odds / (1 + odds)

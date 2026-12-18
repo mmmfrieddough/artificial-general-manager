@@ -3509,25 +3509,6 @@ def build_server(
             else _RecordedWeek()
         )
 
-        def club_of(player: Player) -> str | None:
-            club = schedule.teams.get(player.pro_team_id)
-            return None if club is None else club.abbrev
-
-        def declared_inactive(player: Player) -> bool:
-            abbrev = club_of(player)
-            return (
-                abbrev is not None
-                and _active(week.inactive.get(abbrev, ()), player, abbrev) is False
-            )
-
-        doubted = [
-            (player, last, kickoff, missed, pulled)
-            for player, last, kickoff, missed, pulled in seatable
-            if _status(player.injury_status) != "ACTIVE"
-            or missed
-            or declared_inactive(player)
-        ]
-
         def chance_of(
             player: Player,
             last: NflGame | None,
@@ -3537,7 +3518,15 @@ def build_server(
             pulled: bool,
         ) -> tuple[float, str] | None:
             status = _status(player.injury_status)
-            abbrev = club_of(player)
+            club = schedule.teams.get(player.pro_team_id)
+            abbrev = None if club is None else club.abbrev
+            active = (
+                None
+                if abbrev is None
+                else _active(week.inactive.get(abbrev, ()), player, abbrev)
+            )
+            if status == "ACTIVE" and not missed and active is not False:
+                return None
             final_report = None if abbrev is None else week.finals.get(abbrev)
             final = final_report is not None
             row = (
@@ -3576,11 +3565,6 @@ def build_server(
                 else None
             )
             after_bye = last is not None and last.scoring_period < period - 1
-            active = (
-                None
-                if abbrev is None
-                else _active(week.inactive.get(abbrev, ()), player, abbrev)
-            )
             kickoff_near = kickoff - now <= _LAST_HOURS
             chance = sit_chance(
                 designation,
@@ -3594,14 +3578,10 @@ def build_server(
                 kickoff_near=kickoff_near,
                 active=active,
             )
-            if chance is None:
-                # His club's final report or inactive list rules him out; where
-                # ESPN has not caught up, the lineup would otherwise count him
-                # on its tag.
-                ruled_out = active is False or (designation == "OUT" and final)
-                if not ruled_out or status in _RULED_OUT_BY_ESPN:
-                    return None
-                chance = 1.0
+            # One ESPN already rules out is kept out of the lineup by that, and
+            # is no doubt to list.
+            if chance is None or (chance == 1.0 and status in _RULED_OUT_BY_ESPN):
+                return None
             shown = _status(designation)
             called = "no designation" if shown == "ACTIVE" else shown.lower()
             evidence = [
@@ -3635,7 +3615,7 @@ def build_server(
 
         chances: dict[int, tuple[float, str]] = {}
         withdrawn_lines: set[int] = set()
-        for player, last, kickoff, missed, pulled in doubted:
+        for player, last, kickoff, missed, pulled in seatable:
             worked = chance_of(player, last, kickoff, missed=missed, pulled=pulled)
             if worked is None:
                 continue

@@ -53,7 +53,7 @@ def chance(
         # Nothing says when ESPN set it: the rate over every age.
         ("OUT", {"missed": True, "tagged": Tagged.UNKNOWN}, 0.42),
         ("OUT", {"tagged": Tagged.UNKNOWN}, 0.9),
-        ("OUT", {"missed": True, "final_report": True}, None),
+        ("OUT", {"missed": True, "final_report": True}, 1.0),
         ("DOUBTFUL", {}, 0.75),
         ("DOUBTFUL", {"line_withdrawn": True}, 0.89),
         ("DOUBTFUL", {"final_report": True, "position": Position.QB}, 0.98),
@@ -181,8 +181,8 @@ def chance(
             0.75 * 0.55 / (0.25 + 0.75 * 0.55),
         ),
         # The inactive list settles it.
-        ("QUESTIONABLE", {"active": False, "final_report": True}, None),
-        ("DOUBTFUL", {"active": False}, None),
+        ("QUESTIONABLE", {"active": False, "final_report": True}, 1.0),
+        ("DOUBTFUL", {"active": False}, 1.0),
         (
             "QUESTIONABLE",
             {"active": True, "practice": SAT_OUT, "final_report": True},
