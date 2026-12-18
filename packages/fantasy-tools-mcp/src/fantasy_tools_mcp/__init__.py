@@ -2297,6 +2297,12 @@ MAX_RESULT_CHARACTERS = 60_000
 """The longest season model result one call returns, as indented JSON, which is
 how the runtime renders it to the model before cutting it at 64,000."""
 
+
+def _rendered(report: "SeasonModelReport") -> int:
+    """How long a result runs as the runtime renders it to the model."""
+    return len(json.dumps(asdict(report), indent=2, default=str))
+
+
 MODEL_SECONDS = 50.0
 """How far into a call the season model may start another season: inside the
 minute the gateway gives a Fantasy Tools call, its `requestTimeoutMs`, with
@@ -4247,7 +4253,7 @@ def build_server(
             names = {}
 
         def rows(
-            run: KeptRun, wanted: Callable[[int], bool]
+            run: KeptRun, wanted: Collection[int] | None = None
         ) -> tuple[TeamOddsRow, ...]:
             return tuple(
                 TeamOddsRow(
@@ -4258,7 +4264,7 @@ def build_server(
                     title=_chance(team.title, run.odds.runs),
                 )
                 for team in run.odds.teams
-                if wanted(team.team_id)
+                if wanted is None or team.team_id in wanted
             )
 
         if since is None:
@@ -4266,7 +4272,7 @@ def build_server(
             return SeasonModelReport(
                 runs=run.odds.runs,
                 seed=run.odds.seed,
-                teams=rows(run, lambda _: True),
+                teams=rows(run),
                 players=None,
                 lineups=None,
                 games=None,
@@ -4281,7 +4287,7 @@ def build_server(
                 as_of=run.as_of,
                 model=run.model,
                 runs=run.odds.runs,
-                teams=rows(run, selected.__contains__),
+                teams=rows(run, selected),
             )
             # A run kept for another team's change shows nothing new for these.
             if not series or replace(row, as_of=series[-1].as_of) != series[-1]:
@@ -4297,7 +4303,7 @@ def build_server(
             paths=None,
             kept=tuple(series),
         )
-        size = len(json.dumps(asdict(report), indent=2, default=str))
+        size = _rendered(report)
         if size > MAX_RESULT_CHARACTERS:
             raise ValueError(
                 f"the {len(series)} runs kept since then run to {size:,} characters,"
@@ -4966,7 +4972,7 @@ def build_server(
             report = replace(report, model=model_version())
             if against is not None:
                 report = replace(report, against=report_of(staged[1], played, second))
-            size = len(json.dumps(asdict(report), indent=2))
+            size = _rendered(report)
             if size > MAX_RESULT_CHARACTERS:
                 raise ValueError(
                     f"the result runs to {size:,} characters, more than the"

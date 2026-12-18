@@ -152,9 +152,7 @@ def _same(run: KeptRun, model: str, odds: SeasonOdds) -> bool:
 
 
 def _headline(odds: SeasonOdds) -> list[tuple[int, float, float, float]]:
-    return sorted(
-        (team.team_id, team.playoffs, team.bye, team.title) for team in odds.teams
-    )
+    return [(team.team_id, team.playoffs, team.bye, team.title) for team in odds.teams]
 
 
 def _runs(rows: Iterable[tuple[Any, ...]]) -> tuple[KeptRun, ...]:

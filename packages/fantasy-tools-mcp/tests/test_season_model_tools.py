@@ -701,7 +701,8 @@ def test_what_was_kept_answers_while_espn_does_not(
         {"as_of": MONDAY.isoformat()},
     )
 
-    assert isinstance(result, CallToolResult) and not result.is_error, result.content
+    assert isinstance(result, CallToolResult)
+    assert not result.is_error, result.content
     teams = result.structured_content["teams"]
     assert [(row["team_id"], row["name"]) for row in teams] == [
         (TEAM_ID, f"team {TEAM_ID}"),

@@ -39,15 +39,13 @@ LIMIT = 3
 
 
 def entry(values: list[int]) -> int:
-    # Every value counts only up to the limit.
-    ceiling = LIMIT
-    return sum(
-        capped(each, ceiling) for each in values
-    )
+    """Every value up to the limit, summed."""
+    ceiling = LIMIT  # Every value counts only up to this.
+    return sum(capped(each, ceiling) for each in values)
 
 
 def capped(value: int, bound: int) -> int:
-    """No value counts past the limit."""
+    # No value counts past the limit.
     return min(value, bound)
 
 
@@ -109,7 +107,7 @@ def test_code_the_model_never_reaches_leaves_its_version_alone(
     assert version(BASE) == version(BASE.replace("value * 2", "value * 3"))
 
 
-def test_comments_docstrings_type_hints_names_and_layout_leave_it_alone(
+def test_comments_a_docstring_s_wording_type_hints_and_names_leave_it_alone(
     version: Version,
 ) -> None:
     assert version(BASE) == version(REWRITTEN)

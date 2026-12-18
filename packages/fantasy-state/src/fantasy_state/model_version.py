@@ -3,11 +3,10 @@
 The version is a digest of what the model's code does: every function, class,
 and constant reachable from its entry points within this project's own code,
 each function taken as its compiled instructions. Code the model never reaches
-leaves it as it is, and so do comments, docstrings, type hints, line breaks,
-and the names of locals in the code it does reach.
+leaves it as it is, and so do comments, a docstring's wording, type hints, and
+the names of locals in the code it does reach.
 """
 
-import dis
 import hashlib
 import inspect
 import re
@@ -35,10 +34,6 @@ is not the model's own code. This project's packages are installed editable,
 so their code stays where the repository holds it."""
 
 _ADDRESS = re.compile(r" at 0x[0-9a-f]+")
-
-_LOCALS = ("FAST", "DEREF", "CELL")
-"""What an instruction's name holds where it reads or writes a local, a
-parameter included, or a variable a closure shares."""
 
 
 @cache
@@ -194,27 +189,27 @@ def _hinted(hint: object) -> Iterator[object]:
 
 def _compiled(code: types.CodeType, found: list[object]) -> tuple[str, set[str]]:
     """What `code` does, and every name it looks up, its nested code's
-    included."""
+    included. Its instructions name each local by its slot, so the local's own
+    name is no part of it."""
     names = set(code.co_names)
-    steps: list[str] = []
-    for instruction in dis.get_instructions(code):
-        argument = instruction.argval
-        if isinstance(argument, types.CodeType):
-            nested, inner = _compiled(argument, found)
+    # A docstring is the first constant, and no instruction loads it.
+    constants = code.co_consts[bool(code.co_flags & inspect.CO_HAS_DOCSTRING) :]
+    shown: list[str] = []
+    for constant in constants:
+        if isinstance(constant, types.CodeType):
+            nested, inner = _compiled(constant, found)
             names |= inner
-            steps.append(f"{instruction.opname} <{nested}>")
-        elif any(kind in instruction.opname for kind in _LOCALS):
-            # A local's slot rather than its name.
-            steps.append(f"{instruction.opname} {instruction.arg}")
+            shown.append(f"<{nested}>")
         else:
-            steps.append(f"{instruction.opname} {_canonical(argument, found)}")
+            shown.append(_canonical(constant, found))
     signature = (
         code.co_argcount,
         code.co_posonlyargcount,
         code.co_kwonlyargcount,
         code.co_flags & ~inspect.CO_HAS_DOCSTRING,
     )
-    return f"{signature} {';'.join(steps)} {code.co_exceptiontable.hex()}", names
+    parts = (signature, code.co_code.hex(), code.co_names, shown)
+    return f"{parts} {code.co_exceptiontable.hex()}", names
 
 
 def _canonical(value: object, found: list[object]) -> str:
