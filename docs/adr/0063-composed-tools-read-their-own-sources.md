@@ -7,7 +7,9 @@
 **Amended by:** [ADR 0091](0091-projections-say-whether-their-game-is-in.md),
 for whether a projection holds its player's last game;
 [ADR 0120](0120-the-agent-and-its-suite.md), for also taking from the agent
-the inputs it reads for itself
+the inputs it reads for itself;
+[ADR 0135](0135-fantasy-tools-reads-the-recorded-injury-report.md), for
+importing Fantasy Data to read the injury report the recorder kept
 
 ## Context
 

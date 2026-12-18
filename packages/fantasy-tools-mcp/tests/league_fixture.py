@@ -17,6 +17,7 @@ import pytest
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
+    HISTORY_PATH_VARIABLE,
     PROFILE_PATH_VARIABLE,
     read_credentials,
 )
@@ -51,18 +52,21 @@ def _epoch_millis(moment: datetime) -> int:
     return int(moment.timestamp() * 1000)
 
 
-def nfl_body() -> dict[str, Any]:
-    def game(game_id: int, team_id: int, kickoff: datetime) -> dict[str, Any]:
-        return {
-            "id": game_id,
-            "scoringPeriodId": PERIOD,
-            "homeProTeamId": team_id,
-            "awayProTeamId": 99,
-            "date": _epoch_millis(kickoff),
-            "startTimeTBD": False,
-            "validForLocking": True,
-        }
+def pro_game(
+    game_id: int, team_id: int, kickoff: datetime, *, period: int = PERIOD
+) -> dict[str, Any]:
+    return {
+        "id": game_id,
+        "scoringPeriodId": period,
+        "homeProTeamId": team_id,
+        "awayProTeamId": 99,
+        "date": _epoch_millis(kickoff),
+        "startTimeTBD": False,
+        "validForLocking": True,
+    }
 
+
+def nfl_body() -> dict[str, Any]:
     return {
         "settings": {
             "proTeams": [
@@ -71,7 +75,7 @@ def nfl_body() -> dict[str, Any]:
                     "abbrev": "KC",
                     "byeWeek": 6,
                     "proGamesByScoringPeriod": {
-                        str(PERIOD): [game(1, EARLY_TEAM, PLAYED)]
+                        str(PERIOD): [pro_game(1, EARLY_TEAM, PLAYED)]
                     },
                 },
                 {
@@ -79,7 +83,7 @@ def nfl_body() -> dict[str, Any]:
                     "abbrev": "DET",
                     "byeWeek": 8,
                     "proGamesByScoringPeriod": {
-                        str(PERIOD): [game(2, LATE_TEAM, AHEAD)]
+                        str(PERIOD): [pro_game(2, LATE_TEAM, AHEAD)]
                     },
                 },
                 {"id": 99, "abbrev": "OPP", "byeWeek": 0},
@@ -678,3 +682,4 @@ def install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     credentials.write_text(json.dumps({"swid": SWID, "espn_s2": "SYNTHETIC"}))
     monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
     monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(credentials))
+    monkeypatch.setenv(HISTORY_PATH_VARIABLE, str(tmp_path / "history.sqlite3"))

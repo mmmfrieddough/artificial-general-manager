@@ -2,51 +2,172 @@
 week's lineup who should count, or counts one who should be held out, and the
 lineup beside him looks measured."""
 
+from typing import Any
+
 import pytest
-from fantasy_engine.sit_chance import sit_chance
+from fantasy_engine.position import Position
+from fantasy_engine.sit_chance import PracticeLine, Tagged, sit_chance
+
+LIMITED = PracticeLine("limited", illness=False)
+FULL = PracticeLine("full", illness=False)
+SAT_OUT = PracticeLine("did_not_participate", illness=False)
+SAT_OUT_ILL = PracticeLine("did_not_participate", illness=True)
+
+
+def chance(
+    designation: str | None,
+    *,
+    position: Position = Position.RB,
+    missed: bool = False,
+    after_bye: bool = False,
+    line_withdrawn: bool = False,
+    tagged: Tagged = Tagged.BY_LAST_GAME,
+    practice: PracticeLine | None = None,
+    final_report: bool = False,
+) -> float | None:
+    return sit_chance(
+        designation,
+        position=position,
+        missed_last_game=missed,
+        after_bye=after_bye,
+        line_withdrawn=line_withdrawn,
+        tagged=tagged,
+        practice=practice,
+        final_report=final_report,
+    )
 
 
 @pytest.mark.parametrize(
-    ("designation", "missed", "quarterback", "first", "report", "reset", "chance"),
+    ("designation", "evidence", "expected"),
     [
-        # ESPN's Out from last week, before its Tuesday pass, is that week's.
-        ("OUT", True, False, False, False, False, 0.33),
-        ("OUT", True, False, False, False, True, 0.9),
-        ("OUT", False, False, True, True, True, None),
-        ("DOUBTFUL", False, False, False, False, True, 0.75),
-        ("DOUBTFUL", False, True, True, True, True, 0.98),
-        ("QUESTIONABLE", True, False, False, False, True, 0.33),
-        ("QUESTIONABLE", True, False, True, False, True, 0.33),
-        ("QUESTIONABLE", True, False, True, True, True, 0.35),
-        # Before the first practice report, a Questionable tag on a player who
-        # played is one ESPN set for an injury in that game.
-        ("QUESTIONABLE", False, False, False, False, True, 0.4),
-        ("QUESTIONABLE", False, False, True, False, True, 0.18),
-        ("QUESTIONABLE", False, False, True, True, True, 0.15),
-        ("QUESTIONABLE", False, True, True, False, True, 0.18),
-        ("QUESTIONABLE", False, True, True, True, True, 0.35),
-        ("ACTIVE", True, False, False, False, True, 0.04),
-        (None, True, False, True, True, True, 0.04),
-        ("ACTIVE", False, False, False, False, True, None),
-        ("INJURY_RESERVE", False, False, False, False, True, None),
+        # The Out from the game he missed reads as a Questionable who missed it
+        # until ESPN moves it; one ESPN keeps loses its line.
+        ("OUT", {"missed": True}, 0.33),
+        ("OUT", {"missed": True, "line_withdrawn": True}, 0.98),
+        ("OUT", {"missed": True, "tagged": Tagged.AFTER_LAST_GAME}, 0.9),
+        ("OUT", {"tagged": Tagged.AFTER_LAST_GAME}, 0.9),
+        # Nothing says when ESPN set it: the rate over every age.
+        ("OUT", {"missed": True, "tagged": Tagged.UNKNOWN}, 0.42),
+        ("OUT", {"tagged": Tagged.UNKNOWN}, 0.9),
+        ("OUT", {"missed": True, "final_report": True}, None),
+        ("DOUBTFUL", {}, 0.75),
+        ("DOUBTFUL", {"line_withdrawn": True}, 0.89),
+        ("DOUBTFUL", {"final_report": True, "position": Position.QB}, 0.98),
+        ("QUESTIONABLE", {"missed": True}, 0.33),
+        ("QUESTIONABLE", {"missed": True, "after_bye": True}, 0.2),
+        ("QUESTIONABLE", {"missed": True, "position": Position.K}, 0.44),
+        # A tag from the game sits far more often than one from the practice
+        # report, which lists everyone held back in practice.
+        ("QUESTIONABLE", {}, 0.38),
+        ("QUESTIONABLE", {"tagged": Tagged.AFTER_LAST_GAME}, 0.38),
+        ("QUESTIONABLE", {"tagged": Tagged.FROM_PRACTICE_REPORT}, 0.14),
+        ("QUESTIONABLE", {"tagged": Tagged.UNKNOWN}, 0.2),
+        ("QUESTIONABLE", {"tagged": Tagged.UNKNOWN, "missed": True}, 0.33),
+        (
+            "QUESTIONABLE",
+            {"tagged": Tagged.FROM_PRACTICE_REPORT, "position": Position.QB},
+            0.14,
+        ),
+        ("QUESTIONABLE", {"line_withdrawn": True}, 0.76),
+        (
+            "QUESTIONABLE",
+            {"line_withdrawn": True, "practice": FULL, "final_report": True},
+            0.76,
+        ),
+        ("QUESTIONABLE", {"practice": LIMITED, "final_report": True}, 0.16),
+        ("QUESTIONABLE", {"practice": SAT_OUT, "final_report": True}, 0.5),
+        ("QUESTIONABLE", {"practice": SAT_OUT_ILL, "final_report": True}, 0.18),
+        (
+            "QUESTIONABLE",
+            {"practice": SAT_OUT_ILL, "missed": True, "final_report": True},
+            0.75,
+        ),
+        (
+            "QUESTIONABLE",
+            {"practice": FULL, "missed": True, "final_report": True},
+            0.13,
+        ),
+        # With the practice line in hand, a bye adds nothing measurable.
+        (
+            "QUESTIONABLE",
+            {
+                "practice": LIMITED,
+                "missed": True,
+                "after_bye": True,
+                "final_report": True,
+            },
+            0.36,
+        ),
+        ("QUESTIONABLE", {"final_report": True}, 0.21),
+        ("QUESTIONABLE", {"missed": True, "final_report": True}, 0.34),
+        (
+            "QUESTIONABLE",
+            {"missed": True, "after_bye": True, "final_report": True},
+            0.21,
+        ),
+        (
+            "QUESTIONABLE",
+            {
+                "missed": True,
+                "after_bye": True,
+                "final_report": True,
+                "position": Position.QB,
+            },
+            0.61,
+        ),
+        ("QUESTIONABLE", {"position": Position.QB, "final_report": True}, 0.37),
+        (
+            "QUESTIONABLE",
+            {"position": Position.QB, "missed": True, "final_report": True},
+            0.61,
+        ),
+        ("QUESTIONABLE", {"position": Position.K, "final_report": True}, 0.28),
+        (
+            "QUESTIONABLE",
+            {"position": Position.K, "missed": True, "final_report": True},
+            0.59,
+        ),
+        (
+            "QUESTIONABLE",
+            {"practice": FULL, "position": Position.QB, "final_report": True},
+            0.05,
+        ),
+        (
+            "QUESTIONABLE",
+            {
+                "practice": LIMITED,
+                "position": Position.QB,
+                "missed": True,
+                "final_report": True,
+            },
+            0.67,
+        ),
+        (
+            "QUESTIONABLE",
+            {"practice": SAT_OUT, "position": Position.K, "final_report": True},
+            0.69,
+        ),
+        (
+            "QUESTIONABLE",
+            {
+                "practice": FULL,
+                "position": Position.K,
+                "missed": True,
+                "final_report": True,
+            },
+            0.59,
+        ),
+        ("ACTIVE", {"missed": True}, 0.04),
+        (None, {"missed": True, "final_report": True}, 0.04),
+        (None, {"missed": True, "position": Position.QB, "final_report": True}, 0.22),
+        ("ACTIVE", {"missed": True, "line_withdrawn": True}, 0.98),
+        ("ACTIVE", {"line_withdrawn": True}, None),
+        ("INJURY_RESERVE", {}, None),
     ],
 )
 def test_each_designation_reads_its_own_rate(
-    designation: str | None,
-    missed: bool,
-    quarterback: bool,
-    first: bool,
-    report: bool,
-    reset: bool,
-    chance: float | None,
+    designation: str | None, evidence: dict[str, Any], expected: float | None
 ) -> None:
-    found = sit_chance(
-        designation,
-        missed_last_game=missed,
-        quarterback=quarterback,
-        first_report_out=first,
-        final_report_out=report,
-        reset_done=reset,
-    )
+    found = chance(designation, **evidence)
 
-    assert found == (None if chance is None else pytest.approx(chance))
+    assert found == (None if expected is None else pytest.approx(expected))
