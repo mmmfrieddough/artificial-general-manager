@@ -6,13 +6,12 @@ kept in the installation's history whatever came of it.
 
 import asyncio
 import contextlib
-import json
 import logging
 import math
 import signal
 import sqlite3
 import time
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
@@ -28,18 +27,10 @@ from espn_fantasy import (
     read_template_projections,
 )
 from espn_fantasy.game_summaries import read_scoreboard
-from espn_fantasy.league_state import (
-    read_league_state,
-    read_matchup_scores,
-    read_moves,
-    read_roster_entries,
-    read_waiver_pool,
-)
+from espn_fantasy.league_state import read_matchup_scores
 from espn_fantasy.transport import (
     EspnHttpClient,
-    EspnStatusError,
     EspnTransportError,
-    EspnUnreadableError,
     ReadCache,
 )
 from fantasy_data import (
@@ -73,7 +64,6 @@ from fantasy_state import (
     NFL_GAME,
     PLAYS,
     POLL_INTERVAL,
-    REFUSED,
     REST_OF_SEASON,
     SEASON,
     SIMULATION,
@@ -83,33 +73,26 @@ from fantasy_state import (
     Fact,
     Listing,
     NotConfigured,
+    Reading,
     Run,
     Split,
     SqliteHistory,
     UnknownSchema,
+    failure_kind,
+    keep,
+    league_facts,
     open_espn_cache,
     open_history,
+    read_bound_league,
     read_credentials,
     read_installation,
+    spelled,
 )
 from fantasy_telemetry import configure, log_file
 
 SERVICE = "fantasy-recorder"
 
 _logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True, slots=True)
-class Reading:
-    season: int
-    scope: Mapping[str, Any]
-    entries: int
-    facts: tuple[Fact, ...]
-    failed: Mapping[str, Exception] = field(default_factory=dict)
-    """Each part of the source that could not be read. The attempt is kept as
-    failed, with what the other parts gave."""
-
-    listed: tuple[Listing, ...] = ()
 
 
 class NotDue(Exception):
@@ -295,26 +278,25 @@ async def _attempt(
         )
         outcome = {"outcome": "failed", "failure": kind}
     else:
-        kinds = {}
         for part, error in reading.failed.items():
-            kinds[part] = _failure(error)
             _logger.warning(
                 "read failed",
                 extra={"source": source, "part": part, "detail": repr(error)},
             )
-        outcome = {
-            "outcome": "failed" if kinds else "read",
-            "failure": next(iter(kinds.values()), None),
-            "season": reading.season,
-            "scope": {**reading.scope, "failed": kinds} if kinds else reading.scope,
-            "entries": reading.entries,
-            "facts": reading.facts,
-            "listed": reading.listed,
-        }
     changed = None
     try:
-        changed = history.record_attempt(
-            source=source, started_at=started_at, finished_at=time.time(), **outcome
+        changed = (
+            history.record_attempt(
+                source=source, started_at=started_at, finished_at=time.time(), **outcome
+            )
+            if reading is None
+            else keep(
+                history,
+                source=source,
+                started_at=started_at,
+                reading=reading,
+                failure=_failure,
+            )
         )
     except sqlite3.Error as failure:
         _logger.warning(
@@ -325,7 +307,7 @@ async def _attempt(
             "read",
             extra={
                 "source": source,
-                "outcome": outcome["outcome"],
+                "outcome": "failed" if reading.failed else "read",
                 "season": reading.season,
                 "entries": reading.entries,
                 "changed": changed,
@@ -335,13 +317,11 @@ async def _attempt(
 
 
 def _failure(failure: Exception) -> str:
-    if isinstance(failure, EspnStatusError) and failure.status_code == 401:
-        return REFUSED
-    if isinstance(failure, EspnUnreadableError | SourceUnreadableError | Unreadable):
+    if isinstance(failure, SourceUnreadableError | Unreadable):
         return "unreadable"
-    if isinstance(failure, EspnTransportError | SourceError):
+    if isinstance(failure, SourceError):
         return "transport"
-    return "error"
+    return failure_kind(failure)
 
 
 async def _read_template(clients: Clients) -> Reading:
@@ -369,7 +349,7 @@ async def _read_template(clients: Clients) -> Reading:
         )
         for kind, records in ((NFL_CLUB, schedule.teams), (NFL_GAME, schedule.games)):
             facts = tuple(
-                Fact("nfl_schedule", (season, kind, key), (_spelled(record),))
+                Fact("nfl_schedule", (season, kind, key), (spelled(record),))
                 for key, record in records.items()
             )
             clubs += facts
@@ -392,7 +372,7 @@ async def _read_template(clients: Clients) -> Reading:
                 Fact(
                     "projections",
                     (season, player_id, split, week),
-                    (_spelled(stats),),
+                    (spelled(stats),),
                 )
                 for (split, week), lines in splits.items()
                 for player_id, stats in lines.items()
@@ -405,7 +385,7 @@ async def _read_template(clients: Clients) -> Reading:
                         player.name,
                         player.pro_team_id,
                         player.position_id,
-                        _spelled(player.eligible_slots),
+                        spelled(player.eligible_slots),
                         player.injury_status,
                         player.last_news_at,
                     ),
@@ -413,7 +393,7 @@ async def _read_template(clients: Clients) -> Reading:
                 for player_id, player in template.players.items()
             ),
             *(
-                Fact("ownership", (season, player_id), (_spelled(player.ownership),))
+                Fact("ownership", (season, player_id), (spelled(player.ownership),))
                 for player_id, player in template.players.items()
             ),
         ),
@@ -438,7 +418,7 @@ async def _read_simulation(clients: Clients) -> Reading:
         Fact(
             "simulations",
             (season, league_id, team_id, run),
-            (simulated.run_at, _spelled(results)),
+            (simulated.run_at, spelled(results)),
         )
         for run, simulated in runs.items()
         for team_id, results in simulated.teams.items()
@@ -451,79 +431,8 @@ async def _read_simulation(clients: Clients) -> Reading:
     )
 
 
-def _league_facts(
-    season: int, league_id: int, kind: str, records: Mapping[Any, Any]
-) -> tuple[Fact, ...]:
-    return tuple(
-        Fact("league_state", (season, league_id, kind, key), (_spelled(record),))
-        for key, record in records.items()
-    )
-
-
-def _whole(season: int, league_id: int, kind: str, facts: Iterable[Fact]) -> Listing:
-    return Listing(
-        "league_state",
-        (season, league_id, kind),
-        frozenset(fact.key for fact in facts),
-    )
-
-
 async def _read_league(clients: Clients) -> Reading:
-    """The bound league: its settings, status, teams and their managers' names,
-    transactions, and pending items; the closed period's moves, and the coming
-    one's while ESPN files moves there; every roster; and the players on
-    waivers."""
-    installation = read_installation()
-    season, league_id = installation.season, installation.league_id
-    where = {"season": season, "league_id": league_id}
-    reads = clients.league
-    state = await read_league_state(reads, **where)
-    period = state.scoring_period
-    failed: dict[str, Exception] = {}
-    moves = dict(state.moves)
-    # A move filed just before the period turned over is in the one that
-    # closed, and one filed before the next period opens is in that one.
-    others = [period - 1] if period > state.status.get("firstScoringPeriod", 1) else []
-    if (coming := state.status.get("transactionScoringPeriod", period)) > period:
-        others.append(coming)
-    for other in others:
-        try:
-            moves |= await read_moves(reads, **where, scoring_period=other)
-        except PART_FAILURES as failure:
-            failed[f"moves of period {other}"] = failure
-
-    pending = _league_facts(season, league_id, "pending", state.pending)
-    facts = [
-        *_league_facts(season, league_id, "settings", {0: state.settings}),
-        *_league_facts(season, league_id, "status", {0: state.status}),
-        *_league_facts(season, league_id, "team", state.teams),
-        *_league_facts(season, league_id, "managers", state.managers),
-        *_league_facts(season, league_id, "transaction", moves),
-        *pending,
-    ]
-    listed = [_whole(season, league_id, "pending", pending)]
-    try:
-        rosters = await read_roster_entries(reads, **where)
-    except PART_FAILURES as failure:
-        failed["rosters"] = failure
-    else:
-        facts += _league_facts(season, league_id, "roster", rosters)
-    try:
-        waivers = await read_waiver_pool(reads, **where, scoring_period=period)
-    except PART_FAILURES as failure:
-        failed["waivers"] = failure
-    else:
-        waiting = _league_facts(season, league_id, "waiver", waivers)
-        facts += waiting
-        listed.append(_whole(season, league_id, "waiver", waiting))
-    return Reading(
-        season=season,
-        scope={"league_id": league_id, "scoring_period": period},
-        entries=len(facts),
-        facts=tuple(facts),
-        failed=failed,
-        listed=tuple(listed),
-    )
+    return await read_bound_league(clients.league, read_installation())
 
 
 async def _read_matchups(clients: Clients) -> Reading:
@@ -537,7 +446,7 @@ async def _read_matchups(clients: Clients) -> Reading:
         season=season,
         scope={"league_id": league_id},
         entries=len(matchups),
-        facts=_league_facts(season, league_id, "matchup", matchups),
+        facts=league_facts(season, league_id, "matchup", matchups),
     )
 
 
@@ -585,9 +494,7 @@ async def _read_injury_report(clients: Clients) -> Reading:
             continue
         pages[week] = filings.state.value
         for club, rows in filings.clubs.items():
-            facts.append(
-                Fact("injury_reports", (season, week, club), (_spelled(rows),))
-            )
+            facts.append(Fact("injury_reports", (season, week, club), (spelled(rows),)))
             entries += len(rows or ())
     return Reading(
         season=season,
@@ -635,7 +542,7 @@ async def _read_inactives(clients: Clients) -> Reading:
         scope={"weeks": weeks},
         entries=sum(len(listed) for listed in lists.values()),
         facts=tuple(
-            Fact("inactives", (season, week, club), (_spelled(listed),))
+            Fact("inactives", (season, week, club), (spelled(listed),))
             for (week, club), listed in lists.items()
         ),
         failed=failed,
@@ -725,7 +632,7 @@ async def _read_weather(clients: Clients) -> Reading:
             down.add(venue.model)
             continue
         fact = Fact(
-            "forecasts", (season, game_id), (venue_id, venue.model, _spelled(forecast))
+            "forecasts", (season, game_id), (venue_id, venue.model, spelled(forecast))
         )
         clients.forecasts_read[game_id] = ForecastRead(
             run.initialised_at, kickoff, venue_id, fact
@@ -803,14 +710,14 @@ async def _read_plays(clients: Clients) -> Reading:
         lines_read = clients.lines_read.setdefault(game_id, {})
         whole = True
         for play in game.plays:
-            fields = _spelled(play.fields)
+            fields = spelled(play.fields)
             lines = None
             read = lines_read.get(play.play_id)
             if read is not None and (read.fields, read.lined) == (fields, play.lined):
                 lines = read.lines
             elif play.lined:
                 try:
-                    lines = _spelled(
+                    lines = spelled(
                         {
                             player: await read_line(
                                 clients.pages,
@@ -881,14 +788,6 @@ SOURCES: Mapping[str, Source] = {
     PLAYS: Source(_read_plays, every=POLL_INTERVAL),
 }
 """Every source the recorder reads."""
-
-
-def _spelled(value: Any) -> str | None:
-    """One spelling per value, so an unchanged one compares equal with what was
-    kept before."""
-    if value is None:
-        return None
-    return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
 async def _until_stopped() -> None:

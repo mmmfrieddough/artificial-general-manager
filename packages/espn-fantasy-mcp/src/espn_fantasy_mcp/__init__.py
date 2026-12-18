@@ -5,6 +5,7 @@ import json
 import logging
 import sqlite3
 import sys
+import time
 import unicodedata
 from bisect import bisect_right
 from collections import Counter
@@ -102,6 +103,7 @@ from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
     DRAFT_DAY,
+    LEAGUE,
     POLL_INTERVAL,
     REST_OF_SEASON,
     SEASON,
@@ -114,12 +116,14 @@ from fantasy_state import (
     ProjectionChange,
     PulledWeek,
     SimulationChange,
+    SqliteHistory,
     UnknownSchema,
     bind_league,
     bound_league,
     history_path,
     install_credentials,
     is_bound,
+    keep,
     league_points,
     open_activity_topics,
     open_espn_cache,
@@ -127,6 +131,7 @@ from fantasy_state import (
     open_read_cache,
     pulled,
     pulled_weeks,
+    read_bound_league,
     read_credentials,
     read_installation,
     scoring,
@@ -162,6 +167,7 @@ from .writes import (
     AcquisitionWrite,
     AcquisitionWriteReason,
     BoardWrite,
+    LineupWrite,
     LineupWriteReason,
     TradeWrite,
     TradeWriteReason,
@@ -2586,6 +2592,29 @@ def build_server(
         except EspnTransportError:
             return {}
 
+    recorded: SqliteHistory | None = None
+
+    async def read_back[W: (LineupWrite, TradeWrite, AcquisitionWrite)](
+        written: W,
+    ) -> W:
+        """Keep the league as it stands once a write may have landed, so the
+        next turn sees it rather than waiting on the recorder's next poll."""
+        if written.outcome not in ("accepted", "unacknowledged"):
+            return written
+        nonlocal recorded
+        started_at = time.time()
+        try:
+            reading = await read_bound_league(espn, read_installation())
+            # Held for the server's life, so each write after the first catches
+            # up on what the recorder kept rather than loading it all again.
+            recorded = recorded or open_history()
+            keep(recorded, source=LEAGUE, started_at=started_at, reading=reading)
+        except Exception:
+            # Whatever it is: the write has gone, and an error here would read
+            # as one the agent answers by sending it again.
+            _logger.warning("league not kept after a write", exc_info=True)
+        return written
+
     @server.tool()
     async def espn_get_roster(
         team_id: Annotated[
@@ -3534,15 +3563,17 @@ def build_server(
             if move.player_id in destinations:
                 raise ValueError(f"player {move.player_id} is moved twice")
             destinations[move.player_id] = names.fielded[move.slot]
-        write = await submit_slot_moves(
-            espn,
-            season=installation.season,
-            league_id=installation.league_id,
-            team_id=installation.team_id,
-            scoring_period=names.current_scoring_period,
-            member_id=credentials.swid,
-            destinations=destinations,
-            mode=configured_write_mode(),
+        write = await read_back(
+            await submit_slot_moves(
+                espn,
+                season=installation.season,
+                league_id=installation.league_id,
+                team_id=installation.team_id,
+                scoring_period=names.current_scoring_period,
+                member_id=credentials.swid,
+                destinations=destinations,
+                mode=configured_write_mode(),
+            )
         )
         players = await named_after_write(
             installation, (move.player_id for move in write.moves)
@@ -3595,16 +3626,18 @@ def build_server(
         installation = read_installation()
         return await trade_result(
             installation,
-            await submit_trade_answer(
-                espn,
-                action=action,
-                season=installation.season,
-                league_id=installation.league_id,
-                team_id=installation.team_id,
-                member_id=read_credentials().swid,
-                transaction_id=transaction_id,
-                mode=configured_write_mode(),
-                drops=drops,
+            await read_back(
+                await submit_trade_answer(
+                    espn,
+                    action=action,
+                    season=installation.season,
+                    league_id=installation.league_id,
+                    team_id=installation.team_id,
+                    member_id=read_credentials().swid,
+                    transaction_id=transaction_id,
+                    mode=configured_write_mode(),
+                    drops=drops,
+                )
             ),
         )
 
@@ -3670,17 +3703,19 @@ def build_server(
         installation = read_installation()
         return await trade_result(
             installation,
-            await submit_trade_proposal(
-                espn,
-                season=installation.season,
-                league_id=installation.league_id,
-                team_id=installation.team_id,
-                counterparty_team_id=to_team_id,
-                member_id=read_credentials().swid,
-                sends=you_send,
-                receives=you_receive,
-                drops=you_drop,
-                mode=configured_write_mode(),
+            await read_back(
+                await submit_trade_proposal(
+                    espn,
+                    season=installation.season,
+                    league_id=installation.league_id,
+                    team_id=installation.team_id,
+                    counterparty_team_id=to_team_id,
+                    member_id=read_credentials().swid,
+                    sends=you_send,
+                    receives=you_receive,
+                    drops=you_drop,
+                    mode=configured_write_mode(),
+                )
             ),
         )
 
@@ -3762,14 +3797,16 @@ def build_server(
         submit: Callable[..., Awaitable[AcquisitionWrite]], **move: int | None
     ) -> AcquisitionResult:
         installation = read_installation()
-        write = await submit(
-            espn,
-            season=installation.season,
-            league_id=installation.league_id,
-            team_id=installation.team_id,
-            member_id=read_credentials().swid,
-            mode=configured_write_mode(),
-            **move,
+        write = await read_back(
+            await submit(
+                espn,
+                season=installation.season,
+                league_id=installation.league_id,
+                team_id=installation.team_id,
+                member_id=read_credentials().swid,
+                mode=configured_write_mode(),
+                **move,
+            )
         )
         add, drop = (
             (None, None)
@@ -3982,14 +4019,16 @@ def build_server(
         """
         installation = read_installation()
         return claims_result(
-            await submit_claim_cancel(
-                espn,
-                season=installation.season,
-                league_id=installation.league_id,
-                team_id=installation.team_id,
-                member_id=read_credentials().swid,
-                transaction_id=transaction_id,
-                mode=configured_write_mode(),
+            await read_back(
+                await submit_claim_cancel(
+                    espn,
+                    season=installation.season,
+                    league_id=installation.league_id,
+                    team_id=installation.team_id,
+                    member_id=read_credentials().swid,
+                    transaction_id=transaction_id,
+                    mode=configured_write_mode(),
+                )
             )
         )
 
@@ -4022,13 +4061,15 @@ def build_server(
         """
         installation = read_installation()
         return claims_result(
-            await submit_claim_order(
-                espn,
-                season=installation.season,
-                league_id=installation.league_id,
-                team_id=installation.team_id,
-                transaction_ids=transaction_ids,
-                mode=configured_write_mode(),
+            await read_back(
+                await submit_claim_order(
+                    espn,
+                    season=installation.season,
+                    league_id=installation.league_id,
+                    team_id=installation.team_id,
+                    transaction_ids=transaction_ids,
+                    mode=configured_write_mode(),
+                )
             )
         )
 

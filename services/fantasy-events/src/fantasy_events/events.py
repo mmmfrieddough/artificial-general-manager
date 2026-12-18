@@ -28,7 +28,7 @@ from espn_fantasy.transactions import (
     happened_at,
     move_stage,
     moves_for,
-    parse_transaction,
+    recorded_transactions,
     trade_inbox,
     trades_under_review,
     waiver_claims,
@@ -278,7 +278,7 @@ def league_changes(
             season=season, league_id=league_id, kind=kind, at=at
         )
 
-    filed = _transactions(
+    filed = recorded_transactions(
         history.league_state_added(
             season=season,
             league_id=league_id,
@@ -287,14 +287,14 @@ def league_changes(
             until=until,
         )
     )
-    pending = _transactions(state("pending", until).values())
+    pending = recorded_transactions(state("pending", until).values())
     reviewing = {
         record.transaction_id: record for record in trades_under_review(pending)
     }
     reviewing_before = {
         record.transaction_id: record
         for record in trades_under_review(
-            _transactions(state("pending", after).values())
+            recorded_transactions(state("pending", after).values())
         )
     }
     rosters = state("roster", until)
@@ -348,19 +348,6 @@ def league_changes(
         | watched_in(pending, team_id=team_id),
         veto_votes_required=required,
     )
-
-
-def _transactions(payloads: Iterable[Any]) -> list[Transaction]:
-    """The records ESPN filed, oldest first. One that cannot be read is left
-    out rather than failing the rest: the history never changes what it kept,
-    so it would stop every message after it."""
-    records: list[Transaction] = []
-    for payload in payloads:
-        try:
-            records.append(parse_transaction(payload))
-        except (KeyError, TypeError, ValueError) as failure:
-            _logger.warning("record unread", extra={"detail": repr(failure)})
-    return sorted(records, key=lambda record: record.proposed_at)
 
 
 def offers_ended(

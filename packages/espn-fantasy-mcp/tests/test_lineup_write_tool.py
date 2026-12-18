@@ -11,7 +11,7 @@ import pytest
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
 from espn_fantasy_mcp.writes import WRITE_MODE_VARIABLE
-from fantasy_state import read_credentials
+from fantasy_state import LEAGUE, open_history_store, read_credentials
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 from synthetic import (
@@ -20,6 +20,7 @@ from synthetic import (
     NFL_BODY,
     SEASON,
     SWID,
+    TEAM_ID,
     install,
     league_body,
     named_players_body,
@@ -303,3 +304,88 @@ def test_a_change_with_nothing_to_move_answers_that_it_is_already_set() -> None:
     result = structured(handler)
 
     assert (result["outcome"], result["reason"]) == ("not_submitted", "already_set")
+
+
+STATE_VIEWS = [
+    "mSettings",
+    "mTeam",
+    "mStandings",
+    "mTransactions2",
+    "mPendingTransactions",
+]
+"""The one read of the league the history keeps every poll."""
+
+
+def read_back(write: MockHandler) -> MockHandler:
+    """`write`, with the league read the history keeps answered too, as it
+    stands once the move is filed."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        views = request.url.params.get_list("view")
+        if views == STATE_VIEWS:
+            team = {"id": TEAM_ID, "name": "Synthetic", "waiverRank": 1, "owners": []}
+            filed = {"id": FILED, "type": "ROSTER", "teamId": TEAM_ID, "items": []}
+            return httpx.Response(
+                200, json={**LEAGUE_BODY, "teams": [team], "transactions": [filed]}
+            )
+        if views == ["mMatchup"]:
+            entries = {"teams": [{"id": TEAM_ID, "roster": {"entries": []}}]}
+            return httpx.Response(200, json=entries)
+        return write(request)
+
+    return handler
+
+
+def kept_moves(tmp_path: Path) -> dict[str, object] | None:
+    """The moves the history keeps as of its latest league read, or nothing
+    where it has made none."""
+    path = tmp_path / "history.sqlite3"
+    if not path.exists():
+        return None
+    history = open_history_store(path, readonly=True)
+    try:
+        read = history.last_kept(source=LEAGUE, at=1_000_000)
+        if read is None:
+            return None
+        return history.league_state(
+            season=SEASON, league_id=LEAGUE_ID, kind="transaction", at=read.attempt_id
+        )
+    finally:
+        history.close()
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_move_espn_accepts_reaches_the_history_as_it_lands(tmp_path: Path) -> None:
+    structured(read_back(accepted()), {"player_id": BENCHED_BACK, "slot": "RB"})
+
+    moves = kept_moves(tmp_path)
+    assert moves is not None and FILED in moves
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_move_espn_refuses_reads_nothing_back(tmp_path: Path) -> None:
+    refused = answering(httpx.Response(409, json={"messages": ["refused"]}))
+
+    move(read_back(refused), {"player_id": BENCHED_BACK, "slot": "RB"})
+
+    assert kept_moves(tmp_path) is None
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_read_back_that_fails_leaves_a_move_espn_accepted_accepted(
+    tmp_path: Path,
+) -> None:
+    def unexpected(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get_list("view") == STATE_VIEWS:
+            # A status ESPN sends without its first period.
+            status = {**LEAGUE_BODY["status"], "firstScoringPeriod": None}
+            team = {"id": TEAM_ID, "name": "Synthetic", "waiverRank": 1}
+            return httpx.Response(
+                200, json={**LEAGUE_BODY, "status": status, "teams": [team]}
+            )
+        return accepted()(request)
+
+    result = structured(unexpected, {"player_id": BENCHED_BACK, "slot": "RB"})
+
+    assert result["outcome"] == "accepted"
+    assert kept_moves(tmp_path) is None
