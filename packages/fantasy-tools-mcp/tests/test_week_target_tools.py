@@ -596,7 +596,7 @@ def sunday_game(monkeypatch: pytest.MonkeyPatch) -> datetime:
     ("practice", "chance", "words"),
     [
         ("Limited Participation in Practice", 0.08, "limited in practice"),
-        ("Did Not Participate In Practice", 0.23, "did not practice"),
+        ("Did Not Participate In Practice", 0.45, "did not practice"),
     ],
 )
 @pytest.mark.usefixtures("configured")
@@ -632,6 +632,34 @@ def test_a_player_espn_leaves_untagged_is_in_doubt_once_his_final_report_lists_h
     assert doubt["basis"].startswith(
         "questionable, played his club's last game, ESPN still shows active"
     )
+
+
+@pytest.mark.parametrize(
+    ("tagged_after", "chance", "counted"),
+    [
+        # Tagged the day before his club reported: hurt in the game he played.
+        (timedelta(days=-1), 0.7, False),
+        # Tagged from the practice report, which lists everyone held back.
+        (timedelta(minutes=5), 0.28, True),
+    ],
+)
+@pytest.mark.usefixtures("configured")
+def test_a_missed_practice_reads_by_whether_espn_tagged_him_from_his_game(
+    monkeypatch: pytest.MonkeyPatch,
+    tagged_after: timedelta,
+    chance: float,
+    counted: bool,
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    filed = sunday_game(monkeypatch)
+    report(RUNNER, "Did Not Participate In Practice", "Hamstring", "", filed)
+    tag(RUNNER, "QUESTIONABLE", filed + tagged_after)
+
+    targets = call("fantasy_find_week_targets")
+
+    doubt = next(row for row in targets["doubts"] if row["player_id"] == RUNNER)
+    assert doubt["chance"] == pytest.approx(chance)
+    assert (RUNNER in seats(targets)) is counted
 
 
 @pytest.mark.usefixtures("configured")

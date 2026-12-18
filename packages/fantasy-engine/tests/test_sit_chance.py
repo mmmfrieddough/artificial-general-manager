@@ -54,8 +54,8 @@ def chance(
         ("OUT", {"missed": True, "tagged": Tagged.UNKNOWN}, 0.42),
         ("OUT", {"tagged": Tagged.UNKNOWN}, 0.9),
         ("OUT", {"missed": True, "final_report": True}, 1.0),
-        ("DOUBTFUL", {}, 0.75),
-        ("DOUBTFUL", {"line_withdrawn": True}, 0.89),
+        ("DOUBTFUL", {}, 0.98),
+        ("DOUBTFUL", {"line_withdrawn": True}, 0.98),
         ("DOUBTFUL", {"final_report": True, "position": Position.QB}, 0.98),
         ("QUESTIONABLE", {"missed": True}, 0.33),
         ("QUESTIONABLE", {"missed": True, "after_bye": True}, 0.2),
@@ -78,8 +78,46 @@ def chance(
             {"line_withdrawn": True, "practice": FULL, "final_report": True},
             0.76,
         ),
-        ("QUESTIONABLE", {"practice": LIMITED, "final_report": True}, 0.16),
-        ("QUESTIONABLE", {"practice": SAT_OUT, "final_report": True}, 0.5),
+        (
+            "QUESTIONABLE",
+            {"practice": LIMITED, "final_report": True, "tagged": Tagged.UNKNOWN},
+            0.16,
+        ),
+        (
+            "QUESTIONABLE",
+            {"practice": SAT_OUT, "final_report": True, "tagged": Tagged.UNKNOWN},
+            0.5,
+        ),
+        # After playing his last game, the same line reads by whether ESPN
+        # tagged him from that game or from the practice report.
+        ("QUESTIONABLE", {"practice": SAT_OUT, "final_report": True}, 0.8),
+        ("QUESTIONABLE", {"practice": LIMITED, "final_report": True}, 0.27),
+        (
+            "QUESTIONABLE",
+            {
+                "practice": SAT_OUT,
+                "final_report": True,
+                "tagged": Tagged.FROM_PRACTICE_REPORT,
+            },
+            0.25,
+        ),
+        (
+            "QUESTIONABLE",
+            {"final_report": True, "tagged": Tagged.FROM_PRACTICE_REPORT},
+            0.1,
+        ),
+        # A quarterback's line, and anyone's after a missed game, reads alike
+        # whenever ESPN set the tag.
+        (
+            "QUESTIONABLE",
+            {"practice": LIMITED, "position": Position.QB, "final_report": True},
+            0.44,
+        ),
+        (
+            "QUESTIONABLE",
+            {"practice": LIMITED, "missed": True, "final_report": True},
+            0.36,
+        ),
         ("QUESTIONABLE", {"practice": SAT_OUT_ILL, "final_report": True}, 0.18),
         (
             "QUESTIONABLE",
@@ -102,7 +140,7 @@ def chance(
             },
             0.36,
         ),
-        ("QUESTIONABLE", {"final_report": True}, 0.21),
+        ("QUESTIONABLE", {"final_report": True, "tagged": Tagged.UNKNOWN}, 0.21),
         ("QUESTIONABLE", {"missed": True, "final_report": True}, 0.34),
         (
             "QUESTIONABLE",
@@ -164,7 +202,12 @@ def chance(
         # Within four hours of kickoff, the odds he sits fall.
         (
             "QUESTIONABLE",
-            {"practice": LIMITED, "final_report": True, "kickoff_near": True},
+            {
+                "practice": LIMITED,
+                "final_report": True,
+                "kickoff_near": True,
+                "tagged": Tagged.UNKNOWN,
+            },
             0.16 * 0.55 / (0.84 + 0.16 * 0.55),
         ),
         (
@@ -217,24 +260,51 @@ def chance(
         ("ACTIVE", {"missed": True, "line_withdrawn": True}, 0.98),
         ("ACTIVE", {"line_withdrawn": True}, None),
         ("INJURY_RESERVE", {}, None),
-        # Before the final report his latest midweek line stands over when ESPN
-        # set his tag, and over a bye, though missing practice never lowers the
-        # figure his tag gives.
-        ("QUESTIONABLE", {"practice": SAT_OUT}, 0.38),
+        # Before the final report, after playing his last game, his latest
+        # midweek line reads by whether ESPN tagged him from that game.
+        ("QUESTIONABLE", {"practice": SAT_OUT}, 0.7),
+        ("QUESTIONABLE", {"practice": LIMITED, "tagged": Tagged.AFTER_LAST_GAME}, 0.21),
         (
             "QUESTIONABLE",
             {"practice": SAT_OUT, "tagged": Tagged.FROM_PRACTICE_REPORT},
-            0.23,
+            0.28,
         ),
-        ("QUESTIONABLE", {"practice": LIMITED, "tagged": Tagged.AFTER_LAST_GAME}, 0.08),
+        (
+            "QUESTIONABLE",
+            {"practice": LIMITED, "tagged": Tagged.FROM_PRACTICE_REPORT},
+            0.05,
+        ),
+        ("QUESTIONABLE", {"practice": SAT_OUT, "tagged": Tagged.UNKNOWN}, 0.45),
         ("QUESTIONABLE", {"practice": FULL}, 0.02),
+        # After a missed game the line stands over the tag's timing and a bye.
         ("QUESTIONABLE", {"missed": True, "practice": SAT_OUT}, 0.94),
         (
             "QUESTIONABLE",
             {"missed": True, "after_bye": True, "practice": LIMITED},
             0.31,
         ),
-        ("QUESTIONABLE", {"position": Position.QB, "practice": SAT_OUT}, 0.42),
+        ("QUESTIONABLE", {"position": Position.QB, "practice": SAT_OUT}, 0.8),
+        (
+            "QUESTIONABLE",
+            {
+                "position": Position.QB,
+                "practice": SAT_OUT,
+                "tagged": Tagged.FROM_PRACTICE_REPORT,
+            },
+            0.42,
+        ),
+        # A quarterback who missed his last game and is limited sits about half
+        # the time, far less than one who is not practicing.
+        (
+            "QUESTIONABLE",
+            {"position": Position.QB, "missed": True, "practice": LIMITED},
+            0.5,
+        ),
+        (
+            "QUESTIONABLE",
+            {"position": Position.QB, "missed": True, "practice": SAT_OUT},
+            0.95,
+        ),
         # A kicker keeps the figure his tag gives.
         (
             "QUESTIONABLE",
