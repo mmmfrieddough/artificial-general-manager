@@ -692,23 +692,21 @@ class SqliteHistory:
             )
         }
 
-    def inactives_at(
+    def inactive_lists(
         self, *, season: int, week: int, at: int
-    ) -> dict[str, list[list[str]]]:
-        """Each club's inactive list for a week as it stood at attempt `at`, by
-        ESPN's abbreviation for the club: each player's name and position."""
-        return {
-            club: json.loads(listing)
-            for club, listing in self._connection.execute(
-                "SELECT i.club, i.listing FROM inactives i"
-                " JOIN (SELECT club, MAX(attempt_id) AS kept FROM inactives"
-                "  WHERE season = ? AND week = ? AND attempt_id <= ?"
-                "  GROUP BY club) latest"
-                " ON latest.club = i.club AND latest.kept = i.attempt_id"
-                " WHERE i.season = ? AND i.week = ? AND i.listing IS NOT NULL",
-                (season, week, at, season, week),
-            )
-        }
+    ) -> dict[str, list[list[list[str]]]]:
+        """Each club's inactive list for a week in every version kept up to
+        attempt `at`, oldest first, by ESPN's abbreviation for the club: each
+        player's name and position."""
+        lists: dict[str, list[list[list[str]]]] = {}
+        for club, listing in self._connection.execute(
+            "SELECT club, listing FROM inactives"
+            " WHERE season = ? AND week = ? AND attempt_id <= ?"
+            " AND listing IS NOT NULL ORDER BY attempt_id",
+            (season, week, at),
+        ):
+            lists.setdefault(club, []).append(json.loads(listing))
+        return lists
 
     def filings_at(self, *, season: int, week: int, at: int) -> dict[str, Any]:
         """Each club's injury report filing for a week as it stood at attempt

@@ -1105,23 +1105,38 @@ SITEMAP = "/sitemap-fast-changing.xml"
 INACTIVE_ARTICLE = "/news/week-14-inactives-players-ruled-out"
 
 
-def inactives_published() -> dict[str, str]:
-    """The sitemap naming one wave's inactive article, and the article."""
-    index = (
-        '<?xml version="1.0" encoding="UTF-8"?>'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-        f"<url><loc>https://www.nfl.com{INACTIVE_ARTICLE}</loc>"
-        "<lastmod>2026-12-13T16:30:00Z</lastmod></url></urlset>"
-    )
-    article = inactive_fixtures.STRIP + inactive_fixtures.game(
+def week_14_article(
+    titans: tuple[str, ...] = ("S Amani Hooker", "LB Arden Key"),
+    jaguars: tuple[str, ...] = ("CB Keith Taylor",),
+) -> str:
+    return inactive_fixtures.STRIP + inactive_fixtures.game(
         ("TEN", "titans"),
         ("JAX", "jaguars"),
         YEAR,
         14,
-        inactive_fixtures.club("titans", "S Amani Hooker", "LB Arden Key"),
-        inactive_fixtures.club("jaguars", "CB Keith Taylor"),
+        inactive_fixtures.club("titans", *titans),
+        inactive_fixtures.club("jaguars", *jaguars),
     )
-    return {SITEMAP: index, INACTIVE_ARTICLE: article}
+
+
+def inactives_published(*articles: str) -> dict[str, str]:
+    """The sitemap naming each inactive article, the first the newest, and the
+    articles: one wave's where none is given."""
+    articles = articles or (week_14_article(),)
+    index = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        + "".join(
+            f"<url><loc>https://www.nfl.com{INACTIVE_ARTICLE}-{number}</loc>"
+            f"<lastmod>2026-12-13T16:{30 - number}:00Z</lastmod></url>"
+            for number in range(len(articles))
+        )
+        + "</urlset>"
+    )
+    return {SITEMAP: index} | {
+        f"{INACTIVE_ARTICLE}-{number}": article
+        for number, article in enumerate(articles)
+    }
 
 
 async def test_each_club_s_inactive_list_is_kept_for_a_game_about_to_kick_off() -> None:
@@ -1133,6 +1148,35 @@ async def test_each_club_s_inactive_list_is_kept_for_a_game_about_to_kick_off() 
         (YEAR, 14, "JAX", '[["Keith Taylor","CB"]]'),
     ]
     assert attempts(INACTIVES) == [("read", None, YEAR, '{"weeks": [14]}', 3, 2)]
+
+
+async def test_a_club_whose_list_reads_empty_is_not_kept() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, 3600)))
+    article = week_14_article(jaguars=())
+    await run(espn, nfl=Nfl(articles=inactives_published(article)))
+
+    assert rows("inactives", "club") == [("TEN",)]
+
+
+async def test_a_game_two_articles_carry_keeps_the_newer_list() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, 3600)))
+    newer = week_14_article(jaguars=("CB Keith Taylor", "WR Ray Other"))
+    await run(espn, nfl=Nfl(articles=inactives_published(newer, week_14_article())))
+
+    assert rows("inactives", "club, listing")[1:] == [
+        ("JAX", '[["Keith Taylor","CB"],["Ray Other","WR"]]')
+    ]
+
+
+async def test_an_article_with_no_game_fails_the_read_and_the_rest_is_kept() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, 3600)))
+    articles = inactives_published(inactive_fixtures.STRIP, week_14_article())
+    await run(espn, nfl=Nfl(articles=articles))
+
+    assert [(outcome, failure) for outcome, failure, *_ in attempts(INACTIVES)] == [
+        ("failed", "unreadable")
+    ]
+    assert rows("inactives", "club") == [("TEN",), ("JAX",)]
 
 
 async def test_with_no_kickoff_within_hours_the_inactives_are_not_due() -> None:

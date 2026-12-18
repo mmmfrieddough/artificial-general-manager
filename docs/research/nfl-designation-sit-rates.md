@@ -491,44 +491,17 @@ practice counted only where illness was not the reason:
   Every other Out sat (7/8 listed, 22/22 withdrawn).
 - **Observed.** After the final report, a Questionable whose line ESPN still
   listed sat 23/84 at 36 hours before kickoff, 21/88 at 24, 20/85 at 12 and at
-  8, 18/84 at 6, 14/82 at 5, and 12/80 from 4 hours on: those who will sit
-  leave the tag on game day, as ESPN moves them to Out.
+  8, 18/84 at 6, 14/82 at 5, and 12/80 from 4 hours on. The fall is those who
+  will sit leaving the tag or the line: of the 84 at 36 hours, by 4 hours ESPN
+  had withdrawn the line of 9 of the 23 who sat and moved 2 to Out, and had
+  cleared 3 of the 61 who played, leaving 12/70.
 - **Derived.** On game day the inactive list settles it. Of regulars with a
   game-day roster status, 2019 week 5 to 2025, every one declared inactive sat
-  (Questionable 375/375, Doubtful 162/162, Out 999/999), and an active
-  Questionable regular sat 8/949 RB/WR/TE, 9/89 QB, and 1/47 K; an active
-  regular with no game status sat 228/19847.
-- **Derived.** On the Tuesday view, kickers who missed their last game sat
-  11/25 when last week's designation was Questionable, against 111/339 for
-  RB/WR/TE, 22/31 when Out, and 7/9 when Doubtful; a Questionable kicker who
-  played sat 1/39.
-- **Observed.** From October 3 to December 16, ESPN tagged a kicker
-  Questionable six times and Out twice, too few to measure, so the figures
-  for kickers come from the official reports. No public archive keeps the
-  practice lines a report carries before its final one: nflverse keeps the
-  final report's line only.
-- **Derived.** Before the final report, when ESPN set a Questionable tag
-  matters more than the day. A tag counts as from a club's first practice
-  report when ESPN set it on that report's day or later: ESPN takes a report
-  into its tags hours before NFL.com's page shows it, and in week 15 the
-  installation first kept every club's filing at 5:36 PM on Wednesday, after
-  ESPN had tagged players from those reports from 3:55 PM. Taking that day as
-  Wednesday for a Sunday game in weeks 5 to 14, before the installation kept
-  filings, one whose line ESPN listed, after playing his last game, sat 22/58
-  when the tag dated from the game or came on an earlier day, near that level
-  even once the report was out, and 26/184 when it came on the report's day or
-  later; after missing the game, 26/77 and 2/12. A tag still in force at the
-  final report on one who played sat 5/14 when it came within a day of the
-  game, 6/24 at two to three days, 6/41 at three to four, 2/13 at four to
-  five, and 1/16 later.
-- **Derived.** An Out on a player who missed his last game that dated from
-  that game sat 8/22 with his line listed and 13/13 with it withdrawn, before
-  ESPN's Tuesday pass and after it: an Out ESPN kept had its line withdrawn.
-  Every other Out sat (7/8 listed, 22/22 withdrawn).
-- **Observed.** After the final report, a Questionable whose line ESPN still
-  listed sat 23/84 at 36 hours before kickoff, 21/88 at 24, 20/85 at 12, 18/84
-  at 6, and 12/80 at 3 and at 2: those who will sit leave the tag on game day,
-  as ESPN moves them to Out.
+  (Questionable 375/375, Doubtful 162/162, Out 999/999, and with no game
+  status, off a reserve list, 144/144), and an active Questionable regular sat
+  8/949 RB/WR/TE, 9/89 QB, and 1/47 K; an active regular with no game status
+  sat 228/19847. Two Doubtful regulars were left active and both played; two
+  left active while Out both sat.
 
 The figures `sit_chance` takes from this: at the final report, the table's
 cells by practice for a Questionable player, with the quarterback and kicker
@@ -555,8 +528,10 @@ over a value the next read took back, or from the recorder's last read where
 ESPN shows a tag it has not yet kept. Where nothing says when, because he
 already carried it when the recorder first saw him or nothing is recorded, a
 Questionable who played his last game is 0.2 (48/242 over every age) and an
-Out on one who missed it 0.42 (11/26). From four hours before kickoff, a
-Questionable whose line ESPN lists after the final report takes 0.63 of his
-figure (15% against 24%). Once his game's inactive list is out, an inactive
-player is ruled out, and an active one in doubt is 0.01, a quarterback 0.1,
-and a kicker 0.02.
+Out on one who missed it 0.42 (11/26). From four hours before kickoff, the
+odds that a Questionable whose line ESPN lists after the final report sits are
+multiplied by 0.55, the share of those who sat still on the tag with a line by
+then (12/23) against the share of those who played (58/61). Once his game's
+inactive list is out, an inactive player is ruled out whatever his tag, and an
+active one in doubt takes 0.01, a quarterback 0.1, and a kicker 0.02 where his
+figure is higher, except an Out, who keeps his.

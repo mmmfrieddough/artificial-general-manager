@@ -117,6 +117,7 @@ from fantasy_engine import (
     fix_obvious_faults,
     join_identity,
     lineup_spread,
+    normalized_name,
     optimize_current_lineup,
     positions_over,
     projected_points,
@@ -1496,8 +1497,11 @@ class _RecordedWeek:
     last_read: datetime | None = None
     """The recorder's latest read of ESPN's tags."""
 
-    inactive: Mapping[str, tuple[Identity, ...]] = field(default_factory=dict)
-    """Each club's inactive list for the week, for the clubs whose list is out."""
+    inactive: Mapping[str, tuple[tuple[Identity, ...], ...]] = field(
+        default_factory=dict
+    )
+    """Each club's inactive list for the week in every version kept, oldest
+    first, for the clubs whose list is out."""
 
 
 def _recorded_week(
@@ -1516,7 +1520,7 @@ def _recorded_week(
                 else ()
             )
             reads = history.read_between(source=TEMPLATE, season=season)
-            inactive = history.inactives_at(
+            inactive = history.inactive_lists(
                 season=season, week=week, at=latest.attempt_id
             )
     except (OSError, UnknownSchema, sqlite3.Error):
@@ -1548,10 +1552,13 @@ def _recorded_week(
         last_read=None if reads is None else datetime.fromtimestamp(reads[1], UTC),
         inactive={
             club: tuple(
-                Identity(name=name, club=club, position=position)
-                for name, position in listing
+                tuple(
+                    Identity(name=name, club=club, position=position)
+                    for name, position in listing
+                )
+                for listing in listings
             )
-            for club, listing in inactive.items()
+            for club, listings in inactive.items()
         },
     )
 
@@ -1623,21 +1630,30 @@ def _final_row(
 
 
 def _active(
-    listing: Sequence[Identity] | None, player: Player, club: str
+    lists: Sequence[Sequence[Identity]], player: Player, club: str
 ) -> bool | None:
     """Whether he is on the active roster for his game, or nothing until his
-    club's inactive list is out or where it names him only ambiguously."""
-    if listing is None:
+    club's inactive list is out or where it cannot say."""
+    if not lists:
         return None
-    identity = Identity(
-        name=player.name,
-        club=club,
-        position=POSITION_NAMES.get(player.default_position_id),
+    position = POSITION_NAMES.get(player.default_position_id)
+    join = join_identity(
+        Identity(name=player.name, club=club, position=position), lists[-1]
     )
-    join = join_identity(identity, listing)
-    if join.ambiguous:
+    if join.matched is not None:
+        return False
+    # Missing from the list makes him active only where nothing his club has
+    # listed this week could be him: a list read short, or his name spelled
+    # another way, says nothing about him.
+    surname = normalized_name(player.name).split()[-1]
+    if join.ambiguous or any(
+        normalized_name(one.name).split()[-1] == surname
+        and (position is None or one.position in (None, position))
+        for listing in lists
+        for one in listing
+    ):
         return None
-    return join.matched is None
+    return True
 
 
 _LAST_HOURS = timedelta(hours=4)
@@ -3462,8 +3478,9 @@ def build_server(
             return not points or points <= 0
 
         # Only the roster and the players nobody holds can take a seat, and of
-        # them only one tagged or who missed his last game is in doubt.
-        doubted: list[tuple[Player, NflGame | None, datetime, bool, bool]] = []
+        # them only one tagged, who missed his last game, or whom his club has
+        # declared inactive is in doubt.
+        seatable: list[tuple[Player, NflGame | None, datetime, bool, bool]] = []
         for player in players.values():
             if player.player_id not in listed and player.on_team_id:
                 continue
@@ -3476,23 +3493,40 @@ def build_server(
                 continue
             last = _last_game(player, schedule, week=period)
             missed = _missed(player, last, season=season)
-            if _status(player.injury_status) == "ACTIVE" and not missed:
-                continue
-            doubted.append((player, last, game.kickoff, missed, pulled))
+            seatable.append((player, last, game.kickoff, missed, pulled))
         week = (
             _recorded_week(
                 season=season,
                 week=period,
                 tagged=[
                     player.player_id
-                    for player, *_ in doubted
+                    for player, *_ in seatable
                     if _status(player.injury_status) != "ACTIVE"
                 ],
                 now=now,
             )
-            if doubted
+            if seatable
             else _RecordedWeek()
         )
+
+        def club_of(player: Player) -> str | None:
+            club = schedule.teams.get(player.pro_team_id)
+            return None if club is None else club.abbrev
+
+        def declared_inactive(player: Player) -> bool:
+            abbrev = club_of(player)
+            return (
+                abbrev is not None
+                and _active(week.inactive.get(abbrev, ()), player, abbrev) is False
+            )
+
+        doubted = [
+            (player, last, kickoff, missed, pulled)
+            for player, last, kickoff, missed, pulled in seatable
+            if _status(player.injury_status) != "ACTIVE"
+            or missed
+            or declared_inactive(player)
+        ]
 
         def chance_of(
             player: Player,
@@ -3503,8 +3537,7 @@ def build_server(
             pulled: bool,
         ) -> tuple[float, str] | None:
             status = _status(player.injury_status)
-            club = schedule.teams.get(player.pro_team_id)
-            abbrev = None if club is None else club.abbrev
+            abbrev = club_of(player)
             final_report = None if abbrev is None else week.finals.get(abbrev)
             final = final_report is not None
             row = (
@@ -3546,7 +3579,7 @@ def build_server(
             active = (
                 None
                 if abbrev is None
-                else _active(week.inactive.get(abbrev), player, abbrev)
+                else _active(week.inactive.get(abbrev, ()), player, abbrev)
             )
             kickoff_near = kickoff - now <= _LAST_HOURS
             chance = sit_chance(

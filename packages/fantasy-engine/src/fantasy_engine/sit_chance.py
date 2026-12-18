@@ -55,10 +55,11 @@ ACTIVE: dict[Position | None, float] = {Position.QB: 0.1, Position.K: 0.02, None
 """The chance he sits once his game's inactive list is out and he is not on it:
 a quarterback left active is now and then the backup who does not play."""
 
-LAST_HOURS = 0.63
-"""How often a Questionable player whose line ESPN still lists sits within four
-hours of kickoff, against at the final report: the game-day news has moved most
-of those who will sit to Out."""
+LAST_HOURS = 0.55
+"""What the odds that a Questionable player whose line ESPN still lists sits
+are multiplied by within four hours of kickoff: by then the game-day news has
+moved about half of those who will sit off the tag or the line, and almost
+none of those who will play."""
 
 ILLNESS = 0.18
 """A Questionable player kept out of practice by illness after playing his last
@@ -137,15 +138,42 @@ def sit_chance(
     for the game is in, and `practice` is his last practice on it, where it
     lists him. `kickoff_near` says his game kicks off within four hours, and
     `active` whether he is on the active roster once his game's inactive list
-    is out, or nothing before it is.
+    is out, or nothing before it is or where the list cannot say.
     """
-    group = position if position in (Position.QB, Position.K) else None
     if active is False:
         return None
-    if active and designation != "OUT":
-        if designation in (None, "ACTIVE", "NORMAL") and not missed_last_game:
-            return None
-        return ACTIVE[group]
+    chance = _before_the_list(
+        designation,
+        position=position,
+        missed_last_game=missed_last_game,
+        after_bye=after_bye,
+        line_withdrawn=line_withdrawn,
+        tagged=tagged,
+        practice=practice,
+        final_report=final_report,
+        kickoff_near=kickoff_near,
+    )
+    # Being left active only removes a way to sit, except for an Out: the few
+    # regulars left active while Out sat.
+    if active and chance is not None and designation != "OUT":
+        group = position if position in (Position.QB, Position.K) else None
+        return min(chance, ACTIVE[group])
+    return chance
+
+
+def _before_the_list(
+    designation: str | None,
+    *,
+    position: Position | None,
+    missed_last_game: bool,
+    after_bye: bool,
+    line_withdrawn: bool,
+    tagged: Tagged,
+    practice: PracticeLine | None,
+    final_report: bool,
+    kickoff_near: bool,
+) -> float | None:
+    group = position if position in (Position.QB, Position.K) else None
     if designation == "OUT":
         if final_report:
             return None
@@ -184,7 +212,10 @@ def sit_chance(
                     chance = 0.21
                 else:
                     chance = _AFTER_REPORT[group, missed_last_game][participation]
-            return chance * LAST_HOURS if kickoff_near else chance
+            if kickoff_near:
+                odds = chance / (1 - chance) * LAST_HOURS
+                chance = odds / (1 + odds)
+            return chance
         if missed_last_game:
             if position is Position.K:
                 return 0.44

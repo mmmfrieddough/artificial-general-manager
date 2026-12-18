@@ -9,7 +9,7 @@ A club's inactive list, published about ninety minutes before its game, settles 
 
 ## Decision
 
-The recorder reads NFL.com's game-day inactive lists every five minutes, with no login, while a game kicks off within the next three hours, and keeps each club's list for the game, keyed by season, week and club under ESPN's abbreviation: each player's name and position as published. A club whose list is read as empty is not kept, since every club declares inactives and an empty list is an article still to be filled. With no game that close, the attempt is kept as not due.
+The recorder reads NFL.com's game-day inactive lists every five minutes, with no login, while a game kicks off within the next three hours, and keeps each club's list for the game, keyed by season, week, and club under ESPN's abbreviation: each player's name and position as published. A club whose list is read as empty is not kept, since every club declares inactives and an empty list is an article still to be filled. With no game that close, the attempt is kept as not due.
 
 This amends ADR 0026: the history holds each list as the polls saw it, to within five minutes, and the agent's tool still reads the current lists as before. It amends ADR 0114 with the source.
 

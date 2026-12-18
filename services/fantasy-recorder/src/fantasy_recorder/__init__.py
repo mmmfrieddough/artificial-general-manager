@@ -45,6 +45,7 @@ from fantasy_data import (
     COVERED,
     SETTLED,
     VENUES,
+    InactiveState,
     ModelRun,
     PageClient,
     ReportState,
@@ -590,9 +591,14 @@ async def _read_inactives(clients: Clients) -> Reading:
     reports = await read_current_inactives(
         clients.pages, observed_at=datetime.fromtimestamp(now, UTC)
     )
-    facts: list[Fact] = []
-    entries = 0
+    failed: dict[str, Exception] = {
+        f"article published {report.published_at}": Unreadable("no game found")
+        for report in reports
+        if report.state is InactiveState.UNREADABLE
+    }
+    lists: dict[tuple[int, str], list[list[str]]] = {}
     for week in weeks:
+        # Newest first, so a game two articles carry keeps the newer list.
         for game in games_for(reports, season=season, week=week):
             for club in (game.away, game.home):
                 listed = sorted(
@@ -603,12 +609,16 @@ async def _read_inactives(clients: Clients) -> Reading:
                 # Every club declares inactives, so a list read as empty is an
                 # article still to fill rather than a club with nobody out.
                 if listed:
-                    facts.append(
-                        Fact("inactives", (season, week, club), (_spelled(listed),))
-                    )
-                    entries += len(listed)
+                    lists.setdefault((week, club), listed)
     return Reading(
-        season=season, scope={"weeks": weeks}, entries=entries, facts=tuple(facts)
+        season=season,
+        scope={"weeks": weeks},
+        entries=sum(len(listed) for listed in lists.values()),
+        facts=tuple(
+            Fact("inactives", (season, week, club), (_spelled(listed),))
+            for (week, club), listed in lists.items()
+        ),
+        failed=failed,
     )
 
 

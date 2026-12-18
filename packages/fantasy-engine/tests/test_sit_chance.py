@@ -161,14 +161,25 @@ def chance(
             },
             0.59,
         ),
-        # Within four hours of kickoff, those who will sit have mostly been
-        # moved to Out.
+        # Within four hours of kickoff, about half of those who will sit have
+        # left the tag or the line, and nearly everyone who will play is still
+        # on it: the odds he sits fall without crossing from held out to
+        # counted unless they were close.
         (
             "QUESTIONABLE",
             {"practice": LIMITED, "final_report": True, "kickoff_near": True},
-            0.16 * 0.63,
+            0.16 * 0.55 / (0.84 + 0.16 * 0.55),
         ),
-        ("QUESTIONABLE", {"final_report": True, "kickoff_near": True}, 0.21 * 0.63),
+        (
+            "QUESTIONABLE",
+            {
+                "missed": True,
+                "practice": SAT_OUT,
+                "final_report": True,
+                "kickoff_near": True,
+            },
+            0.75 * 0.55 / (0.25 + 0.75 * 0.55),
+        ),
         # The inactive list settles it.
         ("QUESTIONABLE", {"active": False, "final_report": True}, None),
         ("DOUBTFUL", {"active": False}, None),
@@ -187,7 +198,19 @@ def chance(
             {"active": True, "position": Position.K, "final_report": True},
             0.02,
         ),
+        (
+            "QUESTIONABLE",
+            {
+                "active": True,
+                "position": Position.QB,
+                "practice": FULL,
+                "final_report": True,
+            },
+            0.05,
+        ),
         ("DOUBTFUL", {"active": True, "final_report": True}, 0.01),
+        ("OUT", {"active": True, "tagged": Tagged.AFTER_LAST_GAME}, 0.9),
+        ("INJURY_RESERVE", {"active": True}, None),
         ("QUESTIONABLE", {"active": True, "line_withdrawn": True}, 0.01),
         (None, {"active": True, "missed": True}, 0.01),
         (None, {"active": True}, None),

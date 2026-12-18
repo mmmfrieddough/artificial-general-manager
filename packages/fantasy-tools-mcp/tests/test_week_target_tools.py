@@ -438,6 +438,10 @@ def test_a_player_his_club_declared_inactive_is_held_out_before_espn_follows(
     assert doubt["chance"] == pytest.approx(1.0)
     assert "inactive" in doubt["basis"].split(", ")
     assert RUNNER not in seats(targets)
+    # Untagged and fresh from playing, he is in doubt only through the list.
+    bench = next(row for row in targets["doubts"] if row["player_id"] == BENCH_RUNNER)
+    assert bench["chance"] == pytest.approx(1.0)
+    assert BENCH_RUNNER not in seats(targets)
 
 
 @pytest.mark.usefixtures("configured")
@@ -451,6 +455,32 @@ def test_a_questionable_player_left_off_his_club_s_inactive_list_counts_as_playi
 
     assert doubt["chance"] == pytest.approx(0.01)
     assert "active" in doubt["basis"].split(", ")
+
+
+@pytest.mark.usefixtures("configured")
+@pytest.mark.parametrize(
+    "versions",
+    [
+        # His name spelled another way.
+        [[(f"Marquise {RUNNER}", "RB")]],
+        # A later version of the list read without him.
+        [
+            [(f"Player {RUNNER}", "RB"), (f"Player {BENCH_RUNNER}", "RB")],
+            [(f"Player {BENCH_RUNNER}", "RB")],
+        ],
+    ],
+)
+def test_a_list_that_could_still_be_naming_him_does_not_make_him_active(
+    monkeypatch: pytest.MonkeyPatch, versions: list[list[tuple[str, str]]]
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    for listing in versions:
+        declare_inactive("DET", *listing)
+
+    basis = doubt_of(RUNNER)["basis"].split(", ")
+
+    assert "active" not in basis
+    assert "inactive" not in basis
 
 
 @pytest.mark.usefixtures("configured")
@@ -469,7 +499,7 @@ def test_within_four_hours_of_kickoff_a_questionable_player_still_listed_sits_le
 
     doubt = doubt_of(RUNNER)
 
-    assert doubt["chance"] == pytest.approx(0.16 * 0.63)
+    assert doubt["chance"] == pytest.approx(0.16 * 0.55 / (0.84 + 0.16 * 0.55))
     assert "kickoff within four hours" in doubt["basis"]
 
 

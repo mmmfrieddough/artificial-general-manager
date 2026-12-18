@@ -1309,8 +1309,8 @@ question about a week that has passed are not. The logical model includes:
   his details and his ownership, each team's results from ESPN's season
   simulation, the bound league's settings, teams, rosters, waivers,
   transactions, pending items, matchups, and results, each club's filing on
-  NFL.com's weekly injury report, each open-air game's weather forecast, and
-  each play of every game (§3.17).
+  NFL.com's weekly injury report and its game-day inactive list, each open-air
+  game's weather forecast, and each play of every game (§3.17).
   It is a file of its own, written only by the recorder and read by ESPN
   Fantasy MCP, Fantasy Events, and the health collector. It belongs with the durable half and is
   not capped: it grows all season, about 200 MB in a season's first 67 days,
