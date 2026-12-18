@@ -121,11 +121,11 @@ grandfathered to the settings in force when it was accepted [TRAD-C14].
 ## Lifecycle and timing
 
 1. A manager proposes; the offer appears as a pending move on both teams.
-   ESPN's trade screen keeps it open for one to seven days, two by default, and
-   any later time before the deadline can be set [TRAD-C41 · observed].
+   ESPN's trade screen offers to keep it open for one to seven days, two by
+   default, and ESPN takes any later time a request names [TRAD-C41 · observed].
 2. The recipient accepts, declines, or lets it expire. There is no counter-offer
    of its own: ESPN's Decline & Counter declines the offer and opens a new one
-   to the same team, which stands on its own [TRAD-C42 · observed].
+   to the same team [TRAD-C42 · observed].
 3. On acceptance the league is emailed and review begins.
 4. Managers vote to uphold or veto, the trade's own two included [TRAD-C29 · observed].
 5. At the end of the review period, the trade processes unless vetoed. The
@@ -274,14 +274,14 @@ overnight run that opens a period. See `evidence/observations.md` O-40.
 
 Offers with chosen expiries, and counters, were staged in a test league on
 December 18, 2026, beside ESPN's web client read for what its trade pages send.
-Expiries a day, seven days and ten days ahead were kept as sent, one past the
+Expiries a day, seven days, and ten days ahead were kept as sent, one past the
 deadline was cut to it, one already past was replaced by the 48 hours, and an
 offer given four minutes lapsed then [TRAD-C41 · observed]. ESPN refused a
 counter as a request type of its own; a proposal naming the offer it answered
 was taken and left that offer standing [TRAD-C42 · observed]. Not observed:
-whether anything happens to an offer at a traded player's kickoff, and what
-ESPN's own pages show of a proposal naming another offer. See
-`evidence/observations.md` O-41.
+what ESPN's own pages show of a proposal naming another offer, and where a
+comment on an offer or a decline can be read. See `evidence/observations.md`
+O-41.
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |

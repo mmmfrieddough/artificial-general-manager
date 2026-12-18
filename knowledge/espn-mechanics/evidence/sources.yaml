@@ -1197,6 +1197,6 @@ sources:
       client bundle and trade page chunks read as public assets the same day.
       `docs/research/espn-trade-counter-and-expiry.md` holds them.
     limitations: >-
-      One league. No offer was held past a traded player's kickoff, no ESPN
-      page was rendered, and the comment on an offer or a decline was taken
-      but returned by no read.
+      One league. No ESPN page was rendered, and the comment on an offer or a
+      decline was taken but returned by neither the pending view nor the
+      history; the league's communication feed was not read.

@@ -9,13 +9,13 @@
 
 ## 1. ESPN's client counters with a decline and a fresh offer, and sends a chosen expiry on every offer
 
-**Client bundle.** The trade review page offers **Decline** and **Decline & Counter** side by side. Both run the same handler, which sends a `TRADE_DECLINE` naming the offer through `relatedTransactionId`, with the decliner's comment and any "dealbreakers", the players and picks the decliner names as the reason, as items carrying a `playerId` alone. Only what happens after differs: on success, Decline & Counter opens the trade builder at `/football/team/trade/?…&teamId={proposer}&fromTeamId={decliner}&step=1`, which sends an ordinary `TRADE_PROPOSAL`. The client knows `TRADE_AND_COUNTER` only as the button's mode, the value of its `data-trade-type`; no request carries it.
+**Client bundle.** The trade review page offers **Decline** and **Decline & Counter** side by side. Both run the same handler, which sends a `TRADE_DECLINE` naming the offer through `relatedTransactionId`, with the decliner's comment and any "dealbreakers", the players and picks the decliner names as the reason, as items: a player as a `playerId` alone, a pick as its `overallPickNumber` with `type: "DRAFT_TRADE"`. Only what happens after differs: on success, Decline & Counter opens the trade builder at `/football/team/trade/?…&teamId={proposer}&fromTeamId={decliner}&step=1`, which sends an ordinary `TRADE_PROPOSAL`. The client knows `TRADE_AND_COUNTER` only as the button's mode, the value of its `data-trade-type`; no request carries it.
 
 **Client bundle.** The trade builder's store holds `days: 2` and `daysOptions: [1, 2, 3, 4, 5, 6, 7]`, shown as "keep open for" a number of days, and sends a proposal with `expirationDate: isLeagueManager ? null : moment().add(days, "days")`. The transaction serializer copies `expirationDate` onto a `TRADE_PROPOSAL` and onto no other type, and `comment` onto a `TRADE_PROPOSAL`, a `TRADE_DECLINE`, and a `TRADE_VETO`. A moment serializes as an ISO 8601 UTC string.
 
 ## 2. A proposal takes any future expiry, capped at the trade deadline
 
-Team 3 offered WR Chris Olave for team 2's WR Rashee Rice seven times, a second apart, varying only `expirationDate`. The league's position limits had been lifted at 13:49, after team 3's roster drew `TRAN_ROSTER_POSITION_LIMIT_EXCEEDED` for its receivers on the first attempt.
+Team 3 offered WR Chris Olave for team 2's WR Rashee Rice seven times, a second apart, varying only `expirationDate`. The league's position limits had been lifted at 13:49, after a first round of the same seven offers each drew `TRAN_ROSTER_POSITION_LIMIT_EXCEEDED` for team 3's receivers.
 
 **Observed.** The offer, with the one field varied:
 
@@ -42,10 +42,11 @@ Each was withdrawn by 13:50:19.
 
 **Derived.**
 
-- An offer's expiry is whatever the proposer names, kept to the millisecond, as an ISO string or as epoch milliseconds. Nothing was rounded, and ten days, beyond the client's seven, was taken as sent.
+- An offer's expiry is whatever the proposer names, kept to the millisecond, as an ISO string or as epoch milliseconds. Ten days, beyond the client's seven, was taken as sent.
 - An expiry past the trade deadline is cut to the deadline, as the 48 hours are (`docs/research/espn-league-settings-probes.md` §2).
 - One already past is ignored, not refused: the offer took the 48 hours it gets with no expiry named, counted from its own `proposedDate`.
 - The recipient reads the expiry the proposer chose, in the same field.
+- An expiry can fall after a traded player's kickoff: the seven-day offer ran past the week's Sunday games and was stamped as sent. A kickoff does not end an offer either, since `docs/research/espn-read-capability-matrix.md` §7.9.4 has one accepted while both its players' games were in progress.
 
 ## 3. An offer lapses at the expiry it was given
 
@@ -74,9 +75,9 @@ So the link was tried again with no player in common. At 13:55:16 team 3 offered
 - A proposal naming another offer in `relatedTransactionId` is taken, and the name changes nothing that was seen: the offer it names stands, the counter has an expiry of its own, and accepting the counter withdrew the offer it named only when they shared players. That is the rule an acceptance follows for every other offer sharing its players (`TRAD-C36`). Had the link withdrawn the named offer, `ce019461` would have left the pending view at 13:55:18.
 - A linked proposal reads in the history as a record answering the offer it names, the shape every decline, withdrawal, and acceptance takes. The count of a team's offers in `docs/research/espn-read-capability-matrix.md` §7.9.1 drops records carrying `relatedTransactionId`, so it misses a linked proposal and finds the client's counter, which carries none.
 
-## 5. The client's counter, sent as the client sends it
+## 5. The client's counter is two ordinary writes
 
-**Observed.** At 13:55:31 team 3 offered Olave for Rice, `5bc1b041`. Team 2 declined it as the client does:
+**Observed.** At 13:55:31 team 3 offered Olave for Rice, `5bc1b041`. Team 2 declined it in the shape the client sends:
 
 ```json
 {"isLeagueManager": false, "teamId": 2, "memberId": "{SWID}", "executionType": "EXECUTE", "type": "TRADE_DECLINE", "scoringPeriodId": 15,
@@ -84,13 +85,12 @@ So the link was tried again with no player in common. At 13:55:16 team 3 offered
 → 200, type TRADE_DECLINE, status EXECUTED, comment echoed, items: [{"playerId": 4428331, "fromTeamId": 0, "toTeamId": 0, …}]
 ```
 
-At 13:55:33 team 2 offered Rice for Olave and McMillan with a `comment` and no `relatedTransactionId`: `200`, offer `8b80ee3c`, the comment echoed. Read as team 3, the pending view held `8b80ee3c`; neither it nor the history carried the comment, on the offer or on the decline, read as either team. Team 2 withdrew `8b80ee3c` at 13:55:39.
+At 13:55:33 team 2 offered Rice for Olave and McMillan in the suite's own shape, with a `comment` and no `relatedTransactionId`: `200`, offer `8b80ee3c`, the comment echoed. Read as team 3, the pending view held `8b80ee3c`; neither the pending view nor the history carried the comment, on the offer or on the decline, read as either team. Team 2 withdrew `8b80ee3c` at 13:55:39.
 
-**Derived.** The counter ESPN's own client makes is two ordinary writes, a decline and a fresh offer, each of which the suite already sends. The comment on either is taken and echoed, and no read returns it.
+**Derived.** The counter ESPN's own client makes is two ordinary writes, a decline and a fresh offer, each of which the suite already sends. The comment on either is taken and echoed, and neither of the two reads tried returns it.
 
 ## 6. What this did not settle
 
-- **An expiry after a player in the offer kicks off.** The seven-day offer in §2 ran past Sunday's games and was stamped as sent; whether ESPN lapses it, or anything else, at a player's kickoff was not waited for.
-- **Where a comment goes.** It was taken and echoed, and no read returned it; ESPN's notifications to the other manager were not read.
+- **Where a comment goes.** It was taken and echoed, and neither the pending view nor the history returned it; the league's communication feed (`kona_league_communication`) and ESPN's notifications to the other manager were not read.
 - **What ESPN's own pages show of a linked proposal.** No page was rendered, so whether the site presents `relatedTransactionId` on an offer as a counter is unknown.
 - **A league manager's offer with an expiry.** The client sends none; one sent was not tried.
