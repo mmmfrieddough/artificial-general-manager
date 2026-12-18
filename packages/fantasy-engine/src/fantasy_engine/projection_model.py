@@ -851,9 +851,9 @@ def clean_rows(
     club-week fails, the lines written ten minutes or more before its latest
     write are set aside as stale, then, failing that, any one or two lines, and
     the repair is kept only if every identity then holds. Only where no repair
-    holds is a club-week without one kicker line read, the same way, with no
-    kicker. Returns (rows, club-weeks set aside, stale lines set aside, fresh
-    lines set aside)."""
+    holds with one kicker line is the club-week read the same way with none.
+    Returns (rows, club-weeks set aside, stale lines set aside, fresh lines set
+    aside)."""
     pos = season.pos
     cw = group(state, set(weeks))
     rows: dict[tuple[int, int], Row] = {}

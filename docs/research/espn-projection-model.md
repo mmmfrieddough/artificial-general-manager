@@ -629,7 +629,7 @@ before, which a club whose passer changed since, or whose lines were not clean
 at the link before, does not have. Club freshness agreed as before.
 
 **Derived, December 17.** The history's reading holds a club's week to one
-passer, receivers summing to him in catches, yards and touchdowns, one kicker,
+passer, receivers summing to him in catches, yards, and touchdowns, one kicker,
 and the facing D/ST's yards allowed, and a week that fails, even with a stale
 line or two set aside, is read for nobody. Read once an hour through each update
 window of played weeks 5 to 14, 2.9% of the next two weeks' club-weeks were set
@@ -644,12 +644,14 @@ week with no single kicker line that no repair reads is now read for everyone bu
 its kicker, the share of scores followed by a 2-point try taken from the passer's
 2-point conversions (stat 19 is 0.3243 × tries) in place of the kicker's
 extra-point tries, which leaves 1.5% set aside. Replayed every six hours over the
-same weeks against ESPN's settled lines, the recovered lines rebuild ESPN's own
-where nothing is owed, and for stale skill players whose line then moved a point
-or more the estimate pointed the right way 81% of the time, missing by 1.51 points
-against 1.89 for the stale line, though over every stale skill line it missed by
-0.98 against 0.88. Read the same way, the touchdown cases' estimates tracked
-nothing ESPN then did (correlation 0.06), so those weeks stay set aside.
+same weeks against ESPN's settled lines, the lines this reads rebuild ESPN's own
+where nothing is owed, and the estimates read before moved by at most 0.0001
+points for skill players and 0.09 for D/STs. For the stale
+skill players it newly reads, the estimate missed by 0.98 points against 0.88 for
+the stale line over all 274 of their lines, but where a line then moved a point
+or more it pointed the right way 81% of the time and missed by 1.51 against
+1.89. Read the same way, the touchdown cases' estimates tracked nothing ESPN then
+did (correlation 0.06), so those weeks stay set aside.
 
 ## 10. The backup promotion rebuilt on the model
 
