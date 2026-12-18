@@ -115,6 +115,7 @@ from fantasy_engine import (
     enumerate_trade_packages,
     evaluate_trade,
     fix_obvious_faults,
+    join_identity,
     lineup_spread,
     optimize_current_lineup,
     positions_over,
@@ -1495,6 +1496,9 @@ class _RecordedWeek:
     last_read: datetime | None = None
     """The recorder's latest read of ESPN's tags."""
 
+    inactive: Mapping[str, tuple[Identity, ...]] = field(default_factory=dict)
+    """Each club's inactive list for the week, for the clubs whose list is out."""
+
 
 def _recorded_week(
     *, season: int, week: int, tagged: Collection[int], now: datetime
@@ -1512,6 +1516,9 @@ def _recorded_week(
                 else ()
             )
             reads = history.read_between(source=TEMPLATE, season=season)
+            inactive = history.inactives_at(
+                season=season, week=week, at=latest.attempt_id
+            )
     except (OSError, UnknownSchema, sqlite3.Error):
         return _RecordedWeek()
     report = filed_report(filings, season=season, week=week, observed_at=now)
@@ -1539,6 +1546,13 @@ def _recorded_week(
         },
         tags={player_id: _tag_since(statuses) for player_id, statuses in seen.items()},
         last_read=None if reads is None else datetime.fromtimestamp(reads[1], UTC),
+        inactive={
+            club: tuple(
+                Identity(name=name, club=club, position=position)
+                for name, position in listing
+            )
+            for club, listing in inactive.items()
+        },
     )
 
 
@@ -1606,6 +1620,27 @@ def _final_row(
     )
     found = find_players(report, [identity])
     return found.matched[0].row if found.matched else None
+
+
+def _active(
+    listing: Sequence[Identity] | None, player: Player, club: str
+) -> bool | None:
+    """Whether he is on the active roster for his game, or nothing until his
+    club's inactive list is out or where it names him only ambiguously."""
+    if listing is None:
+        return None
+    identity = Identity(
+        name=player.name,
+        club=club,
+        position=POSITION_NAMES.get(player.default_position_id),
+    )
+    join = join_identity(identity, listing)
+    if join.ambiguous:
+        return None
+    return join.matched is None
+
+
+_LAST_HOURS = timedelta(hours=4)
 
 
 def _practice_line(row: WeeklyInjuryReport) -> PracticeLine | None:
@@ -3428,7 +3463,7 @@ def build_server(
 
         # Only the roster and the players nobody holds can take a seat, and of
         # them only one tagged or who missed his last game is in doubt.
-        doubted: list[tuple[Player, NflGame | None, bool, bool]] = []
+        doubted: list[tuple[Player, NflGame | None, datetime, bool, bool]] = []
         for player in players.values():
             if player.player_id not in listed and player.on_team_id:
                 continue
@@ -3443,7 +3478,7 @@ def build_server(
             missed = _missed(player, last, season=season)
             if _status(player.injury_status) == "ACTIVE" and not missed:
                 continue
-            doubted.append((player, last, missed, pulled))
+            doubted.append((player, last, game.kickoff, missed, pulled))
         week = (
             _recorded_week(
                 season=season,
@@ -3460,7 +3495,12 @@ def build_server(
         )
 
         def chance_of(
-            player: Player, last: NflGame | None, *, missed: bool, pulled: bool
+            player: Player,
+            last: NflGame | None,
+            kickoff: datetime,
+            *,
+            missed: bool,
+            pulled: bool,
         ) -> tuple[float, str] | None:
             status = _status(player.injury_status)
             club = schedule.teams.get(player.pro_team_id)
@@ -3503,6 +3543,12 @@ def build_server(
                 else None
             )
             after_bye = last is not None and last.scoring_period < period - 1
+            active = (
+                None
+                if abbrev is None
+                else _active(week.inactive.get(abbrev), player, abbrev)
+            )
+            kickoff_near = kickoff - now <= _LAST_HOURS
             chance = sit_chance(
                 designation,
                 position=position,
@@ -3512,11 +3558,15 @@ def build_server(
                 tagged=tag,
                 practice=practice,
                 final_report=final,
+                kickoff_near=kickoff_near,
+                active=active,
             )
             if chance is None:
-                # His club's final report rules him out; where ESPN has not
-                # caught up, the lineup would otherwise count him on its tag.
-                if designation != "OUT" or status in _RULED_OUT_BY_ESPN:
+                # His club's final report or inactive list rules him out; where
+                # ESPN has not caught up, the lineup would otherwise count him
+                # on its tag.
+                ruled_out = active is False or (designation == "OUT" and final)
+                if not ruled_out or status in _RULED_OUT_BY_ESPN:
                     return None
                 chance = 1.0
             shown = _status(designation)
@@ -3531,6 +3581,10 @@ def build_server(
             evidence.append(
                 "his club's final report in" if final else "no final report seen"
             )
+            if active is not None:
+                evidence.append("active" if active else "inactive")
+            elif kickoff_near:
+                evidence.append("kickoff within four hours")
             if after_bye:
                 evidence.append("after a bye")
             if practice is not None:
@@ -3548,8 +3602,8 @@ def build_server(
 
         chances: dict[int, tuple[float, str]] = {}
         withdrawn_lines: set[int] = set()
-        for player, last, missed, pulled in doubted:
-            worked = chance_of(player, last, missed=missed, pulled=pulled)
+        for player, last, kickoff, missed, pulled in doubted:
+            worked = chance_of(player, last, kickoff, missed=missed, pulled=pulled)
             if worked is None:
                 continue
             chances[player.player_id] = worked

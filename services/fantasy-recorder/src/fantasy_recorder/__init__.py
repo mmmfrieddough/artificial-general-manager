@@ -14,7 +14,7 @@ import sqlite3
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import partial
 from typing import Any
 
@@ -51,7 +51,9 @@ from fantasy_data import (
     SourceError,
     SourceUnreachableError,
     SourceUnreadableError,
+    games_for,
     open_client,
+    read_current_inactives,
     read_forecast,
     read_line,
     read_plays,
@@ -61,6 +63,7 @@ from fantasy_data import (
 from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
+    INACTIVES,
     INJURY_REPORT,
     LEAGUE,
     MATCHUPS,
@@ -574,6 +577,41 @@ async def _read_injury_report(clients: Clients) -> Reading:
     )
 
 
+INACTIVES_AHEAD = 3 * 3600
+"""Seconds before a kickoff its clubs' inactive lists are looked for: they are
+published about ninety minutes before."""
+
+
+async def _read_inactives(clients: Clients) -> Reading:
+    """Each club's inactive list for a game still to kick off within
+    `INACTIVES_AHEAD`: each player's name and position as published."""
+    season, now, ahead = await _games(clients, after=0.0, until=INACTIVES_AHEAD)
+    weeks = sorted({week for week, _ in ahead.values()})
+    reports = await read_current_inactives(
+        clients.pages, observed_at=datetime.fromtimestamp(now, UTC)
+    )
+    facts: list[Fact] = []
+    entries = 0
+    for week in weeks:
+        for game in games_for(reports, season=season, week=week):
+            for club in (game.away, game.home):
+                listed = sorted(
+                    [player.player_name, player.position]
+                    for player in game.listed
+                    if player.club == club
+                )
+                # Every club declares inactives, so a list read as empty is an
+                # article still to fill rather than a club with nobody out.
+                if listed:
+                    facts.append(
+                        Fact("inactives", (season, week, club), (_spelled(listed),))
+                    )
+                    entries += len(listed)
+    return Reading(
+        season=season, scope={"weeks": weeks}, entries=entries, facts=tuple(facts)
+    )
+
+
 FORECAST_AHEAD = 7 * 86400
 """Seconds before a kickoff its game's forecast is first read: past a week a
 forecast says little more than the time of year."""
@@ -808,6 +846,7 @@ SOURCES: Mapping[str, Source] = {
     LEAGUE: Source(_read_league, every=POLL_INTERVAL),
     MATCHUPS: Source(_read_matchups, every=POLL_INTERVAL),
     INJURY_REPORT: Source(_read_injury_report, every=POLL_INTERVAL),
+    INACTIVES: Source(_read_inactives, every=POLL_INTERVAL),
     WEATHER: Source(_read_weather, every=POLL_INTERVAL),
     PLAYS: Source(_read_plays, every=POLL_INTERVAL),
 }

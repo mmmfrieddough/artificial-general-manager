@@ -35,6 +35,10 @@ INJURY_REPORT = "injury_report"
 """The source reading NFL.com's weekly injury report, with no login: each
 club's filing, word for word."""
 
+INACTIVES = "inactives"
+"""The source reading NFL.com's game-day inactive lists, with no login: each
+club's list for a game, published about ninety minutes before it kicks off."""
+
 WEATHER = "weather"
 """The source reading Open-Meteo's forecasts, with no login: each open-air
 game's, hour by hour across its window, and nothing for a game under a roof."""
@@ -213,6 +217,18 @@ MIGRATIONS = (
         """,
         "CREATE INDEX pro_teams_team ON pro_teams (season, pro_team_id, attempt_id)",
     ),
+    (
+        """
+        CREATE TABLE inactives (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            week       INTEGER NOT NULL,
+            club       TEXT NOT NULL,
+            listing    TEXT
+        )
+        """,
+        "CREATE INDEX inactives_club ON inactives (season, week, club, attempt_id)",
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -231,6 +247,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "ownership": (("season", "player_id"), ("ownership",)),
     "simulations": (("season", "league_id", "team_id", "run"), ("run_at", "results")),
     "injury_reports": (("season", "week", "club"), ("filing",)),
+    "inactives": (("season", "week", "club"), ("listing",)),
     "forecasts": (("season", "game_id"), ("venue_id", "model", "forecast")),
     "plays": (("season", "game_id", "play_id"), ("play", "lines")),
     "league_state": (("season", "league_id", "kind", "id"), ("record",)),
@@ -672,6 +689,24 @@ class SqliteHistory:
                 " WHERE r.season = ? AND r.week = ? AND r.filing IS NOT NULL"
                 " GROUP BY r.club",
                 (season, week),
+            )
+        }
+
+    def inactives_at(
+        self, *, season: int, week: int, at: int
+    ) -> dict[str, list[list[str]]]:
+        """Each club's inactive list for a week as it stood at attempt `at`, by
+        ESPN's abbreviation for the club: each player's name and position."""
+        return {
+            club: json.loads(listing)
+            for club, listing in self._connection.execute(
+                "SELECT i.club, i.listing FROM inactives i"
+                " JOIN (SELECT club, MAX(attempt_id) AS kept FROM inactives"
+                "  WHERE season = ? AND week = ? AND attempt_id <= ?"
+                "  GROUP BY club) latest"
+                " ON latest.club = i.club AND latest.kept = i.attempt_id"
+                " WHERE i.season = ? AND i.week = ? AND i.listing IS NOT NULL",
+                (season, week, at, season, week),
             )
         }
 

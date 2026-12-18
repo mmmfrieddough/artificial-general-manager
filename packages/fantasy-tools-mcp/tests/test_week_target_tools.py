@@ -17,7 +17,14 @@ from typing import Any
 import anyio
 import league_fixture
 import pytest
-from fantasy_state import EASTERN, INJURY_REPORT, TEMPLATE, Fact, open_history
+from fantasy_state import (
+    EASTERN,
+    INACTIVES,
+    INJURY_REPORT,
+    TEMPLATE,
+    Fact,
+    open_history,
+)
 from fantasy_tools_mcp import _tag_since, build_server
 from league_fixture import (
     EARLY_TEAM,
@@ -222,6 +229,16 @@ def late_club_last_played(
     return kickoff
 
 
+def declare_inactive(club: str, *players: tuple[str, str]) -> None:
+    """A club's inactive list for the week's game, as the recorder kept it."""
+    listing = json.dumps([list(player) for player in players])
+    keep(
+        INACTIVES,
+        datetime.now(UTC),
+        Fact("inactives", (SEASON, PERIOD, club), (listing,)),
+    )
+
+
 def yesterday_at(hour: int, minute: int = 0) -> datetime:
     """A time of yesterday in Eastern time, which is where a day ends here."""
     day = (datetime.now(UTC) - timedelta(days=1)).astimezone(EASTERN).date()
@@ -404,6 +421,56 @@ def test_a_player_his_club_s_final_report_rules_out_is_held_out_before_espn_foll
         "out, played his club's last game, ESPN still shows questionable"
     )
     assert RUNNER not in seats(targets)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_his_club_declared_inactive_is_held_out_before_espn_follows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    declare_inactive(
+        "DET", (f"Player {RUNNER}", "RB"), (f"Player {BENCH_RUNNER}", "RB")
+    )
+
+    targets = call("fantasy_find_week_targets")
+
+    doubt = next(row for row in targets["doubts"] if row["player_id"] == RUNNER)
+    assert doubt["chance"] == pytest.approx(1.0)
+    assert "inactive" in doubt["basis"].split(", ")
+    assert RUNNER not in seats(targets)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_questionable_player_left_off_his_club_s_inactive_list_counts_as_playing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    declare_inactive("DET", (f"Player {BENCH_RUNNER}", "RB"))
+
+    doubt = doubt_of(RUNNER)
+
+    assert doubt["chance"] == pytest.approx(0.01)
+    assert "active" in doubt["basis"].split(", ")
+
+
+@pytest.mark.usefixtures("configured")
+def test_within_four_hours_of_kickoff_a_questionable_player_still_listed_sits_less(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(league_fixture, "AHEAD", datetime.now(UTC) + timedelta(hours=2))
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    report(
+        RUNNER,
+        "Limited Participation in Practice",
+        "Ankle",
+        "Questionable",
+        datetime.now(UTC),
+    )
+
+    doubt = doubt_of(RUNNER)
+
+    assert doubt["chance"] == pytest.approx(0.16 * 0.63)
+    assert "kickoff within four hours" in doubt["basis"]
 
 
 @pytest.mark.usefixtures("configured")

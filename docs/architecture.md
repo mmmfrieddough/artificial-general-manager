@@ -755,6 +755,9 @@ Responsibilities:
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
   has one (ADR 0123);
+- every five minutes, with no login, read NFL.com's game-day inactive lists
+  while a game kicks off in the next three hours, keeping each club's list,
+  and keep the attempt as not due when none does (ADR 0137);
 - with no login, read Open-Meteo's forecast for each open-air regular-season
   game kicking off in the next seven days, again each time its model has run,
   keeping each game's hour-by-hour forecast with its site, a game under a roof

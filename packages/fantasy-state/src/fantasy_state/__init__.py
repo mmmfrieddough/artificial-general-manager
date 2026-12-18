@@ -32,6 +32,7 @@ from .event_cursors import Cursor, SqliteEventCursors, open_event_cursors
 from .history import (
     CURRENT,
     DRAFT_DAY,
+    INACTIVES,
     INJURY_REPORT,
     LEAGUE,
     MATCHUPS,
@@ -122,6 +123,7 @@ __all__ = [
     "DRAFT_DAY",
     "EASTERN",
     "HISTORY_PATH_VARIABLE",
+    "INACTIVES",
     "INJURY_REPORT",
     "LEAGUE",
     "MATCHUPS",

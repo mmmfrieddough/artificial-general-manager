@@ -7,7 +7,8 @@ share who sat in 2026 at the tag ESPN showed, by when ESPN set it, among players
 ESPN still projected, with a bye and a kicker's missed game read from the
 official reports. Those for Out and Doubtful are rough estimates, which the few
 such cases in 2026 did not contradict. A line ESPN has withdrawn is evidence of
-its own, read from 2026.
+its own, read from 2026. On game day the inactive list settles it, and the fall
+in the last hours before kickoff is read from 2026.
 """
 
 from dataclasses import dataclass
@@ -49,6 +50,15 @@ CEILING = 0.98
 
 QUESTIONABLE_WITHDRAWN = 0.76
 DOUBTFUL_WITHDRAWN = 0.89
+
+ACTIVE: dict[Position | None, float] = {Position.QB: 0.1, Position.K: 0.02, None: 0.01}
+"""The chance he sits once his game's inactive list is out and he is not on it:
+a quarterback left active is now and then the backup who does not play."""
+
+LAST_HOURS = 0.63
+"""How often a Questionable player whose line ESPN still lists sits within four
+hours of kickoff, against at the final report: the game-day news has moved most
+of those who will sit to Out."""
 
 ILLNESS = 0.18
 """A Questionable player kept out of practice by illness after playing his last
@@ -112,9 +122,12 @@ def sit_chance(
     tagged: Tagged,
     practice: PracticeLine | None,
     final_report: bool,
+    kickoff_near: bool,
+    active: bool | None,
 ) -> float | None:
     """The chance he sits, or nothing where he is not in doubt: undesignated
-    after playing his club's last game, or ruled out by the final report.
+    after playing his club's last game, or ruled out by the final report or the
+    inactive list.
 
     `designation` is ESPN's, or his club's where its final report lists him,
     and `position` his own. `missed_last_game` says his club played its last
@@ -122,8 +135,17 @@ def sit_chance(
     `line_withdrawn` says ESPN projects nothing for him this week, and `tagged`
     when ESPN set his tag. `final_report` says his club's final injury report
     for the game is in, and `practice` is his last practice on it, where it
-    lists him.
+    lists him. `kickoff_near` says his game kicks off within four hours, and
+    `active` whether he is on the active roster once his game's inactive list
+    is out, or nothing before it is.
     """
+    group = position if position in (Position.QB, Position.K) else None
+    if active is False:
+        return None
+    if active and designation != "OUT":
+        if designation in (None, "ACTIVE", "NORMAL") and not missed_last_game:
+            return None
+        return ACTIVE[group]
     if designation == "OUT":
         if final_report:
             return None
@@ -150,17 +172,19 @@ def sit_chance(
                 and practice.illness
                 and not missed_last_game
             ):
-                return ILLNESS
-            participation = None if practice is None else practice.participation
-            group = position if position in (Position.QB, Position.K) else None
-            if (
-                participation is None
-                and missed_last_game
-                and after_bye
-                and group is None
-            ):
-                return 0.21
-            return _AFTER_REPORT[group, missed_last_game][participation]
+                chance = ILLNESS
+            else:
+                participation = None if practice is None else practice.participation
+                if (
+                    participation is None
+                    and missed_last_game
+                    and after_bye
+                    and group is None
+                ):
+                    chance = 0.21
+                else:
+                    chance = _AFTER_REPORT[group, missed_last_game][participation]
+            return chance * LAST_HOURS if kickoff_near else chance
         if missed_last_game:
             if position is Position.K:
                 return 0.44

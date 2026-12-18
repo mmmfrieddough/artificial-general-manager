@@ -277,14 +277,15 @@ projected lineup this week.
 - A player who carries a designation, or missed his club's last game, gets a
   chance of sitting from his designation and when ESPN set it, whether his
   club's final report is in and his last practice on it, whether he missed
-  last week and had a bye since, whether ESPN still projects him, and his
-  position. A report counts as in once the recorder has kept it, and its
-  designation then stands over a tag ESPN set before it, though not over one
-  set since; a tag dates from when the recorder saw it change. One at least as
-  likely to sit as to play is held out of the lineup and the rest count as
-  playing; holding a player out never hides a player the week would need. The
-  doubtful players that matter are listed with their chances, and the agent
-  marks a call close where the news says more than the designation.
+  last week and had a bye since, whether ESPN still projects him, his
+  position, and on game day his club's inactive list and how near kickoff is.
+  A report counts as in once the recorder has kept it, and its designation
+  then stands over a tag ESPN set before it, though not over one set since; a
+  tag dates from when the recorder saw it change. One at least as likely to
+  sit as to play is held out of the lineup and the rest count as playing;
+  holding a player out never hides a player the week would need. The doubtful
+  players that matter are listed with their chances, and the agent marks a
+  call close where the news says more than the designation.
 - Kicker and D/ST are streamed. ESPN's order among a week's startable kickers
   carries almost no information, so the best projected kicker is taken when
   the claim rides free, and a kicker's bye is handled by a swap through the
