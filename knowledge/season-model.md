@@ -5,7 +5,7 @@ The season model plays the rest of the season out many times and counts how ofte
 ## What it starts from
 
 - Every roster as it stands now.
-- Each player's ESPN projection for each week left, as published now. Projections never move inside the model.
+- Each player's ESPN projected stat line for each week left, as published now, scored by the league's rules, or by any rules the run sets in their place. In the league's own rules that is ESPN's projection exactly. Projections never move inside the model.
 - A week ESPN does not project counts as zero, and so does a bye.
 - This week only, a player ESPN designates out, on injured reserve, or suspended scores nothing. Everyone else counts as playing, questionable or not.
 - Nobody gets hurt inside the model, so a later week holds only the absences ESPN's projection for it already expects.

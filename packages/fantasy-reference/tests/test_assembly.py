@@ -544,8 +544,8 @@ def season_outlook(pending: tuple[Transaction, ...] | None) -> object:
 def test_the_season_odds_count_the_trades_under_review(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def week(*_: object, **__: object) -> PlayerRead:
-        return figures()
+    async def projections(*_: object, **__: object) -> tuple[Player, ...]:
+        return figures().players
 
     seen: list[SeasonReads] = []
 
@@ -553,7 +553,7 @@ def test_the_season_odds_count_the_trades_under_review(
         seen.append(reads)
         raise ValueError("stopped once read")
 
-    monkeypatch.setattr(assembly, "read_week_projections", week)
+    monkeypatch.setattr(assembly, "read_season_projections", projections)
     monkeypatch.setattr(assembly, "season_stages", stages)
     (claim,) = pending(9)
     accepted = replace(claim, stage="TRADE_ACCEPT", processed_at=RUN_AT)

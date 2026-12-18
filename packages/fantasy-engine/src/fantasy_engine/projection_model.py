@@ -8,9 +8,9 @@ was found for (pass attempts, sacks, interceptions, club passing yards, return
 yards, stat 45, stat 210, the D/ST's per-play rates).
 
 The lines identify only the sums QBcp + dC, y + dY, ypc + dR and a + m x D.
-dC, dY and dR are reported with median 0, D is pinned so that the most club
-levels land on one-decimal values, and the yards scale is left at 1, which
-the rescaling to the club total hides.
+By default, dC, dY and dR are reported with median 0, D is pinned so that the
+most club levels land on one-decimal values, and the yards scale is left at 1,
+which the rescaling to the club total hides.
 """
 
 import collections
@@ -20,8 +20,9 @@ import operator
 import statistics
 import sys
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from math import floor
-from typing import Literal, NotRequired, Required, TypedDict, cast
+from typing import Any, Literal, NotRequired, Required, TypedDict, cast
 
 # Constants recovered from one season's lines. Plays per TD, the 2-point shares
 # and the kicker distance shares and make-rate offsets can change before any
@@ -31,6 +32,7 @@ HOME = 0.13  # home term of the TD build, in units of the defence number
 K_PLAYS = 0.4905945  # plays per projected TD
 L_TD = {3: 1.0, 4: 0.827701367, 2: 0.305820815}  # club pass TDs in a TD rate
 K_YD = {3: 1.0, 4: 0.4649401, 2: 0.6901426}  # own targets in yards per target
+FIELD_GOAL_VENUE = 0.03  # a kicker's home attempts sit this far over his club's level
 P2_PASS, P2_RUSH = 0.3243, 0.1922  # 2-point conversions per try
 LOST = {65: 0.48, 66: 0.46, 67: 0.56}  # fumbles lost per fumble, by kind
 FUM_TD = 0.0044  # stat 63 per fumble
@@ -210,7 +212,7 @@ class Attempt(TypedDict):
     q: Stats
     recs: list[tuple[int, Stats]]
     cars: list[tuple[int, Stats]]
-    kicker: tuple[int, Stats]
+    kicker: tuple[int, Stats] | None
     lines: list[tuple[int, Stats, float]]
 
 
@@ -221,7 +223,7 @@ Row = TypedDict(
         "q": Stats,
         "recs": list[tuple[int, Stats]],
         "cars": list[tuple[int, Stats]],
-        "kicker": tuple[int, Stats],
+        "kicker": tuple[int, Stats] | None,
         "lines": list[tuple[int, Stats, float]],
         "club": int,
         "week": int,
@@ -280,6 +282,21 @@ class Inputs(TypedDict):
     dst: dict[tuple[int, int], DstRates]  # (the D/ST's club, week)
     # {week: {club: (points allowed, yards allowed)}} as its D/ST line lists them
     dst_line_rank: dict[int, dict[int, tuple[float, float]]]
+
+
+@dataclass(frozen=True, slots=True)
+class TouchdownInputs:
+    """Touchdown inputs read some other way than from the lines being
+    inverted."""
+
+    levels: Mapping[int, float]
+    """By club, its touchdown level."""
+
+    multipliers: Mapping[int, float]
+    """By club, its drive multiplier."""
+
+    numbers: Mapping[int, float]
+    """By defence, its touchdown number."""
 
 
 class Inversion(Inputs):
@@ -751,7 +768,10 @@ def rel(a: float, b: float) -> float:
 
 
 def _attempt(
-    season: Season, lines: list[tuple[int, Stats, float, float]], od: Stats | None
+    season: Season,
+    lines: list[tuple[int, Stats, float, float]],
+    od: Stats | None,
+    with_kicker: bool,
 ) -> Attempt | None:
     pos = season.pos
     qbs = [(p, st) for p, st, seen, pts in lines if pos(p) == QB and st.get(0, 0) > 0]
@@ -774,7 +794,7 @@ def _attempt(
     ks = [
         (p, st) for p, st, seen, pts in lines if pos(p) == K and st.get(84) is not None
     ]
-    if len(ks) != 1:
+    if with_kicker and len(ks) != 1:
         return None
     if od is not None and 127 in od:
         rush = sum(st.get(24, 0) for p, st in cars)
@@ -786,11 +806,37 @@ def _attempt(
         "q": q,
         "recs": recs,
         "cars": cars,
-        "kicker": ks[0],
+        "kicker": ks[0] if len(ks) == 1 else None,
         "lines": [
             (p, st, pts) for p, st, seen, pts in lines if pos(p) in (1, 2, 3, 4, 5)
         ],
     }
+
+
+def _repaired(
+    season: Season,
+    lines: list[tuple[int, Stats, float, float]],
+    od: Stats | None,
+    cutoff: float,
+    with_kicker: bool,
+) -> Attempt | None:
+    row = _attempt(season, lines, od, with_kicker)
+    if row is not None:
+        return row
+    fresh = [x for x in lines if x[2] > cutoff]
+    if len(fresh) < len(lines):
+        row = _attempt(season, fresh, od, with_kicker)
+        if row is not None:
+            return row
+    sk = [i for i, x in enumerate(lines) if season.pos(x[0]) in (1, 2, 3, 4, 5)]
+    for drop in itertools.chain(
+        itertools.combinations(sk, 1), itertools.combinations(sk, 2)
+    ):
+        kept = [x for i, x in enumerate(lines) if i not in drop]
+        row = _attempt(season, kept, od, with_kicker)
+        if row is not None:
+            return row
+    return None
 
 
 def clean_rows(
@@ -801,8 +847,10 @@ def clean_rows(
     equal to the listed passing + rushing yards - SACK_YARDS x sacks. When a
     club-week fails, the lines written ten minutes or more before its latest
     write are set aside as stale, then, failing that, any one or two lines, and
-    the repair is kept only if every identity then holds. Returns (rows,
-    club-weeks set aside, stale lines set aside, fresh lines set aside)."""
+    the repair is kept only if every identity then holds. Only where no repair
+    holds with one kicker line is the club-week read the same way with none.
+    Returns (rows, club-weeks set aside, stale lines set aside, fresh lines set
+    aside)."""
     pos = season.pos
     cw = group(state, set(weeks))
     rows: dict[tuple[int, int], Row] = {}
@@ -815,33 +863,20 @@ def clean_rows(
         opp_entry = cw[(o, w)]["dst"] if (o, w) in cw else None
         od = opp_entry[0] if opp_entry else None
         lines = r["lines"]
-        row = _attempt(season, lines, od)
-        if row is None:
-            cutoff = max(x[2] for x in lines) - 600
-            fresh = [x for x in lines if x[2] > cutoff]
-            if len(fresh) < len(lines):
-                row = _attempt(season, fresh, od)
-            if row is None:
-                sk = [i for i, x in enumerate(lines) if pos(x[0]) in (1, 2, 3, 4, 5)]
-                drops = itertools.chain(
-                    itertools.combinations(sk, 1), itertools.combinations(sk, 2)
-                )
-                for drop in drops:
-                    kept = [x for i, x in enumerate(lines) if i not in drop]
-                    row = _attempt(season, kept, od)
-                    if row is not None:
-                        break
-            if row is not None:
-                kept_players = {p for p, st, pts in row["lines"]}
-                for p, st, seen, pts in lines:
-                    if pos(p) in (1, 2, 3, 4, 5) and p not in kept_players:
-                        if seen > cutoff:
-                            nfresh += 1
-                        else:
-                            nstale += 1
+        cutoff = max(x[2] for x in lines) - 600
+        row = _repaired(season, lines, od, cutoff, True) or _repaired(
+            season, lines, od, cutoff, False
+        )
         if row is None:
             bad.append((c, w))
             continue
+        kept_players = {p for p, st, pts in row["lines"]}
+        for p, st, seen, pts in lines:
+            if pos(p) in (1, 2, 3, 4, 5) and p not in kept_players:
+                if seen > cutoff:
+                    nfresh += 1
+                else:
+                    nstale += 1
         own = r["dst"]
         row = cast(Row, row)  # completed by the assignments below
         row.update(
@@ -1226,16 +1261,27 @@ def invert(
     state: State,
     weeks: Collection[int],
     fit_weeks: Collection[int] | None = None,
+    *,
+    touchdowns: TouchdownInputs | None = None,
+    previous: Inversion | None = None,
 ) -> Inversion | None:
     """Recover the model inputs from the lines of `weeks`. Constants (unit,
     defence, player, kicker) come from `fit_weeks` only (default: all of
     `weeks`); the typed and unexplained per-week inputs are read from every
     week. Returns the inputs project_week takes, with 'notes' on what was set
     aside, or None when no unit is clean in three fit weeks, the least the TD
-    form needs."""
+    form needs.
+
+    With too few weeks to fit the TD form, `touchdowns` supplies it, and then
+    nothing is returned only without a clean row. `previous`, the inversion
+    of a moment before, pins the floating constant of each linked group of
+    the additive fits to where it had them, and gives a unit seen in one week
+    its receivers' yards bases."""
     pos = season.pos
     fit_weeks = set(fit_weeks or weeks)
     rows, bad, nstale, nfresh = clean_rows(season, state, weeks)
+    if touchdowns is not None and not rows:
+        return None
     notes: collections.Counter[str] = collections.Counter()
     notes["club-weeks set aside as not clean"] = len(bad)
     notes["stale lines set aside"] = nstale
@@ -1266,32 +1312,62 @@ def invert(
         by_unit[(r["club"], r["qb"])].append(r)
     all_units = {(r["club"], r["qb"]) for r in rows.values()}
     # Touchdowns: a and m per unit, D per defence.
-    big = [r for r in F if len(by_unit[(r["club"], r["qb"])]) >= 3]
-    if not big:
-        return None
-    a, m, D, largest, dropped = td_fit(big)
-    k, ngrid = pin_gauge(a, m, D)
-    a = {u: a[u] - m[u] * k for u in a}
-    D = {o: v + k for o, v in D.items()}
-    resid["TD form, largest residual in units of the defence number"] = largest
-    notes["club levels on the one-decimal grid after the gauge pin"] = ngrid
-    notes[
-        "club-weeks outside the TD form (game-level edits), set aside from the fit"
-    ] = len(dropped)
+    if touchdowns is None:
+        big = [r for r in F if len(by_unit[(r["club"], r["qb"])]) >= 3]
+        if not big:
+            return None
+        a, m, D, largest, dropped = td_fit(big)
+        k, ngrid = pin_gauge(a, m, D)
+        a = {u: a[u] - m[u] * k for u in a}
+        D = {o: v + k for o, v in D.items()}
+        resid["TD form, largest residual in units of the defence number"] = largest
+        notes["club levels on the one-decimal grid after the gauge pin"] = ngrid
+        notes[
+            "club-weeks outside the TD form (game-level edits), set aside from the fit"
+        ] = len(dropped)
+    else:
+        a = {u: touchdowns.levels[u[0]] for u in all_units if u[0] in touchdowns.levels}
+        m = {
+            u: touchdowns.multipliers[u[0]]
+            for u in all_units
+            if u[0] in touchdowns.multipliers
+        }
+        D = {
+            r["opp"]: touchdowns.numbers[r["opp"]]
+            for r in F
+            if r["opp"] in touchdowns.numbers
+        }
     for o, v in D.items():
         inp["defs"][o]["D"] = v
     # Completions: QBcp per unit + dC per defence.
-    qc, dC, res, keep = additive(
-        [((r["club"], r["qb"]), r["opp"], r["q"][1] / r["att"]) for r in F]
-    )
+    completions = [((r["club"], r["qb"]), r["opp"], r["q"][1] / r["att"]) for r in F]
+    qc, dC, res, keep = additive(completions)
     resid["completions / attempts = QBcp + dC, largest abs residual"] = max(
         abs(e) for e in res
     )
+    if previous is not None:
+        _pin(
+            qc,
+            dC,
+            [(u, o) for (u, o, _), kept in zip(completions, keep) if kept],
+            previous["defs"],
+            "dC",
+            {u: U["qbcp"] for u, U in previous["units"].items() if "qbcp" in U},
+        )
     for o, v in dC.items():
         inp["defs"][o]["dC"] = v
     # Yards per carry: player + dR per defence.
     per_carry = [(p, r["opp"], st[24] / st[23]) for r in F for p, st in r["cars"]]
     ypc, dR, res, keep = additive(per_carry, trim=12, tol=1e-6)
+    if previous is not None:
+        _pin(
+            ypc,
+            dR,
+            [(p, o) for (p, o, _), kept in zip(per_carry, keep) if kept],
+            previous["defs"],
+            "dR",
+            previous["ypc"],
+        )
     inp["ypc"] = ypc
     kept_res = [abs(e) for e, kk in zip(res, keep) if kk]
     resid["yards per carry = player + dR, largest abs residual (rows kept)"] = (
@@ -1314,7 +1390,9 @@ def invert(
             continue
         _unit_scoring(U, u, R, a, m, D)
         _unit_volume(U, u, R, qc, notes)
-        _unit_receivers(season, inp, U, u, R, stage1, unit_y)
+        _unit_receivers(
+            season, inp, U, u, R, stage1, unit_y, 3 if touchdowns is None else 2
+        )
         # Rushing TD weights: log(TD / carry) = week + player.
         ob = [
             (j, p, math.log(st[25] / st[23]))
@@ -1326,9 +1404,37 @@ def invert(
             _, pl, _, _ = additive(ob)
             for p, v in pl.items():
                 inp["rw"][(u[0], u[1], p)] = math.exp(v)
+    # A unit seen in one week: its week term from the earlier read's yards
+    # bases, which also give it a yards scale.
+    scales: dict[tuple[int, int], float] = {}
+    if previous is not None:
+        for u, (R, obs, pids) in unit_y.items():
+            if len(R) != 1:
+                continue
+            rows_y: list[list[float]] = []
+            rhs: list[float] = []
+            for p in pids:
+                receiver = previous["rec"].get((u[0], u[1], p))
+                y0 = None if receiver is None else receiver.get("y")
+                st = obs[p][0]
+                if y0 is not None:
+                    rows_y.append([st.get(42, 0.0) / st[58], -1.0])
+                    rhs.append(y0 + K_YD[pos(p)] * st[58])
+            if len(rows_y) >= 2:
+                (scale, term), _ = lsq(rows_y, rhs)
+                stage1.append((u, R[0]["opp"], term))
+                scales[u] = scale
     # Yards: dY per defence from the units' free week terms (D_w = dY_o - k_u),
     # then y per player with dY fixed.
-    _, dY, res, keep = additive(stage1, trim=12, tol=1e-6)
+    unit_terms, dY, res, keep = additive(stage1, trim=12, tol=1e-6)
+    if previous is not None:
+        _pin(
+            unit_terms,
+            dY,
+            [(u, o) for (u, o, _), kept in zip(stage1, keep) if kept],
+            previous["defs"],
+            "dY",
+        )
     kept_res = [abs(e) for e, kk in zip(res, keep) if kk]
     label = "yards-per-target week terms = dY(defence) - k(unit)"
     resid[label + ", largest abs residual (rows kept)"] = (
@@ -1343,6 +1449,15 @@ def invert(
     for u, (R, obs, pids) in unit_y.items():
         W, N = len(R), len(pids)
         pi = {p: i for i, p in enumerate(pids)}
+        if u in scales and R[0]["opp"] in dY:
+            for p in pids:
+                st = obs[p][0]
+                inp["rec"][(u[0], u[1], p)]["y"] = (
+                    scales[u] * st.get(42, 0.0) / st[58]
+                    - dY[R[0]["opp"]]
+                    - K_YD[pos(p)] * st[58]
+                )
+            continue
         Ay: list[list[float]] = []
         by: list[float] = []
         for p in pids:
@@ -1370,6 +1485,16 @@ def invert(
         worst,
     )
     _player_rates(season, inp, F)
+    if touchdowns is not None:
+        # A kicker seen at one venue: the other from his club's multiplier, his
+        # attempts being m (f + FIELD_GOAL_VENUE h).
+        for (c, _), kicker in inp["kickers"].items():
+            gap = 2 * FIELD_GOAL_VENUE * touchdowns.multipliers.get(c, 0.0)
+            home, away = kicker["home"], kicker["away"]
+            if gap and home is not None and away is None:
+                kicker["away"] = home - gap
+            elif gap and away is not None and home is None:
+                kicker["home"] = away + gap
     _club_week_inputs(season, inp, rows, fit_weeks, notes)
     _dst_rates(season, inp, rows)
     # Every D/ST line's published values, which rank the defences whose
@@ -1379,6 +1504,71 @@ def invert(
             values = (st.get(120, 0.0), st.get(127, 0.0))
             inp["dst_line_rank"][w][DST_BASE - pid] = values
     return inp
+
+
+def linked_groups[R: tuple[Any, ...]](rows: Iterable[R]) -> list[list[R]]:
+    """The groups of rows their first and second keys link, each in the order
+    given."""
+    parent: dict[tuple[int, object], tuple[int, object]] = {}
+
+    def find(x: tuple[int, object]) -> tuple[int, object]:
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    listed = list(rows)
+    for r in listed:
+        a, b = find((0, r[0])), find((1, r[1]))
+        if a != b:
+            parent[a] = b
+    groups: dict[tuple[int, object], list[R]] = collections.defaultdict(list)
+    for r in listed:
+        groups[find((0, r[0]))].append(r)
+    return list(groups.values())
+
+
+def _pin[R](
+    rows: dict[R, float],
+    columns: dict[int, float],
+    pairs: Iterable[tuple[R, int]],
+    previous: Mapping[int, Defence],
+    key: Literal["dC", "dR", "dY"],
+    previous_rows: Mapping[R, float] | None = None,
+) -> None:
+    """Fix each linked group's floating constant in an additive fit of row
+    effects plus defence numbers: the shift that leaves the most of its
+    defences' numbers and row effects where `previous` had them (a re-rating
+    moves every defence, a rate step only the players of clubs taken in), or
+    the median change of its defences where none stays. The row effects take
+    the opposite shift."""
+    for group in linked_groups(pairs):
+        group_rows = list(dict.fromkeys(r for r, _ in group))
+        group_columns = list(dict.fromkeys(o for _, o in group))
+        by_column = [
+            columns[o] - previous[o][key]
+            for o in group_columns
+            if key in previous.get(o, {})
+        ]
+        by_row = [
+            previous_rows[r] - rows[r]
+            for r in group_rows
+            if previous_rows is not None and r in previous_rows
+        ]
+        cands = by_column + by_row
+        if not cands:
+            continue
+        base = statistics.median(by_column or by_row)
+
+        def held(d: float, cands: list[float] = cands) -> int:
+            return sum(abs(x - d) < 1e-7 for x in cands)
+
+        best = max(cands, key=lambda d: (held(d), -abs(d - base)))
+        shift = best if held(best) > max(held(base), 1) else base
+        for o in group_columns:
+            columns[o] -= shift
+        for r in group_rows:
+            rows[r] += shift
 
 
 def _unit_scoring(
@@ -1420,11 +1610,17 @@ def _unit_volume(
     tau = statistics.mode(_round_like_numpy(x, 9) for x in ct)
     U["tau"] = max(x for x in ct if abs(x - tau) < 1e-8)
     U["qbcp"] = qc[u]
-    tr = [
-        1.0 - r["kicker"][1][87] / (r["td"] + r["own_dst"].get(105, 0.0))
-        for r in R
-        if r["own_dst"] is not None
-    ]
+    tr: list[float] = []
+    for r in R:
+        if r["own_dst"] is None:
+            continue
+        scores = r["td"] + r["own_dst"].get(105, 0.0)
+        if r["kicker"] is not None:
+            tr.append(1.0 - r["kicker"][1][87] / scores)
+        elif 19 in r["q"]:
+            # Without the kicker's extra-point tries, the passer's 2-point
+            # conversions give the share of scores followed by a 2-point try.
+            tr.append(r["q"][19] / (P2_PASS * scores))
     U["try"] = statistics.median(tr) if tr else 0.0
     # Carries: the scramble rate from the quarterback's carries against the
     # lead rusher's, then the play base.
@@ -1503,8 +1699,10 @@ def _unit_receivers(
     unit_y: dict[
         tuple[int, int], tuple[list[Row], dict[int, dict[int, Stats]], list[int]]
     ],
+    yards_weeks: int,
 ) -> None:
-    """Catch base u and exemption z, TD base a, and the stage-1 yards terms."""
+    """Catch base u and exemption z, TD base a, and, for a unit with at least
+    `yards_weeks` weeks, the stage-1 yards terms."""
     pos = season.pos
     obs: collections.defaultdict[int, dict[int, Stats]] = collections.defaultdict(dict)
     for j, r in enumerate(R):
@@ -1565,7 +1763,7 @@ def _unit_receivers(
             inp["thin"].add((u[0], u[1], p))
     # Yards, stage 1 (units with enough lines): ypt / M_w - y_i - D_w = K T,
     # with D_w free per week.
-    if W >= 3 and sum(len(v) for v in obs.values()) >= 2 * W + N + 3:
+    if W >= yards_weeks and sum(len(v) for v in obs.values()) >= 2 * W + N + 3:
         Ay: list[list[float]] = []
         by: list[float] = []
         for p in pids:
@@ -1605,6 +1803,8 @@ def _player_rates(season: Season, inp: Inversion, F: list[Row]) -> None:
                 kr[p].append(st.get(101, 0.0) / st[114])
             if st.get(115, 0) > 0:
                 pr[p].append(st.get(102, 0.0) / st[115])
+        if r["kicker"] is None:
+            continue
         kp, ks = r["kicker"]
         if ks.get(78, 0) > 0:
             kq[(r["club"], kp)].append(ks[77] / ks[78] + K_DROP[1])
@@ -1731,23 +1931,30 @@ def _club_week_inputs(
         }
         cw["s45"] = {p: st[45] for p, st in r["recs"] if 45 in st}
         cw["games"] = {p: st.get(210) for p, st, pts in r["lines"]}
-        cw["kicker"] = r["kicker"][0]
-        kin = inp["kickers"].get((c, r["kicker"][0]))
-        exp = venue_attempts(kin, r["h"]) if kin else None
-        if exp is None:
-            if w in fit_weeks and kin:
-                # A neutral site with one venue value unseen.
-                cw["fga_week"] = r["kicker"][1][84]
-            else:
-                cw["kicker"] = None
-                notes[
-                    "club-weeks whose kicker or venue value has no fit week (kicker and opposing D/ST not regenerated)"
-                ] += 1
-        elif w in fit_weeks and abs(r["kicker"][1][84] - exp) > 1e-6:
-            cw["fga_week"] = r["kicker"][1][84]
+        if r["kicker"] is None:
+            cw["kicker"] = None
             notes[
-                "fit club-weeks with their own field-goal attempts (a game-level edit)"
+                "club-weeks without one kicker line (kicker and opposing D/ST not regenerated)"
             ] += 1
+        else:
+            kp, ks = r["kicker"]
+            cw["kicker"] = kp
+            kin = inp["kickers"].get((c, kp))
+            exp = venue_attempts(kin, r["h"]) if kin else None
+            if exp is None:
+                if w in fit_weeks and kin:
+                    # A neutral site with one venue value unseen.
+                    cw["fga_week"] = ks[84]
+                else:
+                    cw["kicker"] = None
+                    notes[
+                        "club-weeks whose kicker or venue value has no fit week (kicker and opposing D/ST not regenerated)"
+                    ] += 1
+            elif w in fit_weeks and abs(ks[84] - exp) > 1e-6:
+                cw["fga_week"] = ks[84]
+                notes[
+                    "fit club-weeks with their own field-goal attempts (a game-level edit)"
+                ] += 1
         cw["twopt_blank"] = r["td"] > 0 and not any(
             k in st for p, st, pts in r["lines"] for k in TWO_POINT
         )

@@ -146,7 +146,7 @@ STAT_NAMES: Mapping[int, str] = {
     141: "Punts Inside the 20",
     142: "Blocked Punts",
     143: "Punts Returned",
-    144: "Punt Return Yards",
+    144: "Punt Return Yards Allowed",
     145: "Touchbacks",
     146: "Fair Catches",
     148: "Punt Average 44.0+",
@@ -239,3 +239,18 @@ def stat_name(stat_id: int) -> str:
     """The category's name, or the id spelled out where the table has none, the
     same way on every surface that shows one."""
     return STAT_NAMES.get(stat_id, f"stat {stat_id}")
+
+
+_STAT_IDS = {name: stat for stat, name in STAT_NAMES.items()}
+
+
+def stat_id(name: str) -> int:
+    """The category `stat_name` gives this name. The table's names are unique
+    for this, which ESPN's own are not: it calls a punter's yards allowed
+    and a returner's yards gained both Punt Return Yards."""
+    if name in _STAT_IDS:
+        return _STAT_IDS[name]
+    number = name.removeprefix("stat ")
+    if number != name and number.isdigit() and int(number) not in STAT_NAMES:
+        return int(number)
+    raise ValueError(f"no scoring category is named {name!r}")

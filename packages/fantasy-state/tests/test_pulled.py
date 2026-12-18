@@ -53,8 +53,8 @@ def test_a_pulled_week_keeps_what_espn_projected_before(tmp_path: Path) -> None:
     # history holds nothing from before the pull. A token withdrawn later keeps
     # the figure before the token.
     assert found == {
-        (10, 4): PulledWeek(7.0, 3.0),
-        (11, 4): PulledWeek(5.0, 2.0),
-        (12, 4): PulledWeek(4.0, 2.0),
-        (15, 4): PulledWeek(12.0, 2.0),
+        (10, 4): PulledWeek(7.0, {53: 7.0}, 3.0),
+        (11, 4): PulledWeek(5.0, {53: 5.0}, 2.0),
+        (12, 4): PulledWeek(4.0, {53: 4.0}, 2.0),
+        (15, 4): PulledWeek(12.0, {53: 12.0}, 2.0),
     }

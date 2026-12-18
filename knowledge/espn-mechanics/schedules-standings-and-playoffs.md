@@ -4,7 +4,7 @@ title: Schedules, standings, tiebreakers, and playoffs
 topics: [schedule, matchups, standings, tiebreakers, playoffs, byes, seeding, consolation]
 applicability: ESPN Fantasy Football; schedule shape is LM-configurable
 season: 2026
-last_verified: 2026-12-06
+last_verified: 2026-12-17
 evidence:
   - SRC-HC-115003850751
   - SRC-HC-115003870091
@@ -28,6 +28,7 @@ evidence:
   - SRC-OBS-FINISHEDBRACKETS-20261206
   - SRC-OBS-LEAGUE-20260901
   - SRC-OBS-SEEDING-20261017
+  - SRC-OBS-SEEDING-20261217
   - SRC-OBS-WAIVERS-20261014
   - SRC-OBS-WAIVERWEEK-20261020
 ---
@@ -49,16 +50,18 @@ Results accumulate into a record, and standings order teams by **winning
 percentage**, so 9-5-0 and 8-4-2 are tied [SCHD-C02].
 
 Playoff seeding uses two primary factors in order: **division winners take the
-top seeds**, then **winning percentage** among the rest [SCHD-C03].
+top seeds**, then **winning percentage** among the rest [SCHD-C03 · observed].
+Where a division's leaders are level on winning percentage, the tiebreakers
+below pick its winner [SCHD-C03 · observed].
 
 When teams are tied on winning percentage, a tiebreaker sequence runs. The
 first criterion is a league setting, the playoff seeding tiebreaker: head-to-head
 record, points for, division record, or points against. Read it from the league
 [SCHD-C27 · observed]. Where it leaves teams tied, ESPN continues with
 head-to-head record, points for, division record, points against, and then a
-coin flip [SCHD-C04].
+coin flip [SCHD-C04 · observed].
 
-Two rules govern how the sequence is applied [SCHD-C05]:
+Two rules govern how the sequence is applied [SCHD-C05 · observed]:
 
 - **H2H is invalid unless every tied team has played every other tied team the
   same number of times.** With an unequal schedule, skip to the next
@@ -66,7 +69,7 @@ Two rules govern how the sequence is applied [SCHD-C05]:
 - **The sequence restarts from the top after each seed is assigned.**
 
 Points Against is used deliberately as a proxy for strength of schedule: more
-points allowed implies a harder schedule and **wins** the tie [SCHD-C06].
+points allowed implies a harder schedule and **wins** the tie [SCHD-C06 · observed].
 
 Standings, playoff seeding, and waiver order are all updated by the nightly
 run, which processes between 3 a.m. and about 4:15 a.m. ET
@@ -244,10 +247,10 @@ locked, and it is not yet seen.
 | --- | --- | --- | --- |
 | SCHD-C01 | documented | SRC-HC-360003914032, SRC-HC-360031085331 | Head-to-head points format; the sources scope this to customizable leagues. |
 | SCHD-C02 | documented | SRC-HC-360004507992 | Standings order on winning percentage. |
-| SCHD-C03 | documented | SRC-HC-360036952471, SRC-HC-47190901074708 | Division winners then winning percentage. |
-| SCHD-C04 | documented | SRC-OBS-CLIENTTIEBREAK-20261017, SRC-OBS-SEEDING-20261017, SRC-HC-360036952471, SRC-HC-360004507992, SRC-HC-115003870271 | The fixed sequence after the configured criterion, from the help text on ESPN's own settings page, and seen putting points for ahead of points against. The published orderings are that sequence with different first criteria. Resolves C-06. |
-| SCHD-C05 | documented | SRC-HC-360036952471, SRC-HC-47190901074708 | H2H validity rule and per-seed restart. |
-| SCHD-C06 | documented | SRC-HC-360036952471 | Points Against as a strength-of-schedule proxy; most wins the tie. |
+| SCHD-C03 | observed | SRC-HC-360036952471, SRC-HC-47190901074708, SRC-OBS-SEEDING-20261217, SRC-OBS-FINISHEDBRACKETS-20261206 | Division winners then winning percentage. Seen with two divisions written into a test league, and in six finished seasons where it moved a seed. The league's tiebreaker picks the winner of a division whose teams are level. |
+| SCHD-C04 | observed | SRC-OBS-CLIENTTIEBREAK-20261017, SRC-OBS-SEEDING-20261017, SRC-OBS-SEEDING-20261217, SRC-HC-360036952471, SRC-HC-360004507992, SRC-HC-115003870271 | The fixed sequence after the configured criterion, from the help text on ESPN's own settings page, and seen putting points for ahead of points against and head to head then points for after the configured criterion. The steps after that and the coin flip are unobserved. The published orderings are that sequence with different first criteria. Resolves C-06. |
+| SCHD-C05 | observed | SRC-HC-360036952471, SRC-HC-47190901074708, SRC-OBS-SEEDING-20261217, SRC-OBS-FINISHEDBRACKETS-20261206 | H2H validity rule and per-seed restart. Each seen deciding an order in test leagues with the tiebreaker written, and in one finished season. |
+| SCHD-C06 | observed | SRC-HC-360036952471, SRC-OBS-SEEDING-20261017, SRC-OBS-SEEDING-20261217 | Points Against as a strength-of-schedule proxy; most wins the tie. Seen as the configured criterion in two test leagues. |
 | SCHD-C07 | observed | SRC-HC-360000095931, SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | Standings, seeding and waiver order update at the nightly run, between 3 a.m. and about 4:15 a.m. ET. |
 | SCHD-C08 | documented | SRC-HC-115003883552, SRC-HC-360004507992 | Consolation bracket scope and placings. |
 | SCHD-C09 | documented | SRC-HC-360012409752 | Schedule and playoff setting lock points. |

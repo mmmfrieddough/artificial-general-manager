@@ -137,6 +137,34 @@ def test_a_set_projection_reaches_that_week_s_lineup_alone() -> None:
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_scoring_rule_set_by_name_rescores_the_positions_it_names() -> None:
+    """Every line in the fixture counts its points in rushing yards."""
+    report = call(
+        scoring=[
+            {"category": "Rushing Yards", "points": 1.0, "by_position": {"RB": 2.0}}
+        ],
+        detail=["players"],
+        weeks=[5],
+    )
+
+    rows = {row["player_id"]: row for row in report["players"]}
+    assert rows[103]["projection"] == pytest.approx(2 * weekly(150.0))
+    assert rows[101]["projection"] == pytest.approx(weekly(300.0))
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_scoring_category_or_position_espn_gives_no_such_name_is_refused() -> None:
+    assert "no scoring category is named 'Rushing Yard'" in refusal(
+        scoring=[{"category": "Rushing Yard", "points": 1.0}]
+    )
+    assert "no position is named 'RB1'" in refusal(
+        scoring=[
+            {"category": "Rushing Yards", "points": 1.0, "by_position": {"RB1": 2.0}}
+        ]
+    )
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_player_set_to_sit_gives_up_his_seat_and_a_bye_scores_nothing() -> None:
     report = call(
         statuses=[{"player_id": 101, "plays": False, "weeks": [5]}],

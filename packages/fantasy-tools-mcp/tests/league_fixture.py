@@ -137,7 +137,14 @@ def league_body(
                 "playoffMatchupTieRule": "NONE",
                 "playoffMatchupTieRuleBy": 0,
                 "scoringType": "H2H_POINTS",
-                "scoringItems": [],
+                "scoringItems": [
+                    {
+                        "statId": SCORED,
+                        "points": 1.0,
+                        "pointsOverrides": {},
+                        "isReverseItem": False,
+                    }
+                ],
             },
             "scheduleSettings": {
                 "playoffTeamCount": 2,
@@ -173,6 +180,11 @@ def league_body(
     }
 
 
+SCORED = 24
+"""The one stat the league scores, at a point apiece, so each line carries its
+total as that stat's count."""
+
+
 def stat(*, split: int, total: float, period: int = PERIOD) -> dict[str, Any]:
     external = f"{SEASON}{period}" if split else f"{SEASON}"
     return {
@@ -183,7 +195,7 @@ def stat(*, split: int, total: float, period: int = PERIOD) -> dict[str, Any]:
         "scoringPeriodId": period,
         "externalId": external,
         "appliedTotal": total,
-        "stats": {"24": 1.0},
+        "stats": {str(SCORED): total},
     }
 
 
@@ -547,14 +559,20 @@ def draft_body() -> dict[str, Any]:
     }
 
 
-def projected_in(entry: dict[str, Any], period: int) -> dict[str, Any]:
-    """A pool entry as a read of `period` carries it: that week's projection,
+def projected_in(entry: dict[str, Any], *periods: int) -> dict[str, Any]:
+    """A pool entry as a read of `periods` carries it: each one's projection,
     the same in every week."""
     stats = [
-        line
-        if line["statSplitTypeId"] == 0
-        else stat(split=1, total=line["appliedTotal"], period=period)
+        weekly
         for line in entry["player"]["stats"]
+        for weekly in (
+            [line]
+            if line["statSplitTypeId"] == 0
+            else [
+                stat(split=1, total=line["appliedTotal"], period=period)
+                for period in periods
+            ]
+        )
     ]
     return entry | {"player": entry["player"] | {"stats": stats}}
 
@@ -622,14 +640,26 @@ def handler(league: dict[str, Any] | None = None) -> Any:
             return httpx.Response(200, json=nfl_body())
         if "kona_player_info" in views:
             period = int(request.url.params["scoringPeriodId"])
-            named = json.loads(request.headers["x-fantasy-filter"])["players"].get(
-                "filterIds"
+            players = json.loads(request.headers["x-fantasy-filter"])["players"]
+            named = players.get("filterIds")
+            # A league answers for the week asked for alone, and the template
+            # for every week the filter names.
+            periods = (
+                sorted(
+                    int(surface.removeprefix(f"11{SEASON}"))
+                    for surface in players["filterStatsForTopScoringPeriodIds"][
+                        "additionalValue"
+                    ]
+                    if surface.startswith(f"11{SEASON}")
+                )
+                if "leaguedefaults" in request.url.path
+                else [period]
             )
             return httpx.Response(
                 200,
                 json={
                     "players": [
-                        projected_in(e, period)
+                        projected_in(e, *periods)
                         for e in EVERY_ENTRY
                         if named is None or e["id"] in named["value"]
                     ]

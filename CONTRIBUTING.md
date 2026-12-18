@@ -146,6 +146,17 @@ cannot show:
 AGM_LOCAL_TELEGRAM=1 just agent
 ```
 
+To save credits on turns that do not need the larger model, the conversation
+runs on the model the configuration aliases as `dev` rather than the one every
+installation runs. A change's final demonstration, and any run whose answer
+depends on how well the model reasons, or on its context budget, compaction, or
+caching, runs the configured model instead; any other model can be named too:
+
+```console
+just agent configured
+just agent <provider>/<model>
+```
+
 `just openclaw ...` runs an `openclaw` command against this checkout's
 development installation. A bare `npx openclaw` in the checkout reaches
 `~/.openclaw` instead, which belongs to whatever else on the machine uses

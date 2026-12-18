@@ -24,7 +24,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0008](0008-conversational-approval-and-autonomy.md) | Conversational approval plus a committed autonomous-write allowlist | Accepted |
 | [0009](0009-openclaw-scheduling.md) | OpenClaw cron for assistant work; long-running service for monitoring | Superseded by ADR 0016 |
 | [0010](0010-configurable-flagship-model.md) | Configurable flagship model through OpenClaw | Superseded by ADR 0017 |
-| [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted; amended by ADR 0097, ADR 0106, ADR 0113, ADR 0114, and ADR 0125 |
+| [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted; amended by ADR 0097, ADR 0106, ADR 0113, ADR 0114, ADR 0125, and ADR 0135 |
 | [0012](0012-replaceable-current-fantasy-reference.md) | Replaceable lower-trust current fantasy reference on every outer turn | Accepted; amended by ADR 0075, ADR 0110, and ADR 0114 |
 | [0013](0013-curated-mechanics-context.md) | Curated modular mechanics handbook with full-first context inclusion and bounded file fallback | Accepted |
 | [0014](0014-portable-baseline-and-installation-state.md) | Portable repository baseline separated from mutable owner/league installation state | Accepted |
@@ -76,7 +76,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0060](0060-frozen-specifications.md) | The specifications are frozen and the queue carries the obligations they held | Superseded by ADR 0073 |
 | [0061](0061-liveness-check-registered-by-the-deploy.md) | The liveness check is registered by the deploy, matched by the installation's name | Accepted |
 | [0062](0062-fantasy-data-tool-surface.md) | The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time | Accepted; amended by ADR 0096, ADR 0120 and ADR 0123 |
-| [0063](0063-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted; amended by ADR 0091, ADR 0120, and ADR 0135 |
+| [0063](0063-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted; amended by ADR 0091, ADR 0120, and ADR 0136 |
 | [0064](0064-repository-shipped-context-plugin.md) | A repository-shipped plugin carries what has to be in every prompt | Accepted |
 | [0065](0065-mechanics-core-in-context-modules-on-demand.md) | The mechanics core is in every prompt and the modules are read on demand | Accepted; amended by ADR 0085 and ADR 0098 |
 | [0066](0066-messaging-reach-is-the-transports-not-the-schemas.md) | The messaging tool's reach is the transport's, and the addressing parameters advertise a capability the bot does not have | Accepted |
@@ -148,6 +148,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0132](0132-events-are-read-from-the-recorders-history.md) | Events are read from the recorder's history | Accepted; amends ADR 0006, ADR 0076, ADR 0114, and ADR 0127; supersedes ADR 0090 |
 | [0133](0133-follow-extended-stable-openclaw.md) | The pin follows OpenClaw's extended-stable release and moves to 2026.11.33, every deploy runs the release's state repair, and injections follow a running turn to keep their silence | Accepted; amends ADR 0053, ADR 0071, ADR 0072, ADR 0077, ADR 0078, and ADR 0080 |
 | [0134](0134-gpt-6-3-astra.md) | The agent runs on GPT-6.3 Astra | Accepted; amends ADR 0105 |
-| [0135](0135-fantasy-tools-reads-the-recorded-injury-report.md) | Fantasy Tools reads the recorded injury report through Fantasy Data | Accepted; amends ADR 0063 |
+| [0135](0135-the-season-model-scores-espns-stat-lines.md) | The season model scores ESPN's projected stat lines by the league's rules, read in one template read | Accepted; amends ADR 0011 |
+| [0136](0136-fantasy-tools-reads-the-recorded-injury-report.md) | Fantasy Tools reads the recorded injury report through Fantasy Data | Accepted; amends ADR 0063 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

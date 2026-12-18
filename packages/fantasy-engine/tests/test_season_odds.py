@@ -221,6 +221,28 @@ def test_head_to_head_is_skipped_when_the_tied_teams_met_unequally() -> None:
     assert champion(finished(results, tiebreaker="H2H_RECORD")) == 1
 
 
+def test_the_tiebreakers_restart_after_each_seed_is_taken() -> None:
+    """Teams 1, 2 and 3 finish 1-1, each beating one of the others, so head to
+    head leaves all three level and points for seeds team 1. Between the two
+    left, head to head applies again and team 2, which beat team 3, goes ahead
+    of a team 3 that outscored it."""
+    results = [
+        Result(1, 1, 2, 300.0, 50.0, Winner.HOME),
+        Result(2, 2, 3, 60.0, 50.0, Winner.HOME),
+        Result(3, 3, 1, 200.0, 100.0, Winner.HOME),
+    ]
+    season = finished(
+        results,
+        tiebreaker="H2H_RECORD",
+        playoff_teams=2,
+        playoff_periods=[SEMIFINAL],
+        scores={(SEMIFINAL, team): TeamScore(100.0, SPREAD) for team in (1, 2, 3)},
+    )
+
+    playoffs = {team: odds[0] for team, odds in by_team(season).items()}
+    assert playoffs == {1: 1.0, 2: 1.0, 3: 0.0}
+
+
 def test_division_winners_are_seeded_ahead_of_a_better_record() -> None:
     results = [
         won(1, 1, 2),

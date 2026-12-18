@@ -18,7 +18,18 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from .projection_model import K_YD, L_TD, QB, RB, TE, WR, Inputs, Season, club_core
+from .projection_model import (
+    FIELD_GOAL_VENUE,
+    K_YD,
+    L_TD,
+    QB,
+    RB,
+    TE,
+    WR,
+    Inputs,
+    Season,
+    club_core,
+)
 from .promoted_line import (
     ATTEMPTS,
     CARRIES,
@@ -85,7 +96,6 @@ RERATING: Mapping[Literal["dR", "dC", "dY"], float] = {
 }
 FUMBLE_DEFAULT = {RB: 0.008596493, WR: 0.018296964, TE: 0.012168233}
 FUMBLE_CAP = 0.02
-FIELD_GOAL_VENUE = 0.03  # a kicker's home attempts sit this far over his club's level
 PRESEASON_FIELD_GOALS = 1.911635
 KICK_VALUE = (0.4, -0.002904901991, 9.141131395e-05)  # per make, yard, square yard
 KICK_WINDOW = 40  # own tries a kicker's skill weighs beside the league's mean
@@ -397,8 +407,8 @@ def predicted_inputs(
             _field_goals(inputs, out, club, history, units[club], steps)
 
     _kicker_skill(inputs, out, played)
-    then = _league_drives(played, played.last_intake)
-    now = _league_drives(played, played.now)
+    then = _league_drives(played.games, played.last_intake)
+    now = _league_drives(played.games, played.now)
     _carry_defences(inputs, out, played, then, now)
     _rerate_defences(inputs, out, played, held)
     league_try = _league_try(played)
@@ -716,14 +726,16 @@ def _league_games(played: Played, at: float) -> int:
     return sum(len(_over(played, club, at)) for club in played.games) // 2
 
 
-def _league_drives(played: Played, at: float) -> tuple[float, float] | None:
+def _league_drives(
+    games: Mapping[int, Mapping[int, Game]], at: float
+) -> tuple[float, float] | None:
     """The mean over defences of the drives one faces per game, over 10, and ten
-    times the mean of the TDs each allowed per drive, or nothing before any game
-    is over."""
+    times the mean of the TDs each allowed per drive, over the games over by
+    `at`, or nothing before any game is over."""
     per_game: list[float] = []
     per_drive: list[float] = []
-    for defence in played.games:
-        faced = [played.games[g.opponent][g.week] for g in _over(played, defence, at)]
+    for weeks in games.values():
+        faced = [games[g.opponent][g.week] for g in weeks.values() if g.over_at <= at]
         if faced:
             per_game.append(statistics.fmean(f.drives for f in faced) / 10.0)
             per_drive.append(

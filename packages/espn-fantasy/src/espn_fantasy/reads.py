@@ -341,26 +341,29 @@ async def read_players(
     )
 
 
-async def read_week_projections(
+async def read_season_projections(
     http: EspnHttpClient,
     *,
     season: int,
-    league_id: int,
-    week: int,
+    weeks: Sequence[int],
+    player_ids: Iterable[int],
     max_age: float = WEEK_PROJECTIONS_MAX_AGE,
-) -> PlayerRead:
-    """Every rostered player's projection for one week. Asked for by pool
-    status rather than by id, so a roster move elsewhere in the league leaves
-    the read where it was."""
-    return await read_players(
+) -> tuple[Player, ...]:
+    """These players' projected stat lines for each of `weeks`, in one read of
+    the league template. Their points are PPR's whatever the league scores, so
+    a caller scores the stats by the league's own rules."""
+    if not weeks:
+        return ()
+    read = await read_template_players(
         http,
         season=season,
-        league_id=league_id,
-        scoring_period=week,
-        pool_statuses=("ONTEAM",),
-        limit=None,
+        scoring_period=weeks[0],
+        also_projected=weeks[1:],
+        recent_results=1,
+        player_ids=sorted(set(player_ids)),
         max_age=max_age,
     )
+    return read.players
 
 
 async def read_template_players(

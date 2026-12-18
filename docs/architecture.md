@@ -818,7 +818,7 @@ model depends on:
 - `fantasy-events` and `fantasy-reference` must not import any MCP package;
 - `fantasy-engine` must not import `espn-fantasy` or `fantasy-data`, since
   it performs no source reads and holds no credentials; Fantasy Tools reads
-  its own sources through both (ADR 0063, ADR 0135).
+  its own sources through both (ADR 0063, ADR 0136).
 
 All of the direction above, including those two, is reviewed rather than
 enforced (ADR 0043).

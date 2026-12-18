@@ -1,4 +1,4 @@
-# ADR 0135: Fantasy Tools reads the recorded injury report through Fantasy Data
+# ADR 0136: Fantasy Tools reads the recorded injury report through Fantasy Data
 
 **Status:** Accepted; amends ADR 0063 on what Fantasy Tools imports
 **Date:** December 17, 2026
