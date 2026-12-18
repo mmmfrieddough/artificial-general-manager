@@ -217,6 +217,39 @@ def chance(
         ("ACTIVE", {"missed": True, "line_withdrawn": True}, 0.98),
         ("ACTIVE", {"line_withdrawn": True}, None),
         ("INJURY_RESERVE", {}, None),
+        # Before the final report his latest midweek line stands over when ESPN
+        # set his tag, and over a bye, though missing practice never lowers the
+        # figure his tag gives.
+        ("QUESTIONABLE", {"practice": SAT_OUT}, 0.38),
+        (
+            "QUESTIONABLE",
+            {"practice": SAT_OUT, "tagged": Tagged.FROM_PRACTICE_REPORT},
+            0.23,
+        ),
+        ("QUESTIONABLE", {"practice": LIMITED, "tagged": Tagged.AFTER_LAST_GAME}, 0.08),
+        ("QUESTIONABLE", {"practice": FULL}, 0.02),
+        ("QUESTIONABLE", {"missed": True, "practice": SAT_OUT}, 0.94),
+        (
+            "QUESTIONABLE",
+            {"missed": True, "after_bye": True, "practice": LIMITED},
+            0.31,
+        ),
+        ("QUESTIONABLE", {"position": Position.QB, "practice": SAT_OUT}, 0.42),
+        # A kicker keeps the figure his tag gives.
+        (
+            "QUESTIONABLE",
+            {"position": Position.K, "missed": True, "practice": FULL},
+            0.44,
+        ),
+        ("OUT", {"missed": True, "practice": SAT_OUT}, 0.94),
+        ("OUT", {"missed": True, "tagged": Tagged.UNKNOWN, "practice": LIMITED}, 0.31),
+        (
+            "OUT",
+            {"missed": True, "tagged": Tagged.AFTER_LAST_GAME, "practice": FULL},
+            0.9,
+        ),
+        # An Out read as a Questionable is capped by the active list like one.
+        ("OUT", {"missed": True, "practice": SAT_OUT, "active": True}, 0.01),
     ],
 )
 def test_each_designation_reads_its_own_rate(

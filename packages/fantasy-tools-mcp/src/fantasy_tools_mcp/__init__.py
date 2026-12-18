@@ -15,7 +15,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import closing
 from dataclasses import asdict, dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from importlib.metadata import version
 from math import copysign, floor, log10, sqrt
 from typing import Annotated, Any, Literal
@@ -1480,9 +1480,9 @@ class _RecordedWeek:
     """What the recorder kept of a week's injury news. Nothing is kept where the
     record cannot be read, and each report then reads as not yet in."""
 
-    finals: Mapping[str, InjuryReport] = field(default_factory=dict)
-    """Each club's own final report, by ESPN's abbreviation, for the clubs whose
-    final filing is in: only it carries game statuses."""
+    reports: Mapping[str, InjuryReport] = field(default_factory=dict)
+    """Each club's own report as it stands, by ESPN's abbreviation: its latest
+    practice report, or its final one once that is in."""
 
     first_filed: Mapping[str, datetime] = field(default_factory=dict)
     """When each club's first practice report of the week was kept."""
@@ -1535,10 +1535,8 @@ def _recorded_week(
             (_status(change.injury_status), change.seen_at)
         )
     return _RecordedWeek(
-        finals={
-            club: replace(report, rows=tuple(rows))
-            for club, rows in by_club.items()
-            if any(row.designation in _REPORTED for row in rows)
+        reports={
+            club: replace(report, rows=tuple(rows)) for club, rows in by_club.items()
         },
         first_filed={
             espn_club(club): datetime.fromtimestamp(first, UTC)
@@ -1616,10 +1614,10 @@ _TAGGED_WORDS: Mapping[Tagged, str] = {
 }
 
 
-def _final_row(
+def _report_row(
     report: InjuryReport, player: Player, club: str
 ) -> WeeklyInjuryReport | None:
-    """His row on his club's final report, where one row joins him."""
+    """His row on his club's report, where one row joins him."""
     identity = Identity(
         name=player.name,
         club=club,
@@ -1657,6 +1655,13 @@ def _active(
 
 
 _LAST_HOURS = timedelta(hours=4)
+
+
+def _final_report_day(kickoff: datetime) -> date:
+    """The day a club files its final injury report for a game: the day before a
+    Thursday game, two days before any other."""
+    day = kickoff.astimezone(EASTERN).date()
+    return day - timedelta(days=1 if day.weekday() == 3 else 2)
 
 
 def _practice_line(row: WeeklyInjuryReport) -> PracticeLine | None:
@@ -3523,15 +3528,33 @@ def build_server(
                 if abbrev is None
                 else _active(week.inactive.get(abbrev, ()), player, abbrev)
             )
-            if status == "ACTIVE" and not missed and active is not False:
+            filing = None if abbrev is None else week.reports.get(abbrev)
+            filed = None if abbrev is None else week.last_filed.get(abbrev)
+            # Only the final report carries game statuses, and one that
+            # designates nobody is told from a practice report by its day.
+            final = filing is not None and (
+                any(row.designation in _REPORTED for row in filing.rows)
+                or (
+                    filed is not None
+                    and filed.astimezone(EASTERN).date() >= _final_report_day(kickoff)
+                )
+            )
+            # A Thursday game's reports before its final one estimate practices
+            # that were not held, and nothing measured what they say.
+            if not final and kickoff.astimezone(EASTERN).weekday() == 3:
+                filing = None
+            # Untagged and fresh from playing, he is in doubt only where his
+            # club has declared him inactive or its final report designates him.
+            untagged = status == "ACTIVE" and not missed and active is not False
+            if untagged and not final:
                 return None
-            final_report = None if abbrev is None else week.finals.get(abbrev)
-            final = final_report is not None
             row = (
                 None
-                if final_report is None or abbrev is None
-                else _final_row(final_report, player, abbrev)
+                if filing is None or abbrev is None
+                else _report_row(filing, player, abbrev)
             )
+            if untagged and (row is None or row.designation not in _REPORTED):
+                return None
             held = week.tags.get(player.player_id)
             if held is None:
                 set_at = None
@@ -3541,12 +3564,12 @@ def build_server(
                 # Set since the recorder last read ESPN's tags.
                 set_at = week.last_read
             designation = player.injury_status
-            filed = None if abbrev is None else week.last_filed.get(abbrev)
             # Once his club's final report is in, its designation stands over a
             # tag ESPN set before that filing and has not caught up with; one
             # ESPN set since, such as a game-day downgrade, is the newer news.
             if (
-                row is not None
+                final
+                and row is not None
                 and row.designation in _DESIGNATED
                 and (set_at is None or filed is None or set_at <= filed)
             ):
@@ -3559,7 +3582,12 @@ def build_server(
             position = POSITIONS.get(player.default_position_id)
             practice = (
                 _practice_line(row)
-                if row is not None and designation == "QUESTIONABLE" and not pulled
+                if row is not None
+                and not pulled
+                and (
+                    designation == "QUESTIONABLE"
+                    or (designation == "OUT" and missed and not final)
+                )
                 else None
             )
             after_bye = last is not None and last.scoring_period < period - 1
