@@ -16,6 +16,10 @@ Environment=OPENCLAW_STATE_DIR={{ agm_state_dir }}
 # `openclaw.json` names its MCP servers as bare commands, so the workspace's
 # console scripts have to be resolvable from here.
 Environment=PATH={{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin
+# The copied repository is root's, so its bytecode cache is not writable from
+# here, and the reference renderer, started on every turn, would compile what
+# it imports each time.
+Environment=PYTHONPYCACHEPREFIX={{ agm_state_dir }}/pycache
 # Without a leading `-`, so a host missing its secrets fails the unit rather
 # than starting a gateway with no bot token and no Telegram to poll.
 EnvironmentFile={{ agm_config_dir }}/secrets.env
