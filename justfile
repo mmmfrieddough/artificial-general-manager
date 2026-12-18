@@ -258,7 +258,9 @@ _gateway kind subject:
     from websockets.asyncio.client import connect
 
 
-    async def request(socket, method, params, seconds=30):
+    async def request(socket, method, params, seconds=30, retry=False):
+        """The answer's payload, or None for an error the Gateway marks retryable
+        when `retry` is set."""
         request_id = str(uuid.uuid4())
         await socket.send(json.dumps({"type": "req", "id": request_id, "method": method, "params": params}))
         async with asyncio.timeout(seconds):
@@ -266,13 +268,19 @@ _gateway kind subject:
                 frame = json.loads(await socket.recv())
                 if isinstance(frame, dict) and frame.get("type") == "res" and frame.get("id") == request_id:
                     if not frame.get("ok"):
-                        sys.exit(f"{method}: {frame.get('error')}")
+                        error = frame.get("error")
+                        if retry and isinstance(error, dict) and error.get("retryable"):
+                            return None
+                        sys.exit(f"{method}: {error}")
                     return frame.get("payload")
 
 
-    async def after(socket, key):
+    async def after(socket, key, retry=False):
         """What the transcript holds after the message sent under `key`, each with its run."""
-        messages = (await request(socket, "chat.history", {"sessionKey": "main", "limit": 200}))["messages"]
+        history = await request(socket, "chat.history", {"sessionKey": "main", "limit": 200}, retry=retry)
+        if history is None:
+            return []
+        messages = history["messages"]
         asked = [i for i, message in enumerate(messages) if message.get("idempotencyKey") == f"{key}:user"]
         return [(message, (message.get("__openclaw") or {}).get("runId")) for message in messages[asked[-1] + 1:]] if asked else []
 
@@ -302,10 +310,15 @@ _gateway kind subject:
             # admitting it, and a message that arrives in between is refused or
             # dropped with the conversation it joined, so this waits for the
             # acknowledgement the Gateway writes once the conversation is new.
+            # Its history reads fail as retryable while it swaps the session, and
+            # a turn already running can hold the command as long as a reply.
             if sys.argv[1].split()[:1] in (["/new"], ["/reset"]):
-                async with asyncio.timeout(30):
-                    while not await after(socket, key):
-                        await asyncio.sleep(0.2)
+                try:
+                    async with asyncio.timeout(630):
+                        while not await after(socket, key, retry=True):
+                            await asyncio.sleep(0.2)
+                except TimeoutError:
+                    sys.exit("the Gateway did not confirm the new conversation")
                 print("(a fresh conversation)")
                 return
             # A message sent while a turn runs is answered by that turn or a later
