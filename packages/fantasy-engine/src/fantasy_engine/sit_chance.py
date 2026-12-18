@@ -7,7 +7,7 @@ share who sat in 2026 at the tag ESPN showed, by when ESPN set it, among players
 ESPN still projected, with a bye and a kicker's missed game read from the
 official reports. Where his club's midweek practice report lists him, his latest
 line there is read too, from the web archive's captures of NFL.com's reports for
-2019 to 2025, except for a kicker. Those for Out and Doubtful are rough estimates, which the few
+2019 to 2025. Those for Out and Doubtful are rough estimates, which the few
 such cases in 2026 did not contradict. A line ESPN has withdrawn is evidence of
 its own, read from 2026. On game day the inactive list settles it, and the fall
 in the last hours before kickoff is read from 2026.
@@ -124,8 +124,8 @@ _MIDWEEK: dict[tuple[Position | None, bool], dict[Participation, float]] = {
 }
 """A Questionable player's chance before the final report, by his latest line on
 his club's midweek practice reports, whether he missed his last game, and
-whether he is a quarterback. Kickers are too few to measure, and practice did not
-sort those at the final report, so a kicker keeps the figure his tag gives."""
+whether he is a quarterback. Kickers are too few to measure, so a kicker keeps
+the figure his tag gives."""
 
 
 def sit_chance(
