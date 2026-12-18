@@ -46,6 +46,9 @@ def chance(
         ("OUT", {"missed": True, "line_withdrawn": True}, 0.98),
         ("OUT", {"missed": True, "tagged": Tagged.AFTER_LAST_GAME}, 0.9),
         ("OUT", {"tagged": Tagged.AFTER_LAST_GAME}, 0.9),
+        # Nothing says when ESPN set it: the rate over every age.
+        ("OUT", {"missed": True, "tagged": Tagged.UNKNOWN}, 0.42),
+        ("OUT", {"tagged": Tagged.UNKNOWN}, 0.9),
         ("OUT", {"missed": True, "final_report": True}, None),
         ("DOUBTFUL", {}, 0.75),
         ("DOUBTFUL", {"line_withdrawn": True}, 0.89),
@@ -58,6 +61,8 @@ def chance(
         ("QUESTIONABLE", {}, 0.37),
         ("QUESTIONABLE", {"tagged": Tagged.AFTER_LAST_GAME}, 0.37),
         ("QUESTIONABLE", {"tagged": Tagged.FROM_PRACTICE_REPORT}, 0.09),
+        ("QUESTIONABLE", {"tagged": Tagged.UNKNOWN}, 0.2),
+        ("QUESTIONABLE", {"tagged": Tagged.UNKNOWN, "missed": True}, 0.33),
         (
             "QUESTIONABLE",
             {"tagged": Tagged.FROM_PRACTICE_REPORT, "position": Position.QB},
@@ -95,6 +100,21 @@ def chance(
         ),
         ("QUESTIONABLE", {"final_report": True}, 0.21),
         ("QUESTIONABLE", {"missed": True, "final_report": True}, 0.34),
+        (
+            "QUESTIONABLE",
+            {"missed": True, "after_bye": True, "final_report": True},
+            0.21,
+        ),
+        (
+            "QUESTIONABLE",
+            {
+                "missed": True,
+                "after_bye": True,
+                "final_report": True,
+                "position": Position.QB,
+            },
+            0.61,
+        ),
         ("QUESTIONABLE", {"position": Position.QB, "final_report": True}, 0.37),
         (
             "QUESTIONABLE",

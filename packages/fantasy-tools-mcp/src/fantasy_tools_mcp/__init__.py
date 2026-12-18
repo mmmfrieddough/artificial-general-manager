@@ -148,9 +148,11 @@ from fantasy_engine.week_targets import find_week_targets
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
     EASTERN,
+    POLL_INTERVAL,
     POSITIONS,
     SEASON_RUNS,
     SEASON_SEED,
+    TEMPLATE,
     EspnPlayerStatus,
     GameDesignation,
     Installation,
@@ -163,6 +165,7 @@ from fantasy_state import (
     Sits,
     Trade,
     UnknownSchema,
+    WeeklyInjuryReport,
     espn_availability,
     espn_participation,
     open_espn_cache,
@@ -1443,13 +1446,24 @@ _PRACTICE_WORDS: Mapping[Practice, str] = {
 }
 
 
-_REPORTED = frozenset(GameDesignation) - {GameDesignation.NONE, GameDesignation.UNKNOWN}
+_DESIGNATED: Mapping[GameDesignation, str | None] = {
+    GameDesignation.QUESTIONABLE: "QUESTIONABLE",
+    GameDesignation.DOUBTFUL: "DOUBTFUL",
+    GameDesignation.OUT: "OUT",
+    GameDesignation.NONE: None,
+}
+"""A club's designation in ESPN's words. On the final report, no status clears
+him."""
+
+_REPORTED = frozenset(_DESIGNATED) - {GameDesignation.NONE}
+
+_ONE_POLL = timedelta(seconds=POLL_INTERVAL)
 
 
 @dataclass(frozen=True, slots=True)
 class _RecordedWeek:
     """What the recorder kept of a week's injury news. Nothing is kept where the
-    record cannot be read, and each event then reads as not yet come."""
+    record cannot be read, and each report then reads as not yet in."""
 
     report: InjuryReport | None = None
     final_clubs: frozenset[str] = frozenset()
@@ -1460,8 +1474,11 @@ class _RecordedWeek:
     """When each club's first practice report of the week was kept."""
 
     tags: Mapping[int, tuple[str, datetime | None]] = field(default_factory=dict)
-    """Each player's latest status as kept, and when it was first seen, or
-    nothing where it was already his at the recorder's first sight of him."""
+    """Each player's latest status as kept, and when it was set, or nothing
+    where he already carried it when the recorder first saw him."""
+
+    last_read: datetime | None = None
+    """The recorder's latest read of ESPN's tags."""
 
 
 def _recorded_week(
@@ -1479,19 +1496,15 @@ def _recorded_week(
                 if tagged
                 else ()
             )
+            reads = history.read_between(source=TEMPLATE, season=season)
     except (OSError, UnknownSchema, sqlite3.Error):
         return _RecordedWeek()
     report = filed_report(filings, season=season, week=week, observed_at=now)
-    tags: dict[int, tuple[str, datetime | None]] = {}
+    seen: dict[int, list[tuple[str, float]]] = {}
     for change in changes:
-        status = _status(change.injury_status)
-        if (held := tags.get(change.player_id)) is None:
-            tags[change.player_id] = (status, None)
-        elif held[0] != status:
-            tags[change.player_id] = (
-                status,
-                datetime.fromtimestamp(change.seen_at, UTC),
-            )
+        seen.setdefault(change.player_id, []).append(
+            (_status(change.injury_status), change.seen_at)
+        )
     return _RecordedWeek(
         report=report,
         final_clubs=frozenset(
@@ -1501,8 +1514,29 @@ def _recorded_week(
             espn_club(club): datetime.fromtimestamp(at, UTC)
             for club, at in first.items()
         },
-        tags=tags,
+        tags={player_id: _tag_since(statuses) for player_id, statuses in seen.items()},
+        last_read=None if reads is None else datetime.fromtimestamp(reads[1], UTC),
     )
+
+
+def _tag_since(statuses: Sequence[tuple[str, float]]) -> tuple[str, datetime | None]:
+    """His latest status and when it was set, passing over a value the next read
+    took back, which is ESPN serving an older version for one poll."""
+    runs: list[tuple[str, float]] = []
+    for index, (status, at) in enumerate(statuses):
+        if runs and runs[-1][0] == status:
+            continue
+        following = statuses[index + 1] if index + 1 < len(statuses) else None
+        if (
+            following is not None
+            and runs
+            and following[0] == runs[-1][0]
+            and following[1] - at <= 1.5 * POLL_INTERVAL
+        ):
+            continue
+        runs.append((status, at))
+    status, since = runs[-1]
+    return status, None if len(runs) == 1 else datetime.fromtimestamp(since, UTC)
 
 
 def _tagged(
@@ -1512,9 +1546,9 @@ def _tagged(
     first_filed: datetime | None,
 ) -> Tagged:
     """When ESPN set his tag, against his last game and his club's first
-    practice report; a tag never seen to change dates from his last game."""
+    practice report."""
     if set_at is None:
-        return Tagged.BY_LAST_GAME
+        return Tagged.UNKNOWN
     if (
         last_game is not None
         and last_game.kickoff is not None
@@ -1522,7 +1556,9 @@ def _tagged(
         <= last_game.kickoff.astimezone(EASTERN).date()
     ):
         return Tagged.BY_LAST_GAME
-    if first_filed is not None and set_at >= first_filed:
+    # The recorder reads ESPN's tags before the report in each poll, so a tag
+    # first seen in the poll that found the report came with it.
+    if first_filed is not None and set_at > first_filed - _ONE_POLL:
         return Tagged.FROM_PRACTICE_REPORT
     return Tagged.AFTER_LAST_GAME
 
@@ -1531,28 +1567,25 @@ _TAGGED_WORDS: Mapping[Tagged, str] = {
     Tagged.BY_LAST_GAME: "tagged by his last game",
     Tagged.AFTER_LAST_GAME: "tagged after his last game",
     Tagged.FROM_PRACTICE_REPORT: "tagged from the week's practice report",
+    Tagged.UNKNOWN: "tagged at a time not recorded",
 }
 
 
-def _practice_line(
-    report: InjuryReport, player: Player, schedule: NflSeasonSchedule
-) -> PracticeLine | None:
-    """His last practice on the final report, where its filing lists him with
-    one."""
-    club = schedule.teams.get(player.pro_team_id)
+def _final_row(
+    report: InjuryReport, player: Player, club: str
+) -> WeeklyInjuryReport | None:
+    """His row on his own club's final report, where one row joins him."""
+    own = replace(report, rows=tuple(row for row in report.rows if row.team == club))
     identity = Identity(
         name=player.name,
-        club=None if club is None else club.abbrev,
+        club=club,
         position=POSITION_NAMES.get(player.default_position_id),
     )
-    found = find_players(report, [identity])
-    if not found.matched:
-        return None
-    row = found.matched[0].row
-    # A filing before the final one carries no game status, and the rates were
-    # measured on the final line.
-    if row.designation in (GameDesignation.NONE, GameDesignation.UNKNOWN):
-        return None
+    found = find_players(own, [identity])
+    return found.matched[0].row if found.matched else None
+
+
+def _practice_line(row: WeeklyInjuryReport) -> PracticeLine | None:
     participation = _PRACTICE.get(row.participation)
     if participation is None:
         return None
@@ -3386,27 +3419,38 @@ def build_server(
             club = schedule.teams.get(player.pro_team_id)
             abbrev = None if club is None else club.abbrev
             final = abbrev is not None and abbrev in week.final_clubs
+            row = (
+                _final_row(week.report, player, abbrev)
+                if final and week.report is not None and abbrev is not None
+                else None
+            )
+            designation = player.injury_status
+            # Once his club's final report is in, its designation stands over a
+            # tag ESPN has not caught up with.
+            if row is not None and row.designation in _DESIGNATED:
+                designation = _DESIGNATED[row.designation]
             held = week.tags.get(player.player_id)
-            # A status the recorder has not seen yet was set since it last looked.
-            set_at = None if held is None else held[1] if held[0] == status else now
+            if held is None:
+                set_at = None
+            elif held[0] == status:
+                set_at = held[1]
+            else:
+                # Set since the recorder last read ESPN's tags.
+                set_at = week.last_read
             tag = _tagged(
                 set_at,
                 last_game=last,
                 first_filed=None if abbrev is None else week.first_filed.get(abbrev),
             )
             position = POSITIONS.get(player.default_position_id)
-            practice = None
-            # The practice line is read only where the chance turns on it.
-            if (
-                final
-                and not pulled
-                and status == "QUESTIONABLE"
-                and week.report is not None
-            ):
-                practice = _practice_line(week.report, player, schedule)
+            practice = (
+                _practice_line(row)
+                if row is not None and designation == "QUESTIONABLE" and not pulled
+                else None
+            )
             after_bye = last is not None and last.scoring_period < period - 1
             chance = sit_chance(
-                player.injury_status,
+                designation,
                 position=position,
                 missed_last_game=missed,
                 after_bye=after_bye,
@@ -3417,16 +3461,17 @@ def build_server(
             )
             if chance is None:
                 return None
-            designation = "no designation" if status == "ACTIVE" else status.lower()
+            shown = _status(designation)
+            called = "no designation" if shown == "ACTIVE" else shown.lower()
             evidence = [
-                f"{designation}, {'missed' if missed else 'played'} his club's last game"
+                f"{called}, {'missed' if missed else 'played'} his club's last game"
             ]
+            if shown != status:
+                evidence.append(f"ESPN still shows {status.lower()}")
             if status != "ACTIVE":
                 evidence.append(_TAGGED_WORDS[tag])
             evidence.append(
-                "his club's final report in"
-                if final
-                else "his club's final report not in"
+                "his club's final report in" if final else "no final report seen"
             )
             if after_bye:
                 evidence.append("after a bye")

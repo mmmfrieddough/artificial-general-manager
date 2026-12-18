@@ -39,6 +39,9 @@ class Tagged(Enum):
     injury from the game, most often."""
     FROM_PRACTICE_REPORT = "from_practice_report"
     """At or after that report, which lists everyone held back in practice."""
+    UNKNOWN = "unknown"
+    """Nothing says when: he already carried it when the recorder first saw
+    him, or nothing is recorded."""
 
 
 CEILING = 0.98
@@ -125,6 +128,8 @@ def sit_chance(
             return None
         if line_withdrawn:
             return CEILING
+        if missed_last_game and tagged is Tagged.UNKNOWN:
+            return 0.42
         if not (missed_last_game and tagged is Tagged.BY_LAST_GAME):
             return 0.9
         # His Out is the one from the game he missed, which ESPN has not yet
@@ -147,11 +152,20 @@ def sit_chance(
                 return ILLNESS
             participation = None if practice is None else practice.participation
             group = position if position in (Position.QB, Position.K) else None
+            if (
+                participation is None
+                and missed_last_game
+                and after_bye
+                and group is None
+            ):
+                return 0.21
             return _AFTER_REPORT[group, missed_last_game][participation]
         if missed_last_game:
             if position is Position.K:
                 return 0.44
             return 0.2 if after_bye else 0.33
+        if tagged is Tagged.UNKNOWN:
+            return 0.2
         return 0.09 if tagged is Tagged.FROM_PRACTICE_REPORT else 0.37
     if designation in (None, "ACTIVE", "NORMAL") and missed_last_game:
         if line_withdrawn:
