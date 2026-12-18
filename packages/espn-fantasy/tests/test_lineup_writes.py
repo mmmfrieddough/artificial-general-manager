@@ -57,6 +57,7 @@ def roster_body(slots: dict[int, int]) -> dict[str, object]:
                             "eligibleSlots": [QUARTERBACK, RUNNING_BACK, BENCH],
                             "proTeamId": 12,
                             "injured": False,
+                            "droppable": True,
                             "stats": [],
                         },
                     },

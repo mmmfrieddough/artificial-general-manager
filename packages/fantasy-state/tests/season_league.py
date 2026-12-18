@@ -153,6 +153,7 @@ def player(
         roster_locked=False,
         draft_ranks={},
         trade_locked=False,
+        droppable=True,
         percent_owned=None,
         stats=(),
     )

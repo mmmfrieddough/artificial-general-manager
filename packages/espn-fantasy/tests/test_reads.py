@@ -79,6 +79,7 @@ async def test_the_template_read_names_every_week_and_both_season_records() -> N
                     "eligibleSlots": [3, 4, 5, 23, 7, 20, 21],
                     "injuryStatus": "QUESTIONABLE",
                     "lastNewsDate": 1796477428294,
+                    "droppable": False,
                     "ownership": ownership,
                     "stats": [
                         {"id": "11202617", "appliedTotal": 9.5, "stats": {"53": 4.0}},
@@ -124,6 +125,7 @@ async def test_the_template_read_names_every_week_and_both_season_records() -> N
             eligible_slots=(3, 4, 5, 23, 7, 20, 21),
             injury_status="QUESTIONABLE",
             last_news_at=1796477428.294,
+            droppable=False,
             ownership=ownership,
         ),
         2: TemplatePlayer(
@@ -133,6 +135,7 @@ async def test_the_template_read_names_every_week_and_both_season_records() -> N
             eligible_slots=(),
             injury_status=None,
             last_news_at=None,
+            droppable=None,
             ownership=None,
         ),
     }

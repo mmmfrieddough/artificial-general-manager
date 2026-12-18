@@ -189,7 +189,7 @@ class RecordedLeague:
                     Fact(
                         "players",
                         (SEASON, player_id),
-                        (name, club, position, "[]", status, None),
+                        (name, club, position, "[]", status, None, None),
                     )
                     for player_id, (
                         name,

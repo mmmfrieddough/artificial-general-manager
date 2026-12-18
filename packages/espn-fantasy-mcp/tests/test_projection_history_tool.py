@@ -76,7 +76,7 @@ def details(
     return Fact(
         "players",
         (SEASON, player),
-        (None, None, position or POSITIONS[player], "[]", status, None),
+        (None, None, position or POSITIONS[player], "[]", status, None, None),
     )
 
 
@@ -271,7 +271,7 @@ def test_a_figure_from_before_positions_were_recorded_takes_the_first_one() -> N
     # A defence's sack scores by its position alone.
     log = open_history()
     unpositioned = Fact(
-        "players", (SEASON, DETROIT_DEFENCE), (None, 8, None, None, None, None)
+        "players", (SEASON, DETROIT_DEFENCE), (None, 8, None, None, None, None, None)
     )
     keep(log, 0, projected(DETROIT_DEFENCE, '{"99":3}', week=8), unpositioned)
     keep(log, 1, details(DETROIT_DEFENCE))

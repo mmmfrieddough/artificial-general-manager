@@ -206,7 +206,7 @@ def tag(player_id: int, status: str, at: datetime) -> None:
             Fact(
                 "players",
                 (SEASON, player_id),
-                (None, LATE_TEAM, 2, "[]", shown, None),
+                (None, LATE_TEAM, 2, "[]", shown, None, None),
             ),
         )
 
@@ -312,7 +312,7 @@ def test_a_tag_he_carried_when_the_recorder_first_saw_him_takes_the_rate_over_ev
         Fact(
             "players",
             (SEASON, RUNNER),
-            (None, LATE_TEAM, 2, "[]", "QUESTIONABLE", None),
+            (None, LATE_TEAM, 2, "[]", "QUESTIONABLE", None, None),
         ),
     )
 

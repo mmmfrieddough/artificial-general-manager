@@ -390,6 +390,7 @@ async def _read_template(clients: Clients) -> Reading:
                         _spelled(player.eligible_slots),
                         player.injury_status,
                         player.last_news_at,
+                        player.droppable,
                     ),
                 )
                 for player_id, player in template.players.items()

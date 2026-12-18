@@ -866,3 +866,19 @@ dropping a running back was taken (TRAD-C17, ROST-C13). A drop player dropped
 on his own while his offer stood withdrew the offer; once the trade was
 accepted, dropping one on his own was refused as trade-locked and moving one to
 the bench was not, and the trade still executed his drop (TRAD-C40).
+
+---
+
+## O-41: The undroppable list changes in season
+
+**Related claims:** `WAIV-C18`, `WAIV-C44` · **Source:**
+SRC-OBS-UNDROPPABLE-20261218
+
+`docs/research/espn-read-capability-matrix.md` §11.22 carries the reads. ESPN
+marked 18 players undroppable in a preseason test league on September 26,
+2026, and 12 on December 8 and again on December 17, the same 12 in a test
+league and in the template. One player had been added since September and
+seven removed. ESPN's article says only that players are put on the list
+before the season (WAIV-C18), so the changes are observed rather than
+documented. Past seasons' template reads carried between 8 and 19 players
+each (WAIV-C44).
