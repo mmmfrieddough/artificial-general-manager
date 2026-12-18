@@ -856,7 +856,8 @@ SRC-OBS-TRADEDROPS-20261218
 four-team test league on December 18, 2026, an offer took the proposer's drop
 and an acceptance the accepting side's, each as a `DROP` item, and neither
 moved a player when it was filed. Offers withdrawn, declined, and left to
-expire, and a trade vetoed under review, left every drop player on his team. A
+expire, and trades vetoed under review by a vote and by the league manager,
+left every drop player on his team. A
 trade the league manager pushed through, and two that ran out a one-hour
 review, executed both sides' drops in the record that executed the trade, and
 the players went to waivers (TRAD-C40). Over a running back limit of five, an

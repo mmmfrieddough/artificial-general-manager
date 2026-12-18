@@ -1177,6 +1177,8 @@ sources:
       dropped or moved on their own while their trades were pending.
       `docs/research/espn-trade-drops.md` holds them.
     limitations: >-
-      One league, with no player in any trade locked for his game. A league
-      manager's veto, a drop player traded elsewhere while his offer stood, and
-      a proposer naming a drop from the other team were not tried.
+      One league, with no player in any trade locked for his game, and every
+      trade one for one on rosters with open places. The offer left to expire
+      lapsed at a deadline set minutes ahead rather than after 48 hours. A drop
+      player traded elsewhere while his offer stood, and a proposer naming a
+      drop from the other team, were not tried.

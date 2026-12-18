@@ -195,7 +195,7 @@ against a limit was not tried.
 | ROST-C10 | documented | SRC-HC-360012409752 | Bench and IR counts may increase, never decrease. |
 | ROST-C11 | documented | SRC-HC-115003927611 | Standard-league default of 9 starters and 7 bench. |
 | ROST-C12 | documented | SRC-HC-115003847311 | Ineligible slot moves return an error. |
-| ROST-C13 | observed | SRC-HC-115003850391, SRC-OBS-POSLIMITS-20261215, SRC-OBS-TRADEDROPS-20261218 | Trades, adds and claims over a limit are refused unless the same move drops a player of the position; a trade's acceptance counts its own drop. |
+| ROST-C13 | observed | SRC-HC-115003850391, SRC-OBS-POSLIMITS-20261215, SRC-OBS-TRADEDROPS-20261218 | Trades, adds and claims over a limit are refused unless the same move drops a player of the position. |
 | ROST-C14 | documented | SRC-HC-115003902651 | Player-supply and hoarding consequences of roster settings. |
 | ROST-C15 | documented | SRC-HC-115003849751 | Stated for the one two-way player ESPN works through, not as a general rule. |
 | ROST-C16 | documented | SRC-HC-115003849751 | Without IDP only Miscellaneous-category defensive stats carry; counted in total, absent from breakdown. |

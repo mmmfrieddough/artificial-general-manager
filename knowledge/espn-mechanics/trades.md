@@ -259,11 +259,12 @@ drops on the offer and on the acceptance, the trade then withdrawn, declined,
 vetoed, left to expire, pushed through, or left to run out a one-hour review.
 Each drop executed with the trade that executed and with no other, and an
 acceptance over a running back limit was taken only with a running back
-dropped in it [TRAD-C17 · observed] [TRAD-C40 · observed]. While a trade is
-pending, ESPN's pending view shows each team only its own drop, though the
-history shows both. Not observed: a drop player traded elsewhere while an offer
-carrying him stands, and a drop the proposer names from the other team. See
-`evidence/observations.md` O-40.
+dropped in it [TRAD-C17 · observed] [TRAD-C40 · observed]. The offer left to
+expire lapsed at a trade deadline set minutes ahead. Not observed: an offer
+reaching its own 48 hours, a drop needed for roster room rather than a position
+limit, a drop player traded elsewhere while an offer carrying him stands, a
+drop the proposer names from the other team, and a trade executing in the
+overnight run that opens a period. See `evidence/observations.md` O-40.
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -306,4 +307,4 @@ carrying him stands, and a drop the proposer names from the other team. See
 | TRAD-C37 | observed | SRC-OBS-DEADLINE-20261202 | No settings, status, team or player field changed at the deadline but the pending lists; players were not marked trade-locked. |
 | TRAD-C38 | observed | SRC-OBS-DEADLINE-20261202 | A trade counted from acceptance and a veto returned it; at the limit a team's offers and acceptances of its offers were refused, others' offers to it were not; a limit of 0 refused the one offer tried. |
 | TRAD-C39 | documented | SRC-OBS-CLIENTBRACKET-20261206 | Help text and options on ESPN's settings page, off by default; the client counts a team able to trade only while it is not locked. Never yet seen locking a team. |
-| TRAD-C40 | observed | SRC-OBS-TRADEDROPS-20261218 | Drops on an offer and an acceptance executed with a pushed-through trade and two that ran out their reviews; withdrawn, declined, vetoed and expired offers left the players; a drop player dropped while his offer stood withdrew it, and was refused as trade-locked once it was accepted. |
+| TRAD-C40 | observed | SRC-OBS-TRADEDROPS-20261218 | Drops on an offer and an acceptance executed with a pushed-through trade and two that ran out their reviews; withdrawn, declined and expired offers and trades vetoed by a vote and by the LM left the players; a drop player dropped while his offer stood withdrew it, and was refused as trade-locked once it was accepted. |

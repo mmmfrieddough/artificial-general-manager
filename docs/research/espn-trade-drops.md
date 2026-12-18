@@ -2,8 +2,8 @@
 
 **Research date:** December 18, 2026
 **Status:** Dated observation. Not a specification, and it authorizes no feature.
-**Related:** #731, which this answers; `docs/research/espn-position-limits.md` §4, which first saw a proposal carry a drop; `docs/research/espn-read-capability-matrix.md` §7.3, the trade action protocol; `TRAD-C17`, `TRAD-C40` and `ROST-C13` in `knowledge/espn-mechanics/`.
-**Method:** Trade offers, answers, votes, a league manager's approval, and settings POSTed to the ESPN Fantasy write host from the three test accounts by short scripts run by hand, each followed by a read of every roster and of `mPendingTransactions` from each account; their printed output is the record. Everything ran in `AGM Test League 1` (league `2078126874`: four teams, scoring period 15, `INDIVIDUAL_GAME` locks, veto threshold 1, trade deadline December 24 at 6:00 PM). Team 1 is the commissioner's, team 3 the third account's, and team 4 the manager's. All times are Eastern.
+**Related:** #731, which this answers; `docs/research/espn-position-limits.md` §4, which first saw a proposal carry a drop; `docs/research/espn-read-capability-matrix.md` §7.3, the trade action protocol; `TRAD-C17`, `TRAD-C40`, and `ROST-C13` in `knowledge/espn-mechanics/`.
+**Method:** Trade offers, answers, votes, a league manager's approval and veto, and settings POSTed to the ESPN Fantasy write host from the three test accounts by short scripts run by hand, each followed by a read of every roster and of `mPendingTransactions` as the proposer, and as the other accounts where §7 says; their printed output is the record. Everything ran in `AGM Test League 1` (league `2078126874`: four teams, scoring period 15, `INDIVIDUAL_GAME` locks, veto threshold 1, trade deadline December 24 at 6:00 PM). Team 1 is the commissioner's, team 3 the third account's, and team 4 the manager's. All times are Eastern.
 
 **Scope:** when a drop carried in a trade is executed, what becomes of it on each way a trade ends, whether an acceptance can carry the accepting side's own drop, and who can read a drop while the trade is pending. §8 names what this leaves open.
 
@@ -22,7 +22,7 @@ POST …/leagues/2078126874/transactions/
 
 Read two seconds later, the Broncos D/ST was still on team 3 in slot 20, not trade-locked.
 
-Team 4 held a player no longer eligible for its IR slot, locked there for his game, so at 00:03:11 its acceptance of the same offer made again was refused `409 TRAN_ROSTER_ADD_IR_VIOLATION`, "No adds allowed until ineligible player in IL/IR slot is moved.", as `docs/research/espn-rule-probes.md` §7 found; the offer was withdrawn, and from then on team 1 answered the offers.
+Team 4 held a player no longer eligible for its IR slot, locked there for his game, so at 00:03:11 its acceptance of the same offer made again, dropping its own TE Darren Waller, was refused `409 TRAN_ROSTER_ADD_IR_VIOLATION`, "No adds allowed until ineligible player in IL/IR slot is moved.", as `docs/research/espn-rule-probes.md` §7 found; the offer was withdrawn, and from then on team 1 answered the offers.
 
 **Observed, at 00:03:26.** An acceptance takes the accepting side's drop in the same `items` array, beside `relatedTransactionId`. Team 1 accepted team 3's offer of Watson for DJ Moore, which carried team 3's Broncos D/ST as a drop, and dropped its own RB Cam Skattebo, which it did not need either:
 
@@ -44,8 +44,6 @@ Read at 00:03:29, every player in the trade was where he had been, and all four 
            {"playerId": -16007, "type": "DROP", "fromTeamId": 3, "toTeamId": -1, "fromLineupSlotId": 20, "toLineupSlotId": -1, …}]}
 ```
 
-`processDate` is `acceptedDate` plus the league's 24-hour review, to the millisecond.
-
 **Derived.** Neither side's drop is executed when it is filed. Had the offer executed its drop, the Broncos D/ST would have read off team 3 at 00:02:51; had the acceptance executed either, one or both of the dropped players would have read off their teams at 00:03:29. The drop players are held for the trade from acceptance, as its traded players are, and not before: the Broncos D/ST read unlocked while the offer stood.
 
 ## 2. Ended before it executes, a trade executes neither drop
@@ -58,8 +56,9 @@ Read at 00:03:29, every player in the trade was where he had been, and all four 
 | 00:03:02 | Team 4 declined the same offer made again | Broncos D/ST, team 3's | team 3, slot 20 |
 | 00:03:34 | Team 4, party to neither side, vetoed §1's accepted trade; one vote met the threshold | Broncos D/ST, team 3's; Skattebo, team 1's | team 3 and team 1, slot 20, neither trade-locked |
 | 01:07:01 | ESPN's trade task cancelled an offer at its expiry, §5 | Derrick Henry, team 3's | team 3, slot 20 |
+| 01:14:18 | The commissioner vetoed as league manager a trade team 3 offered with Henry dropped and team 1 accepted with QB Jalen Hurts dropped | Henry, team 3's; Hurts, team 1's | team 3 and team 1, slot 20, neither trade-locked |
 
-**Derived.** A drop carried in a trade has no life of its own: a withdrawal, a decline, an expiry, and a veto each left the player on his team. The veto also released the hold acceptance put on both drop players.
+**Derived.** A drop carried in a trade has no life of its own: a withdrawal, a decline, an expiry, a vote's veto, and a league manager's veto each left the player on his team. Each veto also released the hold acceptance put on both drop players.
 
 ## 3. A trade executes its drops when it executes
 
@@ -80,8 +79,6 @@ Read at 00:03:48: Watson on team 1, Moore on team 3, and neither the Broncos D/S
            {"playerId": -16007, "type": "DROP", "fromTeamId": 3, "toTeamId": -1, …},
            {"playerId": 4696981, "type": "DROP", "fromTeamId": 1, "toTeamId": -1, …}]}
 ```
-
-§4's trade ran out its review instead, with the same result.
 
 **Derived.** Both drops were executed at the moment the trade was, in the record that executed it, and a dropped player goes to waivers as any other dropped player does.
 
@@ -123,9 +120,9 @@ Its `proposedDate` is 01:04:01.030, 29 seconds before the review's end, as the t
 
 An offer's expiry is capped at the trade deadline in force when it is made (`docs/research/espn-league-settings-probes.md` §2), so the deadline was set to 01:08:00 at 01:04:53 and read back. At 01:04:58 team 3 offered Moore for Watson, dropping RB Derrick Henry; the offer read `expirationDate` 01:08:00.000, and Henry stayed on team 3, unlocked.
 
-**Observed.** Nobody answered it. At 01:07:03 the pending view was empty, and the history held a `TRADE_PROPOSAL` record `CANCELED`, `executionType: CANCEL`, `memberId: "TradeTaskProcessor"`, `proposedDate` 01:07:01.168, naming the offer in `relatedTransactionId` and carrying its three items. Read at 01:07:08, Henry was on team 3 in slot 20, and team 1's acceptance answered `409 TRAN_NOT_FOUND`. The deadline, the review, and the running back limit were then set back to what they had been, and read back.
+**Observed.** Nobody answered it. At 01:07:03 the pending view was empty, and the history held a `TRADE_PROPOSAL` record `CANCELED`, `executionType: CANCEL`, `memberId: "TradeTaskProcessor"`, `proposedDate` 01:07:01.168, naming the offer in `relatedTransactionId` and carrying its three items. Read at 01:07:08, Henry was on team 3 in slot 20, and team 1's acceptance answered `409 TRAN_NOT_FOUND`.
 
-**Derived.** Expiry ends an offer as a withdrawal does, with its drop unexecuted; ESPN's trade task wrote it 59 seconds before the stamped expiry, inside the early running that record found.
+**Derived.** Expiry ends an offer as a withdrawal does, with its drop unexecuted. The expiry here was the deadline's cap rather than the 48 hours an offer otherwise stands.
 
 ## 6. A drop player can leave while the offer stands, and not once it is accepted
 
@@ -163,11 +160,12 @@ The trade's review was due to end at 01:07:06.599, and the trade task executed i
 
 The same transactions in `mTransactions2` for period 15, read at 00:05:19 while §4's trade was under review: both parties and team 4 read the acceptance record `9080bf86-…` with team 3's drop of Etienne in it, and both parties read the offer `c112568e-…` with team 1's drop of Washington in it.
 
-**Derived.** `mPendingTransactions` filters a pending trade's `DROP` items to those of the reading team, while the history shows each drop on the record that carried it to both teams in the trade, and an acceptance's drop to a team outside it. A reader of the pending view cannot learn from it what the other side will drop.
+**Derived.** `mPendingTransactions` filters a pending trade's `DROP` items to those of the reading team, while the history shows each drop on the record that carried it to both teams in the trade, and an acceptance's drop to a team outside it.
 
 ## 8. What this did not settle
 
 - **A drop player leaving by another route while an offer stands**, such as a trade of him elsewhere, and whether a player leaving cancels an offer that names him as traded rather than dropped.
-- **A league manager's veto**, as against a vote that meets the threshold.
+- **An offer reaching its own 48-hour expiry**, rather than the deadline's cap §5 used.
+- **A drop needed for roster room** rather than for a position limit: every trade here was one for one, on rosters with open places.
 - **A trade executing in the overnight run that opens a period**, as one in season does when its review outlasts a traded player's kickoff. Every trade here executed mid-period, with no player in it locked.
 - **The other side's drop in a proposal**: a proposer naming a drop from the other team was not tried.
