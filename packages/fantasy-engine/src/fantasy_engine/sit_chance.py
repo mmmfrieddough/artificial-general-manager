@@ -35,8 +35,8 @@ class PracticeLine:
 
 
 class Tagged(Enum):
-    """When ESPN set the tag he carries, against his last game and his club's
-    first practice report of the week."""
+    """When ESPN tagged him, against his last game and his club's first practice
+    report of the week."""
 
     BY_LAST_GAME = "by_last_game"
     """On or before the day of his last game."""
@@ -126,8 +126,9 @@ _AFTER_REPORT_PLAYED: dict[bool | None, dict[Participation | None, float]] = {
     False: {"did_not_participate": 0.25, "limited": 0.1, "full": 0.03, None: 0.1},
     None: {"did_not_participate": 0.5, "limited": 0.16, "full": 0.05, None: 0.21},
 }
-"""The same chance for anyone but a quarterback or a kicker who played his last
-game, by whether ESPN tagged him from that game."""
+"""A Questionable player's chance once the final report is in, for anyone but a
+quarterback or a kicker who played his last game, by whether ESPN tagged him
+from that game and his last practice."""
 
 _TAG_ALONE: dict[bool | None, float] = {True: 0.38, False: 0.14, None: 0.2}
 """A Questionable player's chance before the final report after playing his last
@@ -177,7 +178,7 @@ def sit_chance(
     and `position` his own. `missed_last_game` says his club played its last
     game without him, and `after_bye` that his club has had a bye since.
     `line_withdrawn` says ESPN projects nothing for him this week, and `tagged`
-    when ESPN set his tag. `final_report` says his club's final injury report
+    when ESPN tagged him. `final_report` says his club's final injury report
     for the game is in, and `practice` is his last practice on it, where it
     lists him, or before it his latest line on a midweek practice report.
     `kickoff_near` says his game kicks off within four hours, and
