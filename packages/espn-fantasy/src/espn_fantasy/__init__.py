@@ -99,6 +99,7 @@ from .teams import (
 )
 from .transactions import (
     DRAFT_PICK,
+    DROPPED,
     EXECUTED,
     FREE_AGENCY,
     WAIVER_CLAIM,
@@ -131,6 +132,7 @@ from .writes import (
     classify_lineup_write_refusal,
     classify_trade_write_refusal,
     file_waiver_claim,
+    plan_drops,
     plan_roster_move,
     plan_slot_moves,
     plan_trade,
@@ -145,6 +147,7 @@ __all__ = [
     "AUTO_DRAFT_NAMES",
     "BENCH_SLOT",
     "DRAFT_PICK",
+    "DROPPED",
     "EXECUTED",
     "FREE_AGENCY",
     "INJURED_RESERVE_SLOT",
@@ -234,6 +237,7 @@ __all__ = [
     "load_credentials",
     "move_stage",
     "moves_a_player",
+    "plan_drops",
     "plan_roster_move",
     "plan_slot_moves",
     "plan_trade",
