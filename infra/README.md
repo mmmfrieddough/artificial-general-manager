@@ -114,12 +114,13 @@ The last step sets the bot's name, descriptions, and photo to the copies in
 
 The model credential reaches the host only when its store holds none, which is
 a first build or a host whose profile has been retired by hand. Every converge
-stops the gateway and runs the release's state repair; the deploy asks the
-release whether the store holds a profile first, and only where it is empty
-writes the credential as a seed for that repair to adopt, then removes the
-seed. The gateway starts again with the rest of the converge. The repair and
-the question both refuse to run while the gateway holds the state, which is why
-the stop comes first.
+asks the release whether the store holds a profile, with the gateway still
+running. Where it holds none, or where the pinned release has not yet repaired
+the host's state, the converge stops the gateway and runs the release's state
+repair, writing the credential first as a seed for that repair to adopt where
+the store is empty, then removing the seed. The gateway starts again with the
+rest of the converge. The repair refuses to run while the gateway holds the
+state, which is why the stop comes first.
 
 From that adoption the store is what authenticates, and the release refreshes
 the access token, rotates the refresh token, and writes both back to the store
@@ -138,16 +139,20 @@ Replacing the credential is therefore needed only when the refresh token itself
 stops working. It is three acts, in this order: replace
 `CODEX_AUTH_JSON`; remove the stored profile on the host, as the gateway's own
 user and with its environment, since a stored profile is what the release reads
-and the delivered seed does not displace it:
+and the delivered seed does not displace it. Both commands refuse to run while
+the gateway holds the state, so stop it first, as root, and the health timer
+with it so the stop is not reported:
 
 ```console
+# systemctl stop agm-health.timer openclaw-gateway.service
 $ openclaw models auth --agent main list
 $ openclaw models auth --agent main logout openai:default --yes
 ```
 
 then dispatch `deploy`, which is the only thing that writes the replacement to
-the host and adopts it. Replacing the secret on its own achieves nothing. The
-turn at the end of that run is what says whether the replacement authenticates.
+the host and adopts it, and which starts the gateway and the timer again.
+Replacing the secret on its own achieves nothing. The turn at the end of that
+run is what says whether the replacement authenticates.
 
 Where a replacement seed is refused as well, logging in on the host is the way
 back. Over SSH, as the gateway's own user and with its environment:

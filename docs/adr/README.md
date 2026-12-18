@@ -146,12 +146,13 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0130](0130-only-losing-on-purpose-needs-confirmation.md) | Only losing on purpose needs confirmation, and elimination leaves a result to play for | Accepted; amends ADR 0038 |
 | [0131](0131-the-read-cache-keeps-no-record.md) | The read cache keeps no record of what it returned | Accepted |
 | [0132](0132-events-are-read-from-the-recorders-history.md) | Events are read from the recorder's history | Accepted; amends ADR 0006, ADR 0076, ADR 0114, and ADR 0127; supersedes ADR 0090 |
-| [0133](0133-follow-extended-stable-openclaw.md) | The pin follows OpenClaw's extended-stable release and moves to 2026.11.33, every deploy runs the release's state repair, and injections follow a running turn to keep their silence | Accepted; amends ADR 0053, ADR 0071, ADR 0072, ADR 0077, ADR 0078, and ADR 0080 |
+| [0133](0133-follow-extended-stable-openclaw.md) | The pin follows OpenClaw's extended-stable release and moves to 2026.11.33, every deploy runs the release's state repair, and injections follow a running turn to keep their silence | Accepted; amends ADR 0053, ADR 0071, ADR 0072, ADR 0077, ADR 0078, and ADR 0080; amended by ADR 0141 |
 | [0134](0134-gpt-6-3-astra.md) | The agent runs on GPT-6.3 Astra | Accepted; amends ADR 0105 |
 | [0135](0135-the-season-model-scores-espns-stat-lines.md) | The season model scores ESPN's projected stat lines by the league's rules, read in one template read | Accepted; amends ADR 0011 |
 | [0136](0136-fantasy-tools-reads-the-recorded-injury-report.md) | Fantasy Tools reads the recorded injury report through Fantasy Data | Accepted; amends ADR 0063 |
 | [0137](0137-the-recorder-keeps-the-game-day-inactive-lists.md) | The recorder keeps the game-day inactive lists | Accepted; amends ADR 0026 and ADR 0114 |
 | [0138](0138-the-season-model-s-runs-are-kept.md) | What the season model said is kept, under a version taken from its code | Accepted |
 | [0139](0139-the-reference-is-read-from-the-recorders-history.md) | The reference is read from the recorder's history | Accepted; amends ADR 0012 and ADR 0127 |
+| [0141](0141-a-deploy-stops-the-gateway-only-when-it-must.md) | A deploy stops the gateway, and the liveness timer with it, only for a repair the state still needs | Accepted; amends ADR 0133 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

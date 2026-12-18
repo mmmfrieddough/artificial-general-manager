@@ -97,6 +97,12 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # Galaxy's download is most of the install below, and what it installs
+      # changes only with the requirements file.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.ansible/collections
+          key: ansible-collections-${{ hashFiles('infra/ansible/requirements.yml') }}
       - name: Install Ansible and the collections the playbooks use
         run: |
           uv sync --group deploy
