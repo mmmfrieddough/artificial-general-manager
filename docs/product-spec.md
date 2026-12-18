@@ -934,7 +934,7 @@ The target current fantasy reference includes:
   chance, and the calculated win chance beside it with its formula version;
 - every team's calculated chance of the playoffs, a first-round bye where the
   bracket gives one, and the title, from playing the rest of the season out,
-  with its formula version, run count and seed;
+  with the version of the model, run count and seed;
 - every rostered player exactly once, under his team: lineup slot, name and
   ESPN player id, position and eligibility, ESPN-reported NFL team, his club's
   bye week and next week's opponent, ESPN's injury/availability designation,

@@ -249,10 +249,12 @@ matchup late in the week (`docs/research/espn-projection-accuracy.md`).
 - Inputs are recorded when they change, stamped with the time, and the model can
   run as of any past time. A question about the past is an as-of time plus
   overrides.
-- Every run stores its headline outputs with the as-of time and the model
-  version. Recomputing answers what today's model says about a past moment; only
-  a stored output answers what the model said then. Everything finer is
-  recomputed on demand.
+- The odds computed for the league as it stands store their headline outputs
+  with the as-of time and the model version, kept only where they differ from
+  the run before, and never replaced. Recomputing answers what today's model says about
+  a past moment; only a stored output answers what the model said then.
+  Everything finer is recomputed on demand. The version is a digest of the code
+  the model runs, so it changes with the model and nothing else.
 - Player data and league data are recorded directly, not rebuilt from
   transactions. Player data (every future week's projected stat lines, season
   and rest-of-season projections, injury status, NFL team, position and

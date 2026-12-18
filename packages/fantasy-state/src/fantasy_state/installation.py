@@ -26,6 +26,7 @@ from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
 from .activity_topics import SqliteActivityTopics, open_activity_topic_store
 from .event_cursors import SqliteEventCursors, open_event_cursors
 from .history import SqliteHistory, open_history_store
+from .model_runs import SqliteModelRuns, open_model_runs_store
 from .projections import SqliteProjectionObservations, open_projection_observations
 from .read_cache import SqliteReadCache, open_read_cache
 
@@ -35,6 +36,7 @@ CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
 STATE_PATH_VARIABLE = "AGM_STATE_DB"
 OBSERVATIONS_PATH_VARIABLE = "AGM_OBSERVATIONS_DB"
 HISTORY_PATH_VARIABLE = "AGM_HISTORY_DB"
+MODEL_RUNS_PATH_VARIABLE = "AGM_MODEL_RUNS_DB"
 
 
 class NotConfigured(Exception):
@@ -77,6 +79,10 @@ def observations_path() -> Path:
 
 def history_path() -> Path:
     return _state_path(HISTORY_PATH_VARIABLE, "history.sqlite3")
+
+
+def model_runs_path() -> Path:
+    return _state_path(MODEL_RUNS_PATH_VARIABLE, "model-runs.sqlite3")
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +195,11 @@ def open_history(*, readonly: bool = False) -> SqliteHistory:
     """Everything the recorder has seen. A file of its own, since it grows all
     season and a cap on it would lose the record it exists to keep."""
     return open_history_store(history_path(), readonly=readonly)
+
+
+def open_model_runs(*, readonly: bool = False) -> SqliteModelRuns:
+    """What the season model said about the league as it stood, run by run."""
+    return open_model_runs_store(model_runs_path(), readonly=readonly)
 
 
 def open_cursors() -> SqliteEventCursors:

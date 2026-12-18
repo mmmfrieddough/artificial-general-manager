@@ -151,5 +151,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0135](0135-the-season-model-scores-espns-stat-lines.md) | The season model scores ESPN's projected stat lines by the league's rules, read in one template read | Accepted; amends ADR 0011 |
 | [0136](0136-fantasy-tools-reads-the-recorded-injury-report.md) | Fantasy Tools reads the recorded injury report through Fantasy Data | Accepted; amends ADR 0063 |
 | [0137](0137-the-recorder-keeps-the-game-day-inactive-lists.md) | The recorder keeps the game-day inactive lists | Accepted; amends ADR 0026 and ADR 0114 |
+| [0138](0138-the-season-model-s-runs-are-kept.md) | What the season model said is kept, under a version taken from its code | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

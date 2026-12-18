@@ -63,6 +63,7 @@ from .history import (
 from .installation import (
     CREDENTIALS_PATH_VARIABLE,
     HISTORY_PATH_VARIABLE,
+    MODEL_RUNS_PATH_VARIABLE,
     OBSERVATIONS_PATH_VARIABLE,
     PROFILE_PATH_VARIABLE,
     STATE_DIR_VARIABLE,
@@ -76,17 +77,21 @@ from .installation import (
     install_credentials,
     install_profile,
     is_bound,
+    model_runs_path,
     observations_path,
     open_activity_topics,
     open_cursors,
     open_espn_cache,
     open_history,
+    open_model_runs,
     open_projections,
     profile_path,
     read_credentials,
     read_installation,
     state_path,
 )
+from .model_runs import KeptRun, SqliteModelRuns, open_model_runs_store
+from .model_version import model_version
 from .projections import SqliteProjectionObservations, open_projection_observations
 from .pulled import PULLED, PulledWeek, pulled, pulled_weeks
 from .read_cache import (
@@ -127,6 +132,7 @@ __all__ = [
     "INJURY_REPORT",
     "LEAGUE",
     "MATCHUPS",
+    "MODEL_RUNS_PATH_VARIABLE",
     "OBSERVATIONS_PATH_VARIABLE",
     "PLAYS",
     "POLL_INTERVAL",
@@ -158,6 +164,7 @@ __all__ = [
     "InactiveListRow",
     "InactiveListStatus",
     "Installation",
+    "KeptRun",
     "Listing",
     "NotConfigured",
     "Overrides",
@@ -180,6 +187,7 @@ __all__ = [
     "SqliteActivityTopics",
     "SqliteEventCursors",
     "SqliteHistory",
+    "SqliteModelRuns",
     "SqliteProjectionObservations",
     "SqliteReadCache",
     "TeamWeek",
@@ -200,6 +208,8 @@ __all__ = [
     "install_profile",
     "is_bound",
     "league_points",
+    "model_runs_path",
+    "model_version",
     "observations_path",
     "open_activity_topics",
     "open_cursors",
@@ -207,6 +217,8 @@ __all__ = [
     "open_event_cursors",
     "open_history",
     "open_history_store",
+    "open_model_runs",
+    "open_model_runs_store",
     "open_projection_observations",
     "open_projections",
     "open_read_cache",

@@ -159,6 +159,7 @@ from fantasy_state import (
     EspnPlayerStatus,
     GameDesignation,
     Installation,
+    KeptRun,
     NotConfigured,
     Overrides,
     Participation,
@@ -171,8 +172,11 @@ from fantasy_state import (
     WeeklyInjuryReport,
     espn_availability,
     espn_participation,
+    model_runs_path,
+    model_version,
     open_espn_cache,
     open_history,
+    open_model_runs,
     pickups,
     played_out_weeks,
     player_game,
@@ -190,7 +194,7 @@ from fantasy_state import (
 )
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
-from pydantic import ConfigDict, Field
+from pydantic import AwareDatetime, ConfigDict, Field
 
 SERVICE = "fantasy-tools-mcp"
 
@@ -740,6 +744,14 @@ class PathRow:
 
 
 @dataclass(frozen=True)
+class KeptRunRow:
+    as_of: datetime
+    model: str
+    runs: int
+    teams: tuple[TeamOddsRow, ...]
+
+
+@dataclass(frozen=True)
 class SeasonModelReport:
     runs: int | None
     seed: int | None
@@ -751,6 +763,13 @@ class SeasonModelReport:
     paths: tuple[PathRow, ...] | None
     against: "SeasonModelReport | None" = None
     """The run compared against, played on the same seasons."""
+
+    model: str | None = None
+    as_of: datetime | None = None
+    """For a kept run, when the league it played out was read."""
+
+    kept: tuple[KeptRunRow, ...] | None = None
+    """With `since`, each kept run in turn."""
 
 
 @dataclass(frozen=True)
@@ -4188,6 +4207,97 @@ def build_server(
             unresolved=(*unread, *unread_theirs),
         )
 
+    async def kept_runs(
+        installation: Installation,
+        *,
+        as_of: datetime | None,
+        since: datetime | None,
+        team_ids: Sequence[int] | None,
+    ) -> SeasonModelReport:
+        """The run kept for the league as it stood at `as_of`, or with `since`,
+        every run kept from then to `as_of`."""
+        until = datetime.now(UTC) if as_of is None else as_of
+        if since is not None and since > until:
+            raise ValueError("`since` is later than `as_of`")
+        where = {"season": installation.season, "league_id": installation.league_id}
+        teams = await read_teams(espn, **where)
+        names = {team.team_id: team.name for team in teams}
+        selected = set(team_ids or (installation.team_id,))
+        if unknown := sorted(selected - names.keys()):
+            raise ValueError(f"team {unknown[0]} is not in this league")
+        kept: tuple[KeptRun, ...] = ()
+        if model_runs_path().exists():
+            with closing(open_model_runs(readonly=True)) as store:
+                if since is None:
+                    found = store.at(**where, as_of=until)
+                    kept = () if found is None else (found,)
+                else:
+                    kept = store.between(**where, since=since, until=until)
+        if not kept:
+            raise ValueError(
+                f"no run of the season model was kept for this league by {until}"
+                if since is None
+                else f"no run of the season model was kept for this league between"
+                f" {since} and {until}"
+            )
+
+        def rows(
+            run: KeptRun, wanted: Callable[[int], bool]
+        ) -> tuple[TeamOddsRow, ...]:
+            return tuple(
+                TeamOddsRow(
+                    team_id=team.team_id,
+                    name=names.get(team.team_id, f"team {team.team_id}"),
+                    playoffs=_chance(team.playoffs, run.odds.runs),
+                    bye=_chance(team.bye, run.odds.runs),
+                    title=_chance(team.title, run.odds.runs),
+                )
+                for team in run.odds.teams
+                if wanted(team.team_id)
+            )
+
+        if since is None:
+            (run,) = kept
+            return SeasonModelReport(
+                runs=run.odds.runs,
+                seed=run.odds.seed,
+                teams=rows(run, lambda _: True),
+                players=None,
+                lineups=None,
+                games=None,
+                season=None,
+                paths=None,
+                model=run.model,
+                as_of=run.as_of,
+            )
+        report = SeasonModelReport(
+            runs=None,
+            seed=None,
+            teams=(),
+            players=None,
+            lineups=None,
+            games=None,
+            season=None,
+            paths=None,
+            kept=tuple(
+                KeptRunRow(
+                    as_of=run.as_of,
+                    model=run.model,
+                    runs=run.odds.runs,
+                    teams=rows(run, selected.__contains__),
+                )
+                for run in kept
+            ),
+        )
+        size = len(json.dumps(asdict(report), indent=2, default=str))
+        if size > MAX_RESULT_CHARACTERS:
+            raise ValueError(
+                f"the {len(kept)} runs kept since then run to {size:,} characters,"
+                f" more than the {MAX_RESULT_CHARACTERS:,} one call returns: ask"
+                " from a later time, or name fewer teams"
+            )
+        return report
+
     @server.tool()
     async def fantasy_run_season_model(
         rosters: Annotated[
@@ -4378,13 +4488,38 @@ def build_server(
                 ),
             ),
         ] = SEASON_SEED,
+        as_of: Annotated[
+            AwareDatetime | None,
+            Field(
+                description=(
+                    "What the model said as of this time, rather than a run now:"
+                    " the run kept for the league as it stood then, with when"
+                    " that league was read and the `model` version that played"
+                    " it out. The reference's odds are kept whenever they"
+                    " change, and only for the league as it stood, so nothing"
+                    " else can be set beside this or `since`. Two runs with"
+                    " different `model` versions differ partly because the"
+                    " model itself changed, not only the league."
+                ),
+            ),
+        ] = None,
+        since: Annotated[
+            AwareDatetime | None,
+            Field(
+                description=(
+                    "Every run kept from this time to `as_of`, or to now, in"
+                    " `kept`: the one in force at this time, then each change"
+                    " after it, for the teams in `team_ids`."
+                ),
+            ),
+        ] = None,
     ) -> SeasonModelReport:
         """Plays the rest of the season out, as the reference's season odds
         do, after anything set in place of what the model would work out, and
         gives every team's chance of the playoffs, a bye and the title. For a
-        hypothetical, or for why the odds stand where they do;
-        `fantasy_calculate_win_chance` answers this week's matchup from the
-        scores so far instead.
+        hypothetical, or for why the odds stand where they do, and with
+        `as_of` for what it said before; `fantasy_calculate_win_chance`
+        answers this week's matchup from the scores so far instead.
 
         A set value replaces only what it names, and every later stage follows
         from it: scoring rules decide each player's projection; rosters,
@@ -4402,6 +4537,36 @@ def build_server(
         """
         started = time.monotonic()
         installation = read_installation()
+        if as_of is not None or since is not None:
+            set_too = [
+                name
+                for name, value in (
+                    ("rosters", rosters),
+                    ("scoring", scoring),
+                    ("projections", projections),
+                    ("statuses", statuses),
+                    ("trades", trades),
+                    ("vetoed", vetoed),
+                    ("lineups", lineups),
+                    ("matchups", matchups),
+                    ("against", against),
+                    ("detail", detail or None),
+                    ("weeks", weeks),
+                    ("through", None if through == "season" else through),
+                    ("runs", None if runs == SEASON_RUNS else runs),
+                    ("seed", None if seed == SEASON_SEED else seed),
+                )
+                if value is not None
+            ]
+            if set_too:
+                raise ValueError(
+                    f"`{set_too[0]}` cannot be given with `as_of` or `since`: a"
+                    " kept run holds each team's chance of the playoffs, a bye"
+                    " and the title for the league as it stood, and nothing else"
+                )
+            return await kept_runs(
+                installation, as_of=as_of, since=since, team_ids=team_ids
+            )
         league = await league_of(installation)
         refused = unsupported(league)
         if refused is not None:
@@ -4790,6 +4955,7 @@ def build_server(
             errors: Sequence[TeamOdds] | None,
         ) -> SeasonModelReport:
             report = report_of(staged[0], played, first, second, errors)
+            report = replace(report, model=model_version())
             if against is not None:
                 report = replace(report, against=report_of(staged[1], played, second))
             size = len(json.dumps(asdict(report), indent=2))

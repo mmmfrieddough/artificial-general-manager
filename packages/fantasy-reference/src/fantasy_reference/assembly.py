@@ -83,6 +83,7 @@ from fantasy_state import (
     SqliteProjectionObservations,
     espn_availability,
     espn_participation,
+    model_version,
     season_stages,
     season_weeks,
     under_review,
@@ -192,6 +193,9 @@ class SeasonOutlook:
     odds: SeasonOdds | None
     unavailable: str | None
     """Why there are no odds this turn, and nothing where there are."""
+
+    model: str | None = None
+    """The version of the model that computed the odds."""
 
 
 @dataclass(frozen=True)
@@ -684,7 +688,7 @@ async def _season(
         odds = season_odds(stages.season, runs=SEASON_RUNS, seed=SEASON_SEED)
     except ValueError as failure:
         return SeasonOutlook(None, str(failure))
-    return SeasonOutlook(odds, None)
+    return SeasonOutlook(odds, None, model_version())
 
 
 async def assemble(

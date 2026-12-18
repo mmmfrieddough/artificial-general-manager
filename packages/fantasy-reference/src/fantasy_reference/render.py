@@ -35,7 +35,6 @@ from espn_fantasy.transactions import TRADE_OFFER
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_engine import (
     SCHEDULE_FORMULA_VERSION,
-    SEASON_ODDS_FORMULA_VERSION,
     WIN_CHANCE_FORMULA_VERSION,
     AllPlayRecord,
     Contender,
@@ -799,8 +798,8 @@ def _season_block(
     lines.append(
         "Simulated here, independently of ESPN: the rest of the season, playoffs"
         f" included, played out {odds.runs:,} times. ESPN's playoff chance in"
-        " STANDINGS is ESPN's own simulation, of the regular season only. Formula"
-        f" {SEASON_ODDS_FORMULA_VERSION}, seed {odds.seed}."
+        " STANDINGS is ESPN's own simulation, of the regular season only. Model"
+        f" version {outlook.model}, seed {odds.seed}."
     )
     # Every simulated season hands out every bye the bracket has.
     byes = any(team.bye for team in odds.teams)

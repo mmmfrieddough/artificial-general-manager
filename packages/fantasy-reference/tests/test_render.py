@@ -1431,7 +1431,9 @@ def test_the_reference_names_days_rather_than_the_minute_it_was_built() -> None:
 
 def _odds(*teams: TeamOdds) -> SeasonOutlook:
     return SeasonOutlook(
-        odds=SeasonOdds(runs=10_000, seed=0, teams=teams), unavailable=None
+        odds=SeasonOdds(runs=10_000, seed=0, teams=teams),
+        unavailable=None,
+        model="a1b2c3d4e5f6",
     )
 
 
@@ -1468,6 +1470,16 @@ def test_season_odds_sit_beside_espn_s_playoff_chance_and_say_they_are_not_it() 
     positions = _positions(text, ("STANDINGS", "SEASON ODDS", "MATCHUP PERIOD"))
     assert positions == sorted(positions)
     assert "independently of ESPN" in _section(text, "SEASON ODDS")
+
+
+def test_season_odds_name_the_version_of_the_model_that_computed_them() -> None:
+    turn = replace(
+        snapshot(), season=_odds(TeamOdds(1, 1.0, 0.0, 1.0), TeamOdds(2, 0.0, 0.0, 0.0))
+    )
+
+    assert "Model version a1b2c3d4e5f6, seed 0." in _section(
+        render(turn), "SEASON ODDS"
+    )
 
 
 def test_season_odds_not_calculated_say_why() -> None:

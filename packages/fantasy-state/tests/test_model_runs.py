@@ -1,0 +1,104 @@
+"""The kept runs are what the model said about the league as it stood, which is
+also what the agent saw. A run kept twice, or a change of odds or of model
+never kept, would misdate when the odds moved and why."""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from fantasy_engine import SeasonOdds, TeamOdds
+from fantasy_state import KeptRun, open_model_runs_store
+
+LEAGUE = {"season": 2026, "league_id": 12345}
+MONDAY = datetime(2026, 12, 14, 18, tzinfo=UTC)
+
+
+def hours(count: float) -> datetime:
+    return MONDAY + timedelta(hours=count)
+
+
+def odds(playoffs: float, *, runs: int = 2_000) -> SeasonOdds:
+    return SeasonOdds(
+        runs=runs,
+        seed=0,
+        teams=(TeamOdds(1, playoffs, 0.25, 0.4), TeamOdds(2, 1 - playoffs, 0.0, 0.6)),
+    )
+
+
+def test_a_run_saying_what_the_one_in_force_says_is_not_kept_again(
+    tmp_path: Path,
+) -> None:
+    runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
+
+    assert runs.record(**LEAGUE, as_of=MONDAY, model="a", odds=odds(0.5))
+    assert not runs.record(**LEAGUE, as_of=hours(1), model="a", odds=odds(0.5))
+
+    assert runs.at(**LEAGUE, as_of=hours(2)) == KeptRun(MONDAY, "a", odds(0.5))
+
+
+def test_other_odds_another_run_count_or_another_model_is_kept(tmp_path: Path) -> None:
+    runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
+    runs.record(**LEAGUE, as_of=MONDAY, model="a", odds=odds(0.5))
+
+    assert runs.record(**LEAGUE, as_of=hours(1), model="a", odds=odds(0.6))
+    assert runs.record(**LEAGUE, as_of=hours(2), model="a", odds=odds(0.6, runs=20_000))
+    assert runs.record(**LEAGUE, as_of=hours(3), model="b", odds=odds(0.6, runs=20_000))
+
+    kept = runs.between(**LEAGUE, since=MONDAY, until=hours(3))
+    assert [(run.as_of, run.model) for run in kept] == [
+        (MONDAY, "a"),
+        (hours(1), "a"),
+        (hours(2), "a"),
+        (hours(3), "b"),
+    ]
+
+
+def test_the_run_in_force_at_a_time_is_the_last_kept_by_then(tmp_path: Path) -> None:
+    runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
+    runs.record(**LEAGUE, as_of=MONDAY, model="a", odds=odds(0.5))
+    runs.record(**LEAGUE, as_of=hours(2), model="a", odds=odds(0.6))
+
+    assert runs.at(**LEAGUE, as_of=hours(-1)) is None
+    assert runs.at(**LEAGUE, as_of=hours(1)) == KeptRun(MONDAY, "a", odds(0.5))
+    assert runs.at(**LEAGUE, as_of=hours(2)) == KeptRun(hours(2), "a", odds(0.6))
+
+
+def test_a_series_starts_with_the_run_in_force_when_it_begins(tmp_path: Path) -> None:
+    runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
+    for at, playoffs in ((MONDAY, 0.5), (hours(2), 0.6), (hours(4), 0.7)):
+        runs.record(**LEAGUE, as_of=at, model="a", odds=odds(playoffs))
+
+    assert runs.between(**LEAGUE, since=hours(1), until=hours(3)) == (
+        KeptRun(MONDAY, "a", odds(0.5)),
+        KeptRun(hours(2), "a", odds(0.6)),
+    )
+
+
+def test_each_league_and_season_keeps_runs_of_its_own(tmp_path: Path) -> None:
+    runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
+    runs.record(**LEAGUE, as_of=MONDAY, model="a", odds=odds(0.5))
+
+    assert runs.at(season=2026, league_id=54321, as_of=hours(1)) is None
+    assert runs.at(season=2027, league_id=12345, as_of=hours(1)) is None
+    assert runs.record(
+        season=2026, league_id=54321, as_of=MONDAY, model="a", odds=odds(0.5)
+    )
+
+
+def test_a_kept_run_reads_back_exactly_once_the_file_is_reopened(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "model-runs.sqlite3"
+    exact = SeasonOdds(
+        runs=1_999,
+        seed=7,
+        teams=(
+            TeamOdds(1, 1_998 / 1_999, 1 / 1_999, 1 / 3),
+            TeamOdds(3, 0.0, 0.0, 0.0),
+        ),
+    )
+    writing = open_model_runs_store(path)
+    writing.record(**LEAGUE, as_of=MONDAY, model="a", odds=exact)
+    writing.close()
+
+    reading = open_model_runs_store(path, readonly=True)
+    assert reading.at(**LEAGUE, as_of=MONDAY) == KeptRun(MONDAY, "a", exact)

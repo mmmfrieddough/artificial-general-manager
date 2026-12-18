@@ -3,6 +3,7 @@ so an override that lands in the wrong stage, or detail that describes a
 different run, misleads it without any sign."""
 
 import math
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -11,8 +12,18 @@ import anyio
 import fantasy_tools_mcp
 import league_fixture
 import pytest
+from fantasy_engine import SeasonOdds, TeamOdds
+from fantasy_state import model_version, open_model_runs
 from fantasy_tools_mcp import build_server
-from league_fixture import OTHER_TEAM_ID, PERIOD, TEAM_ID, connection, games_feed
+from league_fixture import (
+    LEAGUE_ID,
+    OTHER_TEAM_ID,
+    PERIOD,
+    SEASON,
+    TEAM_ID,
+    connection,
+    games_feed,
+)
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 
@@ -550,3 +561,91 @@ def test_a_change_is_shown_as_finely_as_its_error_and_never_as_none_or_a_flip() 
     assert changed(1.0, 0.0, 0.0, 2_000).change == 1.0
     assert changed(0.46601, 0.466, 0.01, 2_000).change == 0.001
     assert math.copysign(1.0, changed(0.5, 0.5, 0.0, 2_000).change) == 1.0
+
+
+MONDAY = datetime(2026, 12, 14, 18, tzinfo=UTC)
+
+
+def keep(as_of: datetime, playoffs: float, *, model: str = "a1b2c3d4e5f6") -> None:
+    """A run the reference kept, giving this team `playoffs` and the other the
+    rest."""
+    with closing(open_model_runs()) as runs:
+        runs.record(
+            season=SEASON,
+            league_id=LEAGUE_ID,
+            as_of=as_of,
+            model=model,
+            odds=SeasonOdds(
+                runs=2_000,
+                seed=0,
+                teams=(
+                    TeamOdds(TEAM_ID, playoffs, 0.0, playoffs / 2),
+                    TeamOdds(OTHER_TEAM_ID, 1 - playoffs, 0.0, 1 - playoffs / 2),
+                ),
+            ),
+        )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_run_now_names_the_version_of_the_model_that_played_it() -> None:
+    assert call()["model"] == model_version()
+
+
+@pytest.mark.usefixtures("configured")
+def test_as_of_a_time_every_team_gets_the_odds_kept_for_the_league_then() -> None:
+    keep(MONDAY, 0.5)
+    keep(MONDAY + timedelta(hours=2), 0.75, model="f6e5d4c3b2a1")
+
+    report = call(as_of=(MONDAY + timedelta(hours=1)).isoformat())
+
+    assert (report["runs"], report["seed"], report["model"]) == (
+        2_000,
+        0,
+        "a1b2c3d4e5f6",
+    )
+    assert datetime.fromisoformat(report["as_of"]) == MONDAY
+    teams = {row["team_id"]: row for row in report["teams"]}
+    assert teams[TEAM_ID]["playoffs"] == {"chance": 0.5, "error": 0.011}
+    assert teams[OTHER_TEAM_ID]["playoffs"]["chance"] == 0.5
+    assert teams[TEAM_ID]["name"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_since_a_time_each_kept_run_follows_the_one_in_force_then() -> None:
+    for hour, playoffs in ((0, 0.5), (2, 0.75), (4, 0.9)):
+        keep(MONDAY + timedelta(hours=hour), playoffs)
+
+    report = call(
+        since=(MONDAY + timedelta(hours=1)).isoformat(),
+        as_of=(MONDAY + timedelta(hours=3)).isoformat(),
+    )
+
+    assert [
+        (datetime.fromisoformat(run["as_of"]), [row["team_id"] for row in run["teams"]])
+        for run in report["kept"]
+    ] == [(MONDAY, [TEAM_ID]), (MONDAY + timedelta(hours=2), [TEAM_ID])]
+    assert [run["teams"][0]["playoffs"]["chance"] for run in report["kept"]] == [
+        0.5,
+        0.75,
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_time_before_any_run_was_kept_is_answered_with_none_kept() -> None:
+    keep(MONDAY, 0.5)
+
+    assert "no run of the season model was kept" in refusal(
+        as_of=(MONDAY - timedelta(days=1)).isoformat()
+    )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_value_set_beside_as_of_is_refused_since_a_kept_run_holds_none() -> None:
+    keep(MONDAY, 0.5)
+
+    refused = refusal(
+        as_of=MONDAY.isoformat(),
+        statuses=[{"player_id": 101, "plays": False}],
+    )
+
+    assert "`statuses` cannot be given with `as_of` or `since`" in refused
