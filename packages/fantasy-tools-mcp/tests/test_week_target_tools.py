@@ -239,15 +239,10 @@ def played_last_week(monkeypatch: pytest.MonkeyPatch, player_id: int) -> None:
     late_club_last_played(monkeypatch, weeks_back=1)
     for entry in league_fixture.EVERY_ENTRY:
         if entry["id"] == player_id:
-            result = {
-                "id": f"01{SEASON}{PERIOD - 1}",
+            # An actual result, keyed by the game the late club played.
+            result = league_fixture.stat(split=1, total=10.0, period=PERIOD - 1) | {
                 "statSourceId": 0,
-                "statSplitTypeId": 1,
-                "seasonId": SEASON,
-                "scoringPeriodId": PERIOD - 1,
                 "externalId": "3",
-                "appliedTotal": 10.0,
-                "stats": {},
             }
             monkeypatch.setitem(
                 entry["player"], "stats", [*entry["player"]["stats"], result]
@@ -616,6 +611,16 @@ def test_an_out_reads_by_whether_it_dates_from_the_game_he_missed(
     assert doubt_of(RUNNER)["chance"] == pytest.approx(chance)
 
 
+def thursday_game(monkeypatch: pytest.MonkeyPatch) -> datetime:
+    """Puts the week's game on a Thursday night at least a week out, and gives
+    its kickoff."""
+    today = datetime.now(EASTERN)
+    thursday = today + timedelta(days=(3 - today.weekday()) % 7 + 7)
+    kickoff = thursday.replace(hour=20, minute=15, second=0, microsecond=0)
+    monkeypatch.setattr(league_fixture, "AHEAD", kickoff.astimezone(UTC))
+    return kickoff
+
+
 def sunday_game(monkeypatch: pytest.MonkeyPatch) -> datetime:
     """Puts the week's game on a Sunday at least three days out, and gives the
     Thursday before it, when a midweek report comes."""
@@ -720,10 +725,7 @@ def test_a_final_report_that_designates_nobody_clears_him(
 def test_a_thursday_games_reports_before_its_final_are_not_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    today = datetime.now(EASTERN)
-    thursday = today + timedelta(days=(3 - today.weekday()) % 7 + 7)
-    kickoff = thursday.replace(hour=20, minute=15, second=0, microsecond=0)
-    monkeypatch.setattr(league_fixture, "AHEAD", kickoff.astimezone(UTC))
+    thursday_game(monkeypatch)
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
     report(
         RUNNER,
@@ -743,10 +745,7 @@ def test_a_thursday_games_reports_before_its_final_are_not_read(
 def test_a_thursday_games_final_report_reads_no_tag_timing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    today = datetime.now(EASTERN)
-    thursday = today + timedelta(days=(3 - today.weekday()) % 7 + 7)
-    kickoff = thursday.replace(hour=20, minute=15, second=0, microsecond=0)
-    monkeypatch.setattr(league_fixture, "AHEAD", kickoff.astimezone(UTC))
+    kickoff = thursday_game(monkeypatch)
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
     played_last_week(monkeypatch, RUNNER)
     filed = kickoff.astimezone(UTC) - timedelta(days=1)

@@ -71,12 +71,6 @@ game sits far less often than one kept out by an injury. Too few who missed the
 game were ill to tell apart from the rest."""
 
 _AFTER_REPORT: dict[tuple[Position | None, bool], dict[Participation | None, float]] = {
-    (None, False): {
-        "did_not_participate": 0.5,
-        "limited": 0.16,
-        "full": 0.05,
-        None: 0.21,
-    },
     (None, True): {
         "did_not_participate": 0.75,
         "limited": 0.36,
@@ -127,12 +121,17 @@ report of the week, or from that report on, or nothing where nothing says. One
 tagged from a game he played was hurt in it or came out of it sore, and sits far
 more often at the same practice line than one the practice report added."""
 
-_AFTER_REPORT_PLAYED: dict[bool, dict[Participation | None, float]] = {
+_AFTER_REPORT_PLAYED: dict[bool | None, dict[Participation | None, float]] = {
     True: {"did_not_participate": 0.8, "limited": 0.27, "full": 0.2, None: 0.36},
     False: {"did_not_participate": 0.25, "limited": 0.1, "full": 0.03, None: 0.1},
+    None: {"did_not_participate": 0.5, "limited": 0.16, "full": 0.05, None: 0.21},
 }
 """The same chance for anyone but a quarterback or a kicker who played his last
-game, where it is known whether ESPN tagged him from that game."""
+game, by whether ESPN tagged him from that game."""
+
+_TAG_ALONE: dict[bool | None, float] = {True: 0.38, False: 0.14, None: 0.2}
+"""A Questionable player's chance before the final report after playing his last
+game, where no practice line is known, by whether ESPN tagged him from it."""
 
 _MIDWEEK_PLAYED: dict[
     tuple[Position | None, bool | None], dict[Participation, float]
@@ -255,7 +254,7 @@ def _before_the_list(
                 and group is None
             ):
                 chance = 0.21
-            elif group is None and not missed_last_game and from_game is not None:
+            elif group is None and not missed_last_game:
                 chance = _AFTER_REPORT_PLAYED[from_game][participation]
             else:
                 chance = _AFTER_REPORT[group, missed_last_game][participation]
@@ -263,20 +262,15 @@ def _before_the_list(
                 odds = chance / (1 - chance) * LAST_HOURS
                 chance = odds / (1 + odds)
             return chance
+        if practice is not None and position is not Position.K:
+            if missed_last_game:
+                return _MIDWEEK_MISSED[group][practice.participation]
+            return _MIDWEEK_PLAYED[group, from_game][practice.participation]
         if missed_last_game:
             if position is Position.K:
-                by_tag = 0.44
-            else:
-                by_tag = 0.2 if after_bye else 0.33
-        elif tagged is Tagged.UNKNOWN:
-            by_tag = 0.2
-        else:
-            by_tag = 0.14 if tagged is Tagged.FROM_PRACTICE_REPORT else 0.38
-        if practice is None or position is Position.K:
-            return by_tag
-        if missed_last_game:
-            return _MIDWEEK_MISSED[group][practice.participation]
-        return _MIDWEEK_PLAYED[group, from_game][practice.participation]
+                return 0.44
+            return 0.2 if after_bye else 0.33
+        return _TAG_ALONE[from_game]
     if designation in (None, "ACTIVE", "NORMAL") and missed_last_game:
         if line_withdrawn:
             return CEILING

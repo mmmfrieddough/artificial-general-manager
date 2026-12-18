@@ -3579,7 +3579,8 @@ def build_server(
             )
             # A Thursday game's reports before its final one estimate practices
             # that were not held, and nothing measured what they say.
-            if not final and kickoff.astimezone(EASTERN).weekday() == 3:
+            thursday = kickoff.astimezone(EASTERN).weekday() == 3
+            if not final and thursday:
                 filing = None
             # Untagged and fresh from playing, he is in doubt only where his
             # club has declared him inactive or its final report designates him.
@@ -3623,7 +3624,7 @@ def build_server(
             # A Thursday game's first report comes the day after his last game,
             # the day ESPN tags that game's injuries, so once the final report
             # is in the day cannot say which a tag was.
-            if final and kickoff.astimezone(EASTERN).weekday() == 3:
+            if final and thursday:
                 tag = Tagged.UNKNOWN
             position = POSITIONS.get(player.default_position_id)
             practice = (
