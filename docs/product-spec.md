@@ -1220,9 +1220,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   facilities. The whole prompt carries no such guarantee: the pinned release
   assembles sections of its own naming the dated `memory/` path, and the
   suppression that exists is out of reach of the deployed configuration.
-  Initial memory search must be deliberate keyword-only retrieval without a
-  paid embedding dependency, which requires explicit configuration because the
-  default provider is `"openai"`. What this requirement excludes is ambient
+  There is no memory search: no memory plugin loads. What this requirement excludes is ambient
   automatic accretion — facilities that write unprompted and grow without
   bound. It is not a prohibition on a deliberately composed, expiring record
   such as the owner's approvals (§5.6), which sits at the workspace root rather

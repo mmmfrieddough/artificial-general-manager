@@ -95,19 +95,28 @@ def _state(
     missing: bool = False,
     prepended: str = "",
     cached: int = 0,
+    memory: str | None = None,
 ) -> Path:
-    """A workspace and the records one turn leaves behind it."""
+    """A workspace and the records one turn leaves behind it, with `memory` as
+    a `MEMORY.md` the runtime injected whole."""
     workspace = tmp_path / WORKSPACE
     workspace.mkdir()
     (workspace / "AGENTS.md").write_text(f"{contract}\n", encoding="utf-8")
     injected = contract if injected is None else injected
+    if memory is not None:
+        (workspace / "MEMORY.md").write_text(f"{memory}\n", encoding="utf-8")
 
     agent = tmp_path / "state" / "agents" / "main" / "agent"
     agent.mkdir(parents=True)
     heading = f"## {workspace / 'AGENTS.md'}\n"
     if prompt is None:
         prompt = trigger
-    system_prompt = f"{PLATFORM}{heading}{injected}\n## Silent Replies\n"
+    injected_memory = (
+        "" if memory is None else f"## {workspace / 'MEMORY.md'}\n{memory}\n"
+    )
+    system_prompt = (
+        f"{PLATFORM}{heading}{injected}\n{injected_memory}## Silent Replies\n"
+    )
     appended = f"\n\n---\n\n{reference}\n\n---" if reference else ""
 
     report: dict[str, Any] = {
@@ -132,6 +141,20 @@ def _state(
                 "truncated": truncated,
             }
         ]
+        + (
+            []
+            if memory is None
+            else [
+                {
+                    "name": "MEMORY.md",
+                    "path": str(workspace / "MEMORY.md"),
+                    "missing": False,
+                    "rawChars": len(memory),
+                    "injectedChars": len(memory),
+                    "truncated": False,
+                }
+            ]
+        )
         if injected_files
         else [],
         "skills": {"promptChars": 0, "entries": []},
@@ -327,6 +350,15 @@ def test_a_file_the_deployment_installs_and_the_runtime_missed_fails(
     assert result.returncode == 1
     assert "FAIL every bootstrap file the deployment installs" in result.stdout
     assert "AGENTS.md: installed, and not where the runtime read" in result.stdout
+
+
+def test_a_memory_file_the_runtime_injected_passes(tmp_path: Path) -> None:
+    state = _state(tmp_path, memory="- An observation.")
+
+    result = _emit(state, tmp_path / "artifact.md")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS every memory file the agent keeps" in result.stdout
 
 
 def test_a_memory_file_the_runtime_left_out_fails(tmp_path: Path) -> None:

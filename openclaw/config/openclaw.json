@@ -198,11 +198,6 @@
       }
     }
   },
-  "memory": {
-    "search": {
-      "provider": "none"
-    }
-  },
   "session": {
     "maintenance": {
       "mode": "enforce",

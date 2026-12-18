@@ -456,10 +456,6 @@ edits whose damage is silent, and the first two announce themselves on the
 first request by removing every fantasy operation the agent has, so they live
 here as prose instead. Its README carries the rules.
 
-`memory_search` and `memory_get` belong to the memory plugin, which does not
-load, so neither exists here. The memory layer the agent actually writes is
-`read` and `edit` over its own files, which are allowlisted above.
-
 `plugins.allow` is a positive allowlist and names two things. `openai` is the
 provider plugin the route needs. `agm-context` is this repository's own, which
 puts the mechanics core and the strategy at the head of the system prompt,
@@ -467,19 +463,18 @@ carries the scheduling tool and the wake, and is the only plugin here that a `pl
 plugin loads because its channel is enabled, so it does not appear there and is
 not optional.
 
-`plugins.slots.memory` is `none`, so no memory plugin loads. The release's own
-puts `USER.md` and `MEMORY.md` in the prompt only while it trusts the last
-write to each, and it distrusts any write made after a tool result from an MCP
-server, which is every lookup this agent makes, or in a turn the owner did not
-start. The agent records what it learns exactly that way, so the plugin kept
-both files out of the prompt. With no
-memory plugin the release injects both whatever their record says. The deploy
-asserts that they arrived (`infra/assembled-context/README.md`).
-
 Widening that list is a reviewed capability change rather than a configuration
 edit, and admitting this one was recorded as a decision.
 `openclaw/plugin/README.md` carries what it contributes and the two ways it
 stops working quietly.
+
+`plugins.slots.memory` is `none`, so no memory plugin loads, and with it go
+`memory_search`, `memory_get`, and the release's trust gate on `USER.md` and
+`MEMORY.md`, which withholds them after the writes this agent makes. The
+release then injects both whatever their record says, and the deploy asserts
+that they arrived (`infra/assembled-context/README.md`). The memory layer the
+agent writes is `read` and `edit` over its own files, which are allowlisted
+above.
 
 `tools.deny` is mostly there for the edit that widens the profile or the plugin
 allowlist without meaning to widen these, since the `minimal` profile admits far
