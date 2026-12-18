@@ -823,13 +823,14 @@ def _review_end(record: Transaction, joined: str) -> str:
 
 
 def _trade(items: Iterable[TransactionItem], names: Names) -> str:
-    return ", ".join(
-        f"{_player(names, item.player_id)} dropped by {_team(names, item.from_team_id)}"
-        if item.action == DROPPED
-        else f"{_player(names, item.player_id)} from {_team(names, item.from_team_id)}"
-        f" to {_team(names, item.to_team_id)}"
-        for item in items
-    )
+    return ", ".join(_trade_leg(item, names) for item in items)
+
+
+def _trade_leg(item: TransactionItem, names: Names) -> str:
+    player, source = _player(names, item.player_id), _team(names, item.from_team_id)
+    if item.action == DROPPED:
+        return f"{player} dropped by {source}"
+    return f"{player} from {source} to {_team(names, item.to_team_id)}"
 
 
 def _designation(reading: str | None) -> str:

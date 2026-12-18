@@ -1,6 +1,7 @@
 """What a trade action puts on the wire, and what it would move to send it."""
 
 import json
+from collections.abc import Sequence
 
 import httpx
 import pytest
@@ -137,7 +138,7 @@ async def plan(
     *,
     sends: list[int],
     receives: list[int],
-    drops: list[int] | None = None,
+    drops: Sequence[int] = (),
 ) -> tuple[TradeItem, ...]:
     http = build_client(handler, clock=FakeClock())
     try:
@@ -149,7 +150,7 @@ async def plan(
             counterparty_team_id=OTHER_TEAM_ID,
             sends=sends,
             receives=receives,
-            drops=drops or (),
+            drops=drops,
         )
     finally:
         await http.aclose()
@@ -228,8 +229,8 @@ async def test_a_drop_leaves_the_proposer_s_own_roster_from_the_slot_he_holds() 
         from_team_id=TEAM_ID,
         to_team_id=-1,
         from_lineup_slot_id=BENCH,
-        action="DROP",
     )
+    assert items[-1].action == "DROP"
 
 
 async def test_a_drop_of_a_player_the_proposer_does_not_hold_is_refused() -> None:

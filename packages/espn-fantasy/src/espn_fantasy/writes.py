@@ -395,35 +395,39 @@ class TradeItem:
     player_id: int
     from_team_id: int
     to_team_id: int
-    """`OFF_ROSTERS` for a drop."""
+    """`OFF_ROSTERS` for a player his own side lets go, a drop that executes
+    with the trade and only then."""
 
     from_lineup_slot_id: int
     """The slot he holds on the roster he leaves, read for this submission."""
 
-    action: str = TRADE_ITEM
-    """`TRADE_ITEM`, or `DROPPED` for a player his own side lets go. A drop
-    executes with the trade and only then."""
+    @property
+    def action(self) -> str:
+        return DROPPED if self.to_team_id == OFF_ROSTERS else TRADE_ITEM
 
 
-def _held(roster: Roster) -> dict[int, int]:
-    return {entry.player.player_id: entry.lineup_slot_id for entry in roster.entries}
+def _named_once(players: Sequence[int]) -> None:
+    twice = sorted({player_id for player_id in players if players.count(player_id) > 1})
+    if twice:
+        raise ValueError(f"named twice: {twice}")
 
 
-def _drop_items(
-    team_id: int, held: Mapping[int, int], drops: Sequence[int]
+def _leaving(
+    owner: int, receiver: int, roster: Roster, players: Sequence[int]
 ) -> list[TradeItem]:
+    """Each player leaving `owner` for `receiver`, from the slot he holds."""
+    held = {entry.player.player_id: entry.lineup_slot_id for entry in roster.entries}
     items = []
-    for player_id in drops:
+    for player_id in players:
         slot = held.get(player_id)
         if slot is None:
-            raise ValueError(f"team {team_id} is not holding player {player_id}")
+            raise ValueError(f"team {owner} is not holding player {player_id}")
         items.append(
             TradeItem(
                 player_id=player_id,
-                from_team_id=team_id,
-                to_team_id=OFF_ROSTERS,
+                from_team_id=owner,
+                to_team_id=receiver,
                 from_lineup_slot_id=slot,
-                action=DROPPED,
             )
         )
     return items
@@ -454,37 +458,25 @@ async def plan_trade(
     """
     if team_id == counterparty_team_id:
         raise ValueError("a trade needs two teams")
-    named = [*sends, *receives, *drops]
     if not sends and not receives:
         raise ValueError("a trade moves at least one player")
-    twice = sorted({player_id for player_id in named if named.count(player_id) > 1})
-    if twice:
-        raise ValueError(f"named twice: {twice}")
-    rosters = await read_rosters(
-        http, season=season, league_id=league_id, max_age=BEFORE_WRITE_MAX_AGE
-    )
-    held = {roster.team_id: _held(roster) for roster in rosters}
+    _named_once([*sends, *receives, *drops])
+    rosters = {
+        roster.team_id: roster
+        for roster in await read_rosters(
+            http, season=season, league_id=league_id, max_age=BEFORE_WRITE_MAX_AGE
+        )
+    }
     items: list[TradeItem] = []
     for owner, receiver, players in (
         (team_id, counterparty_team_id, sends),
         (counterparty_team_id, team_id, receives),
+        (team_id, OFF_ROSTERS, drops),
     ):
-        roster = held.get(owner)
+        roster = rosters.get(owner)
         if roster is None:
             raise ValueError(f"no team {owner} in this league")
-        for player_id in players:
-            slot = roster.get(player_id)
-            if slot is None:
-                raise ValueError(f"team {owner} is not holding player {player_id}")
-            items.append(
-                TradeItem(
-                    player_id=player_id,
-                    from_team_id=owner,
-                    to_team_id=receiver,
-                    from_lineup_slot_id=slot,
-                )
-            )
-    items.extend(_drop_items(team_id, held[team_id], drops))
+        items.extend(_leaving(owner, receiver, roster, players))
     return tuple(items)
 
 
@@ -501,9 +493,7 @@ async def plan_drops(
     Each has to name the slot its player is leaving, so the roster is read
     fresh here.
     """
-    twice = sorted({player_id for player_id in drops if drops.count(player_id) > 1})
-    if twice:
-        raise ValueError(f"named twice: {twice}")
+    _named_once(drops)
     roster = await read_roster(
         http,
         season=season,
@@ -511,7 +501,7 @@ async def plan_drops(
         team_id=team_id,
         max_age=BEFORE_WRITE_MAX_AGE,
     )
-    return tuple(_drop_items(team_id, _held(roster), drops))
+    return tuple(_leaving(team_id, OFF_ROSTERS, roster, drops))
 
 
 def _filed(operation: str, payload: object) -> str | None:
