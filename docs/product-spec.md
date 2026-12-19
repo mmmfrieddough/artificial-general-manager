@@ -1265,6 +1265,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - If a deterministic component reads a value, it is
   installation configuration or state rather than memory. The product must not
   add deterministic enforcement of memory contents.
+- Memory holds only what the owner means to last beyond the
+  conversation. A request about what to do now, or to stop doing for now, is
+  followed and not stored; the agent asks when it cannot tell.
 - Layer selection is the agent's responsibility. The owner
   states information conversationally; the agent routes it by mood, states
   where it stored the item when the classification is not obvious, and asks
