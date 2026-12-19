@@ -9,7 +9,7 @@
     "selftest": "node src/run.js --selftest --lm --drive-others"
   },
   "dependencies": {
-    "ws": "^8.23.1"
+    "ws": "^8.23.2"
   },
   "optionalDependencies": {
     "playwright": "^1.65.2"
