@@ -9,7 +9,7 @@ deploy = ["ansible-core>=2.22.1", "requests>=2.32", "python-dateutil>=4.0.0"]
 dev = [
     "pytest>=9.2.0",
     "anyio>=4.16.0",
-    "ruff>=0.17.6",
+    "ruff>=0.17.7",
     "mypy>=2.4.1",
     "zizmor>=1.33.1",
     "pre-commit>=4.7.0",
