@@ -12,6 +12,6 @@
     "ws": "^8.23.2"
   },
   "optionalDependencies": {
-    "playwright": "^1.65.2"
+    "playwright": "^1.66.0"
   }
 }
