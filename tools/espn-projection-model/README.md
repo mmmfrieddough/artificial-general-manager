@@ -253,3 +253,28 @@ floor counters to be 0 there and skipped stat 37, but ESPN serves floors of -1
 and the polynomial, so here the floor counters' row reads 100.0 in 2020 and
 2024 where the analysis's reads 99.9, and stat 37's within-1e-6 row reads 25.9
 in 2020 where it reads 25.8.
+
+## games.py
+
+Reproduce [the within-game error study](../../docs/research/nfl-game-errors.md)
+from this directory with Python 3.12 or later and curl. Keep the season files
+outside the checkout. The two inputs per year are the season file above and
+the regular-season rows of nflverse's compressed play by play.
+
+```bash
+data=$(mktemp -d)
+for year in {2018..2025}; do
+    python3 fetch.py "$year" "$data/$year.json.gz"
+    curl -fLsS "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_$year.csv.gz" -o "$data/pbp-$year.csv.gz"
+done
+python3 games.py "$data"
+```
+
+Each four-season block lists the player sample, the games dropped from club
+totals, and the correlations for pairs with at least 200 observations. The
+range drops whole weeks to estimate sampling error. The indented rows split
+a correlation by scoring term and give the spread of the two point errors
+added or subtracted, alongside their spread under independence. Club rows give
+the mean, standard deviation, 10th, 50th, and 90th percentiles, and correlation
+across the game. The final rows compare projected totals, the allocation of
+targets (58) and carries (23), and negative receiving touchdowns.
