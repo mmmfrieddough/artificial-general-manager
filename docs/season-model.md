@@ -150,13 +150,18 @@ yet, so a statement here says what the model is to do, not what it does now.
   because they share a box score rather than through a table of pairs, and the
   stat lines it produces are what moving projections and games in progress
   need.
-- The center stays ESPN's: each team total averages the sum of its players'
-  projected stats and each share averages the player's projected share, so
-  every player's expected stats are ESPN's (ADR 0011, as amended by ADR 0106).
-  The rest of the draw, its spread, its lopsided shape, and how players move
-  together, is learned from past seasons' projections and results. A factor
-  earns its place by improving accuracy on held-out seasons, judged on whole
-  distributions and on team totals and matchups, where correlation shows.
+- Each run gets one outcome per NFL game. A batch can contain different
+  inputs for different runs. Repeating one game's inputs across runs gives
+  its standalone forecast.
+- ESPN's projected stats are inputs to the game model. It can repair
+  incompatible inputs and learn departures from those projections where
+  they improve predictions of recorded stats on held-out seasons. Check
+  distributions, including how teammates and opponents move together, and
+  enforce the accounting identities on every outcome. Fantasy scoring follows
+  the draw and never changes its results. This latitude applies only to game
+  model experiments. Adopting a calibrated forecast in the installed model
+  would require amending the projection rule when that change ships. See
+  the [first experiment](research/nfl-game-draw.md).
 - The baseline to beat is each player drawn on his own around ESPN's
   projection, linked to the others in his game by measured correlations.
 
@@ -234,15 +239,11 @@ correlation and spread work first.
 
 ## During games
 
-Results stay accurate while games are being played, predicted from the state of
-each game so far. Both the method and the form of its output are open, and
-worth experimenting with. The output is probably underlying stats such as
-targets and carries rather than a points total, since more sophisticated
-estimates of how ESPN will move a player's later weeks could use those too, and
-it may also carry something about variance. That week's matchup and that
-estimate both draw on it. One player's remaining score is lopsided, usually
-under his projection and occasionally far over, so a normal curve misjudges a
-matchup late in the week (`docs/research/espn-projection-accuracy.md`).
+Keep the stats already recorded and draw the remaining stats jointly. Condition
+on the current possession, field position, clock, score, down, distance,
+timeouts, and what the game so far tells us about who is playing and how they
+are used. Check forecasts at successive points in a game as well as at kickoff.
+The matchup and the estimates of later projection changes use the same outcome.
 
 ## History
 

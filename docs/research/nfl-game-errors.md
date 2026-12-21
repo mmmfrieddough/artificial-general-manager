@@ -106,4 +106,21 @@ Even the restricted sample shows more variation than independent assignment allo
 
 For instance, in 2025 week 1 Atlanta's passers projected for 0.804553512 and 0.007959689 interceptions. Tampa Bay projected for exactly their sum, 0.812513201. Atlanta's players projected for 0.504910411 lost fumbles against 0.579605780 recoveries for Tampa Bay. A recovery can include a play outside the listed offense, so the gap alone does not establish an ESPN error. It rules out equating those two particular totals on every draw while preserving both means.
 
+## 5. Conflicting predictors
+
+**Derived, December 21, 2026.** In 14 of the 16 negative cases the sum of projected passing TDs minus all the other projected receiving TDs reproduces the negative value within 0.000001. That leaves no positive rate to recover by subtraction. It does not reveal the denominator, the intended share, or the order in which ESPN constructed the line.
+
+On all projected defenses, multiply each points-allowed band by its lowest possible score (0, 1, 7, 14, 18, 22, 28, 35, 46) and add. That lower bound exceeded the projected points allowed (120) by more than 0.01 on 75 of 2,080 early lines and 306 of 2,142 later lines. Interpreting the bands as probabilities and preserving both forecasts is impossible there.
+
+**Derived.** Rank the club-games from §3 within each period by absolute disagreement between projected individual fumbles lost and projected opposing recoveries. Predict recorded individual fumbles lost. Root mean squared errors are in fumbles.
+
+| Period and sample | Club-games | Individual sum | Opposing defense | Equal average |
+|---|---:|---:|---:|---:|
+| Early, all | 2,072 | 0.7104 | 0.7099 | 0.7081 |
+| Early, largest tenth | 207 | 0.6921 | 0.7106 | 0.6923 |
+| Later, all | 2,128 | 0.6978 | 0.7019 | 0.6981 |
+| Later, largest tenth | 213 | 0.7351 | 0.7374 | 0.7287 |
+
+The average's small advantage in the later tail did not repeat in the early tail. The two sources can also count different events. These results do not establish one preferred blend.
+
 **Untested.** These results cover the stored PPR template. The drive count has not been reconciled to ESPN's internal drive table. There is no test here of a simulated lineup, matchup calibration, other scoring systems, or how to reconcile incompatible projections.

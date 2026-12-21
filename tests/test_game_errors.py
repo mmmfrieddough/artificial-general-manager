@@ -89,3 +89,137 @@ def test_allocation_uses_actual_volume_including_unprojected_carries(
     assert summary["unlisted"] == 3
     assert summary["squared"] == 1 + 4 + 9
     assert summary["binomial"] == 3
+
+
+@pytest.fixture
+def replay(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    monkeypatch.syspath_prepend(
+        Path(__file__).parents[1] / "tools" / "espn-projection-model"
+    )
+    with patch.dict(sys.modules):
+        return importlib.import_module("replay")
+
+
+def test_repair_requires_unique_player_and_team_and_keeps_raw_line(
+    replay: ModuleType,
+) -> None:
+    team = {1: Counter({1: 3, 3: 40, 4: 1})}
+    line = Counter({58: 4, 53: 3, 42: 40, 43: 1})
+    assert replay.recover({1: team}, {2: line}) == {2: 1}
+    assert replay.recover({1: team, 3: team}, {2: line}) == {}
+    assert replay.recover({1: team}, {2: line, 3: line}) == {}
+    assert replay.recover({1: team}, {2: Counter({**line, 43: 0})}) == {}
+    raw = {**team, 2: Counter({43: -0.2}), 3: Counter({43: 0.8}), 4: Counter({43: 0.4})}
+    fixed = replay.reconcile(raw)
+    assert raw[2][43] == -0.2
+    assert [fixed[p][43] for p in (2, 3, 4)] == pytest.approx([0, 2 / 3, 1 / 3])
+
+
+def test_joint_draw_tracks_possession_and_preserves_both_sides(
+    replay: ModuleType,
+) -> None:
+    def play(team: str, drive: str, **values: str) -> dict[str, str]:
+        return {
+            **dict.fromkeys(replay.FIELDS, ""),
+            "qtr": "4",
+            "away_team": "A",
+            "posteam": team,
+            "fixed_drive": drive,
+            **values,
+        }
+
+    rows = [
+        play("H", "1", pass_attempt="1", interception="1"),
+        play(
+            "A",
+            "2",
+            game_seconds_remaining="15",
+            down="4",
+            ydstogo="2",
+            yardline_100="8",
+            score_differential="-7",
+            posteam_timeouts_remaining="0",
+            defteam_timeouts_remaining="2",
+            pass_attempt="1",
+            complete_pass="1",
+            passing_yards="8",
+            pass_touchdown="1",
+        ),
+        play("A", "2", extra_point_result="good"),
+        play("H", "3", sack="1", fumble_lost="1", fumbled_1_team="H"),
+        play("A", "4", field_goal_result="missed", kick_distance="50"),
+        play(
+            "A",
+            "4",
+            rush_attempt="1",
+            rushing_yards="2",
+            rush_touchdown="1",
+            two_point_attempt="1",
+        ),
+        play("H", "5", qtr="5", pass_attempt="1"),
+    ]
+
+    def club(offset: int) -> dict[int, Counter[int]]:
+        return {
+            offset: Counter({0: 15, 4: 1}),
+            offset + 1: Counter({58: 5, 53: 4, 43: 0.5}),
+            offset + 2: Counter({58: 3, 53: 2, 43: 0.5}),
+            offset + 3: Counter({99: 5}),
+            -16000 - offset: Counter({99: 2}),
+            offset + 4: Counter({84: 2}),
+        }
+
+    kickoff, live = replay.situations("game", (club(10), club(20)), rows)
+    library = replay.Library()
+    library.add(*kickoff)
+    library.add(*live)
+    pre = replay.Forecast(library, kickoff[0])
+    now = replay.Forecast(library, live[0])
+    assert live[0].state == replay.State(15, -7, 8, 4, 2, 0, 2)
+    requests = [(4, pre), (4, now), (8, now), (9, pre)]
+    strength = {23: 12, 58: 55}
+    draws = list(replay.draw_batch(requests, seed=7, concentration=strength))
+    assert draws == list(
+        reversed(
+            list(replay.draw_batch(reversed(requests), seed=7, concentration=strength))
+        )
+    )
+    assert draws == [f.draw(i, seed=7, concentration=strength) for i, f in requests]
+    home, away = draws[0].lines
+    assert home[10][20] == away[-16020][95] == 1
+    assert draws[0].drives == (2, 2)
+    assert draws[1].drives == (1, 1)
+    away, home = draws[1].lines
+    assert home[10][20] == away[-16020][95] == 0
+    assert home[10][64] == away[-16020][99] == home[10][72] == away[-16020][96] == 1
+    assert not away[23]
+    assert away[24][86] == away[24][85] == away[24][76] == 1
+    assert away[24][83] == 0
+    for outcome in draws:
+        team = next(lines for lines in outcome.lines if 20 in lines)
+        receiver = next(line for line in team.values() if line[53])
+        assert team[20][4] == receiver[43] == receiver[58] == receiver[53] == 1
+        assert team[20][3] == receiver[42] == 8
+        assert replay.totals(team)[25] == 0
+    assert replay.distribution(live[1]) == (1, 0, 1, 1, 1)
+
+
+def test_neighbors_count_each_game_once_and_handle_zero_time(
+    replay: ModuleType,
+) -> None:
+    library = replay.Library()
+
+    def game(key: str, seconds: int) -> object:
+        return replay.Game(key, ({}, {}), replay.State(seconds, -6, 3, 1, 3, 0, 1))
+
+    for key, seconds in (("A", 55), ("B", 30), ("A", 15), ("C", 61)):
+        library.add(game(key, seconds), seconds)
+    assert library.neighbors(game("test", 15)) == [15, 30]
+    assert replay.Forecast(library, game("test", 0)).draw(0).lines == ({}, {})
+    assert replay.crps([0, 2], 1) == 0.5
+
+
+def test_individual_sacks_cannot_replace_the_team_defense(replay: ModuleType) -> None:
+    lines = {1: Counter({0: 30, 23: 20, 58: 28, 84: 2, 99: 1})}
+    assert not replay.usable(lines)
+    assert replay.usable({**lines, -16001: Counter({99: 2})})

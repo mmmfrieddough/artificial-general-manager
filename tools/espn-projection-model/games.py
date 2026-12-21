@@ -18,12 +18,17 @@ POSITIONS = {QB: "QB", RB: "RB", WR: "WR", TE: "TE", K: "K", DST: "D/ST"}
 ROLES = {QB: 16, RB: 40, WR: 40, TE: 16, K: 16, DST: 16}
 
 
-def drives(path, season):
-    """Count each nflverse fixed drive once, for its first named possession."""
+def nflverse_clubs(season):
     clubs = {}
     for club, name in season.abbrev.items():
         name = name.upper()
         clubs[{"WSH": "WAS", "LAR": "LA", "OAK": "LV"}.get(name, name)] = club
+    return clubs
+
+
+def drives(path, season):
+    """Count each nflverse fixed drive once, for its first named possession."""
+    clubs = nflverse_clubs(season)
     counts = Counter()
     seen = set()
     with gzip.open(path, "rt", newline="") as file:
@@ -63,7 +68,7 @@ class Player:
         return math.sqrt(max(self.projection, 5))
 
     def parts(self):
-        """PPR points on the second leg of a pair. Keep any remainder."""
+        """Split the PPR projection error by scoring term."""
         delta = self.actual.copy()
         delta.subtract(self.projected)
         if self.position == WR:
@@ -121,6 +126,7 @@ def interval(weeks):
 
 
 def contributions(sample):
+    """Use the full errors' standard deviations so the parts sum to Pearson's r."""
     x = [a.error / a.scale for a, b in sample]
     y = [b.error / b.scale for a, b in sample]
     denom = stats.stdev(x) * stats.stdev(y)
@@ -164,6 +170,7 @@ def balance(team, defense):
         "INT": team[20] - defense[95],
         "sacks": team[64] - defense[99],
         "lost": team[72] - defense[96],
+        # ESPN projects a loss of 6.5 yards per sack.
         "yards allowed": team[3] + team[24] - 6.5 * team[64] - defense[127],
     }
 
@@ -195,6 +202,9 @@ class Study:
         self.touches = defaultdict(Counter)
         self.negatives = []
         self.appeared = 0
+        self.fumbles = []
+        self.tiers = Counter()
+        self.negative_residuals = 0
 
     def season(self, season, counts):
         year = season.year
@@ -218,6 +228,13 @@ class Study:
             line = Counter(raw)
             if pos == DST:
                 defense[club, week] = line
+                minimum = sum(
+                    line[k] * floor
+                    for k, floor in zip(PA_PTS, (0, 1, 7, 14, 18, 22, 28, 35, 46))
+                )
+                self.tiers["lines"] += 1
+                if minimum > line[120] + 0.01:
+                    self.tiers["infeasible"] += 1
             else:
                 projected[club, week][pid] = line
                 if line[43] < 0:
@@ -228,13 +245,17 @@ class Study:
                     Player(pid, pos, team, points, score - points, line, played)
                 )
 
+        for lines in projected.values():
+            if abs(sum(line[4] - line[43] for line in lines.values())) < 1e-6:
+                self.negative_residuals += sum(line[43] < 0 for line in lines.values())
+
         for week, pool in pools.items():
             opponents = {p.club: season.game[p.club, week][0] for p in pool}
             self.appeared += len(pool)
             for key, pair in pairs(pool, opponents):
                 self.samples[key][year, week].append(pair)
 
-            # Remove the top-16 selection on both sides. One passer per club.
+            # Check how sensitive the QB and D/ST correlation is to the weekly cut.
             defenses = {p.club: p for p in pool if p.position == DST}
             passers = {}
             for p in pool:
@@ -256,6 +277,7 @@ class Study:
             result = totals(played)
             if not result[0] or not counts[key]:
                 raise ValueError((year, week, team, "missing results"))
+            self.fumbles.append((expected[72], defense[facing, week][96], result[72]))
             for name, gap in balance(expected, defense[facing, week]).items():
                 self.gaps[name].append(gap)
             for stat in (58, 23):
@@ -370,6 +392,22 @@ class Study:
         for k, c in self.touches.items():
             print(k, c, "ratio", c["squared"] / c["binomial"])
         print("negative receiving TDs", len(self.negatives), self.negatives)
+        print("reproduced by subtraction", self.negative_residuals)
+        print("points allowed below bracket minimum", self.tiers)
+        ordered = sorted(self.fumbles, key=lambda row: -abs(row[0] - row[1]))
+        for fraction in (1, 0.25, 0.1):
+            group = ordered[: round(len(ordered) * fraction)]
+            errors = [
+                math.sqrt(
+                    stats.mean((w * a + (1 - w) * b - y) ** 2 for a, b, y in group)
+                )
+                for w in (1, 0, 0.5)
+            ]
+            print(
+                "fumbles lost, n and RMSE from losses, recoveries, average",
+                len(group),
+                *errors,
+            )
 
 
 def main():
