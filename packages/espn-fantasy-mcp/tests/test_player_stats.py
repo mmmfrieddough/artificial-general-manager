@@ -1,11 +1,13 @@
 """Weekly projections and box scores, including stat lines that score no points."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 from espn_fantasy.game_summaries import GameSummary
+from fantasy_engine.coming_projections import Coming
+from fantasy_engine.projection_update import Pending
 from synthetic import (
     CHICAGO,
     DETROIT,
@@ -17,11 +19,19 @@ from synthetic import (
     install,
 )
 from test_player_tools import (
+    AFTER_THE_GAME,
     DETROIT_DEFENCE,
     GIBBS,
+    LANDED,
+    LAST_READ,
+    TO_COME,
     call,
     entry,
+    expecting,
+    in_ppr,
     player_filter,
+    projections,
+    read_at,
     recorded,
     refusal,
     serving,
@@ -153,3 +163,94 @@ def test_game_state_and_team_workload_follow_the_club_he_played_for(
     assert row["state"] == ("final" if final else "live")
     assert (row["ended_at"] is not None) == final
     assert row["club_actual"] == {"carries": 25, "targets": 7}
+
+
+@pytest.mark.parametrize(
+    "pending", [TO_COME, Pending(False, True, False, False), LANDED, None]
+)
+def test_the_predicted_stats_are_the_line_behind_the_postgame_points(
+    monkeypatch: pytest.MonkeyPatch, pending: Pending | None
+) -> None:
+    read_at(LAST_READ)
+    expecting(
+        monkeypatch,
+        Coming(
+            GAME_WEEK,
+            {(GIBBS, 6): {53: 7.5, 42: 90, 58: 9}},
+            {DETROIT: pending, KANSAS_CITY: LANDED},
+            as_of=LAST_READ.timestamp(),
+        ),
+    )
+    handler = in_ppr(
+        serving(
+            entry(
+                GIBBS,
+                "Gibbs",
+                {**week_projection(6, 10.0), "stats": {"53": 5, "42": 50, "58": 6}},
+            )
+        )
+    )
+    result = call(
+        handler,
+        TOOL,
+        {
+            "player_ids": [GIBBS],
+            "weeks": [6],
+            "stats": ["targets", "receptions", "receiving yards", "carries"],
+        },
+        now=AFTER_THE_GAME,
+    )
+    row = result["players"][0]["weeks"]["6"]
+    assert row["projected"] == {
+        "targets": 6,
+        "receptions": 5,
+        "Receiving Yards": 50,
+        "carries": 0,
+    }
+    points = projections(handler, weeks=[6], players=[GIBBS])[GIBBS]["estimated"]
+    if pending is None:
+        assert row["predicted"] is None and points == {}
+        assert row["freshness"] == "unknown"
+    elif pending.to_come:
+        assert datetime.fromisoformat(result["prediction_as_of"]) == LAST_READ
+        assert row["freshness"] == "stale"
+        assert row["predicted"] == {
+            "targets": 9,
+            "receptions": 7.5,
+            "Receiving Yards": 90,
+            "carries": 0,
+        }
+        assert points["6"] == 16.5
+    else:
+        assert row["freshness"] == "fresh"
+        assert row["predicted"] is None and points["6"] == 10
+
+
+def test_a_prediction_needs_both_a_published_line_and_a_model_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read_at(LAST_READ)
+    expecting(
+        monkeypatch,
+        Coming(
+            GAME_WEEK, {(GIBBS, 6): {23: 20}}, {DETROIT: TO_COME, KANSAS_CITY: TO_COME}
+        ),
+    )
+    result = call(
+        serving(
+            entry(
+                GIBBS,
+                "Gibbs",
+                {**week_projection(6, 0.0), "stats": {}},
+                week_projection(7, 10.0),
+            )
+        ),
+        TOOL,
+        {"player_ids": [GIBBS], "weeks": [6, 7]},
+        now=AFTER_THE_GAME,
+    )
+    rows = result["players"][0]["weeks"]
+    assert rows["6"]["projected"] is None
+    assert rows["7"]["projected"] is not None
+    assert rows["6"]["predicted"] is None
+    assert rows["7"]["predicted"] is None

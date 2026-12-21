@@ -466,7 +466,9 @@ Applicable only where the configured review mode is a league vote.
   field needed to distinguish missing, zero, current, and latest-cached values.
 - On demand, read the stats behind ESPN's weekly projections and results,
   including revisions to a projected stat that leave fantasy points unchanged.
-  Distinguish observed changes from possible explanations for them.
+  While a postgame update is pending, show the predicted stat line behind
+  the estimate alongside ESPN's published line. Distinguish what changed,
+  what is predicted to change, and what might explain either.
 - Read how and when a player's projections and injury status changed this
   season, from the record every installation keeps of ESPN's changes, since
   ESPN keeps only the latest (ADR 0114). Each change is dated by the poll that

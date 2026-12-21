@@ -446,6 +446,8 @@ class WeekStats:
     state: Literal["live", "final", "upcoming", "bye", "unknown"]
     ended_at: datetime | None
     projected: Mapping[str, float] | None
+    predicted: Mapping[str, float] | None
+    live_opponent: str | None
     actual: Mapping[str, float] | None
     club_actual: Mapping[str, float] | None
     freshness: Freshness
@@ -459,6 +461,7 @@ class PlayerStats(NamedPlayer):
 @dataclass(frozen=True)
 class StatReport:
     age_seconds: float
+    prediction_as_of: datetime | None
     players: tuple[PlayerStats, ...]
 
 
@@ -1587,12 +1590,19 @@ def build_server(
             return None
 
     async def coming_for(
-        installation: Installation, names: _LeagueNames
+        installation: Installation,
+        names: _LeagueNames,
+        *,
+        weeks: Iterable[int] | None = None,
     ) -> Coming | None:
         """What ESPN can be expected to publish once it has taken in every game
         over, and nothing where the history or ESPN cannot say. A caller that
         arrives while they are being figured waits for that, and one that stops
         waiting leaves it to finish for the next."""
+        if weeks is not None:
+            played = played_week(names.nfl, clock())
+            if played is None or not any(week > played for week in weeks):
+                return None
         try:
             with closing(open_history(readonly=True)) as history:
                 read = history.read_between(source=TEMPLATE, season=installation.season)
@@ -1615,14 +1625,8 @@ def build_server(
     async def freshness_for(
         installation: Installation, names: _LeagueNames, *, weeks: Iterable[int]
     ) -> Callable[[int], FreshnessOf]:
-        """For each of `weeks`, `freshness_of` a projection for it, figuring the
-        coming projections only where one of them comes after the played
-        week."""
-        now = clock()
-        played = played_week(names.nfl, now)
-        needed = played is not None and any(week > played for week in weeks)
-        coming = await coming_for(installation, names) if needed else None
-        return freshness_of(projection_status(coming, names.nfl, now))
+        coming = await coming_for(installation, names, weeks=weeks)
+        return freshness_of(projection_status(coming, names.nfl, clock()))
 
     held_pools: dict[int, tuple[int, datetime, _SeasonPool]] = {}
 
@@ -3138,27 +3142,36 @@ def build_server(
             Sequence[Annotated[int, Field(ge=1, le=LAST_PROJECTED_WEEK)]],
             Field(min_length=1),
         ],
-        stats: StatSelection = "all",
+        stats: Annotated[
+            StatSelection,
+            Field(
+                description=(
+                    '"all" includes scoring categories and bonuses. Or list names such as'
+                    " carries, targets, receptions, rushing yards, receiving yards, passing"
+                    " touchdowns, rushing touchdowns, and receiving touchdowns. Count"
+                    " catches once with receptions even if stat 41 also appears."
+                )
+            ),
+        ] = "all",
         include_team: bool = False,
     ) -> StatReport:
-        """ESPN's weekly football stats for named players this season, both
-        pregame projections and game results. For fantasy points use
-        `espn_get_projections` and `espn_get_player`.
+        """Weekly player stats this season. `actual` gives the result so far.
+        `predicted` estimates ESPN's line after postgame updates still due at
+        the `prediction_as_of` poll. `projected`, ESPN's latest published line,
+        may already include those updates. A null line is unavailable. A
+        missing category on a published line is zero.
 
-        `stats` is "all" or a list of names, e.g. carries, targets, receptions,
-        rushing yards, receiving yards, passing touchdowns, rushing touchdowns,
-        and receiving touchdowns. "all" includes scoring categories and bonuses.
-        Count catches once with `receptions`, even if stat 41 also appears.
-        A missing category on a published line is zero. A null line means
-        no stats are available.
+        When ESPN has caught up, use `projected`. We give no prediction
+        while the player's club plays or when the update cannot be placed.
+        A `live_opponent` names a future opponent whose game is excluded
+        until it finishes. Mention that omission. For league points and
+        `freshness` see `espn_get_projections`. For published revisions use
+        `espn_get_projection_history` with stats.
 
-        During a live game, `actual` covers play so far. `ended_at` gives the
-        final whistle when known. `club` is the team he played for when ESPN
-        supplies it, otherwise his current team.
-        `include_team` adds that club's actual carries and targets across QBs,
-        RBs, WRs, and TEs for workload shares. `freshness` reads as in
-        `espn_get_projections`. For revisions use `espn_get_projection_history`
-        with stats.
+        `ended_at` gives the final whistle when known. `club` is the team he
+        played for when ESPN supplies it, otherwise his current team.
+        `include_team` adds the club's actual carries and targets across QBs,
+        RBs, WRs, and TEs for workload shares.
         """
         installation = read_installation()
         season = installation.season
@@ -3167,7 +3180,7 @@ def build_server(
         periods = sorted(set(weeks))
         names = await league_names(installation, holders=False)
         current = names.current_scoring_period
-        read, fresh = await asyncio.gather(
+        read, coming = await asyncio.gather(
             read_template_players(
                 espn,
                 season=season,
@@ -3186,7 +3199,7 @@ def build_server(
                 if include_team
                 else (),
             ),
-            freshness_for(installation, names, weeks=periods),
+            coming_for(installation, names, weeks=periods),
         )
         players = {player.player_id: player for player in read.players}
         unknown = [str(pid) for pid in ids if pid not in players]
@@ -3194,6 +3207,7 @@ def build_server(
             raise ValueError(f"ESPN knows no player {', '.join(unknown)}")
 
         now = clock()
+        status = projection_status(coming, names.nfl, now)
         games = {}
         for pid in ids:
             for week in periods:
@@ -3233,6 +3247,19 @@ def build_server(
             summary = summaries.get(game.game_id) if game else None
             actual = player.weekly_result(season=season, scoring_period=week)
             projected = player.pregame_projection(season=season, scoring_period=week)
+            update = status(week, team)
+            published = None if fixture.kind == "bye" else line(projected)
+            predicted = None
+            opponent = None
+            if published is not None:
+                if update.source == "predicted" and coming is not None:
+                    stats = coming.lines.get((player.player_id, week))
+                    if stats:
+                        predicted = figures(stats, categories)
+                if update.live_opponent is not None and (
+                    update.source == "espn" or predicted is not None
+                ):
+                    opponent = _abbrev(names, update.live_opponent)
             totals = None
             if include_team and game:
                 lines = box_score(clubs[week].get(team, ()), season=season, game=game)
@@ -3258,14 +3285,19 @@ def build_server(
                 ended_at=_polled(summary.ended_at)
                 if summary and summary.ended_at
                 else None,
-                projected=None if fixture.kind == "bye" else line(projected),
+                projected=published,
+                predicted=predicted,
+                live_opponent=opponent,
                 actual=line(actual),
                 club_actual=totals,
-                freshness=fresh(week)(team),
+                freshness=update.freshness,
             )
 
         result = StatReport(
             age_seconds=read.age_seconds,
+            prediction_as_of=_polled(coming.as_of)
+            if coming is not None and coming.as_of is not None
+            else None,
             players=tuple(
                 PlayerStats(
                     **vars(_named_player(players[pid], names)),

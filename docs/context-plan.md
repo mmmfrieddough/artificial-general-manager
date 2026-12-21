@@ -231,7 +231,9 @@ rejected.
 The projection history every installation records under ADR 0114 is outside
 this rejection: it enters no prompt unasked, and the agent reads it to say how
 and when ESPN changed a projection, including which stats moved and how the
-played game might explain them, never to alter the current forecast.
+played game might explain them, never to alter the current forecast. The
+same comparison can include the predicted effect of a pending update,
+identified separately from the recorded changes.
 
 ### 5.4 Injury and availability overreach
 
