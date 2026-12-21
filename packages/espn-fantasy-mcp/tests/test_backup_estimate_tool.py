@@ -1020,7 +1020,9 @@ def test_a_quarterback_promoted_last_week_moves_with_how_his_game_went() -> None
         ),
     ]
 
-    out = estimate(answering(players, scoring_items=PASSING), PASSER)
+    out = estimate(
+        answering(players, scoring_items=PASSING), PASSER, promotion_stats="all"
+    )
 
     expected = later_figure(
         projected=promoted,
@@ -1029,6 +1031,7 @@ def test_a_quarterback_promoted_last_week_moves_with_how_his_game_went() -> None
     )
     low, high = LATER_WEEK[Position.QB]
     assert out["basis"] == "already promoted"
+    assert out["line"] is None
     assert (out["estimate"], out["low"], out["high"]) == pytest.approx(
         (expected, expected + low, expected + high)
     )
@@ -1081,3 +1084,110 @@ def test_a_returner_unprojected_last_week_keeps_this_weeks_returns() -> None:
     assert isinstance(found, dict) and found[101] == pytest.approx(0.03)
     rules = {**PPR_RULES, 101: ScoringRule(points=6.0)}
     assert out["estimate"] == pytest.approx(score(found, rules, position_ids=(2, 2)))
+
+
+@pytest.mark.usefixtures("configured")
+def test_show_the_rebuilt_work_and_the_ordinary_line() -> None:
+    out = estimate(
+        answering(club(), scoring_items=PPR),
+        promotion_stats=["carries", "targets", "receptions"],
+    )
+    shown = out["line"]
+    assert shown["points"] == pytest.approx(rebuilt())
+    assert out["ordinary"] == FIGURES_NOW[BACKUP]
+    assert out["change"] == pytest.approx(rebuilt() - FIGURES_NOW[BACKUP])
+    assert shown["ordinary_stats"]["targets"] == CLUB_LINES_NOW[BACKUP][58]
+    assert set(shown["stats"]) == {"carries", "targets", "receptions"}
+    for category, stat in (("carry", 23), ("target", 58)):
+        total = sum(line.get(stat, 0) for line in CLUB_LINES_NOW.values())
+        key = "carries" if stat == 23 else "targets"
+        assert shown[category + "_share"] == pytest.approx(shown["stats"][key] / total)
+
+
+@pytest.mark.usefixtures("configured")
+def test_rebuilt_points_remain_visible_where_ordinary_points_set_the_floor() -> None:
+    (out,) = rows(
+        answering(
+            club(figures={**FIGURES_NOW, STARTER: 40.0, BACKUP: 30.0}),
+            scoring_items=PPR,
+        ),
+        STARTER,
+        promotion_stats="all",
+    )[STARTER]["if_out"]
+    assert out["line"]["points"] == pytest.approx(rebuilt())
+    assert out["estimate"] == 30.0 and out["change"] == 0.0
+
+
+@pytest.mark.usefixtures("configured")
+def test_previous_absences_match_the_pair_and_end_at_the_reference_game() -> None:
+    players = future()
+    for p in players:
+        stats = p["player"]["stats"]
+        if p["id"] == STARTER:
+            stats.extend([result(1, {}), result(2, {}), result(3, {})])
+            stats.append(line(3, CLUB_LINES[STARTER]))
+        if p["id"] == BACKUP:
+            for w in (1, 2, 3):
+                stats.extend(
+                    [
+                        result(w, {"23": 19}, KANSAS_CITY if w == 1 else DETROIT),
+                        line(w, {23: 17, 24: 85, 53: 6}, 25.0),
+                    ]
+                )
+    asked, record = recorded(answering(players))
+    out = rows(
+        record,
+        STARTER,
+        weeks=[WEEK, 7],
+        include_absences=True,
+        promotion_stats=["carries", "targets"],
+    )[STARTER]["if_out"]
+    assert len(out) == 2
+    assert (
+        out[0]["prior_absences"]
+        == out[1]["prior_absences"]
+        == [
+            {
+                "week": 2,
+                "projected_points": 8.5,
+                "projected": {"carries": 17, "targets": 0},
+                "actual": {"carries": 19, "targets": 0},
+            }
+        ]
+    )
+    assert len([r for r in asked if template_read(r)]) == 1
+
+
+@pytest.mark.usefixtures("configured")
+def test_previous_absence_compares_the_carried_role_with_the_actual_game() -> None:
+    players = club(then=PROMOTED, game=PROMOTED_GAME)
+    for p in players:
+        if p["id"] == STARTER:
+            p["player"]["stats"].append(result(4, {}))
+    out = estimate(
+        answering(players, scoring_items=PPR),
+        include_absences=True,
+        promotion_stats=["carries"],
+    )
+    assert out["basis"] == "already promoted"
+    assert out["line"]["points"] == pytest.approx(out["estimate"])
+    (past,) = out["prior_absences"]
+    assert past["projected"]["carries"] == PROMOTED[BACKUP][23]
+    assert past["actual"]["carries"] == 18
+
+
+@pytest.mark.usefixtures("configured")
+@pytest.mark.parametrize("points", [0.0, -0.1])
+def test_a_named_back_can_have_work_without_positive_points(points: float) -> None:
+    out = estimate(
+        answering(club(figures={**FIGURES_NOW, BACKUP: points}), scoring_items=PPR),
+        replacement_ids={str(STARTER): BACKUP},
+        promotion_stats=["carries"],
+    )
+    assert out["ordinary"] == points
+    assert out["change"] == pytest.approx(out["estimate"] - points)
+    detail = out["line"]
+    assert detail["ordinary_stats"]["carries"] == CLUB_LINES_NOW[BACKUP][23]
+    assert detail["ordinary_carry_share"] == pytest.approx(
+        CLUB_LINES_NOW[BACKUP][23] / sum(s.get(23, 0) for s in CLUB_LINES_NOW.values())
+    )
