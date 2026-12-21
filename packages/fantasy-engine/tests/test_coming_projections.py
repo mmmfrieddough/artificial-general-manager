@@ -8,10 +8,11 @@ import pytest
 from fantasy_engine.coming_projections import Coming, coming_lines
 from fantasy_engine.projection_chain import Chain
 from fantasy_engine.projection_model import DST_BASE, K, Season, State
-from fantasy_engine.projection_steps import FULL, OVER, Change, Ratings
+from fantasy_engine.projection_steps import FULL, Change, Ratings
 from fantasy_engine.projection_update import Game, Pending
 from projection_league import (
     CLUBS,
+    OVER,
     RB1,
     by_the_rules,
     counted_games,

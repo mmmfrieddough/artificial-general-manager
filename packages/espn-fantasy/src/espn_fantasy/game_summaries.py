@@ -6,6 +6,7 @@ import re
 from collections import Counter
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from .reads import _parsed
@@ -14,6 +15,7 @@ from .transport import EspnHttpClient
 SITE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
 GAME_SUMMARY = "game_summary"
 SCOREBOARD = "scoreboard"
+END_OF_GAME = "66"
 
 _NAME = r"((?:[A-Z][a-z]*\.)+ ?[A-Z][A-Za-z'.\-]+(?: (?:Jr\.|Sr\.|II|III|IV|V))?)"
 _SUFFIX = re.compile(r" (?:Jr\.|Sr\.|II|III|IV|V)$")
@@ -85,6 +87,9 @@ class Touches:
 class GameSummary:
     game_id: int
     final: bool
+    in_play: bool
+    ended_at: float | None
+    """Wall clock of the End of Game entry in a final summary, in Unix seconds."""
     clubs: Mapping[int, ClubGame]
     passers: Mapping[int, PasserGame]
     """By player id."""
@@ -183,6 +188,19 @@ def parse_game_summary(payload: Any, quarterbacks: Collection[int]) -> GameSumma
     """A game summary. `quarterbacks` are the players ESPN lists at the
     position: a pass anyone else throws on a quarterback's snap is his."""
     competition = payload["header"]["competitions"][0]
+    status = competition.get("status", {}).get("type", {})
+    final = bool(status.get("completed"))
+    if not final:
+        # Early in a game there may be no completed drive or box score yet.
+        return GameSummary(
+            game_id=int(payload["header"]["id"]),
+            final=False,
+            in_play=status.get("state") == "in",
+            ended_at=None,
+            clubs={},
+            passers={},
+            touches={},
+        )
     first, second = (int(c["team"]["id"]) for c in competition["competitors"])
     opponent = {first: second, second: first}
     boxes, touches = _boxes(payload)
@@ -209,6 +227,7 @@ def parse_game_summary(payload: Any, quarterbacks: Collection[int]) -> GameSumma
     seen: set[tuple[int, str, str, int]] = set()
     field_goals: dict[int, list[FieldGoalTry]] = {club: [] for club in boxes}
     tries: Counter[int] = Counter()
+    end = None
     for drive in payload["drives"]["previous"]:
         club = int(drive["team"]["id"])
         if drive.get("offensivePlays", 0) > 0 or any(
@@ -217,6 +236,8 @@ def parse_game_summary(payload: Any, quarterbacks: Collection[int]) -> GameSumma
             boxes[club].club["drives"] += 1
         on_field: int | None = None
         for play in drive["plays"]:
+            if (play.get("type") or {}).get("id") == END_OF_GAME:
+                end = play.get("wallclock")
             text = play["text"]
             offence = int((play.get("start") or {}).get("team", {}).get("id") or club)
             after = (play.get("pointAfterAttempt") or {}).get("text") or ""
@@ -327,10 +348,11 @@ def parse_game_summary(payload: Any, quarterbacks: Collection[int]) -> GameSumma
         )
         for club, box in boxes.items()
     }
-    status = competition.get("status", {}).get("type", {})
     return GameSummary(
         game_id=int(payload["header"]["id"]),
-        final=bool(status.get("completed")),
+        final=True,
+        in_play=False,
+        ended_at=datetime.fromisoformat(end).timestamp() if end else None,
         clubs=clubs,
         passers=passer_games,
         touches=touches,

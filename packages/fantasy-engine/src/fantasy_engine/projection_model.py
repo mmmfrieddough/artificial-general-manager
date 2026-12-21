@@ -320,6 +320,8 @@ class Season:
         self.abbrev = {int(k): v["abbrev"] for k, v in data["teams"].items()}
         # (club, week) -> (opponent, +1 home or -1 away by the schedule, kickoff)
         self.game: dict[tuple[int, int], tuple[int, int, float]] = {}
+        # The wall clock of the last play, only for games ESPN marked final.
+        self.finals: dict[tuple[int, int], float] = {}
         self.neutral: set[tuple[int, int]] = set()
         for key, team in data["teams"].items():
             club = int(key)

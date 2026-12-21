@@ -1,6 +1,8 @@
 """A game counted unlike ESPN's model counts it: a drive, a touchdown or a
 quarterback's dropback too many or too few."""
 
+from copy import deepcopy
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -279,6 +281,27 @@ SUMMARY: dict[str, Any] = {
         ]
     },
 }
+
+
+def test_only_a_final_summary_dates_the_game_by_its_last_play() -> None:
+    payload = deepcopy(SUMMARY)
+    last = payload["drives"]["previous"][-1]["plays"][-1]
+    stamp = "2026-12-21T00:26:13Z"
+    last["wallclock"] = stamp
+    assert parse_game_summary(payload, ()).ended_at is None
+    last["type"] = {"id": "66", "text": "End of Game"}
+    assert (
+        parse_game_summary(payload, ()).ended_at
+        == datetime.fromisoformat(stamp).timestamp()
+    )
+    assert parse_game_summary(SUMMARY, ()).ended_at is None
+
+    payload["header"]["competitions"][0]["status"]["type"] = {
+        "state": "in",
+        "completed": False,
+    }
+    live = parse_game_summary(payload, ())
+    assert live.in_play and live.ended_at is None and not live.clubs
 
 
 def test_counts_a_passer_as_espn_does() -> None:

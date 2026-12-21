@@ -18,7 +18,6 @@ from fantasy_engine.projection_model import (
 )
 from fantasy_engine.projection_steps import (
     BEFORE,
-    OVER,
     SETTLED,
     Change,
     Pass,
@@ -31,7 +30,7 @@ from fantasy_engine.projection_steps import (
     steps,
 )
 from fantasy_engine.projection_update import Pending
-from projection_league import QB, league, player, published, rerate
+from projection_league import OVER, QB, finish_games, league, player, published, rerate
 
 KICKOFF = 1.8e9
 WEEK = 1
@@ -56,7 +55,9 @@ def season(late: tuple[int, ...] = ()) -> Season:
             },
         }
     players = {str(club): (f"K{club}", 5) for club in CLUBS}
-    return Season({"season": 2026, "players": players, "rows": [], "teams": teams})
+    result = Season({"season": 2026, "players": players, "rows": [], "teams": teams})
+    finish_games(result)
+    return result
 
 
 def inputs(
@@ -151,6 +152,22 @@ def test_only_defences_off_the_common_rescaling_moved() -> None:
         3,
         9,
     }
+
+
+def test_a_pass_takes_in_the_early_final_but_not_the_game_still_in_overtime() -> None:
+    schedule = season()
+    early = KICKOFF + 3 * 3600
+    late = KICKOFF + 4 * 3600
+    for club in CLUBS:
+        schedule.finals[club, WEEK] = early if club < 3 else late
+    intake = Pass(early + 600, early + 660)
+    before = steps(schedule, WEEK, early + 1, [], lambda t: None)
+    assert set(before.pending) == {1, 2}
+    during = steps(schedule, WEEK, late - 1, [intake], lambda t: None)
+    assert set(during.pending) == {1, 2}
+    after = steps(schedule, WEEK, late, [intake], lambda t: None)
+    assert after.pending[1] is None  # No lines to read the earlier pass from.
+    assert after.pending[3] == Pending(True, True, True, True)
 
 
 def test_each_step_lands_with_the_pass_that_carries_it() -> None:
@@ -368,6 +385,7 @@ def test_the_typed_steps_land_after_a_weeks_monday_night_game() -> None:
                 opponent, side, _ = league_season.game[(club, 5)]
                 league_season.game[(club, 5)] = (opponent, side, last)
             league_season.kickoffs[5] = (kickoff, last)
+            finish_games(league_season)
         intake = Pass(kickoff + OVER + 3600.0, kickoff + OVER + 3700.0)
         after_last = Pass(last + OVER + 3600.0, last + OVER + 3700.0)
         found = []

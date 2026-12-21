@@ -6,11 +6,12 @@ no longer change."""
 from dataclasses import dataclass
 
 import pytest
-from fantasy_engine.projection_chain import Chain, Linked, anchored
+from fantasy_engine.projection_chain import Chain, Linked, anchor_at, anchored
 from fantasy_engine.projection_model import Inputs, Season, State, invert
-from fantasy_engine.projection_steps import BEFORE, OVER, SETTLED, Pass
+from fantasy_engine.projection_steps import BEFORE, SETTLED, Pass
 from fantasy_engine.projection_update import Game
 from projection_league import (
+    OVER,
     QB,
     by_the_rules,
     counted_games,
@@ -99,6 +100,19 @@ def test_typed_inputs_hold_computed_ones_follow_the_rules_and_a_review_is_read(
     league_season.asked.clear()
     league_season.inputs_at(now + 60.0, chain)
     assert league_season.asked == [now + 60.0]
+
+
+def test_the_anchor_tracks_the_first_finish_even_when_a_different_game_started_first() -> (
+    None
+):
+    season, _ = league()
+    first = season.kickoffs[3][0]
+    early = first + 3 * 3600
+    for club in (1, season.game[1, 3][0]):
+        opponent, side, _ = season.game[club, 3]
+        season.game[club, 3] = opponent, side, first + 60
+        season.finals[club, 3] = early
+    assert anchor_at(season) == early - BEFORE
 
 
 def test_a_link_taking_in_a_game_the_summaries_lacked_is_not_kept() -> None:
