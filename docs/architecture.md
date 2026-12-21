@@ -251,11 +251,10 @@ Responsibilities:
   signals for the teams that can take a player before a claim executes;
 - the backup estimate: the figure ESPN can be expected to give a starter's
   likely replacement if he is ruled out, rebuilt on ESPN's projection
-  arithmetic from the club's lines for its last game and the coming week,
-  with a range, which the projections tool
-  reports beside the existing estimate of a pending update, and which the
-  players list gives for each backup behind a starter in doubt (ADR 0106,
-  ADR 0115);
+  arithmetic from the requested week's lines and the club's last completed
+  game before it. The projections tool also accepts a named replacement.
+  The players list gives the estimate behind any starter or just those
+  in doubt (ADR 0106, ADR 0115, ADR 0144);
 - claim building for `acquisition`: the ordered claim list for the next
   waiver run, from the week's lineup needs and the bench pickups, drops
   assigned least valuable first;
