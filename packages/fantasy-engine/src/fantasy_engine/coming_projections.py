@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from .projection_chain import LATER_WEEKS, Chain, Linked
 from .projection_model import Inversion, Season, State, invert, project_week
-from .projection_steps import OVER, Change, Ratings, full_passes, ratings_of, steps
+from .projection_steps import Change, Ratings, full_passes, ratings_of, steps
 from .projection_update import Game, Passing, Pending, Played, Stats, predicted_inputs
 
 
@@ -23,6 +23,12 @@ class Coming:
     """By club whose game in the played week is over, the steps still to come,
     and nothing where the history cannot tell or a game of the club's is
     missing from `games`."""
+
+    in_play: frozenset[int] = frozenset()
+    """Clubs still playing as of the projection read."""
+
+    as_of: float | None = None
+    """Time of that read, so a kickoff since it does not erase an estimate."""
 
 
 def coming_lines(
@@ -75,8 +81,9 @@ def coming_lines(
         current = linked.inputs_at(found.at)
     missing = {
         club
-        for (club, w), (_, _, kickoff) in season.game.items()
-        if w <= week and kickoff + OVER <= now and w not in games.get(club, {})
+        for club, w in season.game
+        if (w < week or (w == week and (club, w) in season.finals))
+        and w not in games.get(club, {})
     }
     pending = {
         club: None if club in missing else to_come

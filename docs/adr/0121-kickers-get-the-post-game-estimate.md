@@ -1,6 +1,6 @@
 # ADR 0121: Kickers get the post-game estimate
 
-**Status:** Accepted; amends ADR 0119
+**Status:** Accepted; amends ADR 0119. Amended by ADR 0143
 **Date:** December 8, 2026
 
 ## Context

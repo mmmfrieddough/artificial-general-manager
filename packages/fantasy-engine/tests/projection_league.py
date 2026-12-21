@@ -13,8 +13,16 @@ from fantasy_engine.projection_model import (
     Team,
     project_week,
 )
-from fantasy_engine.projection_steps import OVER
 from fantasy_engine.projection_update import Game
+
+OVER = 3.5 * 3600.0
+
+
+def finish_games(season: Season) -> None:
+    season.finals = {
+        key: kickoff + OVER for key, (_, _, kickoff) in season.game.items()
+    }
+
 
 CLUBS = range(1, 9)
 WEEKS = [1, 2, 3, 4, 5, 6]
@@ -76,6 +84,7 @@ def league() -> tuple[Season, Inputs]:
         for slot, position in POSITIONS.items()
     }
     season = Season({"season": 2026, "players": players, "rows": [], "teams": teams})
+    finish_games(season)
     inputs: Inputs = {
         "units": {},
         "defs": {},

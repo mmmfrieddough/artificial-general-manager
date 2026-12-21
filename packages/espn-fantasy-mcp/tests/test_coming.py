@@ -10,7 +10,7 @@ import httpx
 from espn_fantasy.game_summaries import GameSummary
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import PUBLIC_LIFETIME, PUBLIC_SOURCE
-from espn_fantasy_mcp.coming import PLAYED_MAX_AGE, _summary
+from espn_fantasy_mcp.coming import _summary
 from fantasy_state import SqliteReadCache, connect
 from test_player_tools import Clock
 
@@ -101,7 +101,7 @@ def test_a_summary_read_before_the_game_was_over_is_read_again(tmp_path: Path) -
 
     async def steps(read: Read, clock: Clock) -> None:
         await read(False)
-        clock.now = PLAYED_MAX_AGE + 1
+        clock.now = 60
         found.append(await read(True))
         clock.now = 60 * 86400.0
         found.append(await read(True))
@@ -110,6 +110,18 @@ def test_a_summary_read_before_the_game_was_over_is_read_again(tmp_path: Path) -
 
     assert [one is not None and one.final for one in found] == [True, True]
     assert len(asked) == 2
+
+
+def test_a_live_summary_does_not_hide_a_final_on_the_next_poll(tmp_path: Path) -> None:
+    found: list[GameSummary | None] = []
+
+    async def steps(read: Read, clock: Clock) -> None:
+        found.append(await read(False))
+        clock.now = 300
+        found.append(await read(False))
+
+    reads(tmp_path, [summary(final=False), summary(final=True)], steps)
+    assert [one.final for one in found if one is not None] == [False, True]
 
 
 def test_a_summary_espn_refuses_or_serves_unreadable_is_none(tmp_path: Path) -> None:

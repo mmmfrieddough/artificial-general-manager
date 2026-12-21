@@ -149,7 +149,7 @@ from .coming import (
     freshness_of,
     over_weeks,
     played_week,
-    predicted_whole,
+    projection_status,
     taken_in,
 )
 from .estimates import (
@@ -426,6 +426,7 @@ class PlayerProjections(NamedPlayer):
     projections: Mapping[int, float | Literal["bye"] | None]
     freshness: Mapping[int, Freshness]
     estimated: Mapping[int, float]
+    live_opponents: Mapping[int, str]
     estimated_per_game: float | None
     if_plays: Mapping[int, IfPlays]
     if_out: tuple[OutEstimate, ...]
@@ -3146,28 +3147,25 @@ def build_server(
             ),
         ] = False,
     ) -> tuple[PlayerProjections, ...]:
-        """ESPN's weekly projections for named players over named weeks. A week
-        outside the season or an id ESPN does not know is refused.
+        """Weekly projections in league scoring. Unknown players and weeks
+        outside the season are refused.
 
-        `projections` maps each week to ESPN's pregame projection in this
-        league's scoring, or `bye` in his NFL team's bye week, a defence's
-        too. Null is a week ESPN holds no projection for, usually one it expects
-        him to miss, and counts as zero. `if_plays` maps each week ESPN pulled
-        or cut to a token to what it projected before and when it pulled it:
-        his points if he plays after all, not a figure ESPN holds.
+        `projections` gives ESPN's pregame points by week, `bye` for a bye,
+        or null (counts as zero) if unprojected. `if_plays` gives the figure
+        before ESPN withdrew or cut it to a token and when that happened.
 
-        `freshness` maps each week to this system's judgement, not ESPN's, of
-        whether that projection holds every game played it depends on:
-        `stale` while ESPN owes it part of its update, `unknown` where
-        that cannot be told.
+        `freshness` judges each week: `fresh` if ESPN has incorporated all
+        relevant games, `stale` while an update is due, `unknown` if unclear.
+        `estimated` gives ESPN's figure after games finished by the latest
+        poll: published if updated, otherwise our prediction when available.
 
-        `estimated` maps each week to where its figure should stand once ESPN
-        has taken in every game: ESPN's own for a `fresh` week, this
-        system's prediction of ESPN's coming figure for a `stale` one where
-        it can make one, and nothing otherwise.
-        `estimated_per_game` is `rest_of_season`'s per-game figure
-        over them. `rest_of_season` and `rest_of_season_freshness` read as
-        `espn_find_players` describes them; `if_out` comes when asked.
+        While his team plays, later weeks get no estimate. Once it finishes,
+        `live_opponents` names each estimated week's opponent still playing.
+        Mention that the estimate excludes that game until it ends.
+
+        `estimated_per_game` applies the rest-of-season average to estimates. See
+        `espn_find_players` for `rest_of_season` and `rest_of_season_freshness`.
+        `if_out` comes when asked.
         """
         installation = read_installation()
         season = installation.season
@@ -3223,7 +3221,7 @@ def build_server(
 
         now = clock()
         fresh = freshness_of(coming, names.nfl, now)
-        whole = predicted_whole(coming, names.nfl, now)
+        status = projection_status(coming, names.nfl, now)
         league = await read_league(
             espn, season=season, league_id=installation.league_id
         )
@@ -3265,10 +3263,10 @@ def build_server(
             return shown
 
         def expected(player: Player, week: int, figure: float) -> float | None:
-            status = fresh(week)(player.pro_team_id)
-            if status == "fresh":
+            source = status(week, player.pro_team_id).source
+            if source == "espn":
                 return figure
-            if status == "stale" and whole(week)(player.pro_team_id):
+            if source == "predicted":
                 return predicted.get((player.player_id, week))
             return None
 
@@ -3318,7 +3316,13 @@ def build_server(
                 freshness={
                     period: fresh(period)(player.pro_team_id) for period in periods
                 },
-                estimated=estimated(player),
+                estimated=(estimates := estimated(player)),
+                live_opponents={
+                    week: _abbrev(names, opponent)
+                    for week in estimates
+                    if (opponent := status(week, player.pro_team_id).live_opponent)
+                    is not None
+                },
                 estimated_per_game=estimated_per_game(player),
                 if_plays=if_plays(player),
                 if_out=out_estimates.get(player.player_id, ()),
