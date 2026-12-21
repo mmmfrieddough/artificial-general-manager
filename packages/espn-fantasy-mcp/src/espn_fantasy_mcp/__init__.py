@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from functools import cache
 from importlib.metadata import version
 from typing import Annotated, Literal
 
@@ -73,6 +74,7 @@ from espn_fantasy import (
     read_roster,
     read_rosters,
     read_teams,
+    read_template_players,
     read_transactions,
     simulation_odds,
     slot_name,
@@ -108,7 +110,6 @@ from fantasy_state import (
     SEASON,
     SIMULATION,
     TEMPLATE,
-    WEEK,
     Installation,
     NotConfigured,
     PlayerChange,
@@ -138,7 +139,7 @@ from fantasy_state import (
 )
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
-from pydantic import Field
+from pydantic import AwareDatetime, Field, TypeAdapter
 
 from .coming import (
     GAP,
@@ -147,6 +148,7 @@ from .coming import (
     Recent,
     coming_projections,
     freshness_of,
+    game_summary,
     over_weeks,
     played_week,
     projection_status,
@@ -157,12 +159,16 @@ from .estimates import (
     POSITIONS,
     OutEstimate,
     backup_estimate,
+    box_score,
+    clubs_in,
     last_game,
+    played_for,
     replacement,
     was_projected,
     withheld,
 )
 from .passer_history import passer_history
+from .player_stats import Revision, StatSelection, Window, figures, selected
 from .writes import (
     AcquisitionWrite,
     AcquisitionWriteReason,
@@ -434,9 +440,32 @@ class PlayerProjections(NamedPlayer):
 
 
 @dataclass(frozen=True)
+class WeekStats:
+    club: str
+    game: PlayerWeek
+    state: Literal["live", "final", "upcoming", "bye", "unknown"]
+    ended_at: datetime | None
+    projected: Mapping[str, float] | None
+    actual: Mapping[str, float] | None
+    club_actual: Mapping[str, float] | None
+    freshness: Freshness
+
+
+@dataclass(frozen=True)
+class PlayerStats(NamedPlayer):
+    weeks: Mapping[int, WeekStats]
+
+
+@dataclass(frozen=True)
+class StatReport:
+    age_seconds: float
+    players: tuple[PlayerStats, ...]
+
+
+@dataclass(frozen=True)
 class PlayerHistory:
     player_id: int
-    weeks: Mapping[int, Mapping[datetime, float | None]]
+    weeks: Mapping[int, Mapping[datetime, float | Revision | None]]
     season: Mapping[datetime, float | None]
     rest_of_season: Mapping[datetime, float | None]
     statuses: Mapping[datetime, str | None]
@@ -456,6 +485,15 @@ class ProjectionHistory:
     players: tuple[PlayerHistory, ...]
 
 
+def _check_size(report: StatReport | ProjectionHistory) -> None:
+    # Leave room for differences in rendering below the 64,000-character cutoff.
+    if len(TypeAdapter(type(report)).dump_json(report, indent=2)) > 63_000:
+        raise ValueError(
+            "Too many stats for one reply. Narrow the players, weeks, stats,"
+            " or observation window."
+        )
+
+
 @dataclass(frozen=True)
 class TeamSimulationHistory:
     team_id: int
@@ -473,8 +511,8 @@ class SimulationHistory:
 
 
 MAX_HISTORY_CHANGES = 1000
-"""The most changes one history returns. A change runs to at most about 50
-characters as the runtime renders it, and the runtime cuts a result at 64,000."""
+"""A history entry without stat lines takes about 50 characters of the
+runtime's 64,000-character limit. Stat lines vary too much to budget by count."""
 
 
 def _polled(at: float) -> datetime:
@@ -482,27 +520,26 @@ def _polled(at: float) -> datetime:
     return datetime.fromtimestamp(int(at), UTC)
 
 
-def _changed[T](entries: Iterable[tuple[float, T]]) -> dict[datetime, T]:
+FULL_HISTORY = Window(None, None)
+
+
+def _changed[T](
+    entries: Iterable[tuple[float, T]], window: Window = FULL_HISTORY
+) -> dict[datetime, T]:
     """Each value that differs from the one before it, since the record keeps a
     value again wherever anything beside it moved."""
     moved: dict[datetime, T] = {}
     last: T | Literal["unseen"] = "unseen"
     for at, value in entries:
         if value != last:
-            moved[_polled(at)] = last = value
+            moment = _polled(at)
+            if window.until is not None and moment > window.until:
+                break
+            if window.since is not None and moment < window.since:
+                # Keep the last value before the window for comparison.
+                moved.clear()
+            moved[moment] = last = value
     return moved
-
-
-def _shown(
-    figures: Iterable[tuple[float, float | None]],
-) -> dict[datetime, float | None]:
-    """Each change that moves the figure to the two places ESPN shows it. ESPN
-    often revises a stat behind a projection without moving the league's
-    points that far, and the record keeps every such revision."""
-    return _changed(
-        (seen_at, None if points is None else round(points, 2))
-        for seen_at, points in figures
-    )
 
 
 def _player_history(
@@ -511,6 +548,8 @@ def _player_history(
     details: Iterable[PlayerChange],
     weeks: Sequence[int] | None,
     rules: Mapping[int, Rule],
+    stats: StatSelection | None,
+    window: Window,
 ) -> PlayerHistory:
     mine = [detail for detail in details if detail.player_id == player_id]
     # A history can hold a player's details from before it held his position.
@@ -526,28 +565,40 @@ def _player_history(
         position_id = mine[then - 1].position_id if then else None
         return first_position if position_id is None else position_id
 
-    by_split: dict[tuple[str, int | None], list[tuple[float, float | None]]] = {}
+    ids = selected(stats) if stats is not None else None
+    weekly: dict[int, list[tuple[float, float | Revision | None]]] = {}
+    totals: dict[str, list[tuple[float, float | None]]] = {}
     for change in changes:
-        if change.player_id == player_id:
-            points = (
-                None
-                if change.stats is None
-                else league_points(change.stats, rules, position(change.attempt_id))
+        if change.player_id != player_id:
+            continue
+        week = change.week
+        if week is not None and weeks is not None and week not in weeks:
+            continue
+        # Compare points at ESPN's display precision. A requested stat can
+        # still change even when the displayed points stay the same.
+        points = (
+            None
+            if change.stats is None
+            else round(
+                league_points(change.stats, rules, position(change.attempt_id)), 2
             )
-            by_split.setdefault((change.split, change.week), []).append(
-                (change.seen_at, points)
-            )
-    shown = (
-        sorted(week for split, week in by_split if week is not None)
-        if weeks is None
-        else sorted(set(weeks))
-    )
+        )
+        if week is None:
+            totals.setdefault(change.split, []).append((change.seen_at, points))
+            continue
+        value: float | Revision | None = points
+        if stats is not None and points is not None and change.stats is not None:
+            value = Revision(points, figures(change.stats, ids))
+        weekly.setdefault(week, []).append((change.seen_at, value))
+    shown = sorted(weekly if weeks is None else set(weeks))
     return PlayerHistory(
         player_id=player_id,
-        weeks={week: _shown(by_split.get((WEEK, week), ())) for week in shown},
-        season=_shown(by_split.get((SEASON, None), ())),
-        rest_of_season=_shown(by_split.get((REST_OF_SEASON, None), ())),
-        statuses=_changed((detail.seen_at, detail.injury_status) for detail in mine),
+        weeks={week: _changed(weekly.get(week, ()), window) for week in shown},
+        season=_changed(totals.get(SEASON, ()), window),
+        rest_of_season=_changed(totals.get(REST_OF_SEASON, ()), window),
+        statuses=_changed(
+            ((detail.seen_at, detail.injury_status) for detail in mine), window
+        ),
     )
 
 
@@ -679,8 +730,8 @@ def _bye_week(player: Player, names: _LeagueNames) -> int | None:
     return None if pro_team is None else pro_team.bye_week
 
 
-def _game(player: Player, names: _LeagueNames, scoring_period: int) -> PlayerWeek:
-    week = names.nfl.team_week(player.pro_team_id, scoring_period)
+def _club_game(team: int, names: _LeagueNames, scoring_period: int) -> PlayerWeek:
+    week = names.nfl.team_week(team, scoring_period)
     game = week.game
     if game is None:
         kind: Literal["bye", "not_published"] = (
@@ -689,8 +740,8 @@ def _game(player: Player, names: _LeagueNames, scoring_period: int) -> PlayerWee
         return PlayerWeek(kind=kind, opponent=None, is_home=None, kickoff=None)
     return PlayerWeek(
         kind="scheduled",
-        opponent=_abbrev(names, game.opponent_of(player.pro_team_id)),
-        is_home=game.home_team_id == player.pro_team_id,
+        opponent=_abbrev(names, game.opponent_of(team)),
+        is_home=game.home_team_id == team,
         kickoff=game.kickoff,
     )
 
@@ -730,7 +781,7 @@ def _roster_slot(
         pro_team=_abbrev(names, player.pro_team_id),
         injury=player.injury_status,
         bye_week=_bye_week(player, names),
-        game=_game(player, names, names.current_scoring_period),
+        game=_club_game(player.pro_team_id, names, names.current_scoring_period),
         eligible=_eligible(player, names),
         locks=_locks(player),
         projected_points=None if entry.projection is None else entry.projection.points,
@@ -803,7 +854,7 @@ def _listed_player(
         waiver_clears_at=player.waiver_clears_at,
         fantasy_team=None if team is None else team.name,
         injury=player.injury_status,
-        game=_game(player, names, week),
+        game=_club_game(player.pro_team_id, names, week),
         projected_points=_points(
             player.pregame_projection(season=season, scoring_period=week)
         ),
@@ -851,7 +902,7 @@ def _player_card(
         weeks=tuple(
             SeasonWeek(
                 scoring_period=period,
-                game=_game(player, names, period),
+                game=_club_game(player.pro_team_id, names, period),
                 points=_points(
                     player.weekly_result(season=season, scoring_period=period)
                 ),
@@ -1508,7 +1559,7 @@ def build_server(
         anticipated=(ValueError, EspnTransportError, NotConfigured),
     )
     espn = connect()
-    public: list[EspnHttpClient] = []
+    site = cache(connect_public)
     kept = Recent()
     chains: dict[int, Chain] = {}
     # The coming projections as of a read of the history, by season, figured
@@ -1518,10 +1569,8 @@ def build_server(
     async def figure(season: int, nfl: NflSeasonSchedule, now: float) -> Coming | None:
         try:
             with closing(open_history(readonly=True)) as history:
-                if not public:
-                    public.append(connect_public())
                 return await coming_projections(
-                    public[0],
+                    site(),
                     history,
                     season=season,
                     nfl=nfl,
@@ -3083,6 +3132,152 @@ def build_server(
         )
 
     @server.tool()
+    async def espn_get_player_stats(
+        player_ids: Annotated[Sequence[int], Field(min_length=1)],
+        weeks: Annotated[
+            Sequence[Annotated[int, Field(ge=1, le=LAST_PROJECTED_WEEK)]],
+            Field(min_length=1),
+        ],
+        stats: StatSelection = "all",
+        include_team: bool = False,
+    ) -> StatReport:
+        """ESPN's weekly football stats for named players this season, both
+        pregame projections and game results. For fantasy points use
+        `espn_get_projections` and `espn_get_player`.
+
+        `stats` is "all" or a list of names, e.g. carries, targets, receptions,
+        rushing yards, receiving yards, passing touchdowns, rushing touchdowns,
+        and receiving touchdowns. "all" includes scoring categories and bonuses.
+        Count catches once with `receptions`, even if stat 41 also appears.
+        A missing category on a published line is zero. A null line means
+        no stats are available.
+
+        During a live game, `actual` covers play so far. `ended_at` gives the
+        final whistle when known. `club` is the team he played for when ESPN
+        supplies it, otherwise his current team.
+        `include_team` adds that club's actual carries and targets across QBs,
+        RBs, WRs, and TEs for workload shares. `freshness` reads as in
+        `espn_get_projections`. For revisions use `espn_get_projection_history`
+        with stats.
+        """
+        installation = read_installation()
+        season = installation.season
+        categories = selected(stats)
+        ids = list(dict.fromkeys(player_ids))
+        periods = sorted(set(weeks))
+        names = await league_names(installation, holders=False)
+        current = names.current_scoring_period
+        read, fresh = await asyncio.gather(
+            read_template_players(
+                espn,
+                season=season,
+                scoring_period=periods[0],
+                also_projected=periods[1:],
+                player_ids=None if include_team else ids,
+                recent_results=FEWEST_RECENT_RESULTS if include_team else current,
+                # Revalidate the live line alongside the game's final whistle.
+                max_age=0.0,
+                results_of=[
+                    game
+                    for week in periods
+                    if week <= current
+                    for game in names.nfl.game_ids(week)
+                ]
+                if include_team
+                else (),
+            ),
+            freshness_for(installation, names, weeks=periods),
+        )
+        players = {player.player_id: player for player in read.players}
+        unknown = [str(pid) for pid in ids if pid not in players]
+        if unknown:
+            raise ValueError(f"ESPN knows no player {', '.join(unknown)}")
+
+        now = clock()
+        games = {}
+        for pid in ids:
+            for week in periods:
+                team = played_for(players[pid], season=season, week=week)
+                game = names.nfl.team_week(team, week).game
+                if game and (game.kickoff is None or game.kickoff <= now):
+                    games[game.game_id] = week
+        summaries = dict(
+            zip(
+                games,
+                await asyncio.gather(
+                    *(
+                        game_summary(site(), gid, (), settled=week < current)
+                        for gid, week in games.items()
+                    )
+                ),
+                strict=True,
+            )
+        )
+        clubs = (
+            {w: clubs_in(read.players, season=season, week=w) for w in periods}
+            if include_team
+            else {}
+        )
+
+        def line(stats: StatLine | None) -> Mapping[str, float] | None:
+            return (
+                figures(stats.components, categories)
+                if stats and stats.components
+                else None
+            )
+
+        def row(player: Player, week: int) -> WeekStats:
+            team = played_for(player, season=season, week=week)
+            game = names.nfl.team_week(team, week).game
+            fixture = _club_game(team, names, week)
+            summary = summaries.get(game.game_id) if game else None
+            actual = player.weekly_result(season=season, scoring_period=week)
+            projected = player.pregame_projection(season=season, scoring_period=week)
+            totals = None
+            if include_team and game:
+                lines = box_score(clubs[week].get(team, ()), season=season, game=game)
+                if lines:
+                    totals = {
+                        "carries": sum(item.carries for item in lines.values()),
+                        "targets": sum(item.targets for item in lines.values()),
+                    }
+            return WeekStats(
+                club=_abbrev(names, team),
+                game=fixture,
+                state=(
+                    "bye"
+                    if fixture.kind == "bye"
+                    else "final"
+                    if summary and summary.final
+                    else "live"
+                    if summary and summary.in_play
+                    else "upcoming"
+                    if fixture.kickoff and fixture.kickoff > now
+                    else "unknown"
+                ),
+                ended_at=_polled(summary.ended_at)
+                if summary and summary.ended_at
+                else None,
+                projected=None if fixture.kind == "bye" else line(projected),
+                actual=line(actual),
+                club_actual=totals,
+                freshness=fresh(week)(team),
+            )
+
+        result = StatReport(
+            age_seconds=read.age_seconds,
+            players=tuple(
+                PlayerStats(
+                    **vars(_named_player(players[pid], names)),
+                    weeks={week: row(players[pid], week) for week in periods},
+                )
+                for pid in ids
+            ),
+        )
+        _check_size(result)
+        return result
+
+    @server.tool()
     async def espn_get_projections(
         player_ids: Annotated[Sequence[int], Field(min_length=1, max_length=50)],
         weeks: Annotated[
@@ -3199,7 +3394,7 @@ def build_server(
             raise ValueError(f"ESPN knows no player {', '.join(unknown)}")
 
         def projected(player: Player, period: int) -> float | Literal["bye"] | None:
-            if _game(player, names, period).kind == "bye":
+            if _club_game(player.pro_team_id, names, period).kind == "bye":
                 return "bye"
             if period in pooled:
                 return ahead.projections[period].get(player.player_id)
@@ -3347,35 +3542,48 @@ def build_server(
                     " run to several hundred changes by December and a call"
                     " leaving this out fits only one or two such players: name the"
                     " weeks the question is about. A call returning more than"
-                    " 1,000 changes is refused, saying how many it holds."
+                    " 1,000 point changes or too many stats to fit is refused."
                 ),
             ),
         ] = None,
+        stats: Annotated[
+            StatSelection | None,
+            Field(
+                description=(
+                    "By default each weekly value is league points. For the stats behind"
+                    " them, pass all or a list of names as in espn_get_player_stats"
+                    " (carries, targets, receptions, rushing yards, etc.). Each weekly"
+                    " value then holds points and stats, including changes that left"
+                    " points unchanged. Omitted categories on a published line are zero."
+                    " Narrow the observation window for detailed results."
+                )
+            ),
+        ] = None,
+        since: AwareDatetime | None = None,
+        until: AwareDatetime | None = None,
     ) -> ProjectionHistory:
-        """How and when ESPN changed named players' projections and injury
-        designations this season, as this installation recorded them: when a
-        projection moved and from what, and whether ESPN has updated a player
-        since his last game.
+        """How and when ESPN changed players' projections, underlying stats,
+        and injury designations this season, as recorded here.
 
-        The recorder polls every five minutes and keeps only changes, each
-        dated by the first poll that saw it. A change first seen at the end of
-        one of the `gaps`, stretches without a poll, may have come at any point
-        in it. Each history maps times, oldest first, to the figure from then
-        on, and its first entry may have stood before it was seen. A null in
-        `statuses` is ESPN carrying no designation.
+        `since` and `until` are inclusive observation times (ISO with zone),
+        independent of the projected weeks. Each series includes the last
+        value before `since` for comparison. Times are the first five-minute
+        poll to see each change, oldest first. `gaps` are stretches without
+        a poll. A change first seen at a gap's end could have happened
+        anywhere in it. The first entry may have stood before it was seen.
 
-        `weeks` maps each week to ESPN's projection, a null counting as zero.
-        `season` totals the weeks still to come.
-        `rest_of_season` is ESPN's own figure, often unchanged for weeks, not
-        the value `espn_get_projections` works out.
+        `weeks` maps weeks to projection histories. Null means no projection
+        (counts as zero) or no injury designation in `statuses`. `season`
+        totals the weeks still to come. `rest_of_season` is ESPN's own figure,
+        often unchanged for weeks, unlike the one `espn_get_projections` computes.
 
-        An unrecorded player or an unknown id comes back empty.
-        **`recorded_since` is when polling began this season**, and nothing
-        after `last_polled` was observed; both are null before any poll.
-        Entries can predate `recorded_since`: each was seen when it is dated,
-        but how long it had stood, and what it did before the next entry, went
-        unobserved.
+        Unknown or unrecorded players come back empty. `recorded_since` and
+        `last_polled` bound this season's successful polls, both null before
+        the first. Entries can predate `recorded_since`.
         """
+        if since is not None and until is not None and since > until:
+            raise ValueError("since must be at or before until")
+        window = Window(since, until)
         installation = read_installation()
         season = installation.season
         ids = list(dict.fromkeys(player_ids))
@@ -3394,29 +3602,32 @@ def build_server(
         )
         rules = scoring(league.scoring_rules)
         players = tuple(
-            _player_history(player_id, changes, details, weeks, rules)
+            _player_history(player_id, changes, details, weeks, rules, stats, window)
             for player_id in ids
         )
-        unnarrowed = sum(
-            len(player.season) + len(player.rest_of_season) + len(player.statuses)
-            for player in players
-        )
-        held = unnarrowed + sum(
-            sum(map(len, player.weeks.values())) for player in players
-        )
-        if held > MAX_HISTORY_CHANGES:
-            # Naming weeks narrows only the weekly histories, and one week
-            # can be narrowed no further.
-            fewer_weeks = (weeks is None or len(set(weeks)) > 1) and (
-                unnarrowed <= MAX_HISTORY_CHANGES
+        if stats is None:
+            unnarrowed = sum(
+                len(player.season) + len(player.rest_of_season) + len(player.statuses)
+                for player in players
             )
-            raise ValueError(
-                f"these players' history holds {held} changes, more than the "
-                f"{MAX_HISTORY_CHANGES} one call returns; name fewer players"
-                + (", or only the weeks the question is about" if fewer_weeks else "")
+            held = unnarrowed + sum(
+                sum(map(len, player.weeks.values())) for player in players
             )
-        # Only a stretch ending where an entry was first seen widens how that
-        # entry is dated, which also keeps the gaps within the entries' count.
+            if held > MAX_HISTORY_CHANGES:
+                fewer_weeks = (weeks is None or len(set(weeks)) > 1) and (
+                    unnarrowed <= MAX_HISTORY_CHANGES
+                )
+                raise ValueError(
+                    f"these players' history holds {held} changes, more than the "
+                    f"{MAX_HISTORY_CHANGES} one call returns; name fewer players"
+                    + (
+                        ", or only the weeks the question is about"
+                        if fewer_weeks
+                        else ""
+                    )
+                )
+        # A gap can hide the entire requested window, even if the next
+        # observation of a change falls outside it.
         entered = {
             moment
             for player in players
@@ -3428,16 +3639,25 @@ def build_server(
             )
             for moment in history
         }
-        return ProjectionHistory(
+        result = ProjectionHistory(
             recorded_since=None if polled is None else _polled(polled[0]),
             last_polled=None if polled is None else _polled(polled[1]),
             gaps=tuple(
                 RecordingGap(_polled(start), _polled(end))
                 for start, end in gaps
                 if _polled(end) in entered
+                or (
+                    (since is not None or until is not None)
+                    and (since is None or _polled(end) > since)
+                    and (until is None or _polled(start) < until)
+                )
             ),
             players=players,
         )
+
+        if stats is not None or since is not None or until is not None:
+            _check_size(result)
+        return result
 
     @server.tool()
     async def espn_get_simulation_history(

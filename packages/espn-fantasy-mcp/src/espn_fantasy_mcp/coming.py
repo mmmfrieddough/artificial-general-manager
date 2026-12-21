@@ -264,7 +264,7 @@ async def coming_projections(
     }
     summaries = await asyncio.gather(
         *(
-            _summary(http, g.game_id, quarterbacks, settled=g.scoring_period < week)
+            game_summary(http, g.game_id, quarterbacks, settled=g.scoring_period < week)
             for g in started.values()
         )
     )
@@ -386,7 +386,7 @@ async def coming_projections(
     )
 
 
-async def _summary(
+async def game_summary(
     http: EspnHttpClient, game_id: int, quarterbacks: Collection[int], *, settled: bool
 ) -> GameSummary | None:
     """A game's summary, or nothing where ESPN will not serve one that reads.
@@ -496,7 +496,7 @@ async def _fumble_history(
     )
     finals = sorted({g.game_id for board in boards for g in board if g.final})
     playoffs = await asyncio.gather(
-        *(_summary(http, game, (), settled=True) for game in finals)
+        *(game_summary(http, game, (), settled=True) for game in finals)
     )
     for summary in playoffs:
         if summary is None:

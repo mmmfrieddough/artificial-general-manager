@@ -325,8 +325,10 @@ def call(
     tool: str,
     arguments: dict[str, Any] | None = None,
     cache: SqliteReadCache | None = None,
+    *,
+    now: datetime = BEFORE_KICKOFF,
 ) -> Any:
-    result = anyio.run(server(handler, cache).call_tool, tool, arguments or {})
+    result = anyio.run(server(handler, cache, now).call_tool, tool, arguments or {})
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content

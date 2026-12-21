@@ -252,7 +252,7 @@ def club_lines(
     return listed
 
 
-def _box_score(
+def box_score(
     players: Iterable[Player], *, season: int, game: NflGame
 ) -> dict[int, Played]:
     """What each of `players` who played in `game` did in it."""
@@ -335,7 +335,7 @@ def backup_estimate(
             week=week,
         ),
     )
-    played = _box_score(then_club, season=season, game=game)
+    played = box_score(then_club, season=season, game=game)
 
     def points(player: Player) -> Callable[[Mapping[int, float]], float]:
         return lambda stats: league_points(stats, rules, player.default_position_id)

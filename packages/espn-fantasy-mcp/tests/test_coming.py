@@ -14,7 +14,7 @@ from espn_fantasy import NflGame, NflSeasonSchedule
 from espn_fantasy.game_summaries import GameSummary
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import PUBLIC_LIFETIME, PUBLIC_POLICY, PUBLIC_SOURCE
-from espn_fantasy_mcp.coming import Recent, _summary, coming_projections
+from espn_fantasy_mcp.coming import Recent, coming_projections, game_summary
 from fantasy_engine.coming_projections import Coming
 from fantasy_engine.projection_chain import Chain
 from fantasy_engine.projection_model import Season
@@ -89,7 +89,7 @@ def reads(
         )
 
         async def read(settled: bool) -> GameSummary | None:
-            return await _summary(http, GAME, (), settled=settled)
+            return await game_summary(http, GAME, (), settled=settled)
 
         try:
             await steps(read, clock)
