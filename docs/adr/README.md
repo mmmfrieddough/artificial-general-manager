@@ -128,7 +128,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0112](0112-trade-jobs-bounded-by-the-deadline.md) | The trade deadline bounds the trade search and gets a search of its own | Accepted; amends ADR 0082 |
 | [0113](0113-a-projection-espn-does-not-publish-is-zero.md) | A projection ESPN does not publish is zero | Accepted; amends ADR 0011; amended by ADR 0122 |
 | [0114](0114-projection-recorder-in-every-installation.md) | The recorder runs in every installation, and the agent may read its history | Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117, ADR 0123, ADR 0125, ADR 0126, ADR 0127, ADR 0132, ADR 0137, ADR 0140, and ADR 0142 |
-| [0115](0115-backup-estimate-on-espns-arithmetic.md) | A ruled-out starter's replacement is estimated on ESPN's projection arithmetic | Accepted; amends ADR 0106 |
+| [0115](0115-backup-estimate-on-espns-arithmetic.md) | A ruled-out starter's replacement is estimated on ESPN's projection arithmetic | Accepted; amends ADR 0106; extended by ADR 0144 |
 | [0116](0116-tool-descriptions-within-the-runtimes-limit.md) | A tool's description fits what the runtime passes to the model | Accepted |
 | [0117](0117-recorder-reads-espns-season-simulation.md) | The recorder reads ESPN's season simulation, and the agent may read what it kept | Accepted; amends ADR 0114; amended by ADR 0123 |
 | [0118](0118-plugin-failures-page-on-a-run.md) | A context plugin failure pages on a run of three, from the plugin's own record | Accepted; amends ADR 0039 |
@@ -157,5 +157,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0141](0141-a-deploy-stops-the-gateway-only-when-it-must.md) | A deploy stops the gateway, and the liveness timer with it, only for a repair the state still needs | Accepted; amends ADR 0133 |
 | [0142](0142-a-write-is-read-back-into-the-history.md) | A write the agent makes is read back into the history as it lands | Accepted; amends ADR 0114 and ADR 0139 |
 | [0143](0143-estimates-while-a-future-opponent-plays.md) | Keep a finished team's estimate while a future opponent plays | Accepted. Amends ADR 0119 and ADR 0121 |
+| [0144](0144-promotion-estimates-by-week.md) | Estimate a promotion for each requested week | Accepted. Extends ADR 0115 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

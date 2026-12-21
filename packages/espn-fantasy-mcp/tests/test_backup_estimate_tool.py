@@ -11,6 +11,7 @@ from typing import Any
 import anyio
 import httpx
 import pytest
+from espn_fantasy.game_summaries import GameSummary
 from fantasy_engine import Position
 from fantasy_engine.backup_estimate import FIRST_WEEK, LATER_WEEK
 from fantasy_engine.promoted_line import (
@@ -100,8 +101,7 @@ def game_id(week: int) -> int:
 
 
 def schedule() -> dict[str, Any]:
-    """Detroit hosts Kansas City a week apart in every week to the current one,
-    the current week's game at the suites' kickoff."""
+    """Detroit hosts Kansas City every week through week 7."""
     games = [
         {
             "id": game_id(week),
@@ -112,7 +112,7 @@ def schedule() -> dict[str, Any]:
             "date": int((KICKOFF - timedelta(weeks=WEEK - week)).timestamp() * 1000),
             "validForLocking": True,
         }
-        for week in range(1, WEEK + 1)
+        for week in range(1, 8)
     ]
     by_week = {str(game["scoringPeriodId"]): [game] for game in games}
     return {
@@ -234,7 +234,7 @@ def estimate(handler: MockHandler, player_id: int = STARTER, **asked: Any) -> An
 def withheld(handler: MockHandler, player_id: int = STARTER, **asked: Any) -> str:
     row = rows(handler, player_id, estimate_if_out=True, **asked)[player_id]
     assert row["if_out"] == []
-    reason: str = row["if_out_withheld"]
+    reason: str = row["if_out_withheld"][str(WEEK)]
     return reason
 
 
@@ -434,6 +434,7 @@ def ppr(stats: Mapping[int, float], position_id: int = 2) -> float:
 def rebuilt(
     named: int = BACKUP,
     *,
+    allowed: float = 21.0,
     then: Mapping[int, Mapping[int, float]] = CLUB_LINES,
     now: Mapping[int, Mapping[int, float]] = CLUB_LINES_NOW,
     game: Mapping[int, Mapping[str, float]] = CLUB_GAME,
@@ -444,7 +445,7 @@ def rebuilt(
         Position.RB,
         starter=STARTER,
         named=named,
-        last=week_of(then, 21.0),
+        last=week_of(then, allowed),
         game=box(game),
         coming=week_of(now, 24.0),
     )
@@ -464,11 +465,9 @@ def test_nothing_is_estimated_or_read_for_it_unless_asked() -> None:
 
 @pytest.mark.usefixtures("configured")
 def test_a_projected_starter_gets_his_backups_line_rebuilt_for_this_week() -> None:
-    # Asked for week 7, it still answers for the league's current week, from
-    # Detroit's week 4 game, its last.
     asked, record = recorded(answering(club(), scoring_items=PPR))
 
-    out = estimate(record, weeks=[7])
+    out = estimate(record)
 
     expected = rebuilt()
     low, high = FIRST_WEEK[Position.RB]
@@ -581,10 +580,158 @@ def test_a_starter_with_no_club_mate_projected_gets_none() -> None:
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_starter_whose_game_has_kicked_off_gets_none() -> None:
-    reason = withheld(answering(backfield()), now=KICKOFF + timedelta(minutes=5))
+def test_kickoff_does_not_end_a_what_if_or_use_the_game_itself() -> None:
+    out = estimate(
+        answering(club(), scoring_items=PPR), now=KICKOFF + timedelta(minutes=5)
+    )
+    assert out["reference_week"] == 4
+    assert out["estimate"] == pytest.approx(rebuilt())
 
-    assert "kicked off" in reason
+
+def future() -> list[dict[str, Any]]:
+    players = club()
+    for p in players:
+        pid = p["id"]
+        for week in (6, 7):
+            stats = {120: 24.0} if pid == KANSAS_CITY_DEFENCE else CLUB_LINES_NOW[pid]
+            p["player"]["stats"].append(line(week, stats, FIGURES_NOW.get(pid, 6.0)))
+        if pid in CLUB_GAME:
+            p["player"]["stats"].append(result(WEEK, CLUB_GAME[pid]))
+    return players
+
+
+@pytest.mark.usefixtures("configured")
+def test_weeks_keep_their_own_figures_and_reasons_and_share_a_reference() -> None:
+    players = future()
+    for p in players:
+        if p["id"] == BACKUP:
+            p["player"]["stats"][-2]["appliedTotal"] = 16.3
+    asked, record = recorded(answering(players, scoring_items=PPR))
+    row = rows(record, STARTER, weeks=[7, 6, 8, 6], estimate_if_out=True)[STARTER]
+    first, second = row["if_out"]
+    assert [(e["week"], e["reference_week"]) for e in row["if_out"]] == [(6, 4), (7, 4)]
+    assert first["estimate"] == pytest.approx(rebuilt())
+    assert second["estimate"] == 16.3
+    assert list(row["if_out_withheld"]) == ["8"]
+    assert len(past_reads(asked)) == 1
+
+
+@pytest.mark.usefixtures("configured")
+@pytest.mark.parametrize("final", [True, False])
+def test_only_a_final_game_supplies_this_weeks_work(
+    monkeypatch: pytest.MonkeyPatch, final: bool
+) -> None:
+    async def summary(*args: Any, **kwargs: Any) -> GameSummary:
+        return GameSummary(game_id(WEEK), final, not final, None, {}, {}, {})
+
+    monkeypatch.setattr("espn_fantasy_mcp.game_summary", summary)
+    out = estimate(
+        answering(future(), scoring_items=PPR),
+        weeks=[7],
+        now=KICKOFF + timedelta(hours=4),
+    )
+    assert out["reference_week"] == (WEEK if final else 4)
+    assert out["estimate"] == pytest.approx(
+        rebuilt(then=CLUB_LINES_NOW, allowed=24.0) if final else rebuilt()
+    )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_game_without_results_is_skipped() -> None:
+    players = club(game={})
+    for p in players:
+        pid = p["id"]
+        if pid in CLUB_LINES:
+            p["player"]["stats"].extend(
+                [line(3, CLUB_LINES[pid]), result(3, CLUB_GAME.get(pid, {}))]
+            )
+    out = estimate(answering(players, scoring_items=PPR))
+    assert out["reference_week"] == 3
+
+
+@pytest.mark.usefixtures("configured")
+def test_no_game_before_week_one() -> None:
+    players = club()
+    for p in players:
+        if p["id"] in FIGURES_NOW:
+            p["player"]["stats"].append(
+                line(1, CLUB_LINES[p["id"]], FIGURES_NOW[p["id"]])
+            )
+    row = rows(answering(players), STARTER, weeks=[1], estimate_if_out=True)[STARTER]
+    assert "no completed game" in row["if_out_withheld"]["1"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_reserve_cannot_carry_forward_a_different_backs_promotion() -> None:
+    players = club(then=PROMOTED, game=PROMOTED_GAME)
+    for p in players:
+        if p["id"] == BACKUP:
+            p["player"]["stats"][0]["appliedTotal"] = 18.0
+    assert "leading role" in withheld(
+        answering(players), replacement_ids={str(STARTER): THIRD}
+    )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_past_week_uses_the_club_then_and_only_earlier_work() -> None:
+    players = club()
+    for p in players:
+        pid = p["id"]
+        stats = p["player"]["stats"]
+        if pid in CLUB_LINES:
+            stats[0]["appliedTotal"] = FIGURES_NOW[pid]
+            stats.append(line(3, CLUB_LINES[pid]))
+            stats.append(result(3, CLUB_GAME.get(pid, {})))
+        if pid == STARTER:
+            p["player"]["proTeamId"] = KANSAS_CITY
+    out = estimate(answering(players, scoring_items=PPR), weeks=[4])
+    assert (out["week"], out["reference_week"], out["starter"]["pro_team"]) == (
+        4,
+        3,
+        "DET",
+    )
+    assert out["replacement"] == backup()
+    for p in players:
+        if p["id"] == BACKUP:
+            p["player"]["proTeamId"] = KANSAS_CITY
+    listed = find(answering(players, scoring_items=PPR), week=4, behind_starter=True)[
+        "groups"
+    ][0]["players"]
+    assert listed[0]["pro_team"] == "DET"
+
+
+@pytest.mark.usefixtures("configured")
+def test_nominating_a_deeper_back_estimates_him_alone() -> None:
+    (out,) = rows(
+        answering(club(), scoring_items=PPR),
+        STARTER,
+        replacement_ids={str(STARTER): THIRD},
+    )[STARTER]["if_out"]
+    assert (out["named_by"], out["replacement"]["player_id"]) == ("requested", THIRD)
+    assert out["estimate"] == pytest.approx(rebuilt(THIRD))
+
+
+@pytest.mark.usefixtures("configured")
+@pytest.mark.parametrize("candidate", [STARTER, PASSER, RIVAL])
+def test_a_nomination_has_to_be_another_club_mate_at_the_position(
+    candidate: int,
+) -> None:
+    assert "club and position" in withheld(
+        answering(club()), replacement_ids={str(STARTER): candidate}
+    )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_nomination_requires_the_starter_in_the_request() -> None:
+    assert "player_ids" in refusal(
+        answering(club()),
+        "espn_get_projections",
+        {
+            "player_ids": [BACKUP],
+            "weeks": [WEEK],
+            "replacement_ids": {str(STARTER): THIRD},
+        },
+    )
 
 
 THIN_GAME = {**CLUB_GAME, BACKUP: {"23": 1.0}, THIRD: {"23": 6.0, "58": 2.0}}
@@ -680,14 +827,20 @@ def test_no_backup_is_kept_behind_an_undesignated_starter() -> None:
 
 
 @pytest.mark.usefixtures("configured")
-def test_the_backups_behind_starters_in_doubt_are_for_the_current_week_alone() -> None:
-    refused = refusal(
-        answering(designated("QUESTIONABLE", backfield())),
-        "espn_find_players",
-        {"behind_starter_in_doubt": True, "week": WEEK + 1},
-    )
-
-    assert f"week {WEEK}" in refused
+@pytest.mark.parametrize("in_doubt", [False, True])
+def test_the_wire_finds_future_promotions_even_behind_healthy_starters(
+    in_doubt: bool,
+) -> None:
+    players = designated("QUESTIONABLE" if in_doubt else "ACTIVE", future())
+    (listed,) = find(
+        answering(players, scoring_items=PPR),
+        positions=["RB"],
+        behind_starter_in_doubt=in_doubt,
+        behind_starter=not in_doubt,
+        week=7,
+    )["groups"][0]["players"]
+    assert listed["player_id"] == BACKUP
+    assert listed["if_starter_out"]["week"] == 7
 
 
 JOINED, LEFT = 8, 9

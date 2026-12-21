@@ -1,6 +1,6 @@
 # ADR 0115: A ruled-out starter's replacement is estimated on ESPN's projection arithmetic
 
-**Status:** Accepted; amends ADR 0106
+**Status:** Accepted; amends ADR 0106; extended by ADR 0144
 **Date:** December 6, 2026
 
 ## Context

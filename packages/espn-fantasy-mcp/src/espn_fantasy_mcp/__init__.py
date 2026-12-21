@@ -11,7 +11,7 @@ from bisect import bisect_right
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import closing
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from functools import cache
 from importlib.metadata import version
@@ -161,7 +161,6 @@ from .estimates import (
     backup_estimate,
     box_score,
     clubs_in,
-    last_game,
     played_for,
     replacement,
     was_projected,
@@ -436,7 +435,7 @@ class PlayerProjections(NamedPlayer):
     estimated_per_game: float | None
     if_plays: Mapping[int, IfPlays]
     if_out: tuple[OutEstimate, ...]
-    if_out_withheld: str | None
+    if_out_withheld: Mapping[int, str] | None
 
 
 @dataclass(frozen=True)
@@ -670,9 +669,6 @@ class _SeasonPool:
     values: Mapping[int, SeasonValue]
     weeks: Mapping[int, tuple[Position, Sequence[ProjectedWeek]]]
     """By player id, his position and the weeks his value is figured over."""
-
-    clubs: Mapping[tuple[int, int], Sequence[Player]]
-    """The current week's players by NFL team and position."""
 
     def value(self, player_id: int) -> SeasonValue:
         return self.values.get(player_id, UNPROJECTED)
@@ -1581,7 +1577,7 @@ def build_server(
                     kept=kept,
                     chain=chains.setdefault(season, Chain()),
                 )
-        except (OSError, UnknownSchema, sqlite3.Error, EspnTransportError):
+        except OSError, UnknownSchema, sqlite3.Error, EspnTransportError:
             return None
         except Exception:
             # The arithmetic runs on whatever ESPN served, and a failure in it
@@ -1606,7 +1602,7 @@ def build_server(
         try:
             with closing(open_history(readonly=True)) as history:
                 read = history.read_between(source=TEMPLATE, season=installation.season)
-        except (OSError, UnknownSchema, sqlite3.Error):
+        except OSError, UnknownSchema, sqlite3.Error:
             return None
         if read is None:
             return None
@@ -1663,16 +1659,11 @@ def build_server(
         lines: dict[int, Mapping[Position, float]] = {}
         weeks: dict[int, tuple[Position, list[ProjectedWeek]]] = {}
         projections: dict[int, dict[int, float]] = {}
-        clubs: dict[tuple[int, int], list[Player]] = {}
         for read in reads:
             period = read.scoring_period
             projected = projections.setdefault(period, {})
             candidates = []
             for player in read.players:
-                if period == names.current_scoring_period:
-                    clubs.setdefault(
-                        (player.pro_team_id, player.default_position_id), []
-                    ).append(player)
                 position = POSITIONS.get(player.default_position_id)
                 points = _points(
                     player.pregame_projection(
@@ -1705,7 +1696,6 @@ def build_server(
                 for player_id, (position, played) in weeks.items()
             },
             weeks=weeks,
-            clubs=clubs,
         )
         held_pools[installation.league_id] = (names.current_scoring_period, now, pool)
         return pool
@@ -1713,139 +1703,163 @@ def build_server(
     async def backup_estimates(
         installation: Installation,
         names: _LeagueNames,
-        pool: _SeasonPool,
-        starters: Sequence[Player],
-    ) -> tuple[dict[int, tuple[OutEstimate, ...]], dict[int, str]]:
-        """What ESPN can be expected to project each starter's replacement for
-        the week the league is on if it rules him out, and why each player
-        given none gets none. Each club's last game week is read only where
-        someone may get one."""
-        season, week = installation.season, names.current_scoring_period
-        now = clock()
-        estimates: dict[int, tuple[OutEstimate, ...]] = {}
-        refused: dict[int, str] = {}
-        mates: dict[int, list[Player]] = {}
-        for starter in starters:
-            mates[starter.player_id] = [
-                player
-                for player in pool.clubs.get(
-                    (starter.pro_team_id, starter.default_position_id), ()
+        periods: Sequence[int],
+        *,
+        starters: Mapping[int, Player] | None = None,
+        replacements: Mapping[int, int] | None = None,
+        in_doubt: bool = False,
+        candidates: set[int] | None = None,
+    ) -> tuple[dict[int, list[OutEstimate]], dict[int, dict[int, str]]]:
+        """Rebuild each week independently. The same completed game can
+        supply the observed work for several different future opponents."""
+        season, current = installation.season, names.current_scoring_period
+        nfl, now = names.nfl, clock()
+        estimates: dict[int, list[OutEstimate]] = {}
+        refused: dict[int, dict[int, str]] = {}
+        pools: dict[int, dict[int, Player]] = {}
+
+        async def pool(week: int) -> dict[int, Player]:
+            if week not in pools:
+                read = await read_players(
+                    espn,
+                    season=season,
+                    league_id=installation.league_id,
+                    scoring_period=week,
+                    limit=None,
+                    recent_results=FEWEST_RECENT_RESULTS,
+                    results_of=nfl.game_ids(week) if week <= current else (),
+                    max_age=0.0 if week == current else SEASON_MAX_AGE,
                 )
-                if player.player_id != starter.player_id
-            ]
-            reason = withheld(
-                starter,
-                mates[starter.player_id],
-                season=season,
-                week=week,
-                nfl=names.nfl,
-                now=now,
-            )
-            if reason is not None:
-                refused[starter.player_id] = reason
-        eligible = [starter for starter in starters if starter.player_id not in refused]
-        if not eligible:
-            return estimates, refused
-        defences = {
-            team_id: players[0]
-            for (team_id, position_id), players in pool.clubs.items()
-            if position_id == 16 and players
-        }
-        last_games = {
-            starter.player_id: game
-            for starter in eligible
-            if (game := last_game(starter.pro_team_id, week=week, nfl=names.nfl))
-        }
-        earlier = sorted({game.scoring_period for game in last_games.values()})
-        replaced = {
-            starter.player_id: quarterback
-            for starter in eligible
-            if starter.default_position_id == 1
-            and starter.player_id in last_games
-            and (
-                quarterback := replacement(
-                    starter, mates[starter.player_id], season=season, week=week
-                )
-            )
-            is not None
-        }
-        # The whole pool rather than the clubs' ids: a club's skill group and
-        # its opponents' defences, over every starter in doubt, run to hundreds
-        # of ids, more than one filter header is known to carry.
-        league, reads = await asyncio.gather(
-            read_league(espn, season=season, league_id=installation.league_id),
-            asyncio.gather(
-                *(
-                    read_players(
+                pools[week] = {p.player_id: p for p in read.players}
+            return pools[week]
+
+        league = await read_league(
+            espn, season=season, league_id=installation.league_id
+        )
+        rules = scoring(league.scoring_rules)
+        finished: dict[int, bool] = {}
+        previous_clubs: dict[int, dict[int, list[Player]]] = {}
+        for week in periods:
+            players = await pool(week)
+            if week < current:
+                players = {
+                    pid: replace(p, pro_team_id=played_for(p, season=season, week=week))
+                    for pid, p in players.items()
+                }
+            elif week == current and starters is not None:
+                players = {**players, **starters}
+            clubs: dict[int, list[Player]] = {}
+            defences = {}
+            for p in players.values():
+                if p.default_position_id in OFFENCE:
+                    clubs.setdefault(p.pro_team_id, []).append(p)
+                elif p.default_position_id == 16:
+                    defences[p.pro_team_id] = p
+            for pid in starters if starters is not None else players:
+                starter = players.get(pid)
+                if starter is None:
+                    refused.setdefault(pid, {})[week] = (
+                        f"ESPN has no player {pid} in week {week}"
+                    )
+                    continue
+                if in_doubt and starter.injury_status not in IN_DOUBT:
+                    continue
+                team = starter.pro_team_id
+                club = clubs.get(team, [])
+                mates = [
+                    p
+                    for p in club
+                    if p.default_position_id == starter.default_position_id
+                    and p.player_id != pid
+                ]
+                if candidates is not None and not any(
+                    p.player_id in candidates for p in mates
+                ):
+                    continue
+                reason = withheld(starter, mates, season=season, week=week, nfl=nfl)
+                if reason is not None:
+                    if starters is not None:
+                        refused.setdefault(pid, {})[week] = reason
+                    continue
+                requested = replacements.get(pid) if replacements else None
+                if requested is None:
+                    backup = replacement(starter, mates, season=season, week=week)
+                else:
+                    backup = next((p for p in mates if p.player_id == requested), None)
+                if backup is None:
+                    refused.setdefault(pid, {})[week] = (
+                        f"player {requested} is not another player at his club and position"
+                        if requested is not None
+                        else f"ESPN projects no other {_position(starter.default_position_id)} on his club in week {week}"
+                    )
+                    continue
+                before = min(week, current)
+                if week > current:
+                    # A live game already has a box score. Only the final
+                    # summary makes this week's workload usable.
+                    fixture = nfl.team_week(team, current).game
+                    if fixture and (fixture.kickoff is None or fixture.kickoff <= now):
+                        gid = fixture.game_id
+                        if gid not in finished:
+                            summary = await game_summary(site(), gid, (), settled=False)
+                            finished[gid] = bool(summary and summary.final)
+                        if finished[gid]:
+                            before = current + 1
+                for then in range(before - 1, 0, -1):
+                    game = nfl.team_week(team, then).game
+                    if game is None:
+                        continue
+                    if then not in previous_clubs:
+                        previous = await pool(then)
+                        previous_clubs[then] = clubs_in(
+                            previous.values(), season=season, week=then
+                        )
+                    played = box_score(
+                        previous_clubs[then].get(team, []), season=season, game=game
+                    )
+                    if played:
+                        break
+                else:
+                    refused.setdefault(pid, {})[week] = (
+                        f"no completed game before week {week} to estimate from"
+                    )
+                    continue
+                history = None
+                if starter.default_position_id == 1 and was_projected(
+                    pid, pools, season=season, week=then
+                ):
+                    # A projected start between the reference game and
+                    # the requested week may still be in the future.
+                    history = await passer_history(
                         espn,
+                        player_id=backup.player_id,
                         season=season,
-                        league_id=installation.league_id,
-                        scoring_period=then,
-                        limit=None,
-                        recent_results=FEWEST_RECENT_RESULTS,
-                        results_of=names.nfl.game_ids(then),
+                        week=then + 1,
+                        through=then,
                         max_age=SEASON_MAX_AGE,
                     )
-                    for then in earlier
-                )
-            ),
-        )
-        past = {
-            read.scoring_period: {player.player_id: player for player in read.players}
-            for read in reads
-        }
-        # Only a first week of an absence reads a replacement's own history.
-        first_weeks = {
-            starter_id: quarterback
-            for starter_id, quarterback in replaced.items()
-            if was_projected(
-                starter_id,
-                past,
-                season=season,
-                week=last_games[starter_id].scoring_period,
-            )
-        }
-        histories = await asyncio.gather(
-            *(
-                passer_history(
-                    espn,
-                    player_id=quarterback.player_id,
+                found = backup_estimate(
+                    starter,
+                    mates,
+                    club=club,
+                    defences=defences,
                     season=season,
                     week=week,
-                    through=last_games[starter_id].scoring_period,
-                    max_age=SEASON_MAX_AGE,
+                    nfl=nfl,
+                    past=pools,
+                    clubs=previous_clubs[then],
+                    played=played,
+                    rules=rules,
+                    named=lambda player: _named_player(player, names),
+                    game=game,
+                    backup=backup,
+                    requested=requested is not None,
+                    history=history,
                 )
-                for starter_id, quarterback in first_weeks.items()
-            )
-        )
-        known = {
-            quarterback.player_id: own
-            for quarterback, own in zip(first_weeks.values(), histories, strict=True)
-            if own is not None
-        }
-        rules = scoring(league.scoring_rules)
-        for starter in eligible:
-            found = backup_estimate(
-                starter,
-                mates[starter.player_id],
-                club=[
-                    player
-                    for position_id in OFFENCE
-                    for player in pool.clubs.get((starter.pro_team_id, position_id), ())
-                ],
-                defences=defences,
-                season=season,
-                week=week,
-                nfl=names.nfl,
-                past=past,
-                rules=rules,
-                named=lambda player: _named_player(player, names),
-                histories=known,
-            )
-            if isinstance(found, str):
-                refused[starter.player_id] = found
-            else:
-                estimates[starter.player_id] = found
+                if isinstance(found, str):
+                    refused.setdefault(pid, {})[week] = found
+                else:
+                    estimates.setdefault(pid, []).extend(found)
         return estimates, refused
 
     @server.tool()
@@ -2878,21 +2892,16 @@ def build_server(
                 ),
             ),
         ] = "above_line",
+        behind_starter: Annotated[
+            bool,
+            Field(
+                description="Only likely replacements if each club's top projection at the position sits in the requested week, even behind healthy starters. Gives if_starter_out as in espn_get_projections, including any alternative back."
+            ),
+        ] = False,
         behind_starter_in_doubt: Annotated[
             bool,
             Field(
-                description=(
-                    "Keeps only the players next in line behind a club-mate ESPN"
-                    " still projects as his club's top player at the position"
-                    " while designating him questionable, doubtful or out, for"
-                    " the week the league is on alone, and fills each one's"
-                    " `if_starter_out`: this system's estimate of what ESPN will"
-                    " project him once it rules `starter` out, in that branch"
-                    " only, in the shape `estimate_if_out` on"
-                    " `espn_get_projections` describes for `if_out`. A club-mate"
-                    " who did more of the last game's work may appear too,"
-                    " `named_by` `last game`."
-                ),
+                description="Like behind_starter, restricted to starters ESPN currently lists as questionable, doubtful, or out."
             ),
         ] = False,
         week: Annotated[
@@ -2971,11 +2980,6 @@ def build_server(
             slot_ids = [names.startable[slot] for slot in slots if slot is not None]
         wanted = names.current_scoring_period if week is None else week
         _refuse_outside_season(names, [wanted])
-        if behind_starter_in_doubt and wanted != names.current_scoring_period:
-            raise ValueError(
-                "behind_starter_in_doubt answers for the week the league is on, "
-                f"week {names.current_scoring_period}, alone"
-            )
         # Unbounded, because ESPN sorts a bounded read by ownership alone and
         # publishes no count of what a filter matched.
         read = await read_players(
@@ -2983,6 +2987,9 @@ def build_server(
             season=season,
             league_id=installation.league_id,
             scoring_period=wanted,
+            results_of=names.nfl.game_ids(wanted)
+            if wanted < names.current_scoring_period
+            else (),
             pool_statuses=POOL_STATUSES[chosen],
             slot_ids=slot_ids,
             limit=None,
@@ -3002,24 +3009,28 @@ def build_server(
             freshness_for(installation, names, weeks=[wanted, final]),
         )
         promotions: dict[int, OutEstimate] = {}
-        if behind_starter_in_doubt:
+        if behind_starter_in_doubt or behind_starter:
             estimates, _ = await backup_estimates(
                 installation,
                 names,
-                ahead,
-                [
-                    player
-                    for players in ahead.clubs.values()
-                    for player in players
-                    if player.injury_status in IN_DOUBT
-                ],
+                [wanted],
+                in_doubt=behind_starter_in_doubt,
+                candidates={p.player_id for p in found},
             )
             promotions = {
                 estimate.replacement.player_id: estimate
                 for found in estimates.values()
                 for estimate in found
             }
-            found = [player for player in found if player.player_id in promotions]
+            found = [
+                replace(
+                    player, pro_team_id=played_for(player, season=season, week=wanted)
+                )
+                if wanted < names.current_scoring_period
+                else player
+                for player in found
+                if player.player_id in promotions
+            ]
         found.sort(
             key=lambda player: (
                 *_sort_key(
@@ -3329,43 +3340,22 @@ def build_server(
             bool,
             Field(
                 description=(
-                    "Fills `if_out` for a player who is his club's top projection"
-                    " at his position: what ESPN will project the club-mate who"
-                    " replaces him if it rules him out, always for the league's"
-                    " current week, `week`, whatever `weeks` names. The first"
-                    " entry's `replacement` is the club-mate ESPN projects next"
-                    " highest, `named_by` `projection`. With `basis` `rebuilt` the"
-                    " starter played the club's last game, and the replacement's"
-                    " line is rebuilt on ESPN's arithmetic from the club's lines"
-                    " and box score for it and ESPN's lines for this week, scored"
-                    " by this league's rules: a running back, receiver or tight"
-                    " end takes the share of the club's targets and carries ESPN"
-                    " hands a promoted player, at his own rates per touch, and a"
-                    " quarterback takes the club's passing at the volume and"
-                    " rates ESPN gives a promoted passer, from his own earlier"
-                    " starts where he has any. With `already promoted` the starter"
-                    " missed that game and ESPN promoted the replacement for it:"
-                    " a running back's, receiver's or tight end's shares move"
-                    " toward his shares of that game, and a quarterback's figure"
-                    " moves by how far his game beat it per touch. No estimate is"
-                    " below his figure now, which is ESPN's for the branch in"
-                    " which the starter plays. Where ESPN promoted the replacement"
-                    " named, its figure has landed from `low` to `high` eight"
-                    " times in ten on PPR scoring, so in another league every"
-                    " range is rougher. `doubt` is a sentence where ESPN may"
-                    " promote someone else, and then a second entry, `named_by`"
-                    " `last game`, may follow for the club-mate not ruled out who"
-                    " did more of that game's work: the first is the likelier,"
-                    " the second the fallback. `if_out_withheld` says why a"
-                    " player gets none: a kicker, a defence, a player ESPN no"
-                    " longer projects, a club whose last game shows no passer"
-                    " line, or a league scoring a stat the rebuilt line cannot"
-                    " carry. This reads each club's last game week once, and a"
-                    " replacement quarterback's earlier seasons until it finds"
-                    " his last start."
-                ),
+                    "For each requested week, if_out estimates what ESPN would project for the replacement if the club's top-projected QB, RB, WR, or TE sat. "
+                    "Each week stands alone, even after kickoff. Uses ESPN's published lines for that week and the last completed game before it (reference_week), skipping unplayed weeks. "
+                    "Past weeks use stored pregame lines with today's player metadata. "
+                    "Rebuilt uses historical promotion rates, already promoted carries forward an absence in the reference game. "
+                    "The next projection is the default. On a thin RB share, doubt may name a second option by last game. "
+                    "Low to high covered 80% in PPR when the named player was promoted for the next game. Rougher for other scoring, nominated players, and further weeks. "
+                    "if_out_withheld gives reasons by week, including where ESPN already prices the absence."
+                )
             ),
         ] = False,
+        replacement_ids: Annotated[
+            dict[int, int] | None,
+            Field(
+                description="Map starter ID to assumed replacement ID at the same NFL club and position, even if unprojected. Implies estimate_if_out. Others use the default."
+            ),
+        ] = None,
     ) -> tuple[PlayerProjections, ...]:
         """Weekly projections in league scoring. Unknown players and weeks
         outside the season are refused.
@@ -3409,6 +3399,9 @@ def build_server(
                         season=season,
                         league_id=installation.league_id,
                         scoring_period=period,
+                        results_of=names.nfl.game_ids(period)
+                        if period < current
+                        else (),
                         player_ids=ids,
                         recent_results=FEWEST_RECENT_RESULTS,
                     )
@@ -3426,7 +3419,10 @@ def build_server(
             raise ValueError(f"ESPN knows no player {', '.join(unknown)}")
 
         def projected(player: Player, period: int) -> float | Literal["bye"] | None:
-            if _club_game(player.pro_team_id, names, period).kind == "bye":
+            team = player.pro_team_id
+            if period < current and (past := by_week[period].get(player.player_id)):
+                team = played_for(past, season=season, week=period)
+            if _club_game(team, names, period).kind == "bye":
                 return "bye"
             if period in pooled:
                 return ahead.projections[period].get(player.player_id)
@@ -3468,7 +3464,7 @@ def build_server(
                     weeks=[period for period in periods if period >= current],
                     rules=rules,
                 )
-        except (OSError, UnknownSchema, sqlite3.Error):
+        except OSError, UnknownSchema, sqlite3.Error:
             pass
 
         def if_plays(player: Player) -> dict[int, IfPlays]:
@@ -3490,15 +3486,18 @@ def build_server(
                 return predicted.get((player.player_id, week))
             return None
 
-        backups: tuple[Mapping[int, tuple[OutEstimate, ...]], Mapping[int, str]] = (
-            {},
-            {},
-        )
-        if estimate_if_out:
-            backups = await backup_estimates(
-                installation, names, ahead, [known[player_id] for player_id in ids]
+        out_estimates: dict[int, list[OutEstimate]] = {}
+        out_withheld: dict[int, dict[int, str]] = {}
+        if replacement_ids and not replacement_ids.keys() <= set(ids):
+            raise ValueError("each starter in replacement_ids must be in player_ids")
+        if estimate_if_out or replacement_ids:
+            out_estimates, out_withheld = await backup_estimates(
+                installation,
+                names,
+                periods,
+                starters={pid: known[pid] for pid in ids},
+                replacements=replacement_ids,
             )
-        out_estimates, out_withheld = backups
 
         def estimated(player: Player) -> dict[int, float]:
             found: dict[int, float] = {}
@@ -3552,7 +3551,7 @@ def build_server(
                 },
                 estimated_per_game=average,
                 if_plays=if_plays(player),
-                if_out=out_estimates.get(player.player_id, ()),
+                if_out=tuple(out_estimates.get(player.player_id, ())),
                 if_out_withheld=out_withheld.get(player.player_id),
             )
 

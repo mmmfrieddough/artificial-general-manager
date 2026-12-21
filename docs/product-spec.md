@@ -702,14 +702,16 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   number two may not be the player ESPN promotes, with the club-mate who did
   more of the last game's work as a fallback entry. It is rebuilt on ESPN's
   projection arithmetic from the club's lines for its last game and the
-  coming week (`docs/research/espn-projection-model.md`): at the share of the
+  requested week (`docs/research/espn-projection-model.md`): at the share of the
   club's work ESPN hands a promoted running back, receiver or tight end, at
   the volume and rates it gives a promoted quarterback, and, where ESPN had
   already promoted the backup for that game, from that promotion moved by
   how the game went for him. A backup never inherits the starter's
-  projection. The players list can be narrowed to
-  the players next in line behind a starter ESPN designates but still
-  projects, each with the same figure.
+  projection. Each requested week is a separate hypothetical, even after
+  kickoff. It uses the latest completed game before that week and names
+  it. The caller can name the replacement. The players list can show the
+  likely replacements behind all projected starters or only those ESPN
+  currently designates.
 - Pregame, live, season, and rest-of-season projection
   surfaces must be identified by horizon and game state and must not be
   conflated. Until ESPN formally defines the statistic, present its point
