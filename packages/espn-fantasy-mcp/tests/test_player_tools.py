@@ -1150,8 +1150,6 @@ def test_a_week_waits_on_its_opponents_game_too(
 def test_a_finished_team_keeps_its_estimate_while_a_future_opponent_plays(
     monkeypatch: pytest.MonkeyPatch, taken_in: bool
 ) -> None:
-    # Detroit plays Chicago next week. Even in overtime Chicago has no
-    # result to contribute, and its own receiver gets no estimate.
     schedule = with_games(
         in_ppr(serving(*week_players())),
         (GAME_WEEK, CHICAGO, GREEN_BAY, MONDAY_NIGHT),
@@ -1184,6 +1182,14 @@ def test_a_finished_team_keeps_its_estimate_while_a_future_opponent_plays(
             assert detroit["live_opponents"] == {"6": str(CHICAGO)}
             assert detroit["freshness"]["6"] == "stale"
             assert players[CHICAGO_RECEIVER]["estimated"] == {}
+            subset = projections(schedule, weeks=[7], now=now)[DETROIT_RECEIVER]
+            assert subset["estimated"] == {"7": later}
+            assert subset["estimated_per_game"] == detroit["estimated_per_game"]
+            assert subset["live_opponents"] == {"6": str(CHICAGO)}
+
+            after_gap = projections(schedule, weeks=[6], now=now + timedelta(days=1))
+            assert after_gap[DETROIT_RECEIVER]["live_opponents"] == {}
+            assert after_gap[DETROIT_RECEIVER]["estimated"] == {}
         else:
             assert detroit["live_opponents"] == {}
 

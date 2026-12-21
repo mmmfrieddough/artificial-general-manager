@@ -452,8 +452,8 @@ def steps(
     themselves, each pass is read from those instead, as `line_verdicts`
     does. Read that way, the lines cannot show a review merged into the pass
     that takes in most of the week's games, so with `lines_at` the typed steps
-    also land at the first full pass after a week's Monday-night game, by
-    which ESPN has reviewed the week."""
+    also land at the first full pass after all games are final in a week
+    ending on Monday. By then ESPN has reviewed the week."""
     over = {
         club: end
         for (club, w), end in season.finals.items()

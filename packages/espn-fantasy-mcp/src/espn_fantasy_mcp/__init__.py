@@ -104,7 +104,6 @@ from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
     DRAFT_DAY,
     LEAGUE,
-    POLL_INTERVAL,
     REST_OF_SEASON,
     SEASON,
     SIMULATION,
@@ -142,6 +141,7 @@ from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
 from .coming import (
+    GAP,
     Freshness,
     FreshnessOf,
     Recent,
@@ -470,13 +470,6 @@ class SimulationHistory:
     recorded_since: datetime | None
     last_read: datetime | None
     teams: tuple[TeamSimulationHistory, ...]
-
-
-GAP = 3 * POLL_INTERVAL
-"""Two polls missed in a row, since polls run a little more than an interval
-apart: one failed read is ordinary and dates a change no worse than ten
-minutes, while a stretch past this is the installation down or ESPN refusing
-it."""
 
 
 MAX_HISTORY_CHANGES = 1000
@@ -1580,7 +1573,7 @@ def build_server(
         played = played_week(names.nfl, now)
         needed = played is not None and any(week > played for week in weeks)
         coming = await coming_for(installation, names) if needed else None
-        return freshness_of(coming, names.nfl, now)
+        return freshness_of(projection_status(coming, names.nfl, now))
 
     held_pools: dict[int, tuple[int, datetime, _SeasonPool]] = {}
 
@@ -3160,8 +3153,8 @@ def build_server(
         poll: published if updated, otherwise our prediction when available.
 
         While his team plays, later weeks get no estimate. Once it finishes,
-        `live_opponents` names each estimated week's opponent still playing.
-        Mention that the estimate excludes that game until it ends.
+        `live_opponents` names opponents still playing by week, including
+        weeks in the average. Mention which games are excluded.
 
         `estimated_per_game` applies the rest-of-season average to estimates. See
         `espn_find_players` for `rest_of_season` and `rest_of_season_freshness`.
@@ -3220,8 +3213,8 @@ def build_server(
             )
 
         now = clock()
-        fresh = freshness_of(coming, names.nfl, now)
         status = projection_status(coming, names.nfl, now)
+        fresh = freshness_of(status)
         league = await read_league(
             espn, season=season, league_id=installation.league_id
         )
@@ -3305,8 +3298,15 @@ def build_server(
                 )
             return season_value(position, planned, lines={}).per_game
 
-        return tuple(
-            PlayerProjections(
+        def row(player: Player) -> PlayerProjections:
+            estimates = estimated(player)
+            average = estimated_per_game(player)
+            covered = set(estimates)
+            if average is not None:
+                covered.update(
+                    w.scoring_period for w in ahead.weeks[player.player_id][1]
+                )
+            return PlayerProjections(
                 **vars(_named_player(player, names)),
                 rest_of_season=ahead.value(player.player_id),
                 rest_of_season_freshness=over_weeks(fresh, ahead.projections.keys())(
@@ -3316,20 +3316,20 @@ def build_server(
                 freshness={
                     period: fresh(period)(player.pro_team_id) for period in periods
                 },
-                estimated=(estimates := estimated(player)),
+                estimated=estimates,
                 live_opponents={
                     week: _abbrev(names, opponent)
-                    for week in estimates
+                    for week in covered
                     if (opponent := status(week, player.pro_team_id).live_opponent)
                     is not None
                 },
-                estimated_per_game=estimated_per_game(player),
+                estimated_per_game=average,
                 if_plays=if_plays(player),
                 if_out=out_estimates.get(player.player_id, ()),
                 if_out_withheld=out_withheld.get(player.player_id),
             )
-            for player in (known[player_id] for player_id in ids)
-        )
+
+        return tuple(row(known[player_id]) for player_id in ids)
 
     @server.tool()
     async def espn_get_projection_history(

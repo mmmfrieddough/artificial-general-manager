@@ -42,7 +42,13 @@ from fantasy_engine.projection_model import (
 from fantasy_engine.projection_steps import Ratings
 from fantasy_engine.projection_update import Game, Kick, Passing, Stats
 from fantasy_engine.promoted_line import CARRIES, FUMBLES, RECEPTIONS
-from fantasy_state import SqliteHistory
+from fantasy_state import POLL_INTERVAL, SqliteHistory
+
+GAP = 3 * POLL_INTERVAL
+"""Two polls missed in a row, since polls run a little more than an interval
+apart: one failed read is ordinary and dates a change no worse than ten
+minutes, while a stretch past this is the installation down or ESPN refusing
+it."""
 
 type Freshness = Literal["fresh", "stale", "unknown"]
 """Whether ESPN's projection has taken in every game already played that it
@@ -66,8 +72,7 @@ def played_week(nfl: NflSeasonSchedule, now: datetime) -> int | None:
 
 
 def taken_in(coming: Coming, nfl: NflSeasonSchedule, now: float) -> bool:
-    """Whether every club's update for the week `coming` takes in had landed
-    once all its games were over, with no later week started since."""
+    """A fully updated week can be reused until the next kickoff."""
     return (
         all(
             g.scoring_period <= coming.week
@@ -104,6 +109,7 @@ def projection_status(
     """For each later week, distinguish the player's own game from the game
     his opponent that week is playing. Each result needs both clubs' steps."""
     played = played_week(nfl, now)
+    pending = coming.pending if coming is not None else {}
 
     def game_states(team: int, week: int) -> set[_State]:
         game = nfl.team_week(team, week).game
@@ -114,10 +120,12 @@ def projection_status(
         if team in coming.in_play or (
             coming.as_of is not None and game.kickoff.timestamp() > coming.as_of
         ):
+            if coming.as_of is not None and now.timestamp() - coming.as_of > GAP:
+                return {"unknown"}
             return {"in play"}
         states: set[_State] = set()
         for side in (team, game.opponent_of(team)):
-            steps = coming.pending.get(side)
+            steps = pending.get(side)
             states.add(
                 "unknown" if steps is None else "to come" if steps.to_come else "fresh"
             )
@@ -137,9 +145,9 @@ def projection_status(
         if "in play" in own:
             return ProjectionStatus("stale", None)
         if "in play" in other:
-            # Keep the estimate the player had before the opponent kicked
-            # off. Only a completed game can contribute an update.
-            if coming is None or team not in coming.pending:
+            # Only a finished team keeps its estimate. A bye or a game yet
+            # to start also reads as fresh, but has no entry in pending.
+            if team not in pending:
                 return ProjectionStatus("stale", None)
             return ProjectionStatus(
                 "stale", "predicted" if "to come" in own else "espn", opponent
@@ -152,11 +160,10 @@ def projection_status(
 
 
 def freshness_of(
-    coming: Coming | None, nfl: NflSeasonSchedule, now: datetime
+    status: Callable[[int, int], ProjectionStatus],
 ) -> Callable[[int], FreshnessOf]:
     """A week's pregame projection stays fresh. Later weeks also depend on
     whether ESPN has taken in that week's opponent's latest game."""
-    status = projection_status(coming, nfl, now)
     return lambda week: lambda team: status(week, team).freshness
 
 
@@ -245,9 +252,8 @@ async def coming_projections(
     if not started:
         return None
     week = max(g.scoring_period for g in started.values())
-    # Calls share this calculation for a projection poll. Revalidate this
-    # week's summaries and player results together on the next poll so that
-    # a final cannot be paired with a box score cached during the game.
+    # Revalidate both feeds each poll to avoid pairing a final summary
+    # with player results cached during the game.
     template, neutral = await asyncio.gather(
         read_template_season(http, season=season, max_age=0.0),
         _neutral_sites(http, season, sorted({w for _, w in nfl.games})),
@@ -390,7 +396,7 @@ async def _summary(
             kept = await read_game_summary(
                 http, game_id, quarterbacks, max_age=SETTLED_MAX_AGE
             )
-            if kept.final:
+            if kept.ended_at is not None:
                 return kept
         return await read_game_summary(http, game_id, quarterbacks, max_age=0.0)
     except EspnTransportError:
