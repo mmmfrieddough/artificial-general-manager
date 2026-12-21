@@ -325,8 +325,10 @@ def call(
     tool: str,
     arguments: dict[str, Any] | None = None,
     cache: SqliteReadCache | None = None,
+    *,
+    now: datetime = BEFORE_KICKOFF,
 ) -> Any:
-    result = anyio.run(server(handler, cache).call_tool, tool, arguments or {})
+    result = anyio.run(server(handler, cache, now).call_tool, tool, arguments or {})
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content
@@ -1182,6 +1184,21 @@ def test_a_finished_team_keeps_its_estimate_while_a_future_opponent_plays(
             assert detroit["live_opponents"] == {"6": str(CHICAGO)}
             assert detroit["freshness"]["6"] == "stale"
             assert players[CHICAGO_RECEIVER]["estimated"] == {}
+            stats = call(
+                schedule,
+                "espn_get_player_stats",
+                {
+                    "player_ids": [DETROIT_RECEIVER, CHICAGO_RECEIVER],
+                    "weeks": [6],
+                },
+                now=now,
+            )
+            finished, live = [p["weeks"]["6"] for p in stats["players"]]
+            assert finished["live_opponent"] == str(CHICAGO)
+            assert finished["predicted"] == (
+                None if taken_in else {"receptions": 7, "Receiving Yards": 90}
+            )
+            assert live["predicted"] is None and live["live_opponent"] is None
             subset = projections(schedule, weeks=[7], now=now)[DETROIT_RECEIVER]
             assert subset["estimated"] == {"7": later}
             assert subset["estimated_per_game"] == detroit["estimated_per_game"]

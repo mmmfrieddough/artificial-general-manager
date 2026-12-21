@@ -464,6 +464,11 @@ Applicable only where the configured review mode is a league vote.
   league-applied pregame projection, recent actual league-scored results,
   projection surface/horizon/game state, relevant source health, and every
   field needed to distinguish missing, zero, current, and latest-cached values.
+- On demand, read the stats behind ESPN's weekly projections and results,
+  including revisions to a projected stat that leave fantasy points unchanged.
+  While a postgame update is pending, show the predicted stat line behind
+  the estimate alongside ESPN's published line. Distinguish what changed,
+  what is predicted to change, and what might explain either.
 - Read how and when a player's projections and injury status changed this
   season, from the record every installation keeps of ESPN's changes, since
   ESPN keeps only the latest (ADR 0114). Each change is dated by the poll that
@@ -495,6 +500,7 @@ espn_get_box_score
 espn_get_schedule
 espn_find_players
 espn_get_player
+espn_get_player_stats
 espn_get_projections
 espn_get_projection_history
 espn_get_simulation_history

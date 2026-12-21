@@ -4,6 +4,7 @@ one's, another season's record read as this one's, a missing record read as a
 broken one, and an answer the runtime would cut from the middle.
 """
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -382,3 +383,85 @@ def test_a_stretch_no_entry_follows_is_left_out() -> None:
     log.close()
 
     assert history({"player_ids": [GIBBS]})["gaps"] == []
+
+
+@pytest.mark.usefixtures("history_path")
+def test_weekly_stat_revisions_keep_the_baseline_and_changes_in_unscored_stats() -> (
+    None
+):
+    log = open_history()
+    for n, targets in [(0, 3), (1, 4), (2, 5), (9, 0), (10, 6)]:
+        stats = {"53": 2, "42": 40}
+        if targets:
+            stats["58"] = targets
+        keep(log, n, projected(GIBBS, json.dumps(stats)))
+    log.close()
+    read = history(
+        {
+            "player_ids": [GIBBS],
+            "weeks": [6],
+            "since": poll(2).isoformat(),
+            "until": poll(9).isoformat(),
+            "stats": ["targets", "Receptions"],
+        }
+    )
+    assert weeks(read["players"][0])[6] == [
+        (poll(n), {"points": 5.0, "stats": {"targets": targets, "receptions": 2}})
+        for n, targets in [(1, 4), (2, 5), (9, 0)]
+    ]
+    assert len(read["gaps"]) == 1
+
+
+@pytest.mark.usefixtures("recorded")
+def test_detailed_weekly_history_keeps_withdrawals_and_other_histories() -> None:
+    player = history({"player_ids": [NACUA], "stats": "all"})["players"][0]
+    assert weeks(player)[6] == [
+        (poll(0), {"points": 3.5, "stats": {"receptions": 7}}),
+        (poll(2), None),
+    ]
+    assert times(player["season"]) == [(poll(0), 40), (poll(2), 36.5)]
+    assert times(player["statuses"]) == [(poll(0), "QUESTIONABLE"), (poll(2), "OUT")]
+
+
+@pytest.mark.usefixtures("recorded")
+def test_history_needs_an_ordered_window_and_times_with_zones() -> None:
+    refusal(
+        {
+            "player_ids": [GIBBS],
+            "since": poll(2).isoformat(),
+            "until": poll(0).isoformat(),
+        }
+    )
+    refusal({"player_ids": [GIBBS], "since": "2026-10-02T10:12:10"})
+
+
+@pytest.mark.usefixtures("history_path")
+def test_a_window_inside_a_gap_cannot_establish_an_unchanged_projection() -> None:
+    log = open_history()
+    keep(log, 0, projected(GIBBS, '{"23":10}'))
+    keep(log, 9, projected(GIBBS, '{"23":16}'))
+    log.close()
+    result = history(
+        {
+            "player_ids": [GIBBS],
+            "weeks": [6],
+            "stats": "all",
+            "since": poll(3).isoformat(),
+            "until": poll(5).isoformat(),
+        }
+    )
+    assert len(result["gaps"]) == 1
+    assert weeks(result["players"][0])[6] == [
+        (poll(0), {"points": 0, "stats": {"carries": 10}})
+    ]
+
+
+@pytest.mark.usefixtures("history_path")
+def test_oversized_stat_history_can_be_narrowed_without_losing_revisions() -> None:
+    log = open_history()
+    for n in range(100):
+        keep(log, n, projected(GIBBS, json.dumps({str(i): n for i in range(24, 59)})))
+    log.close()
+    refusal({"player_ids": [GIBBS], "stats": "all"})
+    result = history({"player_ids": [GIBBS], "stats": ["targets"]})
+    assert len(weeks(result["players"][0])[6]) == 100
