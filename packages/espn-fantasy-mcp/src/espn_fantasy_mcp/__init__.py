@@ -162,6 +162,7 @@ from .estimates import (
     box_score,
     clubs_in,
     played_for,
+    prior_absences,
     replacement,
     was_projected,
     withheld,
@@ -487,7 +488,9 @@ class ProjectionHistory:
     players: tuple[PlayerHistory, ...]
 
 
-def _check_size(report: StatReport | ProjectionHistory) -> None:
+def _check_size(
+    report: StatReport | ProjectionHistory | tuple[PlayerProjections, ...],
+) -> None:
     # Leave room for differences in rendering below the 64,000-character cutoff.
     if len(TypeAdapter(type(report)).dump_json(report, indent=2)) > 63_000:
         raise ValueError(
@@ -1709,6 +1712,8 @@ def build_server(
         replacements: Mapping[int, int] | None = None,
         in_doubt: bool = False,
         candidates: set[int] | None = None,
+        stats: tuple[int, ...] | None | Literal[False] = False,
+        include_absences: bool = False,
     ) -> tuple[dict[int, list[OutEstimate]], dict[int, dict[int, str]]]:
         """Rebuild each week independently. The same completed game can
         supply the observed work for several different future opponents."""
@@ -1855,11 +1860,42 @@ def build_server(
                     backup=backup,
                     requested=requested is not None,
                     history=history,
+                    stats=stats,
                 )
                 if isinstance(found, str):
                     refused.setdefault(pid, {})[week] = found
                 else:
                     estimates.setdefault(pid, []).extend(found)
+        if include_absences and estimates:
+            pairs = [e for entries in estimates.values() for e in entries]
+            through = max(e.reference_week for e in pairs)
+            history_read = await read_template_players(
+                espn,
+                season=season,
+                scoring_period=1,
+                also_projected=range(2, through + 1),
+                recent_results=current,
+                player_ids=sorted(
+                    {p.player_id for e in pairs for p in (e.starter, e.replacement)}
+                ),
+                max_age=SEASON_MAX_AGE,
+            )
+            by_id = {p.player_id: p for p in history_read.players}
+            for pid, entries in estimates.items():
+                estimates[pid] = [
+                    replace(
+                        e,
+                        prior_absences=prior_absences(
+                            e,
+                            by_id,
+                            season=season,
+                            nfl=nfl,
+                            rules=rules,
+                            stats=(0, 23, 58) if stats is False else stats,
+                        ),
+                    )
+                    for e in entries
+                ]
         return estimates, refused
 
     @server.tool()
@@ -3356,6 +3392,25 @@ def build_server(
                 description="Map starter ID to assumed replacement ID at the same NFL club and position, even if unprojected. Implies estimate_if_out. Others use the default."
             ),
         ] = None,
+        promotion_stats: Annotated[
+            StatSelection | None,
+            Field(
+                description=(
+                    'Imply estimate_if_out. Ask for "all" or categories like carries, targets, receptions, rushing yards, and rushing touchdowns. '
+                    "line gives the rebuilt stats and points before applying the ordinary projection as a floor. Shares are fractions of team targets and carries, including QB carries, unavailable for QBs. "
+                    "A QB already promoted has a points adjustment only. change is the increase over ordinary, counting an unprojected player as zero."
+                )
+            ),
+        ] = None,
+        include_absences: Annotated[
+            bool,
+            Field(
+                description=(
+                    "Imply estimate_if_out. Add prior_absences through each reference game this season. The replacement played and was projected while the starter had neither stats nor a positive projection on the same club. "
+                    "Shows his ESPN projection in league points, projected stats, and actual stats. Defaults to attempts, carries, and targets or uses promotion_stats. Comparisons only, no adjustment to the estimate."
+                )
+            ),
+        ] = False,
     ) -> tuple[PlayerProjections, ...]:
         """Weekly projections in league scoring. Unknown players and weeks
         outside the season are refused.
@@ -3490,13 +3545,22 @@ def build_server(
         out_withheld: dict[int, dict[int, str]] = {}
         if replacement_ids and not replacement_ids.keys() <= set(ids):
             raise ValueError("each starter in replacement_ids must be in player_ids")
-        if estimate_if_out or replacement_ids:
+        if (
+            estimate_if_out
+            or replacement_ids
+            or promotion_stats is not None
+            or include_absences
+        ):
             out_estimates, out_withheld = await backup_estimates(
                 installation,
                 names,
                 periods,
                 starters={pid: known[pid] for pid in ids},
                 replacements=replacement_ids,
+                stats=selected(promotion_stats)
+                if promotion_stats is not None
+                else False,
+                include_absences=include_absences,
             )
 
         def estimated(player: Player) -> dict[int, float]:
@@ -3555,7 +3619,10 @@ def build_server(
                 if_out_withheld=out_withheld.get(player.player_id),
             )
 
-        return tuple(row(known[player_id]) for player_id in ids)
+        result = tuple(row(known[player_id]) for player_id in ids)
+        if promotion_stats is not None or include_absences:
+            _check_size(result)
+        return result
 
     @server.tool()
     async def espn_get_projection_history(

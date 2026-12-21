@@ -709,7 +709,9 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   how the game went for him. A backup never inherits the starter's
   projection. Each requested week is a separate hypothetical, even after
   kickoff. It uses the latest completed game before that week and names
-  it. The caller can name the replacement. The players list can show the
+  it. The caller can name the replacement, inspect his rebuilt line beside
+  his ordinary projection, and compare earlier games this season when the
+  same starter sat. The players list can show the
   likely replacements behind all projected starters or only those ESPN
   currently designates.
 - Pregame, live, season, and rest-of-season projection
