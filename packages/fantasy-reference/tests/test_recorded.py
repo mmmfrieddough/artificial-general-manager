@@ -401,3 +401,17 @@ def test_a_feed_the_recorder_stopped_reading_is_dated_by_its_own_read(
     assert [(note.dataset, note.retrieved_at) for note in notes] == [
         ("league activity feed", READ_AT)
     ]
+
+
+def test_a_feed_last_read_over_a_day_ago_is_not_shown(history: SqliteHistory) -> None:
+    later = READ_AT + timedelta(seconds=RECORDED_LIMIT + 1)
+    scope = {"league_id": LEAGUE_ID, "scoring_period": 2}
+    read(history, LEAGUE, scope, LEAGUE_FACTS, later)
+    notes: list[SourceNote] = []
+
+    kept_now = _recorded(notes, history, INSTALLATION, now=later)
+
+    assert kept_now.league is not None and kept_now.feed is None
+    assert [(note.dataset, note.state) for note in notes] == [
+        ("league activity feed", DatasetState.UNAVAILABLE)
+    ]

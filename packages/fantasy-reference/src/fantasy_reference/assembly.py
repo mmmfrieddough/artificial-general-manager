@@ -371,11 +371,14 @@ def _recorded(
     )
     # A source of its own, so its latest read is not the league's.
     activity = part(ACTIVITY_FEED, lambda: activity_at(history, **where, at=at))
-    if activity is not None:
-        shown[ACTIVITY_FEED] = activity.read
-        parts = parts._replace(feed=activity.topics)
-    elif shown.pop(ACTIVITY_FEED, None) is not None:
-        unshown([ACTIVITY_FEED], "the recorder has not read it yet")
+    if shown.pop(ACTIVITY_FEED, None) is not None:
+        if activity is None:
+            unshown([ACTIVITY_FEED], "the recorder has not read it yet")
+        elif now.timestamp() - activity.read.finished_at > RECORDED_LIMIT:
+            unshown([ACTIVITY_FEED], "the recorder has not read it in over a day")
+        else:
+            shown[ACTIVITY_FEED] = activity.read
+            parts = parts._replace(feed=activity.topics)
     notes.extend(
         SourceNote(
             dataset,

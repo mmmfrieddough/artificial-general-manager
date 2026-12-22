@@ -794,9 +794,11 @@ three hours."""
 SOURCES: Mapping[str, Source] = {
     TEMPLATE: Source(_read_template, every=POLL_INTERVAL),
     SIMULATION: Source(_read_simulation, every=SIMULATION_EVERY),
+    # Ahead of the league, whose trade records name no players where two other
+    # teams trade: the feed that names them is then already kept.
+    ACTIVITY: Source(_read_activity, every=POLL_INTERVAL),
     LEAGUE: Source(_read_league, every=POLL_INTERVAL),
     MATCHUPS: Source(_read_matchups, every=POLL_INTERVAL),
-    ACTIVITY: Source(_read_activity, every=POLL_INTERVAL),
     INJURY_REPORT: Source(_read_injury_report, every=POLL_INTERVAL),
     INACTIVES: Source(_read_inactives, every=POLL_INTERVAL),
     WEATHER: Source(_read_weather, every=POLL_INTERVAL),

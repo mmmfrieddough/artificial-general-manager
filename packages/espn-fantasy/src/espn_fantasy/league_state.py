@@ -7,7 +7,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .activity import activity_filter, parse_activity
+from .activity import activity_filter
 from .players import _NO_RANKINGS
 from .reads import _league_url, _parsed
 from .teams import owner_names
@@ -26,8 +26,8 @@ POOL_LIMIT = 2000
 run that opens each week puts every unrostered one on waivers."""
 
 FEED_LIMIT = 5000
-"""Topics asked for from the activity feed at once, above what a league files
-in a season."""
+"""Topics asked for from the activity feed at once, newest first, above what a
+league files in a season."""
 
 _SIGNED = frozenset({"author", "creationInfo", "lastUpdateInfo"})
 """Of a feed topic's fields and its messages', the ones that carry the login id
@@ -153,11 +153,6 @@ def parse_matchup_scores(payload: Any) -> dict[int, dict[str, Any]]:
 
 
 def parse_feed(payload: Any) -> dict[str, dict[str, Any]]:
-    # Parsed only to refuse a topic this package could not read back.
-    parse_activity(payload)
-    topics = payload["topics"]
-    if len(topics) >= FEED_LIMIT:
-        raise ValueError("the feed runs past one page")
     return {
         topic["id"]: _without(topic, _SIGNED)
         | {
@@ -165,7 +160,7 @@ def parse_feed(payload: Any) -> dict[str, dict[str, Any]]:
                 _without(message, _SIGNED) for message in topic.get("messages") or ()
             ]
         }
-        for topic in topics
+        for topic in payload["topics"]
     }
 
 

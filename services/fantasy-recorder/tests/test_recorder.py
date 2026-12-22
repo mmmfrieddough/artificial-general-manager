@@ -1929,15 +1929,15 @@ def bound(league: League, polls: int) -> Espn:
 
 
 POLL = [
+    "kona_league_communication",
     SMALL,
     "mTransactions2",
     "mMatchup",
     "kona_player_info",
     "mMatchupScore",
-    "kona_league_communication",
 ]
-"""What one poll reads of the bound league: the four views, the closed period's
-moves, every roster, the waivers, the matchups, and the activity feed."""
+"""What one poll reads of the bound league: the activity feed, the four views,
+the closed period's moves, every roster, the waivers, and the matchups."""
 
 
 async def test_a_league_read_espn_confirms_unchanged_keeps_what_it_held(
@@ -2098,7 +2098,7 @@ async def test_a_move_filed_for_the_coming_period_is_kept() -> None:
     espn = bound(league, polls=1)
     await run(espn)
 
-    assert league.asked[:3] == [SMALL, "mTransactions2", "mTransactions2"]
+    assert league.asked[1:4] == [SMALL, "mTransactions2", "mTransactions2"]
     assert [key for _, key, _ in league_kept("transaction")] == ["n1"]
 
 

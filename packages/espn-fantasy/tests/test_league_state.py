@@ -9,9 +9,7 @@ import httpx
 import pytest
 from conftest import SWID, FakeClock, build_client
 from espn_fantasy.league_state import (
-    FEED_LIMIT,
     POOL_LIMIT,
-    parse_feed,
     parse_league_state,
     parse_matchup_scores,
     parse_roster_entries,
@@ -247,14 +245,3 @@ def test_a_matchup_leaves_its_sides_rosters_to_the_rosters_read() -> None:
             "winner": "HOME",
         }
     }
-
-
-def test_a_feed_that_fills_the_page_is_refused_rather_than_kept_cut_short() -> None:
-    topics = [
-        {"id": f"t{number}", "type": "ACTIVITY_SETTINGS", "date": number}
-        for number in range(FEED_LIMIT)
-    ]
-
-    assert len(parse_feed({"topics": topics[1:]})) == FEED_LIMIT - 1
-    with pytest.raises(ValueError, match="past one page"):
-        parse_feed({"topics": topics})

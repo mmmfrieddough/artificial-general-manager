@@ -12,7 +12,7 @@ from espn_fantasy import (
     recorded_teams,
     recorded_transactions,
 )
-from espn_fantasy.activity import parse_activity
+from espn_fantasy.activity import recorded_activity
 
 from .history import ACTIVITY, LEAGUE, Attempt, SqliteHistory
 
@@ -27,8 +27,6 @@ class RecordedLeague:
 @dataclass(frozen=True, slots=True)
 class RecordedActivity:
     topics: tuple[ActivityTopic, ...]
-    """Newest first, as ESPN gives them."""
-
     read: Attempt
     """The feed read in force at the attempt asked about."""
 
@@ -107,8 +105,6 @@ def activity_at(
         season=season, league_id=league_id, kind="activity", at=at
     )
     return RecordedActivity(
-        parse_activity(
-            {"topics": sorted(topics.values(), key=lambda one: -one["date"])}
-        ),
+        recorded_activity(topics.values()),
         read,
     )

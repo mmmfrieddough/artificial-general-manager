@@ -9,7 +9,7 @@ import httpx
 import pytest
 from conftest import SWID, FakeCache, FakeClock, build_client
 from espn_fantasy import HeldFeed, read_activity_since, read_recent_activity
-from espn_fantasy.activity import parse_activity
+from espn_fantasy.activity import parse_activity, recorded_activity
 
 pytestmark = pytest.mark.anyio
 
@@ -290,3 +290,10 @@ async def test_a_later_page_is_never_older_than_the_page_before_it() -> None:
         "new",
         *(f"topic-{index}" for index in range(41)),
     ]
+
+
+def test_a_kept_topic_that_cannot_be_read_costs_only_itself() -> None:
+    good = {"id": "good", "type": "ACTIVITY_SETTINGS", "messages": []}
+    bad = {"id": "bad", "type": "ACTIVITY_SETTINGS", "messages": [{"id": "m"}]}
+
+    assert [topic.topic_id for topic in recorded_activity([bad, good])] == ["good"]
