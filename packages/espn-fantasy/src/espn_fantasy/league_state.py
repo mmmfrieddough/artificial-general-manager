@@ -261,8 +261,8 @@ async def read_feed(
 ) -> dict[str, dict[str, Any]]:
     """The season's whole activity feed, by topic id: every add, drop, and
     trade event, and every change to the league's settings."""
-    # Under a name of its own, since a write drops what is cached under the
-    # activity tool's.
+    # Not cached under `ACTIVITY`, which some writes invalidate: without the last
+    # answer's ETag the whole season would be downloaded again.
     answer = await _activity_page(
         http,
         season=season,

@@ -311,8 +311,9 @@ def _recorded(
     *,
     now: datetime,
 ) -> _Recorded:
-    """The league, its standings, and its transactions as the recorder last
-    kept them, with a note for each one it has not read lately."""
+    """The league, its standings, its transactions, and its activity feed as
+    the recorder last kept them, with a note for each one it has not read
+    lately."""
     datasets = (
         "league settings",
         "standings",
@@ -329,8 +330,8 @@ def _recorded(
     def current(
         read: Attempt | None, source: str, given: Sequence[str]
     ) -> Attempt | None:
-        """A source's latest read where it is recent enough to show, or a note
-        on each dataset it gives."""
+        """The read where it is recent enough to show, and otherwise nothing,
+        with a note on each dataset it would have given."""
         if read is None:
             unshown(given, f"the recorder has not read {source} yet")
         elif now.timestamp() - read.finished_at > RECORDED_LIMIT:
