@@ -145,6 +145,9 @@
   },
   "plugins": {
     "allow": ["openai", "agm-context"],
+    "slots": {
+      "memory": "none"
+    },
     "entries": {
       "agm-context": {
         "hooks": {
@@ -157,13 +160,6 @@
       "openai": {
         "config": {
           "personality": "off"
-        }
-      },
-      "memory-core": {
-        "config": {
-          "dreaming": {
-            "enabled": false
-          }
         }
       }
     }
@@ -200,11 +196,6 @@
       "contextPruning": {
         "mode": "cache-ttl"
       }
-    }
-  },
-  "memory": {
-    "search": {
-      "provider": "none"
     }
   },
   "session": {

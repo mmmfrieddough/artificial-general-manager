@@ -1,6 +1,6 @@
 # ADR 0144: Estimate a promotion for each requested week
 
-**Status:** Accepted. Extends ADR 0115. Extended by ADR 0145
+**Status:** Accepted. Extends ADR 0115. Extended by ADR 0147
 **Date:** December 21, 2026
 
 ## Decision

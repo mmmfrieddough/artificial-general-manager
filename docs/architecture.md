@@ -254,7 +254,7 @@ Responsibilities:
   arithmetic from the requested week's lines and the club's last completed
   game before it. The projections tool also accepts a named replacement
   or an absence scenario for the offense, with individual estimates for
-  measured changes in target share (ADR 0145).
+  measured changes in target share (ADR 0147).
   The players list gives the estimate behind any starter or just those
   in doubt (ADR 0106, ADR 0115, ADR 0144);
 - claim building for `acquisition`: the ordered claim list for the next
@@ -591,8 +591,7 @@ knowledge-graph store.
 
 Dated notes, the session-memory hook, dreaming, and `DREAMS.md` are absent
 through configuration and filesystem lockdown rather than prompt instruction,
-and the prompt content this project authors does not enumerate them. Memory search uses deliberate keyword-only mode initially,
-without an embedding API dependency. Budgets are set from measured seed output
+and the prompt content this project authors does not enumerate them. No memory plugin loads, so there is no memory search. Budgets are set from measured seed output
 rather than chosen in advance, governed by attention hygiene rather than token
 cost.
 

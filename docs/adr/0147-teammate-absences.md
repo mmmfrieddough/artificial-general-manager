@@ -1,4 +1,4 @@
-# ADR 0145: Estimate individual changes across an offense when teammates sit
+# ADR 0147: Estimate individual changes across an offense when teammates sit
 
 **Status:** Accepted. Extends ADR 0144
 **Date:** December 22, 2026

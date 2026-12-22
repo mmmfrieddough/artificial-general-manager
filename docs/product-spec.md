@@ -715,7 +715,7 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   can inspect the whole offense or a teammate, including an existing
   starter. The read distinguishes changes ESPN has already made from
   conditional estimates and gives the evidence where a change cannot be
-  estimated (ADR 0145). The players list can show the
+  estimated (ADR 0147). The players list can show the
   likely replacements behind all projected starters or only those ESPN
   currently designates.
 - Pregame, live, season, and rest-of-season projection
@@ -1224,9 +1224,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   facilities. The whole prompt carries no such guarantee: the pinned release
   assembles sections of its own naming the dated `memory/` path, and the
   suppression that exists is out of reach of the deployed configuration.
-  Initial memory search must be deliberate keyword-only retrieval without a
-  paid embedding dependency, which requires explicit configuration because the
-  default provider is `"openai"`. What this requirement excludes is ambient
+  There is no memory search: no memory plugin loads. What this requirement excludes is ambient
   automatic accretion — facilities that write unprompted and grow without
   bound. It is not a prohibition on a deliberately composed, expiring record
   such as the owner's approvals (§5.6), which sits at the workspace root rather
@@ -1443,7 +1441,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 - Reads, analysis, and notifications may occur autonomously.
 - During early live-write integration/testing, all autonomous writes may be disabled.
-- The repository commits the default stance every installation starts from (ADR 0101). The only writes it makes without asking are withdrawing an approved trade offer at the point named when it was approved, and the disclosed deadline default below (ADR 0128). Anything further is granted by the owner, per installation.
+- The repository commits the default stance every installation starts from (ADR 0101). The only write it makes without asking is the disclosed deadline default below (ADR 0128); an approved trade offer that should stop being acceptable at some point is sent with that point as its expiry (ADR 0145). Anything further is granted by the owner, per installation.
 - Every other write requires the owner's approval, given in conversation for the action in front of them or recorded earlier as described below.
 - The agent must describe the proposed action concretely, including affected players/slots or transaction and FAAB amount where applicable.
 - A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.
