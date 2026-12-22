@@ -22,7 +22,6 @@ from fantasy_engine import PeriodResult, Position, SeasonOdds, TeamOdds, WinChan
 from fantasy_reference import (
     CLOSING,
     OPENING,
-    DatasetState,
     Inactives,
     Snapshot,
     SourceNote,
@@ -213,10 +212,8 @@ def test_a_dataset_that_did_not_answer_is_named_rather_than_invented() -> None:
         installation=installation(),
         teams=teams("Home Team"),
         notes=(
-            SourceNote("league settings", DatasetState.UNAVAILABLE, "league: HTTP 503"),
-            SourceNote(
-                "rosters", DatasetState.STORED, "not read since", retrieved_at=RUN_AT
-            ),
+            SourceNote("league settings", "league: HTTP 503"),
+            SourceNote("rosters", "not read since", retrieved_at=RUN_AT),
         ),
     )
     text = render(absent)
@@ -236,6 +233,21 @@ def test_a_week_with_no_figure_is_left_out_rather_than_scored_as_zero() -> None:
 
     assert _player(text, "Starting Quarterback")["Recent"] == "p2 21.0"
     assert "p1" not in text
+
+
+def test_recent_results_are_the_latest_four_a_week_sat_out_among_them() -> None:
+    lines = [
+        sample_league.weekly_line(StatKind.ACTUAL, week, points)
+        for week, points in ((1, 4.0), (2, 5.0), (3, 6.0), (5, None), (6, 8.0))
+    ]
+    later = replace(sample_league.league(), current_scoring_period=7)
+    turn = sample_league.rostering(
+        snapshot(), lambda one: replace(one, stats=tuple(lines))
+    )
+
+    text = render(replace(turn, league=later))
+
+    assert _player(text, "Starting Quarterback")["Recent"] == "p6 8.0, p3 6.0, p2 5.0"
 
 
 def test_recent_results_reach_back_no_further_than_this_season() -> None:
@@ -295,7 +307,6 @@ def test_a_cached_projection_is_marked_where_the_value_is_read() -> None:
             notes=(
                 SourceNote(
                     PLAYER_FIGURES,
-                    DatasetState.STORED,
                     "not read since",
                     retrieved_at=RUN_AT,
                 ),
@@ -346,7 +357,6 @@ def test_a_cached_projection_that_has_moved_says_both() -> None:
             notes=(
                 SourceNote(
                     PLAYER_FIGURES,
-                    DatasetState.STORED,
                     "not read since",
                     retrieved_at=RUN_AT,
                 ),
@@ -371,7 +381,6 @@ def test_a_player_espn_projects_nothing_for_gains_no_marking() -> None:
             notes=(
                 SourceNote(
                     PLAYER_FIGURES,
-                    DatasetState.STORED,
                     "not read since",
                     retrieved_at=RUN_AT,
                 ),

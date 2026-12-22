@@ -31,6 +31,7 @@ from espn_fantasy import (
 )
 from espn_fantasy.activity import describe_setting
 from espn_fantasy.league_activity import Activity
+from espn_fantasy.reads import DEFAULT_RECENT_RESULTS
 from espn_fantasy.transactions import TRADE_OFFER
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_engine import (
@@ -81,7 +82,6 @@ _FIRST_SEEN = (
 )
 
 _NONE = "none"
-_NOT_READ = "not read"
 
 
 def _fenced(body: str) -> str:
@@ -157,9 +157,7 @@ def _slots(league: League, counts: Mapping[int, int]) -> str:
     )
 
 
-def _slot_name(league: League | None, slot_id: int) -> str:
-    if league is None:
-        return f"slot {slot_id}"
+def _slot_name(league: League, slot_id: int) -> str:
     return league.roster.lineup_slot_names.get(slot_id, f"slot {slot_id}")
 
 
@@ -501,9 +499,9 @@ def _pro_team(nfl: NflSeasonSchedule | None, team_id: int) -> str:
 
 
 def _game_phrase(
-    nfl: NflSeasonSchedule | None, team_id: int, scoring_period: int | None
+    nfl: NflSeasonSchedule | None, team_id: int, scoring_period: int
 ) -> str:
-    if nfl is None or scoring_period is None:
+    if nfl is None:
         return "game unknown"
     week = nfl.team_week(team_id, scoring_period)
     if week.kind is TeamWeekKind.BYE:
@@ -519,9 +517,7 @@ def _game_phrase(
     return f"{side} {opponent} {kickoff}"
 
 
-def _eligibility(league: League | None, player: Player) -> str | None:
-    if league is None:
-        return None
+def _eligibility(league: League, player: Player) -> str:
     slots = [
         _slot_name(league, slot)
         for slot in sorted(league.roster.starting_slot_counts)
@@ -559,20 +555,16 @@ def _projection(
 def _figures(
     player: Player,
     season: int,
-    scoring_period: int | None,
+    scoring_period: int,
     *,
     changed_at: datetime | None,
 ) -> dict[str, str | None]:
-    if scoring_period is None:
-        return {
-            "Pregame proj": _NOT_READ,
-            "Scored so far": _NOT_READ,
-            "Recent": _NOT_READ,
-        }
     current = player.weekly_result(season=season, scoring_period=scoring_period)
     scored = [
         f"p{line.surface.scoring_period} {_points(line.points)}"
-        for line in player.recent_results(season=season, scoring_period=scoring_period)
+        for line in player.recent_results(season=season, scoring_period=scoring_period)[
+            :DEFAULT_RECENT_RESULTS
+        ]
         if line.points is not None
     ]
     return {
@@ -591,10 +583,10 @@ def _figures(
 def _roster_row(
     entry: RosterEntry,
     *,
-    league: League | None,
+    league: League,
     nfl: NflSeasonSchedule | None,
     season: int,
-    scoring_period: int | None,
+    scoring_period: int,
     observed_at: datetime,
     changed_at: datetime | None,
     any_locked: bool,
@@ -620,15 +612,14 @@ def _roster_row(
 def _roster_block(
     snapshot: Snapshot,
     roster: Roster,
+    league: League,
     installation: Installation,
 ) -> list[str]:
-    league = snapshot.league
-    scoring_period = None if league is None else league.current_scoring_period
-    starting = {} if league is None else league.roster.starting_slot_counts
-    scoped = "" if scoring_period is None else f", scoring period {scoring_period}"
+    scoring_period = league.current_scoring_period
+    starting = league.roster.starting_slot_counts
     changes = snapshot.projection_changes
     lines = [
-        f"YOUR ROSTER, {len(roster.entries)} players{scoped}",
+        f"YOUR ROSTER, {len(roster.entries)} players, scoring period {scoring_period}",
         ("ESPN designation none means ESPN published none, not that he will play."),
     ]
     any_locked = any(entry.player.lineup_locked for entry in roster.entries)
@@ -655,9 +646,7 @@ def _roster_block(
             ),
         )
     ]
-    if snapshot.figures_stored and any(
-        row["Pregame proj"] not in (_NONE, _NOT_READ) for row in rows
-    ):
+    if snapshot.figures_stored and any(row["Pregame proj"] != _NONE for row in rows):
         lines.append(
             "Pregame projections are the last values retrieved: ESPN's figures"
             " have not been read lately."
@@ -1309,8 +1298,16 @@ def render(snapshot: Snapshot) -> str:
         blocks.append(
             _surprise_block(snapshot.surprises, snapshot.teams, snapshot.installation)
         )
-    if snapshot.roster is not None and snapshot.installation is not None:
-        blocks.append(_roster_block(snapshot, snapshot.roster, snapshot.installation))
+    if (
+        snapshot.roster is not None
+        and snapshot.league is not None
+        and snapshot.installation is not None
+    ):
+        blocks.append(
+            _roster_block(
+                snapshot, snapshot.roster, snapshot.league, snapshot.installation
+            )
+        )
     if snapshot.schedule is not None and snapshot.installation is not None:
         blocks.append(
             _matchup_block(

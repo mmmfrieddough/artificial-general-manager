@@ -13,7 +13,7 @@ import httpx
 import pytest
 from espn_fantasy import FREE_AGENCY, ActivityTopic
 from espn_fantasy.league_activity import Activity
-from fantasy_reference import DatasetState, Snapshot, SourceNote, assemble
+from fantasy_reference import Snapshot, SourceNote, assemble
 from fantasy_reference.assembly import RECORDED_CURRENT, RECORDED_LIMIT, _recorded
 from fantasy_reference.tape import material
 from fantasy_state import (
@@ -314,7 +314,7 @@ def read_matchups(history: SqliteHistory, at: datetime = READ_AT) -> None:
 
 
 def read_template(history: SqliteHistory, at: datetime = READ_AT) -> None:
-    read(history, TEMPLATE, {"first_week": 2}, [*NFL_FACTS, *PLAYER_FACTS], at)
+    read(history, TEMPLATE, {"scoring_period": 2}, [*NFL_FACTS, *PLAYER_FACTS], at)
 
 
 BESIDE_THE_LEAGUE: dict[tuple[str, ...], Callable[[SqliteHistory, datetime], None]] = {
@@ -395,8 +395,8 @@ def test_a_part_of_the_league_s_read_that_keeps_failing_is_dated_by_its_own(
     kept_now = _recorded(notes, history, INSTALLATION, now=later)
 
     assert kept_now.league is not None and kept_now.rosters is not None
-    assert [(note.dataset, note.state, note.retrieved_at) for note in notes] == [
-        (dataset, DatasetState.STORED, READ_AT) for dataset in ("waivers", "rosters")
+    assert [(note.dataset, note.retrieved_at) for note in notes] == [
+        (dataset, READ_AT) for dataset in ("waivers", "rosters")
     ]
 
 
@@ -412,9 +412,7 @@ def test_a_roster_kept_before_its_locks_were_is_not_shown_as_unlocked(
     kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
 
     assert kept_now.figures is not None and kept_now.rosters is None
-    assert [(note.dataset, note.state) for note in notes] == [
-        ("rosters", DatasetState.UNAVAILABLE)
-    ]
+    assert [(note.dataset, note.retrieved_at) for note in notes] == [("rosters", None)]
 
 
 def test_a_league_the_recorder_has_not_read_lately_says_when_it_was_read(
@@ -427,7 +425,6 @@ def test_a_league_the_recorder_has_not_read_lately_says_when_it_was_read(
     assert notes == [
         SourceNote(
             dataset,
-            DatasetState.STORED,
             "the recorder has not read it since",
             retrieved_at=READ_AT,
         )
@@ -442,8 +439,8 @@ def test_a_league_the_recorder_last_read_over_a_day_ago_is_not_shown(
     later = READ_AT + timedelta(seconds=RECORDED_LIMIT + 1)
 
     assert _recorded(notes, history, INSTALLATION, now=later).league is None
-    assert [(note.dataset, note.state) for note in notes] == [
-        (dataset, DatasetState.UNAVAILABLE) for dataset in ALL
+    assert [(note.dataset, note.retrieved_at) for note in notes] == [
+        (dataset, None) for dataset in ALL
     ]
 
 
@@ -469,8 +466,8 @@ def test_a_history_that_cannot_be_read_costs_the_turn_only_what_it_holds(
     notes: list[SourceNote] = []
 
     assert _recorded(notes, history, INSTALLATION, now=READ_AT).league is None
-    assert [(note.dataset, note.state) for note in notes] == [
-        (dataset, DatasetState.UNAVAILABLE) for dataset in ALL
+    assert [(note.dataset, note.retrieved_at) for note in notes] == [
+        (dataset, None) for dataset in ALL
     ]
 
 
@@ -551,7 +548,6 @@ def test_a_feed_not_read_yet_costs_the_turn_only_the_feed(tmp_path: Path) -> Non
     assert notes == [
         SourceNote(
             "league activity feed",
-            DatasetState.UNAVAILABLE,
             "the recorder has not read it yet",
         )
     ]
@@ -587,8 +583,8 @@ def test_a_feed_last_read_over_a_day_ago_is_not_shown(history: SqliteHistory) ->
     kept_now = _recorded(notes, history, INSTALLATION, now=later)
 
     assert kept_now.league is not None and kept_now.feed is None
-    assert [(note.dataset, note.state) for note in notes] == [
-        ("league activity feed", DatasetState.UNAVAILABLE)
+    assert [(note.dataset, note.retrieved_at) for note in notes] == [
+        ("league activity feed", None)
     ]
 
 
@@ -611,7 +607,7 @@ def test_an_nfl_schedule_that_keeps_failing_is_dated_by_the_last_one_read(
     history: SqliteHistory,
 ) -> None:
     later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
-    scope = {"first_week": 2, "failed": {"NFL schedule": "transport"}}
+    scope = {"scoring_period": 2, "failed": {"NFL schedule": "transport"}}
     read(history, TEMPLATE, scope, [], later, failed=True)
     notes: list[SourceNote] = []
 
@@ -698,34 +694,32 @@ def test_the_rosters_and_figures_are_what_the_recorder_kept(
     assert unclaimed.pool_status == "FREEAGENT"
 
 
-def test_recent_results_are_the_latest_four_however_long_ago_they_were(
+def test_a_rostered_player_keeps_every_result_and_another_only_the_last_week_s(
     tmp_path: Path,
 ) -> None:
     history = open_history_store(tmp_path / "history.sqlite3")
     read(history, LEAGUE, {"league_id": LEAGUE_ID, "scoring_period": 9}, LEAGUE_FACTS)
     read_beside_the_league(history)
-    # Week 6 was the passer's bye, and he sat out week 7. The rival has not
-    # played since week 2.
-    played = {3: 5.0, 4: 6.0, 5: 7.0, 7: None, 8: 9.0, 9: 1.0}
     facts = [
-        *(result(PASSER, week, points) for week, points in played.items()),
-        result(RIVAL, 1, 4.0),
-        result(RIVAL, 2, 8.0),
+        result(player_id, week, float(week))
+        for player_id in (RIVAL, UNCLAIMED)
+        for week in (1, 2, 8)
     ]
-    read(history, TEMPLATE, {"first_week": 9}, facts)
+    read(history, TEMPLATE, {"scoring_period": 9}, facts)
 
     figures = _recorded([], history, INSTALLATION, now=READ_AT).figures
 
     assert figures is not None
-    recent = figures[PASSER].recent_results(season=SEASON, scoring_period=9)
-    assert [(line.surface.scoring_period, line.points) for line in recent] == [
-        (8, 9.0),
-        (7, None),
-        (5, 7.0),
-        (4, 6.0),
-    ]
-    idle = figures[RIVAL].recent_results(season=SEASON, scoring_period=9)
-    assert [line.points for line in idle] == [8.0, 4.0]
+    recent = {
+        player_id: [
+            line.points
+            for line in figures[player_id].recent_results(
+                season=SEASON, scoring_period=9
+            )
+        ]
+        for player_id in (RIVAL, UNCLAIMED)
+    }
+    assert recent == {RIVAL: [8.0, 2.0, 1.0], UNCLAIMED: [8.0]}
 
 
 def test_a_corrected_result_replaces_the_one_kept_before_it(
@@ -733,7 +727,11 @@ def test_a_corrected_result_replaces_the_one_kept_before_it(
 ) -> None:
     corrected = [result(PASSER, 1, 21.0)]
     read(
-        history, TEMPLATE, {"first_week": 2}, corrected, READ_AT + timedelta(minutes=5)
+        history,
+        TEMPLATE,
+        {"scoring_period": 2},
+        corrected,
+        READ_AT + timedelta(minutes=5),
     )
 
     figures = _recorded([], history, INSTALLATION, now=READ_AT).figures
@@ -746,7 +744,7 @@ def test_a_corrected_result_replaces_the_one_kept_before_it(
 def test_a_projection_is_dated_by_the_read_that_replaced_a_different_one(
     history: SqliteHistory,
 ) -> None:
-    def moved(since: datetime | None) -> dict[int, datetime]:
+    def moved(since: datetime | None, *, at: int) -> dict[int, datetime]:
         kept_now = _recorded([], history, INSTALLATION, now=READ_AT)
         assert kept_now.league is not None and kept_now.figures is not None
         return projections_moved(
@@ -755,9 +753,12 @@ def test_a_projection_is_dated_by_the_read_that_replaced_a_different_one(
             league=kept_now.league,
             players=kept_now.figures.values(),
             since=since,
+            at=at,
         )
 
-    assert moved(None) == {}
+    before = history.latest_attempt()
+    assert before is not None
+    assert moved(None, at=before.attempt_id) == {}
     later = READ_AT + timedelta(minutes=5)
     # A stat no rule scores moves the runner's line and not his points.
     unscored = json.dumps({str(RECEPTIONS): 8.0, "23": 11.0})
@@ -765,10 +766,13 @@ def test_a_projection_is_dated_by_the_read_that_replaced_a_different_one(
         projected(PASSER, 2, 13.0),
         Fact("projections", (SEASON, RUNNER, "week", 2), (unscored,)),
     ]
-    read(history, TEMPLATE, {"first_week": 2}, facts, later)
+    read(history, TEMPLATE, {"scoring_period": 2}, facts, later)
 
-    assert moved(READ_AT) == {PASSER: later}
-    assert moved(later) == {}
+    after = history.latest_attempt()
+    assert after is not None
+    assert moved(READ_AT, at=after.attempt_id) == {PASSER: later}
+    assert moved(later, at=after.attempt_id) == {}
+    assert moved(READ_AT, at=before.attempt_id) == {}
 
 
 @pytest.mark.parametrize("stopped", [False, True])
@@ -784,7 +788,7 @@ def test_the_win_chance_waits_on_a_recorder_that_is_still_reading(
         again(history, read_at)
     upcoming = GAME | {"date": int((now + timedelta(days=1)).timestamp() * 1000)}
     game = Fact("nfl_schedule", (SEASON, NFL_GAME, GAME["id"]), (json.dumps(upcoming),))
-    read(history, TEMPLATE, {"first_week": 2}, [game], read_at)
+    read(history, TEMPLATE, {"scoring_period": 2}, [game], read_at)
 
     async def turn() -> Snapshot:
         async with httpx.AsyncClient() as site:

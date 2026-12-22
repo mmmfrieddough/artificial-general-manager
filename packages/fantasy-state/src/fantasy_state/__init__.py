@@ -100,7 +100,6 @@ from .model_runs import KeptRun, SqliteModelRuns, open_model_runs_store
 from .model_version import model_version
 from .pulled import PULLED, PulledWeek, pulled, pulled_weeks
 from .read_cache import (
-    CACHE_LIFETIME,
     REFRESH_LEASE,
     SqliteReadCache,
     connect,
@@ -149,7 +148,6 @@ from .store import UnknownSchema
 
 __all__ = [
     "ACTIVITY",
-    "CACHE_LIFETIME",
     "CREDENTIALS_PATH_VARIABLE",
     "CURRENT",
     "DRAFT_DAY",

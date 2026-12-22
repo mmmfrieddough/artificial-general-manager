@@ -780,7 +780,7 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
         (YEAR, 11, None),
     ]
     assert rows("pro_teams", "season, pro_team_id, abbrev") == [(YEAR, 6, "Dal")]
-    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"first_week": 17}', 2, 17)]
+    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"scoring_period": 17}', 2, 17)]
     # Every row from one read shares its attempt, which dates them all.
     assert {
         attempt

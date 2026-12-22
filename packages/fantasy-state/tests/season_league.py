@@ -251,7 +251,6 @@ def entry(slot: int, one: Player, points: float) -> RosterEntry:
     return RosterEntry(
         lineup_slot_id=slot,
         status="NORMAL",
-        injury_status=None,
         player=one,
         projection=projection(WEEK, points),
         result=None,

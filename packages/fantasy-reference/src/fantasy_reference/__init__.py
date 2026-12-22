@@ -24,7 +24,7 @@ from fantasy_state import (
 )
 from fantasy_telemetry import configure, log_file
 
-from .assembly import DatasetState, Inactives, Snapshot, SourceNote, assemble
+from .assembly import Inactives, Snapshot, SourceNote, assemble
 from .render import CLOSING, OPENING, render
 from .tape import Tape
 
@@ -36,7 +36,6 @@ __all__ = [
     "CLOSING",
     "OPENING",
     "SERVICE",
-    "DatasetState",
     "Inactives",
     "Snapshot",
     "SourceNote",
@@ -107,14 +106,14 @@ async def build() -> str:
     installation = None
     try:
         installation = read_installation()
-        # Asked for here rather than left to the first request, so an
-        # installation holding a league and no cookies still renders the league.
+        # Nothing here uses the login, but without one the recorder reads no
+        # league, and its absence says why there is none to show.
         read_credentials()
         return render(await _assemble(installation))
     except NotConfigured as absent:
-        note = SourceNote("ESPN installation", DatasetState.UNAVAILABLE, absent.detail)
+        note = SourceNote("ESPN installation", absent.detail)
     except (OSError, UnknownSchema, sqlite3.Error) as failure:
-        note = SourceNote("installation state", DatasetState.UNAVAILABLE, str(failure))
+        note = SourceNote("installation state", str(failure))
     return render(
         Snapshot(run_at=datetime.now(UTC), installation=installation, notes=(note,))
     )

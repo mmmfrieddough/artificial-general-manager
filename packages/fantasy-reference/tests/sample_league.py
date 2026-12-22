@@ -334,7 +334,6 @@ def roster_entry(slot: int, one: Player) -> RosterEntry:
     return RosterEntry(
         lineup_slot_id=slot,
         status="NORMAL",
-        injury_status=None,
         player=one,
         projection=None,
         result=None,

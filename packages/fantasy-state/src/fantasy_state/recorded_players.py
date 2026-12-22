@@ -1,7 +1,6 @@
 """Players and rosters rebuilt from what the recorder kept, as they stood at any
 attempt, with every figure in the league's own scoring."""
 
-from collections import Counter
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -18,7 +17,6 @@ from espn_fantasy import (
     StatLine,
     StatSurface,
 )
-from espn_fantasy.reads import DEFAULT_RECENT_RESULTS
 from fantasy_engine.scoring import ScoringRule as Rule
 
 from .engine_terms import league_points, scoring
@@ -47,22 +45,6 @@ def _line(
     )
 
 
-def _latest(
-    results: Mapping[tuple[int, int], Mapping[int, float]], *, week: int
-) -> dict[tuple[int, int], Mapping[int, float]]:
-    """Each player's result for `week` and his latest `DEFAULT_RECENT_RESULTS`
-    before it, a week he sat out counting as one."""
-    before = Counter[int]()
-    latest = {}
-    for played in sorted(results, key=lambda played: played[1], reverse=True):
-        player_id, of_week = played
-        if of_week < week:
-            before[player_id] += 1
-        if before[player_id] <= DEFAULT_RECENT_RESULTS:
-            latest[played] = results[played]
-    return latest
-
-
 def players_at(
     history: SqliteHistory,
     *,
@@ -73,8 +55,9 @@ def players_at(
     at: int,
 ) -> dict[int, Player]:
     """Every player as he stood at attempt `at`, without his ownership or draft
-    ranks: with his projection for the current week and the one before, his
-    latest results, and, for one on a roster, each later week's projection.
+    ranks: with his projections and results for the current week and the one
+    before, and, for one on a roster, each later week's projection and each
+    earlier week's result.
     `waivers` is the league's waiver pool, by player."""
     week = league.current_scoring_period
     where = {"season": season, "league_id": league_id, "at": at}
@@ -100,14 +83,16 @@ def players_at(
         at=at,
     )
     results = history.results_at(
-        season=season, player_ids=details, weeks=range(1, week + 1), at=at
+        season=season, player_ids=details, weeks=(week - 1, week), at=at
+    ) | history.results_at(
+        season=season, player_ids=holders, weeks=range(1, week - 1), at=at
     )
     rules = scoring(league.scoring_rules)
 
     lines: dict[int, list[StatLine]] = {}
     for kind, kept in (
         (StatKind.PROJECTION, projected),
-        (StatKind.ACTUAL, _latest(results, week=week)),
+        (StatKind.ACTUAL, results),
     ):
         for (player_id, of_week), stats in kept.items():
             position_id = details[player_id].position_id
@@ -180,7 +165,6 @@ def rosters_at(
                 RosterEntry(
                     lineup_slot_id=entry["lineupSlotId"],
                     status=entry["status"],
-                    injury_status=None,
                     player=player,
                     projection=player.pregame_projection(
                         season=season, scoring_period=week
@@ -202,15 +186,20 @@ def projections_moved(
     league: League,
     players: Iterable[Player],
     since: datetime | None,
+    at: int,
 ) -> dict[int, datetime]:
-    """When each of these players' projections for the current week was first
-    read, for those that replaced a different one after `since`, by player."""
+    """When each of these players' projections for the current week, as it stood
+    at attempt `at`, was first read, for those that replaced a different one
+    after `since`, by player."""
     positions = {one.player_id: one.default_position_id for one in players}
     rules = scoring(league.scoring_rules)
     standing: dict[int, float] = {}
     moved: dict[int, datetime] = {}
     for change in history.weekly_changes(
-        season=season, player_ids=positions, weeks=[league.current_scoring_period]
+        season=season,
+        player_ids=positions,
+        weeks=[league.current_scoring_period],
+        until=at,
     ):
         if change.stats is None:
             continue
@@ -220,5 +209,7 @@ def projections_moved(
             standing[player_id] = points
             moved[player_id] = datetime.fromtimestamp(change.seen_at, UTC)
     return {
-        player_id: at for player_id, at in moved.items() if since is None or at > since
+        player_id: seen
+        for player_id, seen in moved.items()
+        if since is None or seen > since
     }

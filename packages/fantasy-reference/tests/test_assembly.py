@@ -23,7 +23,7 @@ from espn_fantasy import (
 )
 from fantasy_data import PageClient
 from fantasy_engine import Position, WinChance, typical_miss
-from fantasy_reference import DatasetState, SourceNote, assembly
+from fantasy_reference import SourceNote, assembly
 from fantasy_reference.assembly import (
     NFL_HEADLINES,
     NFL_MOVES,
@@ -88,7 +88,7 @@ async def test_past_the_deadline_nothing_waits_on_a_source() -> None:
 
     assert unanswered is None
     assert time.monotonic() - started < 1
-    assert notes == [SourceNote("NFL headlines", DatasetState.UNAVAILABLE, OUT_OF_TIME)]
+    assert notes == [SourceNote("NFL headlines", OUT_OF_TIME)]
 
 
 @pytest.mark.anyio
@@ -110,7 +110,6 @@ async def test_a_refused_inactive_source_is_noted_rather_than_rendering_as_quiet
 
     assert found is None
     assert [note.dataset for note in notes] == [OFFICIAL_INACTIVES]
-    assert notes[0].state is DatasetState.UNAVAILABLE
 
 
 @pytest.mark.anyio
@@ -126,9 +125,7 @@ async def test_a_refused_transaction_feed_is_noted_rather_than_a_quiet_week() ->
         await client.aclose()
 
     assert found is None
-    assert [(note.dataset, note.state) for note in notes] == [
-        (NFL_MOVES, DatasetState.UNAVAILABLE)
-    ]
+    assert [note.dataset for note in notes] == [NFL_MOVES]
 
 
 @pytest.mark.anyio
@@ -146,9 +143,7 @@ async def test_a_refused_headline_feed_is_noted_rather_than_rendering_as_no_news
         await client.aclose()
 
     assert found is None
-    assert [(note.dataset, note.state) for note in notes] == [
-        (NFL_HEADLINES, DatasetState.UNAVAILABLE)
-    ]
+    assert [note.dataset for note in notes] == [NFL_HEADLINES]
 
 
 def test_only_a_player_both_projected_and_scored_in_the_period_is_ranked() -> None:
@@ -212,7 +207,6 @@ def starter(
     return RosterEntry(
         lineup_slot_id=slot,
         status="NORMAL",
-        injury_status=None,
         player=one,
         projection=weekly_line(StatKind.PROJECTION, SCORING_PERIOD, projection),
         result=None,
@@ -367,7 +361,6 @@ def season_outlook(
             teams=teams("One", "Two"),
             nfl=nfl(),
             rosters=(),
-            figures={},
             pending=pending,
             now=RUN_AT,
         )

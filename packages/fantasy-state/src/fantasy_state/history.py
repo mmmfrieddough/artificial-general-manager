@@ -448,6 +448,10 @@ class SourceState:
     it, and nothing while it is not due."""
 
 
+def _stat_line(stats: str) -> dict[int, float]:
+    return {int(stat): value for stat, value in json.loads(stats).items()}
+
+
 class SqliteHistory:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
@@ -592,9 +596,7 @@ class SqliteHistory:
                 week,
                 attempt_id,
                 seen_at,
-                None
-                if stats is None
-                else {int(stat): value for stat, value in json.loads(stats).items()},
+                None if stats is None else _stat_line(stats),
             )
             for player_id, split, week, attempt_id, seen_at, stats in (
                 self._connection.execute(
@@ -609,10 +611,16 @@ class SqliteHistory:
         )
 
     def weekly_changes(
-        self, *, season: int, player_ids: Iterable[int], weeks: Iterable[int]
+        self,
+        *,
+        season: int,
+        player_ids: Iterable[int],
+        weeks: Iterable[int],
+        until: int | None = None,
     ) -> tuple[WeeklyChange, ...]:
-        """Each change kept for these players' projections for these weeks,
-        each player's week oldest first."""
+        """Each change kept for these players' projections for these weeks, up
+        to attempt `until` where one is given, each player's week oldest
+        first."""
         wanted, named = sorted(set(player_ids)), sorted(set(weeks))
         players, weeks_named = ", ".join("?" * len(wanted)), ", ".join("?" * len(named))
         return tuple(
@@ -620,17 +628,16 @@ class SqliteHistory:
                 player_id,
                 week,
                 seen_at,
-                None
-                if stats is None
-                else {int(stat): value for stat, value in json.loads(stats).items()},
+                None if stats is None else _stat_line(stats),
             )
             for player_id, week, seen_at, stats in self._connection.execute(
                 "SELECT p.player_id, p.week, a.finished_at, p.stats"
                 " FROM projections p JOIN attempts a ON a.id = p.attempt_id"
                 f" WHERE p.season = ? AND p.split = ? AND p.player_id IN ({players})"
                 f" AND p.week IN ({weeks_named})"
+                " AND p.attempt_id <= COALESCE(?, p.attempt_id)"
                 " ORDER BY p.player_id, p.week, p.attempt_id, p.rowid",
-                (season, WEEK, *wanted, *named),
+                (season, WEEK, *wanted, *named, until),
             )
         )
 
@@ -660,7 +667,7 @@ class SqliteHistory:
             (season, WEEK, weeks.start, weeks.stop, at, season, WEEK),
         ):
             if stats is not None:
-                line = {int(stat): value for stat, value in json.loads(stats).items()}
+                line = _stat_line(stats)
                 lines[(player_id, week)] = WeeklyLine(line, seen_at, club)
         return lines
 
@@ -776,9 +783,7 @@ class SqliteHistory:
         wanted, named = sorted(set(player_ids)), sorted(set(weeks))
         where = " AND ".join(f"{column} = ?" for column in scope)
         return {
-            (player_id, week): {
-                int(stat): value for stat, value in json.loads(stats).items()
-            }
+            (player_id, week): _stat_line(stats)
             # The cross join holds the order, so each line is found by the index
             # rather than every line of the season being walked to match them.
             for player_id, week, stats in self._connection.execute(

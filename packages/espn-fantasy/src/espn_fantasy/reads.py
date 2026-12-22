@@ -371,7 +371,6 @@ async def read_season_projections(
     season: int,
     weeks: Sequence[int],
     player_ids: Iterable[int],
-    max_age: float = WEEK_PROJECTIONS_MAX_AGE,
 ) -> tuple[Player, ...]:
     """These players' projected stat lines for each of `weeks`, in one read of
     the league template. Their points are PPR's whatever the league scores, so
@@ -385,7 +384,7 @@ async def read_season_projections(
         also_projected=weeks[1:],
         recent_results=1,
         player_ids=sorted(set(player_ids)),
-        max_age=max_age,
+        max_age=WEEK_PROJECTIONS_MAX_AGE,
     )
     return read.players
 

@@ -55,7 +55,7 @@ def read(log: SqliteHistory, at: float, *facts: Fact) -> int:
         finished_at=at,
         outcome="read",
         season=2026,
-        scope={"first_week": 4},
+        scope={"scoring_period": 4},
         entries=len(facts),
         facts=facts,
     )
@@ -114,7 +114,7 @@ def test_every_attempt_is_kept_whatever_came_of_it(tmp_path: Path) -> None:
         "SELECT id, source, outcome, failure, season, scope, entries, changed"
         " FROM attempts",
     ) == [
-        (1, TEMPLATE, "read", None, 2026, '{"first_week": 4}', 1, 1),
+        (1, TEMPLATE, "read", None, 2026, '{"scoring_period": 4}', 1, 1),
         (2, TEMPLATE, "failed", "transport", None, None, None, 0),
     ]
 

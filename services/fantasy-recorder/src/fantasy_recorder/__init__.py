@@ -367,7 +367,7 @@ async def _read_template(clients: Clients) -> Reading:
             )
     return Reading(
         season=season,
-        scope={"first_week": state.scoring_period},
+        scope={"scoring_period": state.scoring_period},
         entries=len(template.players),
         failed=failed,
         listed=listed,
