@@ -15,13 +15,15 @@ ADR 0033 let one flat rate per position discount a multi-game figure, and barred
 
 - The coming game's chance is the one measured from ESPN's tag, the practice reports, and the inactive lists.
 - A later game's follows from it. If he sits the coming game, he misses each one after it as often as players in his state did. If he plays, he misses them as often as a listed player who played. A healthy player's chance rises with how far off the game is.
-- It is certain only inside a reserve list's minimum and once ESPN dates his return past the season.
+- It is certain only for this week's game of a player on a reserve list or suspended, inside a reserve list's minimum, and once ESPN dates his return past the season.
 
 **It covers injury and illness, not role.** ESPN's line drops when a player loses his job, so counting role again would count it twice. What ESPN's later weeks leave out, a job lost in the future, stays unpriced: it is rare among the quarterbacks a team starts, and the evidence is too thin to size it.
 
 **A hurt player's pulled weeks count.** Where ESPN has pulled a week from a player it lists as hurt, his points if he plays are the ones it projected before. A healthy player's pulled week stays at nothing, since ESPN also pulls the weeks of a player who has lost his job.
 
 **The season model draws who plays.** Each team's week is drawn many times over, its manager starting the best lineup from whoever plays, so a doubtful star is worth the games he plays and his backup the ones he does not. Each week is drawn on its own: that a player out this week is likelier to be out next week is in his chances, but not carried from one draw to the next.
+
+**An estimate of ESPN's coming figure and a chance are different things.** An estimate is keyed to an event, such as a played game or a ruling, is checked against ESPN's later figure, and is dropped once ESPN takes that event in. A chance is checked against whether he played. ADR 0106 still governs the first.
 
 **The preseason conversion stays as ADR 0035 has it.** A season projection made before week 1 allows for neither injuries nor lost jobs.
 

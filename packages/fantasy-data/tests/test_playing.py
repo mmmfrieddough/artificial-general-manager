@@ -23,13 +23,14 @@ from fantasy_data.playing import (
     last_game_before,
     missed_game,
 )
-from fantasy_engine.playing_chance import Absence, Health
+from fantasy_engine.playing_chance import Absence, Health, miss_chance
 
 SEASON = 2026
 CLUB = 4
 WEEK = 9
 SUNDAY = datetime(2026, 9, 13, 17, tzinfo=UTC)
 NOW = SUNDAY + timedelta(weeks=WEEK - 1, days=-3)
+UNDER_WAY = SUNDAY + timedelta(weeks=WEEK - 1, hours=1)
 
 
 def kickoff(week: int) -> datetime:
@@ -131,6 +132,11 @@ def test_an_out_set_by_tuesday_after_playing_is_a_bad_one() -> None:
     )
 
 
+def test_an_out_set_on_the_day_of_the_game_is_an_ordinary_one() -> None:
+    sunday = kickoff(WEEK) - timedelta(minutes=90)
+    assert stands(back("OUT", last_played=8), set_at=sunday).absence is Absence.OUT
+
+
 def test_a_questionable_reads_by_whether_the_final_report_is_in() -> None:
     player = back("QUESTIONABLE", last_played=8)
     early, final = (
@@ -190,9 +196,14 @@ def test_a_game_espn_lists_with_nothing_in_it_was_missed() -> None:
 
 
 def looked_up(
-    player: Player, monkeypatch: pytest.MonkeyPatch, *, now: datetime = NOW
+    player: Player,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    now: datetime = NOW,
+    set_at: datetime | None = None,
 ) -> Health:
-    monkeypatch.setattr(playing, "recorded_week", lambda **_: RecordedWeek())
+    tags = {1: (player.injury_status or "ACTIVE", set_at, set_at)} if set_at else {}
+    monkeypatch.setattr(playing, "recorded_week", lambda **_: RecordedWeek(tags=tags))
     return health_by_player(
         [player],
         projected={1: 12.0},
@@ -219,7 +230,34 @@ def test_a_player_off_the_active_roster_is_certain_to_sit(
 def test_an_out_whose_game_has_begun_has_sat_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    health = looked_up(
-        back("OUT", last_played=8), monkeypatch, now=kickoff(WEEK) + timedelta(hours=1)
-    )
+    health = looked_up(back("OUT", last_played=8), monkeypatch, now=UNDER_WAY)
     assert (health.sits, health.since) == (1.0, WEEK)
+
+
+def test_an_out_set_after_he_played_this_week_follows_that_game(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    player = back("OUT", last_played=8)
+    played = replace(player, stats=(*player.stats, result(WEEK, played=True)))
+    health = looked_up(
+        played,
+        monkeypatch,
+        now=kickoff(WEEK) + timedelta(days=1),
+        set_at=kickoff(WEEK) + timedelta(hours=20),
+    )
+    assert (health.since, health.absence) == (None, Absence.RULED_OUT_EARLY)
+
+
+@pytest.mark.parametrize("recorded", [True, False])
+def test_a_reserve_player_may_be_back_for_the_first_game_he_can_play(
+    monkeypatch: pytest.MonkeyPatch, recorded: bool
+) -> None:
+    """Out from week 6 on, so week 9's game is the last he has to miss."""
+    health = looked_up(
+        back("INJURY_RESERVE", last_played=5),
+        monkeypatch,
+        now=UNDER_WAY,
+        set_at=kickoff(6) - timedelta(days=1) if recorded else None,
+    )
+    assert (health.since, health.reserve_games) == (WEEK, 1)
+    assert miss_chance(health, 1) == pytest.approx(0.82)

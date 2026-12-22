@@ -699,3 +699,61 @@ def test_a_player_set_to_play_is_in_no_doubt() -> None:
     playing = Overrides(plays={(STARTER.player_id, WEEK): True})
 
     assert season_stages(doubted, playing).season.scores[(WEEK, 1)] == qb(20.0)
+
+
+def test_a_pulled_week_counts_for_nothing_once_its_game_has_begun() -> None:
+    """Nothing then says a doubtful starter ESPN projects at nothing plays."""
+    pulled = replace(
+        reads(weekly=figures()), if_plays={(STARTER.player_id, WEEK): {SCORED: 20.0}}
+    )
+    rosters = tuple(
+        replace(
+            roster,
+            entries=tuple(
+                replace(entry, projection=None)
+                if entry.player.player_id == STARTER.player_id
+                else entry
+                for entry in roster.entries
+            ),
+        )
+        for roster in pulled.rosters
+    )
+    kicked_off = max(
+        game.kickoff
+        for (_, week), game in pulled.nfl.games.items()
+        if week == WEEK and game.kickoff is not None
+    )
+    stages = standing(
+        Health(Position.QB, 0.76, Absence.QUESTIONABLE),
+        replace(pulled, rosters=rosters, now=kicked_off + timedelta(hours=1)),
+    )
+    (starter,) = (
+        one
+        for one in stages.players
+        if one.week == WEEK and one.player.player_id == STARTER.player_id
+    )
+    assert starter.projection == 0.0
+
+
+def test_a_starter_at_a_position_not_scored_refuses_the_season() -> None:
+    held = reads()
+    rosters = tuple(
+        replace(
+            roster,
+            entries=tuple(
+                replace(entry, player=replace(entry.player, default_position_id=9))
+                if entry.player.player_id == STARTER.player_id
+                else entry
+                for entry in roster.entries
+            ),
+        )
+        for roster in held.rosters
+    )
+    with pytest.raises(ValueError, match="no position the odds can score"):
+        season_stages(
+            replace(
+                held,
+                rosters=rosters,
+                health={BACKUP.player_id: Health(Position.QB, 0.1)},
+            )
+        )

@@ -92,7 +92,7 @@ class Health:
     position: Position
     sits: float | None = None
     """His chance of sitting the coming game, and nothing where he is not in
-    doubt for it."""
+    doubt for it, or is on reserve and it is one he may be back for."""
 
     absence: Absence | None = None
     """Nothing for one who is not listed."""
@@ -115,7 +115,9 @@ def miss_chance(player: Health, ahead: int) -> float:
     if player.reserve_games:
         return _at(_BACK_FROM_RESERVE, ahead - player.reserve_games)
     if player.sits is None:
-        return _healthy(player.position, ahead)
+        if player.absence is None:
+            return _healthy(player.position, ahead)
+        return _at(_STAYS_OUT[player.absence], ahead)
     if ahead == 0:
         return player.sits
     after = (

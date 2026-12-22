@@ -603,6 +603,7 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
             plays = overrides.plays.get(key)
             health = reads.health.get(player.player_id)
             missing = 0.0
+            chance = None
             if health is not None and plays is None:
                 chance = miss_chances(
                     nfl, player, health, [week], current=current, now=reads.now
@@ -622,7 +623,7 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
             # ESPN also pulls the weeks of a healthy player who loses his job, and
             # those stay at nothing.
             hurt = health is not None and health.absence is not None
-            if (plays or (plays is None and hurt)) and (
+            if (plays or (hurt and chance is not None)) and (
                 line := reads.if_plays.get(key)
             ) is not None:
                 before = points(player, line)
@@ -648,15 +649,12 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
     return tuple(players)
 
 
-LIKELY_OUT = 0.5
-"""The chance of sitting from which a manager plans on starting someone else."""
-
-
 def _lineups(
     reads: SeasonReads, players: Sequence[PlayerWeek], overrides: Overrides
 ) -> tuple[TeamWeek, ...]:
-    """Each team's highest-projected lineup in each week, before kickoff, from
-    only the players named where its lineup is set."""
+    """The lineup each team plans on in each week, the best once each player's
+    projection counts for the chance he plays, from only the players named where
+    its lineup is set."""
     held: dict[tuple[int, int], list[PlayerWeek]] = {}
     for player in players:
         held.setdefault((player.team_id, player.week), []).append(player)
@@ -683,9 +681,8 @@ def _lineups(
                         eligible_slots=frozenset(player.player.eligible_slots),
                         slot=player.slot,
                         game=player.game,
-                        projection=player.projection,
+                        projection=player.projection * (1.0 - player.sit_chance),
                         ruled_out=player.sits in ("ruled out", "set")
-                        or player.sit_chance >= LIKELY_OUT
                         or (named is not None and player.player.player_id not in named),
                     )
                     for player in roster
@@ -710,8 +707,9 @@ def _week_score(
     overrides: Overrides,
 ) -> TeamScore:
     """A team's score in one week, over who of its players plays."""
+    planned = [player.starter() for player in lineup.starters]
     if not any(player.sit_chance for player in roster):
-        return lineup_score([[player.starter() for player in lineup.starters]])
+        return lineup_score([planned])
     seats = reads.league.roster.starting_slot_counts
     named = overrides.lineups.get((lineup.team_id, lineup.week))
     if lineup.set and named is None:

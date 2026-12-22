@@ -299,6 +299,11 @@ def _final_report_day(kickoff: datetime) -> date:
     return day - timedelta(days=1 if day.weekday() == 3 else 2)
 
 
+def _tuesday_after(kickoff: datetime) -> date:
+    day = kickoff.astimezone(EASTERN).date()
+    return day + timedelta(days=(1 - day.weekday()) % 7)
+
+
 def _practice_line(row: WeeklyInjuryReport) -> PracticeLine | None:
     participation = _PRACTICE.get(row.participation)
     if participation is None:
@@ -551,6 +556,7 @@ def health_of(
         week.listings.get(player.player_id), every[-1] if every else None
     )
     status = status_of(player.injury_status)
+    last = last_game_before(player, schedule, week=period)
     missed = _missed_in_a_row(player, every, season=season, week=period)
     held = week.tags.get(player.player_id)
     set_at = held[1] if held is not None and held[0] == status else None
@@ -561,7 +567,9 @@ def health_of(
             missed
             if set_at is None
             else sum(
-                game.kickoff is not None and set_at < game.kickoff <= now
+                game.scoring_period < period
+                and game.kickoff is not None
+                and set_at < game.kickoff <= now
                 for game in every
             )
         )
@@ -575,7 +583,7 @@ def health_of(
         )
         return Health(
             position,
-            sits=1.0,
+            sits=sits,
             absence=absence,
             reserve_games=max(0, -eligible_for),
             season_over=over,
@@ -587,7 +595,10 @@ def health_of(
         early = (
             set_at is not None
             and missed == 0
-            and set_at.astimezone(EASTERN).weekday() in (6, 0, 1)
+            and last is not None
+            and last.kickoff is not None
+            and last.kickoff < set_at
+            and set_at.astimezone(EASTERN).date() <= _tuesday_after(last.kickoff)
         )
         if early:
             absence = Absence.RULED_OUT_EARLY
@@ -634,11 +645,21 @@ def health_by_player(
         status = status_of(player.injury_status)
         last = last_game_before(player, schedule, week=period)
         missed = missed_game(player, last, season=season)
+        begun = game is not None and game.kickoff is not None and game.kickoff <= now
+        played = begun and not missed_game(player, game, season=season)
+        sat = (
+            begun
+            and not played
+            and status in ("OUT", "DOUBTFUL", "INJURY_RESERVE", "SUSPENSION")
+        )
         sits = None
-        since = None
-        if status in ("SUSPENSION", "INJURY_RESERVE"):
+        if sat or status == "SUSPENSION":
             sits = 1.0
-        elif game is not None and (game.kickoff is None or game.kickoff > now):
+        elif status == "INJURY_RESERVE":
+            # Nobody on the list plays this week's game, and nothing yet rules
+            # him out of a later one he is eligible for.
+            sits = None if game is None or begun else 1.0
+        elif game is not None and not begun:
             coming = coming_chance(
                 player,
                 last=last,
@@ -651,15 +672,12 @@ def health_by_player(
                 now=now,
             )
             sits = None if coming is None else coming[0]
-        elif status == "OUT" and game is not None:
-            # He sat the game under way or over, and what is ahead follows it.
-            sits, since = 1.0, period
         elif status != "ACTIVE":
             # His next game is a later week's, which no report speaks to yet.
             sits = sit_chance(
                 player.injury_status,
                 position=POSITIONS.get(player.default_position_id),
-                missed_last_game=missed and game is None,
+                missed_last_game=not played if begun else missed,
                 after_bye=game is None,
                 line_withdrawn=False,
                 tagged=Tagged.UNKNOWN,
@@ -675,16 +693,29 @@ def health_by_player(
             sits=sits,
             final_report=club is not None
             and game is not None
+            and not begun
             and _final_report_in(week, club.abbrev, game.kickoff or now),
             week=week,
             schedule=schedule,
             season=season,
-            period=period,
+            period=period + 1 if played else period,
             now=now,
         )
         if health is not None:
-            found[player.player_id] = replace(health, since=since)
+            found[player.player_id] = (
+                replace(health, since=period) if sat and health.absence else health
+            )
     return found
+
+
+def carrying_results(players: Iterable[Player], read: Iterable[Player]) -> list[Player]:
+    """These players with the results `read` carries, which a roster read and a
+    read of one week's projections are short of."""
+    stats = {player.player_id: player.stats for player in read}
+    return [
+        replace(player, stats=stats.get(player.player_id, player.stats))
+        for player in players
+    ]
 
 
 def roster_health(
@@ -700,19 +731,14 @@ def roster_health(
     """`health_by_player` for a league's rosters. A roster read carries no
     results, so whom each player's club has played without comes from
     `figures`."""
-    read = {player.player_id: player for player in figures}
-    projected: dict[int, float | None] = {}
-    players = []
-    for roster in rosters:
-        for entry in roster.entries:
-            player = entry.player
-            found = read.get(player.player_id)
-            players.append(
-                player if found is None else replace(player, stats=found.stats)
-            )
-            projected[player.player_id] = (
-                None if entry.projection is None else entry.projection.points
-            )
+    held = [entry for roster in rosters for entry in roster.entries]
+    players = carrying_results((entry.player for entry in held), figures)
+    projected = {
+        entry.player.player_id: None
+        if entry.projection is None
+        else entry.projection.points
+        for entry in held
+    }
     for player in unrostered:
         line = player.pregame_projection(season=season, scoring_period=period)
         players.append(player)

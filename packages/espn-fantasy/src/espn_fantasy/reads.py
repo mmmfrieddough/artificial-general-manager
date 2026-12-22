@@ -380,7 +380,8 @@ async def read_season_projections(
     """These players' projected stat lines for each of `weeks`, with their latest
     results, in one read of the league template. Their points are PPR's whatever
     the league scores, so a caller scores the stats by the league's own rules."""
-    if not weeks:
+    wanted = sorted(set(player_ids))
+    if not weeks or not wanted:
         return ()
     read = await read_template_players(
         http,

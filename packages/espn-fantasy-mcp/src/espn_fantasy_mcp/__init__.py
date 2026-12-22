@@ -74,6 +74,7 @@ from espn_fantasy import (
     read_players,
     read_roster,
     read_rosters,
+    read_season_projections,
     read_teams,
     read_template_players,
     read_transactions,
@@ -91,7 +92,12 @@ from espn_fantasy.activity import (
 from espn_fantasy.league_activity import Activity, activities
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError, TransportPolicy
 from espn_fantasy.writes import LINEUP_ITEM
-from fantasy_data.playing import health_by_player, lines_before_pulled
+from fantasy_data.playing import (
+    carrying_results,
+    health_by_player,
+    lines_before_pulled,
+    status_of,
+)
 from fantasy_engine import (
     UNPROJECTED,
     LineCandidate,
@@ -1707,8 +1713,20 @@ def build_server(
                     )
             lines[period] = starter_lines(candidates, seats=seats, teams=names.size)
         current = names.current_scoring_period
+        # The pool is read with one result each, which cannot say how long a
+        # hurt player has been out.
+        absent = await read_season_projections(
+            espn,
+            season=installation.season,
+            weeks=[current],
+            player_ids=[
+                player_id
+                for player_id, player in players.items()
+                if status_of(player.injury_status) != "ACTIVE"
+            ],
+        )
         health = health_by_player(
-            list(players.values()),
+            carrying_results(players.values(), absent),
             projected=projections.get(current, {}),
             schedule=names.nfl,
             season=installation.season,

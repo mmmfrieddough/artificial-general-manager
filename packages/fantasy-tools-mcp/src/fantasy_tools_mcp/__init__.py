@@ -56,6 +56,7 @@ from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_data.playing import (
     RULED_OUT_BY_ESPN,
     RecordedWeek,
+    carrying_results,
     coming_chance,
     health_by_player,
     last_game_before,
@@ -2511,7 +2512,7 @@ def build_server(
             )
         )
 
-    def season_scored(
+    async def season_scored(
         installation: Installation,
         league: League,
         schedule: NflSeasonSchedule,
@@ -2521,8 +2522,14 @@ def build_server(
         projected: Mapping[int, float | None],
         now: datetime,
     ) -> list[RosterPlayer]:
+        results = await read_season_projections(
+            espn,
+            season=installation.season,
+            weeks=[_period(league)],
+            player_ids=[player.player_id for player in players],
+        )
         health = health_by_player(
-            players,
+            carrying_results(players, results),
             projected=projected,
             schedule=schedule,
             season=installation.season,
@@ -2636,7 +2643,7 @@ def build_server(
         )
         season = {
             player.player_id: player
-            for player in season_scored(
+            for player in await season_scored(
                 installation,
                 league,
                 schedule,
@@ -3092,7 +3099,7 @@ def build_server(
 
         scored = {
             player.player_id: player
-            for player in season_scored(
+            for player in await season_scored(
                 installation,
                 league,
                 schedule,
