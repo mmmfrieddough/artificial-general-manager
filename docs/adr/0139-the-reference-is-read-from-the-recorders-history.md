@@ -1,6 +1,6 @@
 # ADR 0139: The reference is read from the recorder's history
 
-**Status:** Accepted; amends ADR 0012 and ADR 0127; amended by ADR 0142 and ADR 0149
+**Status:** Accepted; amends ADR 0012 and ADR 0127; amended by ADR 0142, ADR 0149, and ADR 0150
 **Date:** December 18, 2026
 
 ## Context

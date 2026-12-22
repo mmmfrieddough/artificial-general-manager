@@ -268,7 +268,7 @@ CLEARS = 1797408000000
 
 
 def team(team_id: int) -> dict[str, Any]:
-    """A team as `mTeam` gives it, with the owner fields the record leaves out."""
+    """A team as `mTeam` gives it, with the fields the record leaves out."""
     return {
         "id": team_id,
         "name": f"Team {team_id}",
@@ -335,7 +335,6 @@ def settings_topic(topic_id: str, posted: int) -> dict[str, Any]:
         "id": topic_id,
         "type": "ACTIVITY_SETTINGS",
         "lastUpdateInfo": {"source": SWID},
-        "viewableBy": [SWID],
         "messages": [
             {**signed, "id": f"{topic_id}-m", "messageTypeId": 177, "from": 4, "to": 3}
         ],
@@ -2111,12 +2110,14 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
         (first, "waiver", 301),
     ]
     teams = [json.loads(record) for _, _, record in league_kept("team")]
-    # Nothing that names a member, and nothing of the owner's own.
+    # Nothing of the owner's own plans, and no logo.
     assert {key for record in teams for key in record} == {
         "id",
         "name",
         "waiverRank",
         "record",
+        "owners",
+        "primaryOwner",
     }
     assert [json.loads(record) for _, _, record in league_kept("managers")] == [
         ["Pat"],
@@ -2153,7 +2154,7 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
     ] == [("read", 9), ("read", 0), ("read", 0)]
 
 
-async def test_the_feed_is_kept_a_topic_at_a_time_with_no_login_id() -> None:
+async def test_the_feed_is_kept_a_topic_at_a_time_as_espn_gives_it() -> None:
     league = League()
 
     def another(poll: int) -> None:
@@ -2168,7 +2169,7 @@ async def test_the_feed_is_kept_a_topic_at_a_time_with_no_login_id() -> None:
         (first, "topic-1"),
         (second, "topic-2"),
     ]
-    assert SWID not in "".join(record for _, _, record in kept)
+    assert [json.loads(record) for _, _, record in kept] == league.feed[::-1]
 
 
 async def test_a_lineup_change_is_kept_with_the_roster_it_changed() -> None:
@@ -2189,7 +2190,7 @@ async def test_a_lineup_change_is_kept_with_the_roster_it_changed() -> None:
         if attempt >= third
     ] == [(third, "transaction", "a1"), (third, "roster", 1)]
     (filed,) = [json.loads(record) for _, _, record in league_kept("transaction")]
-    assert "memberId" not in filed
+    assert filed["memberId"] == SWID
 
 
 async def test_a_drop_is_kept_with_the_roster_and_the_waivers_it_changed() -> None:

@@ -756,8 +756,9 @@ Responsibilities:
   its settings, status, teams with ESPN's playoff outlook for each,
   transactions, and what is pending for the owner's team, every roster, the
   players on its waivers, every matchup of its season with its score and
-  result, and its activity feed, keeping each team's managers' names and no
-  login id (ADR 0127, ADR 0139, ADR 0149);
+  result, and its activity feed, keeping each team's managers' names and
+  login ids, and the login id of whoever filed each move or feed entry
+  (ADR 0127, ADR 0139, ADR 0149, ADR 0150);
 - every five minutes, with no login, read NFL.com's weekly injury report for
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
@@ -1750,7 +1751,10 @@ they add egress and untrusted-input boundaries but no deployment secret.
   mutable credential bundle because each calls the shared library in its own
   process. Fantasy Events needs none: it reads only the recorder's history. Reference preparation also requires narrowly
   scoped access when it performs an ESPN refresh. Fantasy Data, Fantasy Tools,
-  and unrelated services cannot read ESPN credentials.
+  and unrelated services cannot read ESPN credentials. The recorder's history,
+  which several of them read, holds each member's login id, the owner's `SWID`
+  among them, and never `espn_s2`, without which an id signs nobody in
+  (ADR 0150).
 - Fantasy Data MCP and reference preparation receive only the provider
   credentials required by their released non-ESPN-Fantasy sources.
   ESPN Fantasy MCP and Fantasy Tools cannot read those keys without a concrete

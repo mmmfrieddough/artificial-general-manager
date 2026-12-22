@@ -207,8 +207,7 @@ class ActivityMessage:
 
     occurred_at: datetime | None
     author: str | None
-    """The acting member's SWID, empty on events ESPN generated itself and on
-    every message the history kept."""
+    """The acting member's SWID, empty on events ESPN generated itself."""
 
     target_id: int | None
     """What the event is about: the player added, dropped or traded."""

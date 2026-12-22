@@ -1,6 +1,6 @@
 # ADR 0149: The recorder keeps the league's activity feed
 
-**Status:** Accepted; amends ADR 0127 and ADR 0139
+**Status:** Accepted; amends ADR 0127 and ADR 0139; amended by ADR 0150
 **Date:** December 22, 2026
 
 ## Context
