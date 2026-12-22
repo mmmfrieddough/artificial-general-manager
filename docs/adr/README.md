@@ -107,7 +107,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0091](0091-projections-say-whether-their-game-is-in.md) | Projections say whether their player's last game is in them | Accepted; amended by ADR 0119 |
 | [0092](0092-wake-liveness-from-the-scheduler.md) | The wake's liveness is read from the scheduler's own record | Accepted |
 | [0093](0093-final-whistle-projection-snapshots.md) | The events service snapshots projections at each final whistle | Superseded by ADR 0119 |
-| [0094](0094-offers-withdrawn-for-a-reason.md) | A trade offer is withdrawn where there is a reason to, not at a fixed point | Accepted |
+| [0094](0094-offers-withdrawn-for-a-reason.md) | A trade offer is withdrawn where there is a reason to, not at a fixed point | Accepted; amended by ADR 0145 |
 | [0095](0095-strategy-has-one-source.md) | The strategy the agent reads is the only source of it | Accepted |
 | [0096](0096-depth-on-demand-and-moves-with-the-headlines.md) | Listed depth is read on demand, and NFL moves ride with the headlines | Accepted; amends ADR 0062; amended by ADR 0120 |
 | [0097](0097-estimated-pending-projection-updates.md) | ESPN's pending projection update may be estimated at its measured rate | Accepted; amended by ADR 0106 and ADR 0119 |
@@ -141,7 +141,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0125](0125-the-recorder-keeps-weather-forecasts.md) | The recorder keeps weather forecasts for open-air games, from Open-Meteo | Accepted; amends ADR 0011, ADR 0025 and ADR 0114 |
 | [0126](0126-the-recorder-keeps-espns-play-by-play.md) | The recorder keeps ESPN's play-by-play | Accepted; amends ADR 0025 and ADR 0114 |
 | [0127](0127-the-recorder-keeps-the-bound-leagues-state.md) | The recorder keeps the bound league's state | Accepted; amends ADR 0114; amended by ADR 0132 and ADR 0139 |
-| [0128](0128-every-write-asks-but-a-reversible-lineup-at-a-deadline.md) | Every write asks the owner, except a reversible lineup change at a deadline | Accepted; supersedes ADR 0051 and ADR 0108; amends ADR 0101 |
+| [0128](0128-every-write-asks-but-a-reversible-lineup-at-a-deadline.md) | Every write asks the owner, except a reversible lineup change at a deadline | Accepted; supersedes ADR 0051 and ADR 0108; amends ADR 0101; amended by ADR 0145 |
 | [0129](0129-an-unprompted-message-needs-a-point-of-the-agents-own.md) | An unprompted message needs a point of the agent's own | Accepted; amends ADR 0056 |
 | [0130](0130-only-losing-on-purpose-needs-confirmation.md) | Only losing on purpose needs confirmation, and elimination leaves a result to play for | Accepted; amends ADR 0038 |
 | [0131](0131-the-read-cache-keeps-no-record.md) | The read cache keeps no record of what it returned | Accepted |
@@ -158,5 +158,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0142](0142-a-write-is-read-back-into-the-history.md) | A write the agent makes is read back into the history as it lands | Accepted; amends ADR 0114 and ADR 0139 |
 | [0143](0143-estimates-while-a-future-opponent-plays.md) | Keep a finished team's estimate while a future opponent plays | Accepted. Amends ADR 0119 and ADR 0121 |
 | [0144](0144-promotion-estimates-by-week.md) | Estimate a promotion for each requested week | Accepted. Extends ADR 0115 |
+| [0145](0145-an-offer-lapses-at-its-cutoff.md) | An offer that should stop being acceptable is sent with that point as its expiry | Accepted. Amends ADR 0094 and ADR 0128 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

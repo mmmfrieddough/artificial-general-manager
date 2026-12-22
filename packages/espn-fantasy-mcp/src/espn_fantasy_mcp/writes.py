@@ -7,6 +7,7 @@ state rather than a misconfiguration, and silence has to mean no writes.
 import os
 from collections.abc import Coroutine, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from espn_fantasy import (
@@ -232,6 +233,7 @@ async def submit_trade_proposal(
     receives: Sequence[int],
     mode: WriteMode,
     drops: Sequence[int] = (),
+    expires_at: datetime | None = None,
 ) -> TradeWrite:
     """Offer the trade once, and name what happened to it.
 
@@ -266,6 +268,7 @@ async def submit_trade_proposal(
             scoring_period=period,
             member_id=member_id,
             items=items,
+            expires_at=expires_at,
         ),
         offer=items,
     )

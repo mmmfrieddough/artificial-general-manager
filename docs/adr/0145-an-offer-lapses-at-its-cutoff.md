@@ -1,0 +1,19 @@
+# ADR 0145: An offer that should stop being acceptable is sent with that point as its expiry
+
+**Status:** Accepted. Amends ADR 0094 and ADR 0128
+**Date:** December 22, 2026
+
+## Context
+
+ADR 0094 has the agent decide, when it sends an offer, whether there is a point after which the offer should no longer be accepted, and schedule a withdrawal there. ADR 0128 keeps that withdrawal as the one trade write made without asking at the time, covered by the approval of the offer.
+
+An offer's expiry can now be chosen when it is sent: ESPN takes any future time, cuts one past the trade deadline to the deadline, and lapses the offer at it.
+
+## Decision
+
+Where there is such a point, the offer is sent with it as its expiry, and no withdrawal is scheduled. The request to send the offer names the point, so approving the offer approves it. Any withdrawal is an ordinary write and asks first, so no trade write is left that the agent makes without asking at the time.
+
+## Consequences
+
+- The cutoff lands with the offer in one write rather than depending on a job firing on time, and the other manager sees it.
+- ESPN's trade task lapses offers in batches, up to about half a minute early. A cutoff that must not be missed is set with that margin.
