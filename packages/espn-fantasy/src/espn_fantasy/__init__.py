@@ -41,6 +41,7 @@ from .matchups import (
     Matchup,
     MatchupSide,
     WeekScore,
+    recorded_schedule,
 )
 from .nfl_games import (
     NflGame,
@@ -279,6 +280,7 @@ __all__ = [
     "read_transactions",
     "recorded_league",
     "recorded_nfl_schedule",
+    "recorded_schedule",
     "recorded_teams",
     "recorded_transactions",
     "replace_json",

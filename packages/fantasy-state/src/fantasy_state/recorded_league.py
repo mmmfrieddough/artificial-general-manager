@@ -6,15 +6,17 @@ from dataclasses import dataclass
 from espn_fantasy import (
     ActivityTopic,
     League,
+    LeagueSchedule,
     Team,
     Transaction,
     recorded_league,
+    recorded_schedule,
     recorded_teams,
     recorded_transactions,
 )
 from espn_fantasy.activity import recorded_activity
 
-from .history import LEAGUE, Attempt, SqliteHistory
+from .history import LEAGUE, MATCHUPS, Attempt, SqliteHistory
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,11 +27,11 @@ class RecordedLeague:
 
 
 def latest_read(
-    history: SqliteHistory, *, source: str, league_id: int, at: int
+    history: SqliteHistory, *, source: str, season: int, league_id: int, at: int
 ) -> Attempt | None:
-    """The read of this league by `source` in force at attempt `at`, and
-    nothing where there was none by then."""
-    read = history.last_kept(source=source, at=at)
+    """The read of this league's season by `source` in force at attempt `at`,
+    and nothing where there was none by then."""
+    read = history.last_kept(source=source, season=season, at=at)
     if read is None or (read.scope or {}).get("league_id") != league_id:
         return None
     return read
@@ -40,7 +42,9 @@ def league_at(
 ) -> RecordedLeague | None:
     """The league's settings and status as they stood at attempt `at`, and
     nothing where the recorder had not read this league that season by then."""
-    read = latest_read(history, source=LEAGUE, league_id=league_id, at=at)
+    read = latest_read(
+        history, source=LEAGUE, season=season, league_id=league_id, at=at
+    )
     if read is None:
         return None
     where = {"season": season, "league_id": league_id}
@@ -65,6 +69,30 @@ def teams_at(
     return recorded_teams(
         history.league_state(**where, kind="team", at=at),
         history.league_state(**where, kind="managers", at=at),
+    )
+
+
+def schedule_at(
+    history: SqliteHistory, *, season: int, league_id: int, at: int
+) -> LeagueSchedule | None:
+    """Every matchup of the season as it stood at attempt `at`, with the scores
+    and ESPN's live projections of the period in progress, and nothing where the
+    recorder had not read the matchups by then."""
+    where = {"season": season, "league_id": league_id, "at": at}
+    read = latest_read(history, source=MATCHUPS, **where)
+    if read is None:
+        return None
+    # The period as of the matchups' own read: a league read already in the next
+    # one would settle a matchup on a score from before it ended.
+    period = (read.scope or {}).get("matchup_period")
+    if period is None:
+        # Older attempts in the history carry no matchup period.
+        period = history.league_state(**where, kind="status")[0]["currentMatchupPeriod"]
+    matchups = history.league_state(**where, kind="matchup")
+    return recorded_schedule(
+        [matchups[key] for key in sorted(matchups)],
+        matchup_period=period,
+        settings=history.league_state(**where, kind="settings")[0],
     )
 
 

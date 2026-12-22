@@ -66,6 +66,9 @@ PLAYS = "plays"
 play, with each player in it and his role, and his own line for a play whose
 net yards can differ from his."""
 
+NFL_SCHEDULE = "NFL schedule"
+"""The part of the template's read that gives the NFL's season schedule."""
+
 NFL_CLUB = "club"
 """An NFL club's record in the season schedule: its bye week, without its
 games."""
@@ -867,14 +870,19 @@ class SqliteHistory:
         ).fetchone()
         return None if row is None else _attempt(row)
 
-    def last_kept(self, *, source: str, at: int) -> Attempt | None:
-        """The source's latest attempt at or before attempt `at` that kept what
-        it read, whole or with a part of it failed."""
+    def last_kept(
+        self, *, source: str, season: int, at: int, part: str | None = None
+    ) -> Attempt | None:
+        """The source's latest attempt this season at or before attempt `at`
+        that kept what it read, whole or with a part of it failed. Naming a
+        `part` passes over the attempts that part failed in."""
         row = self._connection.execute(
             f"SELECT {_ATTEMPT} FROM attempts"
-            " WHERE +source = ? AND scope IS NOT NULL AND id <= ?"
+            " WHERE +source = ? AND season = ? AND scope IS NOT NULL AND id <= ?"
+            " AND NOT EXISTS"
+            "  (SELECT 1 FROM json_each(attempts.scope, '$.failed') WHERE key = ?)"
             " ORDER BY id DESC LIMIT 1",
-            (source, at),
+            (source, season, at, part),
         ).fetchone()
         return None if row is None else _attempt(row)
 

@@ -357,8 +357,8 @@ def test_reads_a_source_s_attempts_and_the_one_standing_at_any(
     assert log.last_attempt(source=LEAGUE, at=2) == Attempt(
         1, 1.0, "failed", "refused", None
     )
-    assert log.last_kept(source=LEAGUE, at=1) is None
-    assert log.last_kept(source=LEAGUE, at=3) == Attempt(
+    assert log.last_kept(source=LEAGUE, season=2026, at=1) is None
+    assert log.last_kept(source=LEAGUE, season=2026, at=3) == Attempt(
         3, 3.0, "read", None, {"league_id": 7}
     )
     # A read with a part that failed still kept the rest.
@@ -371,9 +371,14 @@ def test_reads_a_source_s_attempts_and_the_one_standing_at_any(
         season=2026,
         scope={"league_id": 7, "failed": {"waivers": "refused"}},
     )
-    assert log.last_kept(source=LEAGUE, at=4) == Attempt(
+    assert log.last_kept(source=LEAGUE, season=2026, at=4) == Attempt(
         4, 5.0, "failed", "refused", {"league_id": 7, "failed": {"waivers": "refused"}}
     )
+    unfailed = log.last_kept(source=LEAGUE, season=2026, at=4, part="waivers")
+    assert unfailed is not None and unfailed.attempt_id == 3
+    failing = log.last_kept(source=LEAGUE, season=2026, at=4, part="rosters")
+    assert failing is not None and failing.attempt_id == 4
+    assert log.last_kept(source=LEAGUE, season=2027, at=4) is None
     assert log.attempts(source=LEAGUE, after=1, until=3) == (
         Attempt(3, 3.0, "read", None, {"league_id": 7}),
     )

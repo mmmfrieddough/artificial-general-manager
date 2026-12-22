@@ -9,6 +9,7 @@ from typing import Any
 
 from espn_fantasy.league_state import (
     read_league_state,
+    read_matchup_scores,
     read_moves,
     read_roster_entries,
     read_waiver_pool,
@@ -158,4 +159,20 @@ async def read_bound_league(
         facts=tuple(facts),
         failed=failed,
         listed=tuple(listed),
+    )
+
+
+async def read_bound_matchups(
+    http: EspnHttpClient, installation: Installation
+) -> Reading:
+    """Every matchup of the bound league's season, with its score and result."""
+    season, league_id = installation.season, installation.league_id
+    scores = await read_matchup_scores(http, season=season, league_id=league_id)
+    facts = league_facts(season, league_id, "matchup", scores.matchups)
+    return Reading(
+        season=season,
+        scope={"league_id": league_id, "matchup_period": scores.matchup_period},
+        entries=len(facts),
+        facts=facts,
+        listed=(_whole(season, league_id, "matchup", facts),),
     )

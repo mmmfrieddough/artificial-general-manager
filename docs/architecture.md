@@ -976,11 +976,12 @@ outer-turn preparation
   -> insertion at the end of the system prompt, ahead of the history
 ```
 
-The league's settings, status, standings, pending items, transactions, and
-activity feed are read from the recorder's history rather than refreshed during
-preparation, and are shown with when they were read once the recorder has not
-read them within two polls (ADR 0139, ADR 0149). A write the agent makes is
-read back into the history as it lands (ADR 0142).
+The league's settings, status, standings, pending items, transactions, activity
+feed, and schedule, and the NFL's schedule, are read from the recorder's
+history rather than refreshed during preparation, and are shown with when they
+were read once the recorder has not read them within two polls (ADR 0139,
+ADR 0149). A write the agent makes is read back into the history as it lands
+(ADR 0142).
 
 The reference is rendered on demand during preparation for each outer agent
 turn; no process continuously rewrites a reference file initially. Local

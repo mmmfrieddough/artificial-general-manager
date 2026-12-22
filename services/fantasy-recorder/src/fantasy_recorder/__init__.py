@@ -27,7 +27,7 @@ from espn_fantasy import (
     read_template_projections,
 )
 from espn_fantasy.game_summaries import read_scoreboard
-from espn_fantasy.league_state import read_feed, read_matchup_scores
+from espn_fantasy.league_state import read_feed
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
@@ -65,6 +65,7 @@ from fantasy_state import (
     MATCHUPS,
     NFL_CLUB,
     NFL_GAME,
+    NFL_SCHEDULE,
     PLAYS,
     POLL_INTERVAL,
     REST_OF_SEASON,
@@ -87,6 +88,7 @@ from fantasy_state import (
     open_espn_cache,
     open_history,
     read_bound_league,
+    read_bound_matchups,
     read_credentials,
     read_installation,
     spelled,
@@ -344,7 +346,7 @@ async def _read_template(clients: Clients) -> Reading:
     try:
         schedule = await read_nfl_schedule_records(clients.public, season=season)
     except PART_FAILURES as failure:
-        failed["NFL schedule"] = failure
+        failed[NFL_SCHEDULE] = failure
     else:
         clubs = tuple(
             Fact("pro_teams", (season, team_id), (team["abbrev"],))
@@ -439,18 +441,7 @@ async def _read_league(clients: Clients) -> Reading:
 
 
 async def _read_matchups(clients: Clients) -> Reading:
-    """Every matchup of the bound league's season, with its score and result."""
-    installation = read_installation()
-    season, league_id = installation.season, installation.league_id
-    matchups = await read_matchup_scores(
-        clients.league, season=season, league_id=league_id
-    )
-    return Reading(
-        season=season,
-        scope={"league_id": league_id},
-        entries=len(matchups),
-        facts=league_facts(season, league_id, "matchup", matchups),
-    )
+    return await read_bound_matchups(clients.league, read_installation())
 
 
 async def _read_activity(clients: Clients) -> Reading:

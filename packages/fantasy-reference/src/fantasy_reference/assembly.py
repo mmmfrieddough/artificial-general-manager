@@ -30,8 +30,6 @@ from espn_fantasy import (
     Team,
     TeamWeekKind,
     Transaction,
-    read_league_schedule,
-    read_nfl_season_schedule,
     read_players,
     read_roster,
     read_rosters,
@@ -70,10 +68,13 @@ from fantasy_engine import (
 from fantasy_state import (
     ACTIVITY,
     CACHE_LIFETIME,
+    MATCHUPS,
+    NFL_SCHEDULE,
     POLL_INTERVAL,
     POSITIONS,
     SEASON_RUNS,
     SEASON_SEED,
+    TEMPLATE,
     Attempt,
     Installation,
     Participation,
@@ -86,7 +87,9 @@ from fantasy_state import (
     latest_read,
     league_at,
     model_version,
+    nfl_schedule_at,
     pending_at,
+    schedule_at,
     season_stages,
     season_weeks,
     teams_at,
@@ -106,12 +109,8 @@ GAMES_PLAYED = "games played"
 EVERY_ROSTER = "every team's roster"
 SEASON_PROJECTIONS = "season projections"
 
-SEASON_STRUCTURE = 21600.0
-"""Seconds a season-long structure is oriented from before it is asked for
-again. The NFL schedule is published once and amended by a postponement, which
-is rare enough that meeting one hours late costs a lineup nothing."""
-
 ACTIVITY_FEED = "league activity feed"
+FANTASY_SCHEDULE = "fantasy schedule"
 
 RECORDED_CURRENT = 2 * POLL_INTERVAL
 """Seconds within which the recorder's latest read of the league is current. It
@@ -123,8 +122,8 @@ show: the reads still made live ask for the scoring period it names, which
 could by then be a week gone."""
 
 LIVE = 60.0
-"""Seconds a roster, a projection, a score, or an outstanding claim is oriented
-from. Short enough that a lineup set a minute ago is not reported as it was."""
+"""Seconds a roster or a projection is oriented from. Short enough that a lineup
+set a minute ago is not reported as it was."""
 
 FINISHED_PERIOD = 21600.0
 """Seconds a finished period's results are oriented from. Only a stat correction
@@ -295,6 +294,8 @@ class _Recorded(NamedTuple):
     pending: tuple[Transaction, ...] | None = None
     history: tuple[Transaction, ...] | None = None
     feed: tuple[ActivityTopic, ...] | None = None
+    schedule: LeagueSchedule | None = None
+    nfl: NflSeasonSchedule | None = None
 
 
 def _window_periods(league: League) -> range:
@@ -311,16 +312,18 @@ def _recorded(
     *,
     now: datetime,
 ) -> _Recorded:
-    """The league, its standings, its transactions, and its activity feed as
-    the recorder last kept them, with a note for each one it has not read
-    lately."""
-    datasets = (
+    """The league, its standings, transactions, activity feed, and schedule,
+    and the NFL's schedule, as the recorder last kept them, with a note for
+    each one it has not read lately."""
+    league_datasets = (
         "league settings",
         "standings",
         "outstanding transactions",
         "transaction history",
         ACTIVITY_FEED,
+        FANTASY_SCHEDULE,
     )
+    datasets = (NFL_SCHEDULE, *league_datasets)
 
     def unshown(unread: Sequence[str], detail: str) -> None:
         notes.extend(
@@ -343,69 +346,88 @@ def _recorded(
     if history is None:
         unshown(datasets, "the recorder's history could not be opened")
         return _Recorded()
-    where = {"season": installation.season, "league_id": installation.league_id}
+    season = installation.season
     try:
         latest = history.latest_attempt()
         at = 0 if latest is None else latest.attempt_id
-        recorded = league_at(history, **where, at=at)
-        fed = latest_read(
-            history, source=ACTIVITY, league_id=installation.league_id, at=at
+        where = {"season": season, "league_id": installation.league_id, "at": at}
+        recorded = league_at(history, **where)
+        fed = latest_read(history, source=ACTIVITY, **where)
+        scored = latest_read(history, source=MATCHUPS, **where)
+        template = history.last_kept(
+            source=TEMPLATE, season=season, at=at, part=NFL_SCHEDULE
         )
     except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
         unshown(datasets, f"what the recorder kept could not be read: {failure!r}")
         return _Recorded()
-    league_read = current(
-        None if recorded is None else recorded.read, "the league", datasets
-    )
-    if recorded is None or league_read is None:
-        return _Recorded()
-    feed_read = current(fed, "it", [ACTIVITY_FEED])
-
-    shown = {"league settings": league_read}
 
     def part[T](
-        dataset: str, rebuild: Callable[[], T], read: Attempt = league_read
+        dataset: str, read: Attempt | None, rebuild: Callable[[], T | None]
     ) -> T | None:
+        """What `read` gave, with a note where it is not recent, and nothing
+        where there was no such read or it cannot be rebuilt."""
+        read = current(read, "it", [dataset])
+        if read is None:
+            return None
         try:
             rebuilt = rebuild()
         except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
             unshown([dataset], f"what the recorder kept could not be read: {failure!r}")
             return None
-        shown[dataset] = read
+        if rebuilt is None:
+            unshown([dataset], "the recorder has not read it yet")
+        elif now.timestamp() - read.finished_at > RECORDED_CURRENT:
+            notes.append(
+                SourceNote(
+                    dataset,
+                    DatasetState.STORED,
+                    "the recorder has not read it since",
+                    retrieved_at=datetime.fromtimestamp(read.finished_at, UTC),
+                )
+            )
         return rebuilt
 
+    nfl = part(
+        NFL_SCHEDULE,
+        template,
+        lambda: nfl_schedule_at(history, season=season, at=at),
+    )
+    league_read = current(
+        None if recorded is None else recorded.read, "the league", league_datasets
+    )
+    if recorded is None or league_read is None:
+        return _Recorded(nfl=nfl)
+
     periods = _window_periods(recorded.league)
-    parts = _Recorded(
-        league=recorded.league,
-        teams=part("standings", lambda: teams_at(history, **where, at=at)),
+    return _Recorded(
+        league=part("league settings", league_read, lambda: recorded.league),
+        teams=part("standings", league_read, lambda: teams_at(history, **where)),
         pending=part(
-            "outstanding transactions", lambda: pending_at(history, **where, at=at)
+            "outstanding transactions",
+            league_read,
+            lambda: pending_at(history, **where),
         ),
         history=part(
             "transaction history",
+            league_read,
             lambda: tuple(
                 record
-                for record in transactions_at(history, **where, at=at)
+                for record in transactions_at(history, **where)
                 if record.scoring_period in periods
             ),
         ),
-        feed=None
-        if feed_read is None
-        else part(
-            ACTIVITY_FEED, lambda: activity_at(history, **where, at=at), feed_read
+        feed=part(
+            ACTIVITY_FEED,
+            fed,
+            lambda: activity_at(history, **where),
         ),
+        schedule=part(
+            FANTASY_SCHEDULE,
+            scored,
+            lambda: schedule_at(history, **where),
+        ),
+        nfl=nfl,
     )
-    notes.extend(
-        SourceNote(
-            dataset,
-            DatasetState.STORED,
-            "the recorder has not read it since",
-            retrieved_at=datetime.fromtimestamp(kept.finished_at, UTC),
-        )
-        for dataset, kept in shown.items()
-        if now.timestamp() - kept.finished_at > RECORDED_CURRENT
-    )
-    return parts
 
 
 async def _answered[T](
@@ -809,17 +831,8 @@ async def assemble(
     notes: list[SourceNote] = []
     where = {"season": installation.season, "league_id": installation.league_id}
 
-    league, teams, pending, history, feed = _recorded(
+    league, teams, pending, history, feed, schedule, nfl = _recorded(
         notes, recorded, installation, now=run_at
-    )
-    nfl = await _dataset(
-        notes,
-        deadline,
-        "NFL schedule",
-        lambda age: read_nfl_season_schedule(
-            http, season=installation.season, max_age=age
-        ),
-        SEASON_STRUCTURE,
     )
     roster = await _dataset(
         notes,
@@ -832,13 +845,6 @@ async def assemble(
             scoring_period=None if league is None else league.current_scoring_period,
             max_age=age,
         ),
-        LIVE,
-    )
-    schedule = await _dataset(
-        notes,
-        deadline,
-        "fantasy schedule",
-        lambda age: read_league_schedule(http, **where, max_age=age),
         LIVE,
     )
     tape = None if history is None else material(history, feed or (), now=run_at)
@@ -900,7 +906,18 @@ async def assemble(
         )
 
     chance = None
-    if league and schedule and nfl and roster and rosters and site is not None:
+    # The time left in each game is read live. Beside projections from earlier in
+    # the games, it would make an undecided matchup look settled.
+    projected_now = not _stored(notes, FANTASY_SCHEDULE)
+    if (
+        league
+        and schedule
+        and projected_now
+        and nfl
+        and roster
+        and rosters
+        and site is not None
+    ):
         chance = await _your_win_chance(
             notes,
             deadline,
@@ -949,8 +966,8 @@ async def assemble(
                 dataset
                 for dataset, read in (
                     ("standings", teams),
-                    ("fantasy schedule", schedule),
-                    ("NFL schedule", nfl),
+                    (FANTASY_SCHEDULE, schedule),
+                    (NFL_SCHEDULE, nfl),
                 )
                 if read is None
             )

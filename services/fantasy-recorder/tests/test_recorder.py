@@ -442,7 +442,13 @@ class League:
                 },
             )
         elif views == ["mMatchupScore"]:
-            return httpx.Response(200, json={"schedule": self.matchups})
+            return httpx.Response(
+                200,
+                json={
+                    "status": {"currentMatchupPeriod": 14},
+                    "schedule": self.matchups,
+                },
+            )
         elif views == ["kona_league_communication"]:
             return httpx.Response(200, json={"topics": self.feed})
         else:

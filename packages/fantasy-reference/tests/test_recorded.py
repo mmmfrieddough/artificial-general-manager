@@ -3,6 +3,7 @@ when the recorder had stopped reading it, would orient a turn from the wrong
 league with nothing to say so."""
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,10 @@ from fantasy_reference.tape import material
 from fantasy_state import (
     ACTIVITY,
     LEAGUE,
+    MATCHUPS,
+    NFL_CLUB,
+    NFL_GAME,
+    TEMPLATE,
     Fact,
     Installation,
     SqliteHistory,
@@ -125,6 +130,7 @@ def read(
     facts: list[Fact],
     at: datetime = READ_AT,
     *,
+    season: int = SEASON,
     failed: bool = False,
 ) -> None:
     history.record_attempt(
@@ -133,7 +139,7 @@ def read(
         finished_at=at.timestamp(),
         outcome="failed" if failed else "read",
         failure="refused" if failed else None,
-        season=SEASON,
+        season=season,
         scope=scope,
         facts=facts,
     )
@@ -170,11 +176,13 @@ def move(transaction_id: str, period: int) -> dict[str, Any]:
 
 
 ALL = (
+    "NFL schedule",
     "league settings",
     "standings",
     "outstanding transactions",
     "transaction history",
     "league activity feed",
+    "fantasy schedule",
 )
 
 
@@ -184,11 +192,81 @@ def read_activity(
     read(history, ACTIVITY, {"league_id": LEAGUE_ID}, kept("activity", topics), at)
 
 
+def side(team_id: int, points: float, **live: float) -> dict[str, Any]:
+    return {"teamId": team_id, "totalPoints": points, **live}
+
+
+MATCHUP_FACTS = kept(
+    "matchup",
+    {
+        1: {
+            "id": 1,
+            "matchupPeriodId": 1,
+            "home": side(1, 101.5),
+            "away": side(2, 88.0),
+            "winner": "HOME",
+            "playoffTierType": "NONE",
+        },
+        2: {
+            "id": 2,
+            "matchupPeriodId": 2,
+            "home": side(2, 0.0, totalPointsLive=12.0, totalProjectedPointsLive=95.5),
+            "away": side(1, 0.0, totalPointsLive=7.5, totalProjectedPointsLive=99.0),
+            "winner": "UNDECIDED",
+            "playoffTierType": "NONE",
+        },
+    },
+)
+
+KICKOFF = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
+NFL_FACTS = [
+    Fact("nfl_schedule", (SEASON, kind, record["id"]), (json.dumps(record),))
+    for kind, record in (
+        (NFL_CLUB, {"id": 1, "abbrev": "Atl", "byeWeek": 5}),
+        (NFL_CLUB, {"id": 2, "abbrev": "Buf", "byeWeek": 7}),
+        (
+            NFL_GAME,
+            {
+                "id": 11,
+                "scoringPeriodId": 2,
+                "homeProTeamId": 1,
+                "awayProTeamId": 2,
+                "date": int(KICKOFF.timestamp() * 1000),
+                "startTimeTBD": False,
+                "validForLocking": True,
+            },
+        ),
+    )
+]
+
+
+def read_matchups(history: SqliteHistory, at: datetime = READ_AT) -> None:
+    scope = {"league_id": LEAGUE_ID, "matchup_period": 2}
+    read(history, MATCHUPS, scope, MATCHUP_FACTS, at)
+
+
+def read_template(history: SqliteHistory, at: datetime = READ_AT) -> None:
+    read(history, TEMPLATE, {"first_week": 2}, NFL_FACTS, at)
+
+
+BESIDE_THE_LEAGUE: dict[str, Callable[[SqliteHistory, datetime], None]] = {
+    "league activity feed": lambda history, at: read_activity(history, {}, at),
+    "fantasy schedule": read_matchups,
+    "NFL schedule": read_template,
+}
+"""How each dataset with a read of its own is read."""
+
+
+def read_beside_the_league(history: SqliteHistory) -> None:
+    for again in BESIDE_THE_LEAGUE.values():
+        again(history, READ_AT)
+
+
 @pytest.fixture
 def history(tmp_path: Path) -> SqliteHistory:
     history = open_history_store(tmp_path / "history.sqlite3")
     read(history, LEAGUE, {"league_id": LEAGUE_ID, "scoring_period": 2}, LEAGUE_FACTS)
-    read_activity(history, {})
+    read_beside_the_league(history)
     return history
 
 
@@ -223,7 +301,7 @@ def test_what_is_pending_and_the_moves_the_window_reaches_are_what_was_kept(
             *kept("transaction", {"old": move("old", 2), "new": move("new", 4)}),
         ],
     )
-    read_activity(history, {})
+    read_beside_the_league(history)
     notes: list[SourceNote] = []
 
     kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
@@ -241,7 +319,7 @@ def test_a_league_read_with_a_part_that_failed_still_orients_the_turn(
     history = open_history_store(tmp_path / "history.sqlite3")
     scope = {"league_id": LEAGUE_ID, "scoring_period": 2, "failed": {"waivers": "x"}}
     read(history, LEAGUE, scope, LEAGUE_FACTS, failed=True)
-    read_activity(history, {})
+    read_beside_the_league(history)
     notes: list[SourceNote] = []
 
     kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
@@ -289,7 +367,10 @@ def test_a_league_bound_since_the_recorder_s_last_read_is_unread(
     notes: list[SourceNote] = []
     rebound = Installation(season=SEASON, league_id=LEAGUE_ID + 1, team_id=1)
 
-    assert _recorded(notes, history, rebound, now=READ_AT).league is None
+    kept_now = _recorded(notes, history, rebound, now=READ_AT)
+
+    assert kept_now.league is None and kept_now.schedule is None
+    assert kept_now.nfl is not None
     assert {note.detail for note in notes} == {
         "the recorder has not read the league yet"
     }
@@ -374,6 +455,8 @@ def test_another_teams_trade_and_a_settings_change_are_told_from_the_kept_feed(
 def test_a_feed_not_read_yet_costs_the_turn_only_the_feed(tmp_path: Path) -> None:
     history = open_history_store(tmp_path / "history.sqlite3")
     read(history, LEAGUE, {"league_id": LEAGUE_ID, "scoring_period": 2}, LEAGUE_FACTS)
+    read_matchups(history)
+    read_template(history)
     notes: list[SourceNote] = []
 
     kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
@@ -388,25 +471,29 @@ def test_a_feed_not_read_yet_costs_the_turn_only_the_feed(tmp_path: Path) -> Non
     ]
 
 
-def test_a_feed_the_recorder_stopped_reading_is_dated_by_its_own_read(
-    history: SqliteHistory,
+@pytest.mark.parametrize("stopped", BESIDE_THE_LEAGUE)
+def test_a_dataset_the_recorder_stopped_reading_is_dated_by_its_own_read(
+    history: SqliteHistory, stopped: str
 ) -> None:
     later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
     scope = {"league_id": LEAGUE_ID, "scoring_period": 2}
     read(history, LEAGUE, scope, LEAGUE_FACTS, later)
+    for dataset, again in BESIDE_THE_LEAGUE.items():
+        if dataset != stopped:
+            again(history, later)
     notes: list[SourceNote] = []
 
     _recorded(notes, history, INSTALLATION, now=later)
 
-    assert [(note.dataset, note.retrieved_at) for note in notes] == [
-        ("league activity feed", READ_AT)
-    ]
+    assert [(note.dataset, note.retrieved_at) for note in notes] == [(stopped, READ_AT)]
 
 
 def test_a_feed_last_read_over_a_day_ago_is_not_shown(history: SqliteHistory) -> None:
     later = READ_AT + timedelta(seconds=RECORDED_LIMIT + 1)
     scope = {"league_id": LEAGUE_ID, "scoring_period": 2}
     read(history, LEAGUE, scope, LEAGUE_FACTS, later)
+    read_matchups(history, later)
+    read_template(history, later)
     notes: list[SourceNote] = []
 
     kept_now = _recorded(notes, history, INSTALLATION, now=later)
@@ -415,3 +502,79 @@ def test_a_feed_last_read_over_a_day_ago_is_not_shown(history: SqliteHistory) ->
     assert [(note.dataset, note.state) for note in notes] == [
         ("league activity feed", DatasetState.UNAVAILABLE)
     ]
+
+
+def test_the_schedules_are_what_the_recorder_kept(history: SqliteHistory) -> None:
+    kept_now = _recorded([], history, INSTALLATION, now=READ_AT)
+
+    assert kept_now.schedule is not None and kept_now.nfl is not None
+    assert [one.points for one in kept_now.schedule.weekly_scores(1)] == [101.5]
+    meeting = kept_now.schedule.meeting(1, scoring_period=2)
+    assert meeting is not None
+    assert [(one.team_id, one.points, one.projected_points) for one in meeting] == [
+        (1, 7.5, 99.0),
+        (2, 12.0, 95.5),
+    ]
+    game = kept_now.nfl.team_week(2, 2).game
+    assert game is not None and game.kickoff == KICKOFF
+
+
+def test_an_nfl_schedule_that_keeps_failing_is_dated_by_the_last_one_read(
+    history: SqliteHistory,
+) -> None:
+    later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
+    scope = {"first_week": 2, "failed": {"NFL schedule": "transport"}}
+    read(history, TEMPLATE, scope, [], later, failed=True)
+    notes: list[SourceNote] = []
+
+    kept_now = _recorded(notes, history, INSTALLATION, now=later)
+
+    assert kept_now.nfl is not None
+    assert [n.retrieved_at for n in notes if n.dataset == "NFL schedule"] == [READ_AT]
+
+
+def test_the_matchups_keep_the_period_they_were_read_in(
+    history: SqliteHistory,
+) -> None:
+    scope = {"league_id": LEAGUE_ID, "scoring_period": 3}
+    moved_on = kept("status", {0: STATUS | {"currentMatchupPeriod": 3}})
+    read(history, LEAGUE, scope, moved_on)
+
+    kept_now = _recorded([], history, INSTALLATION, now=READ_AT)
+
+    assert kept_now.league is not None and kept_now.schedule is not None
+    assert kept_now.league.current_scoring_period == 3
+    assert kept_now.schedule.current_matchup_period == 2
+
+
+def test_matchups_kept_without_their_period_take_the_league_s(tmp_path: Path) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    read(history, LEAGUE, {"league_id": LEAGUE_ID, "scoring_period": 2}, LEAGUE_FACTS)
+    read(history, MATCHUPS, {"league_id": LEAGUE_ID}, MATCHUP_FACTS)
+
+    schedule = _recorded([], history, INSTALLATION, now=READ_AT).schedule
+
+    assert schedule is not None and schedule.current_matchup_period == 2
+
+
+def test_last_season_s_matchups_and_feed_are_not_taken_for_this_season_s(
+    history: SqliteHistory,
+) -> None:
+    facts = [
+        Fact(fact.table, (SEASON + 1, *fact.key[1:]), fact.values)
+        for fact in LEAGUE_FACTS
+    ]
+    scope = {"league_id": LEAGUE_ID, "scoring_period": 1}
+    read(history, LEAGUE, scope, facts, season=SEASON + 1)
+    notes: list[SourceNote] = []
+    rolled = Installation(season=SEASON + 1, league_id=LEAGUE_ID, team_id=1)
+
+    kept_now = _recorded(notes, history, rolled, now=READ_AT)
+
+    assert kept_now.league is not None
+    assert (kept_now.schedule, kept_now.feed, kept_now.nfl) == (None, None, None)
+    assert {note.dataset for note in notes} == {
+        "fantasy schedule",
+        "league activity feed",
+        "NFL schedule",
+    }

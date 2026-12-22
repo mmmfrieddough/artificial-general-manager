@@ -40,6 +40,7 @@ from .history import (
     MATCHUPS,
     NFL_CLUB,
     NFL_GAME,
+    NFL_SCHEDULE,
     PLAYS,
     POLL_INTERVAL,
     REFUSED,
@@ -111,6 +112,7 @@ from .reading import (
     keep,
     league_facts,
     read_bound_league,
+    read_bound_matchups,
     spelled,
 )
 from .recorded_league import (
@@ -119,6 +121,7 @@ from .recorded_league import (
     latest_read,
     league_at,
     pending_at,
+    schedule_at,
     teams_at,
     transactions_at,
 )
@@ -159,6 +162,7 @@ __all__ = [
     "MODEL_RUNS_PATH_VARIABLE",
     "NFL_CLUB",
     "NFL_GAME",
+    "NFL_SCHEDULE",
     "OBSERVATIONS_PATH_VARIABLE",
     "PLAYS",
     "POLL_INTERVAL",
@@ -265,9 +269,11 @@ __all__ = [
     "pulled",
     "pulled_weeks",
     "read_bound_league",
+    "read_bound_matchups",
     "read_credentials",
     "read_installation",
     "resolve_game_participation",
+    "schedule_at",
     "scoring",
     "season_stages",
     "season_weeks",

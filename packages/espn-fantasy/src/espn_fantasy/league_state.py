@@ -69,6 +69,15 @@ class LeagueState:
     claims and offers."""
 
 
+@dataclass(frozen=True, slots=True)
+class MatchupScores:
+    matchup_period: int
+    """The matchup period in progress as of the read."""
+
+    matchups: Mapping[int, Mapping[str, Any]]
+    """Every matchup of the season, by id."""
+
+
 def _without(record: Mapping[str, Any], keys: Collection[str]) -> dict[str, Any]:
     return {key: value for key, value in record.items() if key not in keys}
 
@@ -119,16 +128,19 @@ def parse_waiver_pool(payload: Any) -> dict[int, dict[str, Any]]:
     }
 
 
-def parse_matchup_scores(payload: Any) -> dict[int, dict[str, Any]]:
-    return {
-        matchup["id"]: matchup
-        | {
-            side: _without(matchup[side], _ROSTERS)
-            for side in ("home", "away")
-            if side in matchup
-        }
-        for matchup in payload["schedule"]
-    }
+def parse_matchup_scores(payload: Any) -> MatchupScores:
+    return MatchupScores(
+        matchup_period=payload["status"]["currentMatchupPeriod"],
+        matchups={
+            matchup["id"]: matchup
+            | {
+                side: _without(matchup[side], _ROSTERS)
+                for side in ("home", "away")
+                if side in matchup
+            }
+            for matchup in payload["schedule"]
+        },
+    )
 
 
 def parse_feed(payload: Any) -> dict[str, dict[str, Any]]:
@@ -217,9 +229,9 @@ async def read_waiver_pool(
 
 async def read_matchup_scores(
     http: EspnHttpClient, *, season: int, league_id: int
-) -> dict[int, dict[str, Any]]:
-    """Every matchup of the season, by id: who plays whom in which matchup
-    period, and the score and result of each one played."""
+) -> MatchupScores:
+    """The matchup period in progress and every matchup of the season: who plays
+    whom in which period, and the score and result of each one played."""
     answer = await http.get_json(
         operation=MATCHUP_SCORES,
         url=_league_url(season, league_id),
