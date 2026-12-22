@@ -444,11 +444,15 @@ name = "fantasy-dashboard"
 version = "0.1.0"
 source = { editable = "services/fantasy-dashboard" }
 dependencies = [
+    { name = "espn-fantasy" },
     { name = "fantasy-state" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "fantasy-state", editable = "packages/fantasy-state" }]
+requires-dist = [
+    { name = "espn-fantasy", editable = "packages/espn-fantasy" },
+    { name = "fantasy-state", editable = "packages/fantasy-state" },
+]
 
 [[package]]
 name = "fantasy-data"

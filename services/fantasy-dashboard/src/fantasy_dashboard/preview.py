@@ -1,27 +1,32 @@
-"""Development HTTP server. Only the checkout's recorder summary is visible."""
+"""Development HTTP server for this checkout's dashboard."""
 
 import json
+import os
 import sqlite3
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fantasy_state import open_history_store
+from fantasy_state import STATE_DIR_VARIABLE, history_path, open_history
+
+from .snapshot import snapshot
 
 ASSETS = Path(__file__).parent
 ROUTES = {
     "/": ("index.html", "text/html"),
+    "/matchup": ("index.html", "text/html"),
+    "/season": ("index.html", "text/html"),
     "/sources": ("index.html", "text/html"),
     "/dashboard.css": ("dashboard.css", "text/css"),
     "/dashboard.js": ("dashboard.js", "text/javascript"),
 }
 
 
-def sources(path: Path) -> bytes:
-    if not path.is_file():
+def sources() -> bytes:
+    if not history_path().is_file():
         return b"[]"
-    with closing(open_history_store(path, readonly=True)) as history:
+    with closing(open_history(readonly=True)) as history:
         return json.dumps(
             [
                 {"source": item.source, "last_read": item.last_read}
@@ -40,9 +45,12 @@ class Preview(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         path = urlsplit(self.path).path
-        if path == "/api/sources":
+        if path == "/api/snapshot":
+            content = json.dumps(snapshot(), allow_nan=False).encode()
+            kind = "application/json"
+        elif path == "/api/sources":
             try:
-                content = sources(Path(".run/state/history.sqlite3"))
+                content = sources()
             except sqlite3.Error:
                 self.send_error(503)
                 return
@@ -69,6 +77,9 @@ class Preview(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    # The caller clears the environment because per-file overrides take
+    # precedence over the checkout's state directory.
+    os.environ[STATE_DIR_VARIABLE] = str(Path(".run/state").resolve())
     with ThreadingHTTPServer(("127.0.0.1", 0), Preview) as server:
         print(f"Dashboard: http://127.0.0.1:{server.server_port}/", flush=True)
         try:
