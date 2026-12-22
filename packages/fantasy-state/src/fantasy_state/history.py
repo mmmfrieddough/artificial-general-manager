@@ -25,7 +25,8 @@ them."""
 
 TEMPLATE = "template"
 """The source reading ESPN's PPR league template, with no login: every
-player's projections, details and ownership, and the NFL's clubs."""
+player's projections, latest results, details, and ownership, and the NFL's
+clubs."""
 
 SIMULATION = "simulation"
 """The source reading ESPN's simulation of the bound league's season, with the
@@ -65,6 +66,12 @@ PLAYS = "plays"
 """The source reading ESPN's play list for each game, with no login: every
 play, with each player in it and his role, and his own line for a play whose
 net yards can differ from his."""
+
+ROSTERS = "rosters"
+"""The part of the league's read that gives every roster."""
+
+WAIVERS = "waivers"
+"""The part of the league's read that gives the players on waivers."""
 
 NFL_SCHEDULE = "NFL schedule"
 """The part of the template's read that gives the NFL's season schedule."""
@@ -277,10 +284,23 @@ MIGRATIONS = (
             ON injury_listings (season, player_id, attempt_id)
         """,
     ),
+    (
+        """
+        CREATE TABLE results (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            player_id  INTEGER NOT NULL,
+            week       INTEGER NOT NULL,
+            stats      TEXT
+        )
+        """,
+        "CREATE INDEX results_player ON results (season, player_id, week, attempt_id)",
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "projections": (("season", "player_id", "split", "week"), ("stats",)),
+    "results": (("season", "player_id", "week"), ("stats",)),
     "players": (
         ("season", "player_id"),
         (
@@ -380,6 +400,7 @@ class PlayerDetails:
     pro_team_id: int | None
     position_id: int | None
     injury_status: str | None
+    eligible_slots: tuple[int, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -426,6 +447,10 @@ class SourceState:
     due_since: float | None
     """The first attempt since the source was last not due, whatever came of
     it, and nothing while it is not due."""
+
+
+def _stat_line(stats: str) -> dict[int, float]:
+    return {int(stat): value for stat, value in json.loads(stats).items()}
 
 
 class SqliteHistory:
@@ -572,9 +597,7 @@ class SqliteHistory:
                 week,
                 attempt_id,
                 seen_at,
-                None
-                if stats is None
-                else {int(stat): value for stat, value in json.loads(stats).items()},
+                None if stats is None else _stat_line(stats),
             )
             for player_id, split, week, attempt_id, seen_at, stats in (
                 self._connection.execute(
@@ -589,10 +612,16 @@ class SqliteHistory:
         )
 
     def weekly_changes(
-        self, *, season: int, player_ids: Iterable[int], weeks: Iterable[int]
+        self,
+        *,
+        season: int,
+        player_ids: Iterable[int],
+        weeks: Iterable[int],
+        until: int | None = None,
     ) -> tuple[WeeklyChange, ...]:
-        """Each change kept for these players' projections for these weeks,
-        each player's week oldest first."""
+        """Each change kept for these players' projections for these weeks, up
+        to attempt `until` where one is given, each player's week oldest
+        first."""
         wanted, named = sorted(set(player_ids)), sorted(set(weeks))
         players, weeks_named = ", ".join("?" * len(wanted)), ", ".join("?" * len(named))
         return tuple(
@@ -600,17 +629,16 @@ class SqliteHistory:
                 player_id,
                 week,
                 seen_at,
-                None
-                if stats is None
-                else {int(stat): value for stat, value in json.loads(stats).items()},
+                None if stats is None else _stat_line(stats),
             )
             for player_id, week, seen_at, stats in self._connection.execute(
                 "SELECT p.player_id, p.week, a.finished_at, p.stats"
                 " FROM projections p JOIN attempts a ON a.id = p.attempt_id"
                 f" WHERE p.season = ? AND p.split = ? AND p.player_id IN ({players})"
                 f" AND p.week IN ({weeks_named})"
+                " AND p.attempt_id <= COALESCE(?, p.attempt_id)"
                 " ORDER BY p.player_id, p.week, p.attempt_id, p.rowid",
-                (season, WEEK, *wanted, *named),
+                (season, WEEK, *wanted, *named, until),
             )
         )
 
@@ -640,7 +668,7 @@ class SqliteHistory:
             (season, WEEK, weeks.start, weeks.stop, at, season, WEEK),
         ):
             if stats is not None:
-                line = {int(stat): value for stat, value in json.loads(stats).items()}
+                line = _stat_line(stats)
                 lines[(player_id, week)] = WeeklyLine(line, seen_at, club)
         return lines
 
@@ -691,24 +719,87 @@ class SqliteHistory:
         )
 
     def players_at(
-        self, *, season: int, player_ids: Iterable[int], at: int
+        self, *, season: int, player_ids: Iterable[int] | None = None, at: int
     ) -> dict[int, PlayerDetails]:
         """These players' details as they stood at attempt `at`, by player,
-        leaving out any with none kept by then."""
-        wanted = sorted(set(player_ids))
-        marks = ", ".join("?" * len(wanted))
+        leaving out any with none kept by then, and every player's where none
+        is named."""
+        wanted = None if player_ids is None else sorted(set(player_ids))
+        named = (
+            ""
+            if wanted is None
+            else f" AND player_id IN ({', '.join('?' * len(wanted))})"
+        )
         return {
-            player_id: PlayerDetails(*details)
-            for player_id, *details in self._connection.execute(
-                "SELECT p.player_id, p.name, p.pro_team_id, p.position_id,"
-                " p.injury_status FROM players p"
-                " JOIN (SELECT player_id, MAX(attempt_id) AS kept FROM players"
-                f"  WHERE season = ? AND player_id IN ({marks}) AND attempt_id <= ?"
-                "  GROUP BY player_id) latest"
-                " ON latest.player_id = p.player_id AND latest.kept = p.attempt_id"
-                f" WHERE p.season = ? AND p.player_id IN ({marks})",
-                (season, *wanted, at, season, *wanted),
+            player_id: PlayerDetails(
+                name, club, position, injury, tuple(json.loads(slots or "[]"))
             )
+            for player_id, name, club, position, injury, slots in (
+                self._connection.execute(
+                    "SELECT p.player_id, p.name, p.pro_team_id, p.position_id,"
+                    " p.injury_status, p.eligible_slots FROM players p"
+                    " JOIN (SELECT player_id, MAX(attempt_id) AS kept FROM players"
+                    f"  WHERE season = ? AND attempt_id <= ?{named}"
+                    "  GROUP BY player_id) latest"
+                    " ON latest.player_id = p.player_id AND latest.kept = p.attempt_id"
+                    " WHERE p.season = ?",
+                    (season, at, *(wanted or ()), season),
+                )
+            )
+        }
+
+    def projections_at(
+        self, *, season: int, player_ids: Iterable[int], weeks: Iterable[int], at: int
+    ) -> dict[tuple[int, int], dict[int, float]]:
+        """These players' projected stat lines for these weeks as they stood at
+        attempt `at`, by player and week, leaving out the ones ESPN had not
+        published or had withdrawn by then."""
+        return self._stats_at(
+            "projections",
+            {"season": season, "split": WEEK},
+            player_ids=player_ids,
+            weeks=weeks,
+            at=at,
+        )
+
+    def results_at(
+        self, *, season: int, player_ids: Iterable[int], weeks: Iterable[int], at: int
+    ) -> dict[tuple[int, int], dict[int, float]]:
+        """What these players had done in these weeks as it stood at attempt
+        `at`, by player and week, a line being empty for a week he did not play
+        in."""
+        return self._stats_at(
+            "results", {"season": season}, player_ids=player_ids, weeks=weeks, at=at
+        )
+
+    def _stats_at(
+        self,
+        table: str,
+        scope: Mapping[str, Any],
+        *,
+        player_ids: Iterable[int],
+        weeks: Iterable[int],
+        at: int,
+    ) -> dict[tuple[int, int], dict[int, float]]:
+        wanted, named = sorted(set(player_ids)), sorted(set(weeks))
+        where = " AND ".join(f"{column} = ?" for column in scope)
+        return {
+            (player_id, week): _stat_line(stats)
+            # SQLite runs a CROSS JOIN in the order written, so each line is
+            # looked up by the index instead of the whole season being scanned.
+            for player_id, week, stats in self._connection.execute(
+                "SELECT s.player_id, s.week, s.stats"
+                " FROM (SELECT player_id, week, MAX(attempt_id) AS kept"
+                f"  FROM {table} WHERE {where} AND attempt_id <= ?"
+                f"  AND player_id IN ({', '.join('?' * len(wanted))})"
+                f"  AND week IN ({', '.join('?' * len(named))})"
+                "  GROUP BY player_id, week) latest"
+                f" CROSS JOIN {table} s ON s.player_id = latest.player_id"
+                " AND s.week = latest.week AND s.attempt_id = latest.kept"
+                f" WHERE {' AND '.join(f's.{column} = ?' for column in scope)}",
+                (*scope.values(), at, *wanted, *named, *scope.values()),
+            )
+            if stats is not None
         }
 
     def pro_teams(self, *, season: int) -> dict[int, str]:

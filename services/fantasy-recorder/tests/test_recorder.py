@@ -288,7 +288,10 @@ def entry(player_id: int, slot: int) -> dict[str, Any]:
         "acquisitionType": "DRAFT",
         "status": "NORMAL",
         "playerPoolEntry": {
-            "player": {"id": player_id, "stats": [{"appliedTotal": 1}]}
+            "player": {"id": player_id, "stats": [{"appliedTotal": 1}]},
+            "lineupLocked": False,
+            "rosterLocked": False,
+            "tradeLocked": False,
         },
     }
 
@@ -732,8 +735,13 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
                         stat(f"11{YEAR}18", {"53": 4.0}),
                         stat(f"10{YEAR}", {"53": 70.0}),
                         stat(f"12{YEAR}", {"53": 8.5}),
-                        # The week's result, which is no projection.
-                        stat(f"01{YEAR}17", {"53": 9.0}),
+                        stat(f"01{YEAR}17", {"53": 9.0})
+                        | {
+                            "seasonId": YEAR,
+                            "scoringPeriodId": 17,
+                            "statSourceId": 0,
+                            "statSplitTypeId": 1,
+                        },
                         status="QUESTIONABLE",
                         owned=OWNED,
                     ),
@@ -745,6 +753,8 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
     await run(espn)
 
     assert rows("projections", "season, player_id, split, week, stats") == [
+        (YEAR, 10, WEEK, 16, None),
+        (YEAR, 11, WEEK, 16, None),
         (YEAR, 10, WEEK, 17, '{"23":1.5,"53":4.5,"58":6.0}'),
         (YEAR, 11, WEEK, 17, None),
         (YEAR, 10, WEEK, 18, '{"53":4.0}'),
@@ -753,6 +763,9 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
         (YEAR, 11, SEASON, None, None),
         (YEAR, 10, REST_OF_SEASON, None, '{"53":8.5}'),
         (YEAR, 11, REST_OF_SEASON, None, None),
+    ]
+    assert rows("results", "season, player_id, week, stats") == [
+        (YEAR, 10, 17, '{"53":9.0}')
     ]
     assert rows(
         "players",
@@ -767,7 +780,7 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
         (YEAR, 11, None),
     ]
     assert rows("pro_teams", "season, pro_team_id, abbrev") == [(YEAR, 6, "Dal")]
-    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"first_week": 17}', 2, 14)]
+    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"scoring_period": 17}', 2, 17)]
     # Every row from one read shares its attempt, which dates them all.
     assert {
         attempt
@@ -788,8 +801,9 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
     assert json.loads(template.headers["x-fantasy-filter"]) == {
         "players": {
             "filterStatsForTopScoringPeriodIds": {
-                "value": 1,
+                "value": 5,
                 "additionalValue": [
+                    f"11{YEAR}16",
                     f"11{YEAR}17",
                     f"11{YEAR}18",
                     f"10{YEAR}",
@@ -817,6 +831,8 @@ async def test_only_what_changed_is_kept_again() -> None:
 
     # A record with no stat components is no projection.
     assert rows("projections", "attempt_id, player_id, split, week, stats") == [
+        (first, 10, WEEK, 17, None),
+        (first, 11, WEEK, 17, None),
         (first, 10, WEEK, 18, '{"53":4.0}'),
         (first, 11, WEEK, 18, None),
         (first, 10, SEASON, None, None),
@@ -835,7 +851,7 @@ async def test_only_what_changed_is_kept_again() -> None:
         (first, 11),
         (third, 10),
     ]
-    assert [changed for *_, changed in attempts(TEMPLATE)] == [12, 0, 3]
+    assert [changed for *_, changed in attempts(TEMPLATE)] == [14, 0, 3]
 
 
 async def test_a_failed_read_is_kept_and_the_loop_goes_on(
@@ -2113,6 +2129,8 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
         (first, "managers", 2),
         (first, "roster", 1),
         (first, "roster", 2),
+        (first, "locks", 1),
+        (first, "locks", 2),
         (first, "waiver", 301),
     ]
     teams = [json.loads(record) for _, _, record in league_kept("team")]
@@ -2157,7 +2175,7 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
     ]
     assert [
         (outcome, changed) for outcome, _, _, _, _, changed in attempts(LEAGUE_SOURCE)
-    ] == [("read", 9), ("read", 0), ("read", 0)]
+    ] == [("read", 11), ("read", 0), ("read", 0)]
 
 
 async def test_the_feed_is_kept_a_topic_at_a_time_as_espn_gives_it() -> None:

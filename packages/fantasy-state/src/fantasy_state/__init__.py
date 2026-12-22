@@ -45,9 +45,11 @@ from .history import (
     POLL_INTERVAL,
     REFUSED,
     REST_OF_SEASON,
+    ROSTERS,
     SEASON,
     SIMULATION,
     TEMPLATE,
+    WAIVERS,
     WEATHER,
     WEEK,
     Attempt,
@@ -89,7 +91,6 @@ from .installation import (
     open_espn_cache,
     open_history,
     open_model_runs,
-    open_projections,
     profile_path,
     read_credentials,
     read_installation,
@@ -97,10 +98,8 @@ from .installation import (
 )
 from .model_runs import KeptRun, SqliteModelRuns, open_model_runs_store
 from .model_version import model_version
-from .projections import SqliteProjectionObservations, open_projection_observations
 from .pulled import PULLED, PulledWeek, pulled, pulled_weeks
 from .read_cache import (
-    CACHE_LIFETIME,
     REFRESH_LEASE,
     SqliteReadCache,
     connect,
@@ -126,6 +125,7 @@ from .recorded_league import (
     transactions_at,
 )
 from .recorded_nfl_schedule import nfl_schedule_at
+from .recorded_players import players_at, projections_moved, rosters_at
 from .season_model import (
     SEASON_RUNS,
     SEASON_SEED,
@@ -148,7 +148,6 @@ from .store import UnknownSchema
 
 __all__ = [
     "ACTIVITY",
-    "CACHE_LIFETIME",
     "CREDENTIALS_PATH_VARIABLE",
     "CURRENT",
     "DRAFT_DAY",
@@ -172,6 +171,7 @@ __all__ = [
     "REFRESH_LEASE",
     "REFUSED",
     "REST_OF_SEASON",
+    "ROSTERS",
     "SEASON",
     "SEASON_RUNS",
     "SEASON_SEED",
@@ -179,6 +179,7 @@ __all__ = [
     "STATE_DIR_VARIABLE",
     "STATE_PATH_VARIABLE",
     "TEMPLATE",
+    "WAIVERS",
     "WEATHER",
     "WEEK",
     "Attempt",
@@ -220,7 +221,6 @@ __all__ = [
     "SqliteEventCursors",
     "SqliteHistory",
     "SqliteModelRuns",
-    "SqliteProjectionObservations",
     "SqliteReadCache",
     "TeamWeek",
     "Trade",
@@ -258,14 +258,14 @@ __all__ = [
     "open_history_store",
     "open_model_runs",
     "open_model_runs_store",
-    "open_projection_observations",
-    "open_projections",
     "open_read_cache",
     "pending_at",
     "pickups",
     "played_out_weeks",
     "player_game",
+    "players_at",
     "profile_path",
+    "projections_moved",
     "pulled",
     "pulled_weeks",
     "read_bound_league",
@@ -273,6 +273,7 @@ __all__ = [
     "read_credentials",
     "read_installation",
     "resolve_game_participation",
+    "rosters_at",
     "schedule_at",
     "scoring",
     "season_stages",

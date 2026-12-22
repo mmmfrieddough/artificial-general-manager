@@ -3,7 +3,7 @@ ESPN gives it, without the player records a roster and the player pool carry,
 which the league template gives for every league."""
 
 import json
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -69,6 +69,22 @@ class LeagueState:
     claims and offers."""
 
 
+LOCKS = ("lineupLocked", "rosterLocked", "tradeLocked")
+"""ESPN's flags for a player held from a lineup change, a roster move, and a
+trade."""
+
+
+@dataclass(frozen=True, slots=True)
+class RosterEntries:
+    entries: Mapping[int, Sequence[Mapping[str, Any]]]
+    """Each team's roster, by team: every player on it with his lineup slot and
+    how and when he came, in player order."""
+
+    locks: Mapping[int, Mapping[str, Sequence[int]]]
+    """The players on each team that each of `LOCKS` holds, by team. Kept apart
+    from the entries, which change only with a move."""
+
+
 @dataclass(frozen=True, slots=True)
 class MatchupScores:
     matchup_period: int
@@ -108,14 +124,27 @@ def parse_league_state(payload: Any) -> LeagueState:
     )
 
 
-def parse_roster_entries(payload: Any) -> dict[int, list[dict[str, Any]]]:
-    return {
-        team["id"]: sorted(
-            (_without(entry, _UNMOVED) for entry in team["roster"]["entries"]),
-            key=lambda entry: entry["playerId"],
-        )
-        for team in payload["teams"]
-    }
+def parse_roster_entries(payload: Any) -> RosterEntries:
+    return RosterEntries(
+        entries={
+            team["id"]: sorted(
+                (_without(entry, _UNMOVED) for entry in team["roster"]["entries"]),
+                key=lambda entry: entry["playerId"],
+            )
+            for team in payload["teams"]
+        },
+        locks={
+            team["id"]: {
+                lock: sorted(
+                    entry["playerId"]
+                    for entry in team["roster"]["entries"]
+                    if entry["playerPoolEntry"][lock]
+                )
+                for lock in LOCKS
+            }
+            for team in payload["teams"]
+        },
+    )
 
 
 def parse_waiver_pool(payload: Any) -> dict[int, dict[str, Any]]:
@@ -185,9 +214,8 @@ async def read_moves(
 
 async def read_roster_entries(
     http: EspnHttpClient, *, season: int, league_id: int
-) -> dict[int, list[dict[str, Any]]]:
-    """Each team's roster, by team: every player on it with his lineup slot and
-    how and when he came, in player order.
+) -> RosterEntries:
+    """Each team's roster, and which of its players are locked.
 
     The matchup view carries the same entries as the roster view at a tenth of
     its weight on the wire, its player records holding no stats or outlooks.

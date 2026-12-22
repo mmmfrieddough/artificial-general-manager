@@ -63,7 +63,6 @@ from .players import (
 from .reads import (
     LAST_PROJECTED_WEEK,
     NFL_SCHEDULE_MAX_AGE,
-    WEEK_PROJECTIONS_MAX_AGE,
     ActivityStore,
     HeldFeed,
     PlayerRead,
@@ -169,7 +168,6 @@ __all__ = [
     "POSITION_NAMES",
     "STAT_NAMES",
     "WAIVER_CLAIM",
-    "WEEK_PROJECTIONS_MAX_AGE",
     "AcquisitionRules",
     "AcquisitionWriteRefusal",
     "ActivityMessage",

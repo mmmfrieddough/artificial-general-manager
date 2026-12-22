@@ -31,6 +31,7 @@ from espn_fantasy import (
 )
 from espn_fantasy.activity import describe_setting
 from espn_fantasy.league_activity import Activity
+from espn_fantasy.reads import DEFAULT_RECENT_RESULTS
 from espn_fantasy.transactions import TRADE_OFFER
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_engine import (
@@ -47,14 +48,12 @@ from fantasy_engine import (
     schedule_strength,
 )
 from fantasy_state import (
-    CACHE_LIFETIME,
     EspnPlayerStatus,
     Installation,
     espn_availability,
 )
 
 from .assembly import (
-    DatasetState,
     Inactives,
     RecentSurprises,
     SeasonOutlook,
@@ -74,20 +73,15 @@ _PREAMBLE = (
     " approves, or selects a tool."
 )
 
-_STORED_HOURS = int(CACHE_LIFETIME // 3600)
-"""How old a dataset shown from what was retrieved earlier can be, which is how
-long the shared cache keeps a document at all."""
-
 _logger = logging.getLogger(__name__)
 
 _FIRST_SEEN = (
-    "A first-seen time is when this reference first read a projection that"
-    " replaced a different one. ESPN publishes no time of its own for a"
+    "A first-seen time is when a projection that replaced a different one was"
+    " first read here. ESPN publishes no time of its own for a"
     " projection."
 )
 
 _NONE = "none"
-_NOT_READ = "not read"
 
 
 def _fenced(body: str) -> str:
@@ -163,9 +157,7 @@ def _slots(league: League, counts: Mapping[int, int]) -> str:
     )
 
 
-def _slot_name(league: League | None, slot_id: int) -> str:
-    if league is None:
-        return f"slot {slot_id}"
+def _slot_name(league: League, slot_id: int) -> str:
     return league.roster.lineup_slot_names.get(slot_id, f"slot {slot_id}")
 
 
@@ -451,10 +443,8 @@ def _standings_block(
 
 
 def _holder(
-    current: Player | None, teams: Sequence[Team] | None, installation: Installation
+    current: Player, teams: Sequence[Team] | None, installation: Installation
 ) -> str:
-    if current is None:
-        return _NOT_READ
     if current.on_team_id == installation.team_id:
         return "your team"
     if current.on_team_id != FREE_AGENCY:
@@ -464,7 +454,6 @@ def _holder(
 
 def _surprise_row(
     surprise: Surprise,
-    current: Player | None,
     teams: Sequence[Team] | None,
     installation: Installation,
 ) -> dict[str, str | None]:
@@ -473,7 +462,7 @@ def _surprise_row(
     return {
         "Position": POSITION_NAMES[player.default_position_id],
         "Player": _text(player.name),
-        "Holder": _holder(current, teams, installation),
+        "Holder": _holder(player, teams, installation),
         "Scored": _points(actual),
         "Projected": _points(projection),
         "Difference": f"{actual - projection:+.1f}",
@@ -482,7 +471,6 @@ def _surprise_row(
 
 def _surprise_block(
     surprises: RecentSurprises,
-    figures: Mapping[int, Player],
     teams: Sequence[Team] | None,
     installation: Installation,
 ) -> list[str]:
@@ -498,9 +486,7 @@ def _surprise_block(
         if not chosen:
             lines.append(f"{direction} projection: nobody")
     rows = [
-        _surprise_row(
-            surprise, figures.get(surprise.player.player_id), teams, installation
-        )
+        _surprise_row(surprise, teams, installation)
         for surprise in (*surprises.above, *surprises.below)
     ]
     lines.extend(_table(rows))
@@ -513,9 +499,9 @@ def _pro_team(nfl: NflSeasonSchedule | None, team_id: int) -> str:
 
 
 def _game_phrase(
-    nfl: NflSeasonSchedule | None, team_id: int, scoring_period: int | None
+    nfl: NflSeasonSchedule | None, team_id: int, scoring_period: int
 ) -> str:
-    if nfl is None or scoring_period is None:
+    if nfl is None:
         return "game unknown"
     week = nfl.team_week(team_id, scoring_period)
     if week.kind is TeamWeekKind.BYE:
@@ -531,9 +517,7 @@ def _game_phrase(
     return f"{side} {opponent} {kickoff}"
 
 
-def _eligibility(league: League | None, player: Player) -> str | None:
-    if league is None:
-        return None
+def _eligibility(league: League, player: Player) -> str:
     slots = [
         _slot_name(league, slot)
         for slot in sorted(league.roster.starting_slot_counts)
@@ -569,22 +553,18 @@ def _projection(
 
 
 def _figures(
-    player: Player | None,
+    player: Player,
     season: int,
-    scoring_period: int | None,
+    scoring_period: int,
     *,
     changed_at: datetime | None,
 ) -> dict[str, str | None]:
-    if player is None or scoring_period is None:
-        return {
-            "Pregame proj": _NOT_READ,
-            "Scored so far": _NOT_READ,
-            "Recent": _NOT_READ,
-        }
     current = player.weekly_result(season=season, scoring_period=scoring_period)
     scored = [
         f"p{line.surface.scoring_period} {_points(line.points)}"
-        for line in player.recent_results(season=season, scoring_period=scoring_period)
+        for line in player.recent_results(season=season, scoring_period=scoring_period)[
+            :DEFAULT_RECENT_RESULTS
+        ]
         if line.points is not None
     ]
     return {
@@ -603,11 +583,10 @@ def _figures(
 def _roster_row(
     entry: RosterEntry,
     *,
-    league: League | None,
+    league: League,
     nfl: NflSeasonSchedule | None,
-    figures: Mapping[int, Player],
     season: int,
-    scoring_period: int | None,
+    scoring_period: int,
     observed_at: datetime,
     changed_at: datetime | None,
     any_locked: bool,
@@ -620,7 +599,7 @@ def _roster_row(
         "Game": _game_phrase(nfl, player.pro_team_id, scoring_period),
         "Starts at": _eligibility(league, player),
         **_figures(
-            figures.get(player.player_id),
+            player,
             season,
             scoring_period,
             changed_at=changed_at,
@@ -633,18 +612,14 @@ def _roster_row(
 def _roster_block(
     snapshot: Snapshot,
     roster: Roster,
+    league: League,
     installation: Installation,
-    figures: Mapping[int, Player],
 ) -> list[str]:
-    league = snapshot.league
-    # From the league rather than from the figures, so a refused stat read
-    # costs the projections and not every player's game, bye and kickoff.
-    scoring_period = None if league is None else league.current_scoring_period
-    starting = {} if league is None else league.roster.starting_slot_counts
-    scoped = "" if scoring_period is None else f", scoring period {scoring_period}"
+    scoring_period = league.current_scoring_period
+    starting = league.roster.starting_slot_counts
     changes = snapshot.projection_changes
     lines = [
-        f"YOUR ROSTER, {len(roster.entries)} players{scoped}",
+        f"YOUR ROSTER, {len(roster.entries)} players, scoring period {scoring_period}",
         ("ESPN designation none means ESPN published none, not that he will play."),
     ]
     any_locked = any(entry.player.lineup_locked for entry in roster.entries)
@@ -653,7 +628,6 @@ def _roster_block(
             entry,
             league=league,
             nfl=snapshot.nfl,
-            figures=figures,
             season=installation.season,
             scoring_period=scoring_period,
             observed_at=snapshot.run_at,
@@ -672,12 +646,10 @@ def _roster_block(
             ),
         )
     ]
-    if snapshot.figures_stored and any(
-        row["Pregame proj"] not in (_NONE, _NOT_READ) for row in rows
-    ):
+    if snapshot.figures_stored and any(row["Pregame proj"] != _NONE for row in rows):
         lines.append(
-            "Pregame projections are the last values retrieved: the latest read"
-            " of player figures failed."
+            "Pregame projections are the last values retrieved: ESPN's figures"
+            " have not been read lately."
         )
     if any(entry.player.player_id in changes for entry in roster.entries):
         lines.append(_FIRST_SEEN)
@@ -827,12 +799,6 @@ def _side_name(matchup: Matchup, team_id: int, teams: Sequence[Team] | None) -> 
     """Who this team meets, or nobody where the period leaves it unpaired."""
     opponent = matchup.away if matchup.home.team_id == team_id else matchup.home
     return "nobody" if opponent is None else _team_name(teams, opponent.team_id)
-
-
-def _by_player(snapshot: Snapshot) -> Mapping[int, Player]:
-    if snapshot.figures is None:
-        return {}
-    return {player.player_id: player for player in snapshot.figures.players}
 
 
 def _player_name(figures: Mapping[int, Player], player_id: int) -> str:
@@ -1287,11 +1253,9 @@ def _now_block(snapshot: Snapshot) -> list[str]:
 
 
 def _shown(note: SourceNote) -> str:
-    if note.state is not DatasetState.STORED:
+    if note.retrieved_at is None:
         return "nothing"
-    if note.retrieved_at is not None:
-        return f"what was retrieved at {_at(note.retrieved_at)}"
-    return f"what was retrieved earlier, at most {_STORED_HOURS} hours ago"
+    return f"what was retrieved at {_at(note.retrieved_at)}"
 
 
 def _health_block(notes: Sequence[SourceNote]) -> list[str]:
@@ -1310,7 +1274,7 @@ def _health_block(notes: Sequence[SourceNote]) -> list[str]:
 def render(snapshot: Snapshot) -> str:
     """The whole reference, slowest-changing block first."""
     blocks: list[list[str]] = []
-    figures = _by_player(snapshot)
+    figures = snapshot.figures or {}
     bids = (
         snapshot.league is not None
         and snapshot.league.acquisition.uses_acquisition_budget
@@ -1332,13 +1296,17 @@ def render(snapshot: Snapshot) -> str:
         )
     if snapshot.surprises is not None and snapshot.installation is not None:
         blocks.append(
-            _surprise_block(
-                snapshot.surprises, figures, snapshot.teams, snapshot.installation
-            )
+            _surprise_block(snapshot.surprises, snapshot.teams, snapshot.installation)
         )
-    if snapshot.roster is not None and snapshot.installation is not None:
+    if (
+        snapshot.roster is not None
+        and snapshot.league is not None
+        and snapshot.installation is not None
+    ):
         blocks.append(
-            _roster_block(snapshot, snapshot.roster, snapshot.installation, figures)
+            _roster_block(
+                snapshot, snapshot.roster, snapshot.league, snapshot.installation
+            )
         )
     if snapshot.schedule is not None and snapshot.installation is not None:
         blocks.append(
