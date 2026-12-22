@@ -7,7 +7,7 @@ state rather than a misconfiguration, and silence has to mean no writes.
 import os
 from collections.abc import Coroutine, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
 from espn_fantasy import (
@@ -239,9 +239,14 @@ async def submit_trade_proposal(
 
     A dry run plans against the same fresh rosters and stops there, so what
     comes back is the offer that would have been sent.
+
+    An expiry already past is refused before anything is sent, because ESPN
+    takes one without complaint and gives the offer its default 48 hours.
     """
     if mode == "disabled":
         return TradeWrite(outcome="not_submitted", reason=mode)
+    if expires_at is not None and expires_at <= datetime.now(UTC):
+        raise ValueError(f"the expiry {expires_at.isoformat()} has already passed")
     try:
         items = await plan_trade(
             http,

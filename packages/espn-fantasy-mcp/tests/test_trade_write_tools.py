@@ -241,11 +241,30 @@ def test_the_offer_carries_the_expiry_it_is_given() -> None:
         recording,
         to_team_id=THEIR_TEAM_ID,
         you_send=[OURS],
-        expires_at="2026-12-19T13:50:00.255-05:00",
+        expires_at="2036-12-19T13:50:00.255-05:00",
     )
 
     (submitted,) = [request for request in seen if request.method == "POST"]
-    assert json.loads(submitted.content)["expirationDate"] == 1797706200255
+    assert json.loads(submitted.content)["expirationDate"] == 2113325400255
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_expiry_already_past_sends_nothing() -> None:
+    # ESPN takes a past expiry and gives the offer its default 48 hours, so
+    # sending it would make an offer nobody asked for.
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            raise AssertionError("a write left the process")
+        return accepted()(request)
+
+    with pytest.raises(ToolError, match="has already passed"):
+        call(
+            "espn_propose_trade",
+            handler,
+            to_team_id=THEIR_TEAM_ID,
+            you_send=[OURS],
+            expires_at="2020-01-01T12:00:00-05:00",
+        )
 
 
 @pytest.mark.usefixtures("configured")

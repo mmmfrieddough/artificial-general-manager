@@ -11,9 +11,10 @@ An offer's expiry can now be chosen when it is sent: ESPN takes any future time,
 
 ## Decision
 
-Where there is such a point, the offer is sent with it as its expiry, and no withdrawal is scheduled. The request to send the offer names the point, so approving the offer approves it. Any withdrawal is an ordinary write and asks first, so no trade write is left that the agent makes without asking at the time.
+Where there is such a point, the offer is sent with an expiry a few minutes before it, and no withdrawal is scheduled. The request to send the offer names the point, so approving the offer approves it. A withdrawal the owner approved with an offer is still covered by that approval; any other is an ordinary write and asks first.
 
 ## Consequences
 
 - The cutoff lands with the offer in one write rather than depending on a job firing on time, and the other manager sees it.
-- ESPN's trade task lapses offers in batches, up to about half a minute early. A cutoff that must not be missed is set with that margin.
+- ESPN's trade task lapses offers in batches, observed from about half a minute early to minutes late, which is the margin the expiry is set with.
+- An expiry already past is not sent, since ESPN would quietly give the offer its default 48 hours.
