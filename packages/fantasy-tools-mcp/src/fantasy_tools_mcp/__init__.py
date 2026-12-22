@@ -9,6 +9,7 @@ than one tool result and a kickoff no read publishes are both reachable.
 import asyncio
 import json
 import logging
+import re
 import sqlite3
 import time
 from collections import Counter
@@ -144,8 +145,8 @@ from fantasy_engine.claims import (
     plan_claims,
 )
 from fantasy_engine.scoring import ScoringRule as Rule
+from fantasy_engine.sit_chance import Injury, PracticeLine, Tagged, sit_chance
 from fantasy_engine.sit_chance import Participation as Practice
-from fantasy_engine.sit_chance import PracticeLine, Tagged, sit_chance
 from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
 from fantasy_mcp import NamedPlayer, Server
@@ -1519,6 +1520,9 @@ class _RecordedWeek:
     last_read: datetime | None = None
     """The recorder's latest read of ESPN's tags."""
 
+    listings: Mapping[int, Mapping[str, Any]] = field(default_factory=dict)
+    """Each tagged player's entry on ESPN's injury listings as it stands."""
+
     inactive: Mapping[str, tuple[tuple[Identity, ...], ...]] = field(
         default_factory=dict
     )
@@ -1542,6 +1546,9 @@ def _recorded_week(
                 else ()
             )
             reads = history.read_between(source=TEMPLATE, season=season)
+            listings = history.injury_listings_at(
+                season=season, player_ids=tagged, at=latest.attempt_id
+            )
             inactive = history.inactive_lists(
                 season=season, week=week, at=latest.attempt_id
             )
@@ -1570,6 +1577,7 @@ def _recorded_week(
         },
         tags={player_id: _tag_since(statuses) for player_id, statuses in seen.items()},
         last_read=None if reads is None else datetime.fromtimestamp(reads[1], UTC),
+        listings=listings,
         inactive={
             club: tuple(
                 tuple(
@@ -1703,6 +1711,32 @@ def _practice_line(row: WeeklyInjuryReport) -> PracticeLine | None:
     # As in the rates, illness counts only as his primary reason, listed first.
     reason = (row.injury or "").split(",")[0]
     return PracticeLine(participation, illness="illness" in reason.lower())
+
+
+_NO_INJURY = frozenset({"undisclosed", "personal", "coach's decision"})
+"""What ESPN types in place of an injury, naming none."""
+
+_MISSED_ILL = re.compile(
+    r"\(illness|due to (?:an? )?(?:[\w-]+ )?illness", re.IGNORECASE
+)
+"""A note giving illness as the reason he missed practice, or the first of
+several, rather than naming it after an injury."""
+
+
+def _injury(listing: Mapping[str, Any]) -> Injury | None:
+    """What ESPN lists as wrong with him, or nothing where it names no injury."""
+    named = (listing["injury"] or "").lower()
+    # A player with no injury keeps an entry for his news, which can recall an
+    # old one.
+    if not named or listing["status"] != "Questionable":
+        return None
+    if named in ("concussion", "hamstring"):
+        return Injury(named)
+    # The note says why he missed a practice, which is not always the injury
+    # ESPN lists him with.
+    if named == "illness" or _MISSED_ILL.search(listing["note"] or ""):
+        return Injury.ILLNESS
+    return None if named in _NO_INJURY else Injury.OTHER
 
 
 STREAMED_POSITIONS = (KICKER_POSITION, DEFENSE_POSITION)
@@ -3622,9 +3656,10 @@ def build_server(
                 first_filed=None if abbrev is None else week.first_filed.get(abbrev),
             )
             # A Thursday game's first report comes the day after his last game,
-            # the day ESPN tags that game's injuries, so once the final report
-            # is in the day cannot say which a tag was.
-            if final and thursday:
+            # the day ESPN tags that game's injuries, so the day cannot say which
+            # a tag was. An Out turns only on whether it predates that game, which
+            # the day still says.
+            if thursday and (final or designation == "QUESTIONABLE"):
                 tag = Tagged.UNKNOWN
             position = POSITIONS.get(player.default_position_id)
             practice = (
@@ -3637,6 +3672,15 @@ def build_server(
                 )
                 else None
             )
+            # Read only where the chance reads it, so that the evidence lists no
+            # injury that moved nothing.
+            listing = (
+                week.listings.get(player.player_id)
+                if designation == "QUESTIONABLE"
+                and not (missed or pulled or final or position is Position.K)
+                else None
+            )
+            injury = None if listing is None else _injury(listing)
             after_bye = last is not None and last.scoring_period < period - 1
             kickoff_near = kickoff - now <= _LAST_HOURS
             chance = sit_chance(
@@ -3647,6 +3691,7 @@ def build_server(
                 line_withdrawn=pulled,
                 tagged=tag,
                 practice=practice,
+                injury=injury,
                 final_report=final,
                 kickoff_near=kickoff_near,
                 active=active,
@@ -3678,6 +3723,11 @@ def build_server(
                     _PRACTICE_WORDS[practice.participation]
                     + (" through illness" if practice.illness else "")
                 )
+            if listing is not None and injury is not None:
+                named = (
+                    "illness" if injury is Injury.ILLNESS else listing["injury"].lower()
+                )
+                evidence.append(f"ESPN lists {named}")
             if pulled:
                 evidence.append("ESPN projects nothing for him")
             if position is Position.QB:

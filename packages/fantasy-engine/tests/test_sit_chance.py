@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 from fantasy_engine.position import Position
-from fantasy_engine.sit_chance import PracticeLine, Tagged, sit_chance
+from fantasy_engine.sit_chance import Injury, PracticeLine, Tagged, sit_chance
 
 LIMITED = PracticeLine("limited", illness=False)
 FULL = PracticeLine("full", illness=False)
@@ -23,6 +23,7 @@ def chance(
     line_withdrawn: bool = False,
     tagged: Tagged = Tagged.BY_LAST_GAME,
     practice: PracticeLine | None = None,
+    injury: Injury | None = None,
     final_report: bool = False,
     kickoff_near: bool = False,
     active: bool | None = None,
@@ -35,6 +36,7 @@ def chance(
         line_withdrawn=line_withdrawn,
         tagged=tagged,
         practice=practice,
+        injury=injury,
         final_report=final_report,
         kickoff_near=kickoff_near,
         active=active,
@@ -263,19 +265,19 @@ def chance(
         ("INJURY_RESERVE", {}, None),
         # Before the final report, after playing his last game, his latest
         # midweek line reads by whether ESPN tagged him from that game.
-        ("QUESTIONABLE", {"practice": SAT_OUT}, 0.7),
+        ("QUESTIONABLE", {"practice": SAT_OUT}, 0.75),
         ("QUESTIONABLE", {"practice": LIMITED, "tagged": Tagged.AFTER_LAST_GAME}, 0.21),
         (
             "QUESTIONABLE",
             {"practice": SAT_OUT, "tagged": Tagged.FROM_PRACTICE_REPORT},
-            0.28,
+            0.3,
         ),
         (
             "QUESTIONABLE",
             {"practice": LIMITED, "tagged": Tagged.FROM_PRACTICE_REPORT},
             0.05,
         ),
-        ("QUESTIONABLE", {"practice": SAT_OUT, "tagged": Tagged.UNKNOWN}, 0.45),
+        ("QUESTIONABLE", {"practice": SAT_OUT, "tagged": Tagged.UNKNOWN}, 0.5),
         ("QUESTIONABLE", {"practice": FULL}, 0.02),
         # After a missed game the line stands over the tag's timing and a bye.
         ("QUESTIONABLE", {"missed": True, "practice": SAT_OUT}, 0.94),
@@ -284,7 +286,7 @@ def chance(
             {"missed": True, "after_bye": True, "practice": LIMITED},
             0.31,
         ),
-        ("QUESTIONABLE", {"position": Position.QB, "practice": SAT_OUT}, 0.8),
+        ("QUESTIONABLE", {"position": Position.QB, "practice": SAT_OUT}, 0.75),
         (
             "QUESTIONABLE",
             {
@@ -292,8 +294,9 @@ def chance(
                 "practice": SAT_OUT,
                 "tagged": Tagged.FROM_PRACTICE_REPORT,
             },
-            0.27,
+            0.3,
         ),
+        ("QUESTIONABLE", {"position": Position.QB, "practice": LIMITED}, 0.22),
         # A quarterback who missed his last game and is limited sits about half
         # the time, far less than one who is not practicing.
         (
@@ -329,3 +332,51 @@ def test_each_designation_reads_its_own_rate(
     found = chance(designation, **evidence)
 
     assert found == (None if expected is None else pytest.approx(expected))
+
+
+@pytest.mark.parametrize(
+    ("evidence", "expected"),
+    [
+        ({}, 0.38),
+        ({"injury": Injury.CONCUSSION}, 0.65),
+        ({"injury": Injury.HAMSTRING}, 0.68),
+        ({"injury": Injury.ILLNESS}, 0.11),
+        ({"practice": SAT_OUT}, 0.72),
+        ({"practice": SAT_OUT, "injury": Injury.CONCUSSION}, 0.89),
+        ({"practice": LIMITED, "injury": Injury.CONCUSSION}, 0.31),
+        ({"practice": LIMITED, "injury": Injury.HAMSTRING}, 0.34),
+        ({"practice": LIMITED, "position": Position.QB}, 0.30),
+        ({"practice": SAT_OUT, "position": Position.QB}, 0.72),
+        (
+            {
+                "practice": SAT_OUT,
+                "injury": Injury.ILLNESS,
+                "tagged": Tagged.FROM_PRACTICE_REPORT,
+            },
+            0.08,
+        ),
+    ],
+)
+def test_before_the_final_report_the_injury_moves_the_chance(
+    evidence: dict[str, Any], expected: float
+) -> None:
+    known = {"injury": Injury.OTHER} | evidence
+
+    assert chance("QUESTIONABLE", **known) == pytest.approx(expected, abs=0.005)
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        {"missed": True},
+        {"final_report": True, "practice": LIMITED},
+        {"line_withdrawn": True},
+        {"position": Position.K},
+    ],
+)
+def test_the_injury_moves_nothing_where_it_was_not_found_to(
+    evidence: dict[str, Any],
+) -> None:
+    assert chance("QUESTIONABLE", injury=Injury.HAMSTRING, **evidence) == chance(
+        "QUESTIONABLE", **evidence
+    )
