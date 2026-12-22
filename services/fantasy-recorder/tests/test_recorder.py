@@ -41,6 +41,7 @@ from fantasy_state import (
     DRAFT_DAY,
     HISTORY_PATH_VARIABLE,
     INACTIVES,
+    INJURY_LISTINGS,
     INJURY_REPORT,
     MATCHUPS,
     NFL_CLUB,
@@ -72,6 +73,7 @@ sys.path.append(
 
 import fixtures
 import inactive_fixtures
+import listing_fixtures
 import play_fixtures
 
 pytestmark = pytest.mark.anyio
@@ -573,14 +575,38 @@ class Core:
         ]
 
 
+class Site:
+    """ESPN's site API: each read of the injury listings takes the next of
+    `feeds`, the last answering every read after. With none, it lists one
+    healthy player."""
+
+    def __init__(self, *feeds: Any) -> None:
+        self.feeds = list(feeds) or [
+            listing_fixtures.feed(listing_fixtures.NOTED, season=YEAR)
+        ]
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        feed = self.feeds.pop(0) if len(self.feeds) > 1 else self.feeds[0]
+        return httpx.Response(200, json=feed)
+
+
 def pages(
-    nfl: Nfl, meteo: Meteo | None = None, core: Core | None = None
+    nfl: Nfl,
+    meteo: Meteo | None = None,
+    core: Core | None = None,
+    site: Site | None = None,
 ) -> Callable[[], PageClient]:
+    site = site or Site()
+
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.open-meteo.com":
             return (meteo or Meteo())(request)
         if request.url.host == "sports.core.api.espn.com":
             return (core or Core())(request)
+        if request.url.host == "site.api.espn.com":
+            return site(request)
         return nfl(request)
 
     return lambda: PageClient(httpx.AsyncClient(transport=httpx.MockTransport(answer)))
@@ -593,6 +619,7 @@ async def run(
     nfl: Nfl | None = None,
     meteo: Meteo | None = None,
     core: Core | None = None,
+    site: Site | None = None,
     between: Callable[[int], None] = lambda poll: None,
     cache: ReadCache | None = None,
 ) -> list[float]:
@@ -610,7 +637,7 @@ async def run(
         logged_in=connect(espn, read_credentials),
         league=connect(espn, read_credentials, cache),
         public=connect(espn, None, cache),
-        pages=pages(nfl or Nfl(), meteo, core),
+        pages=pages(nfl or Nfl(), meteo, core, site),
         polls=polls,
         sleep=sleep,
     )
@@ -1268,6 +1295,103 @@ async def test_an_article_with_no_game_fails_the_read_and_the_rest_is_kept() -> 
         ("failed", "unreadable")
     ]
     assert rows("inactives", "club") == [("TEN",), ("JAX",)]
+
+
+def listings_kept() -> list[tuple[int, dict[str, Any] | None]]:
+    return [
+        (player_id, None if listing is None else json.loads(listing))
+        for player_id, listing in rows("injury_listings", "player_id, listing")
+    ]
+
+
+async def test_each_player_espn_lists_is_kept_as_it_changes_and_as_dropped() -> None:
+    espn = Espn(week=14, templates=[{"players": []}] * 4, games=schedule((14, DAY)))
+    hurt, noted = listing_fixtures.HAMSTRING, listing_fixtures.NOTED
+    ruled_out = hurt | {"status": "Out"}
+    site = Site(
+        listing_fixtures.feed(hurt, noted, season=YEAR),
+        listing_fixtures.feed(ruled_out, season=YEAR),
+    )
+    await run(espn, polls=4, site=site)
+
+    # The listings are read every third poll: the first and the fourth here.
+    assert len(site.requests) == 2
+    kept = listings_kept()
+    assert [(player, listing and listing["status"]) for player, listing in kept] == [
+        (4040715, "Questionable"),
+        (3915511, "Active"),
+        (4040715, "Out"),
+        (3915511, None),
+    ]
+    assert kept[0][1] == {
+        "entry_id": "4640715",
+        "name": "Hurt Receiver",
+        "club": "CIN",
+        "position": "WR",
+        "status": "Questionable",
+        "fantasy_status": "QUESTIONABLE",
+        "updated_at": "2026-12-17T21:13:00+00:00",
+        "injury": "Hamstring",
+        "location": "Leg",
+        "detail": "Strain",
+        "side": None,
+        "return_date": "2026-12-20",
+        "note": "Receiver (hamstring) was limited in Thursday's practice.",
+        "long_note": (
+            "Receiver (hamstring) was limited in Thursday's practice. More on that."
+        ),
+    }
+    assert [outcome for outcome, *_ in attempts(INJURY_LISTINGS)] == ["read", "read"]
+
+
+async def test_a_feed_read_in_part_keeps_what_it_read_and_drops_nobody() -> None:
+    espn = Espn(week=14, templates=[{"players": []}] * 4, games=schedule((14, DAY)))
+    hurt, noted = listing_fixtures.HAMSTRING, listing_fixtures.NOTED
+    in_part = listing_fixtures.feed(hurt | {"status": "Out"}, season=YEAR)
+    in_part["injuries"].append({"displayName": "A Club Left Unread"})
+    await run(
+        espn,
+        polls=4,
+        site=Site(listing_fixtures.feed(hurt, noted, season=YEAR), in_part),
+    )
+
+    assert [
+        (player, listing and listing["status"]) for player, listing in listings_kept()
+    ] == [(4040715, "Questionable"), (3915511, "Active"), (4040715, "Out")]
+    assert [
+        (outcome, json.loads(scope))
+        for outcome, _, _, scope, *_ in attempts(INJURY_LISTINGS)
+    ] == [("read", {"passed_over": 0}), ("read", {"passed_over": 1})]
+
+
+async def test_listings_for_another_season_are_not_kept() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, DAY)))
+    stale = listing_fixtures.feed(listing_fixtures.HAMSTRING, season=YEAR - 1)
+    await run(espn, site=Site(stale))
+
+    assert [
+        (outcome, failure) for outcome, failure, *_ in attempts(INJURY_LISTINGS)
+    ] == [("failed", "unreadable")]
+    assert rows("injury_listings", "player_id") == []
+
+
+async def test_with_no_kickoff_within_a_week_the_listings_are_not_due() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, 8 * DAY)))
+    site = Site()
+    await run(espn, site=site)
+
+    assert site.requests == []
+    assert [outcome for outcome, *_ in attempts(INJURY_LISTINGS)] == ["not_due"]
+
+
+async def test_an_answer_that_is_not_the_listings_fails_the_read() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, DAY)))
+    await run(espn, site=Site({"message": "Access Denied"}))
+
+    assert [
+        (outcome, failure) for outcome, failure, *_ in attempts(INJURY_LISTINGS)
+    ] == [("failed", "unreadable")]
+    assert rows("injury_listings", "player_id") == []
 
 
 async def test_with_no_kickoff_within_hours_the_inactives_are_not_due() -> None:

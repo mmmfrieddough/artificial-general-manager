@@ -65,6 +65,12 @@ from .injuries import (
     read_weekly_filings,
     read_weekly_report,
 )
+from .listings import (
+    InjuryListing,
+    InjuryListings,
+    parse_injury_listings,
+    read_injury_listings,
+)
 from .nfl_transactions import (
     NFL_TRANSACTIONS,
     TRANSACTIONS_MAX_AGE,
@@ -124,6 +130,8 @@ __all__ = [
     "InactivePlayer",
     "InactiveReport",
     "InactiveState",
+    "InjuryListing",
+    "InjuryListings",
     "InjuryReport",
     "Match",
     "ModelRun",
@@ -151,6 +159,7 @@ __all__ = [
     "parse_headlines",
     "parse_inactives",
     "parse_index",
+    "parse_injury_listings",
     "parse_line",
     "parse_nfl_transactions",
     "parse_plays",
@@ -162,6 +171,7 @@ __all__ = [
     "read_headlines",
     "read_inactives",
     "read_index",
+    "read_injury_listings",
     "read_line",
     "read_nfl_transactions",
     "read_plays",

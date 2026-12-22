@@ -48,6 +48,7 @@ from fantasy_data import (
     open_client,
     read_current_inactives,
     read_forecast,
+    read_injury_listings,
     read_line,
     read_plays,
     read_run,
@@ -57,6 +58,7 @@ from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
     INACTIVES,
+    INJURY_LISTINGS,
     INJURY_REPORT,
     LEAGUE,
     MATCHUPS,
@@ -505,6 +507,59 @@ async def _read_injury_report(clients: Clients) -> Reading:
     )
 
 
+LISTINGS_EVERY = 3 * POLL_INTERVAL
+"""Seconds between reads of ESPN's injury listings. A note is news for hours and
+the feed is a third of a megabyte on the wire, so every poll would read much to
+learn little."""
+
+
+async def _read_injury_listings(clients: Clients) -> Reading:
+    """Every player ESPN lists, while a game kicks off within `REPORT_AHEAD`. A
+    player it lists no longer is kept as given nothing, unless part of the feed
+    could not be read, when he may only be in that part."""
+    season, _, _ = await _games(clients, after=0.0, until=REPORT_AHEAD)
+    listings = await read_injury_listings(clients.pages)
+    if listings.season != season:
+        raise Unreadable(f"the listings are for {listings.season}")
+    facts = tuple(
+        Fact(
+            "injury_listings",
+            (season, listing.athlete_id),
+            (
+                spelled(
+                    {
+                        "entry_id": listing.entry_id,
+                        "name": listing.name,
+                        "club": listing.club,
+                        "position": listing.position,
+                        "status": listing.status,
+                        "fantasy_status": listing.fantasy_status,
+                        "updated_at": listing.updated_at
+                        and listing.updated_at.isoformat(),
+                        "injury": listing.injury,
+                        "location": listing.location,
+                        "detail": listing.detail,
+                        "side": listing.side,
+                        "return_date": listing.return_date
+                        and listing.return_date.isoformat(),
+                        "note": listing.note,
+                        "long_note": listing.long_note,
+                    }
+                ),
+            ),
+        )
+        for listing in listings.items
+    )
+    whole = Listing("injury_listings", (season,), frozenset(fact.key for fact in facts))
+    return Reading(
+        season=season,
+        scope={"passed_over": listings.passed_over},
+        entries=len(facts),
+        facts=facts,
+        listed=() if listings.passed_over else (whole,),
+    )
+
+
 INACTIVES_AHEAD = 3 * 3600
 """Seconds before a kickoff its clubs' inactive lists are looked for: they are
 published about ninety minutes before."""
@@ -784,6 +839,7 @@ SOURCES: Mapping[str, Source] = {
     MATCHUPS: Source(_read_matchups, every=POLL_INTERVAL),
     INJURY_REPORT: Source(_read_injury_report, every=POLL_INTERVAL),
     INACTIVES: Source(_read_inactives, every=POLL_INTERVAL),
+    INJURY_LISTINGS: Source(_read_injury_listings, every=LISTINGS_EVERY),
     WEATHER: Source(_read_weather, every=POLL_INTERVAL),
     PLAYS: Source(_read_plays, every=POLL_INTERVAL),
 }

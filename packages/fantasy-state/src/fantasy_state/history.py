@@ -39,6 +39,11 @@ INACTIVES = "inactives"
 """The source reading NFL.com's game-day inactive lists, with no login: each
 club's list for a game."""
 
+INJURY_LISTINGS = "injury_listings"
+"""The source reading ESPN's NFL injury listings, with no login: each player
+ESPN lists, with his status, the injury, ESPN's estimate of his return, and its
+note."""
+
 WEATHER = "weather"
 """The source reading Open-Meteo's forecasts, with no login: each open-air
 game's, hour by hour across its window, and nothing for a game under a roof."""
@@ -251,6 +256,20 @@ MIGRATIONS = (
             ON nfl_schedule (season, kind, id, attempt_id)
         """,
     ),
+    (
+        """
+        CREATE TABLE injury_listings (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            player_id  INTEGER NOT NULL,
+            listing    TEXT
+        )
+        """,
+        """
+        CREATE INDEX injury_listings_player
+            ON injury_listings (season, player_id, attempt_id)
+        """,
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -275,6 +294,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "league_state": (("season", "league_id", "kind", "id"), ("record",)),
     "pro_teams": (("season", "pro_team_id"), ("abbrev",)),
     "nfl_schedule": (("season", "kind", "id"), ("record",)),
+    "injury_listings": (("season", "player_id"), ("listing",)),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
