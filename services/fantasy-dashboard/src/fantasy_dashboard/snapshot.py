@@ -3,6 +3,7 @@
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
+from typing import Any
 
 from espn_fantasy import MatchupSide, simulation_odds
 from fantasy_state import (
@@ -64,7 +65,7 @@ def _recorded(history: SqliteHistory, team: Installation) -> dict[str, object]:
     latest = history.latest_attempt()
     if latest is None:
         return {}
-    where = {
+    where: dict[str, Any] = {
         "season": team.season,
         "league_id": team.league_id,
         "at": latest.attempt_id,

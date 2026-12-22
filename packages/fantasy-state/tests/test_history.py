@@ -13,6 +13,7 @@ from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
     INACTIVES,
+    INJURY_LISTINGS,
     INJURY_REPORT,
     LEAGUE,
     PLAYS,
@@ -54,7 +55,7 @@ def read(log: SqliteHistory, at: float, *facts: Fact) -> int:
         finished_at=at,
         outcome="read",
         season=2026,
-        scope={"first_week": 4},
+        scope={"scoring_period": 4},
         entries=len(facts),
         facts=facts,
     )
@@ -113,7 +114,7 @@ def test_every_attempt_is_kept_whatever_came_of_it(tmp_path: Path) -> None:
         "SELECT id, source, outcome, failure, season, scope, entries, changed"
         " FROM attempts",
     ) == [
-        (1, TEMPLATE, "read", None, 2026, '{"first_week": 4}', 1, 1),
+        (1, TEMPLATE, "read", None, 2026, '{"scoring_period": 4}', 1, 1),
         (2, TEMPLATE, "failed", "transport", None, None, None, 0),
     ]
 
@@ -217,8 +218,8 @@ def test_reads_players_as_they_stood_and_their_changes_since(tmp_path: Path) -> 
     read(log, 3.0, details(10, "OUT", team=4), details(12, None))
 
     assert log.players_at(season=2026, player_ids=[10, 11, 12], at=2) == {
-        10: PlayerDetails("Name", 4, 2, "QUESTIONABLE"),
-        11: PlayerDetails("Name", 3, 2, "OUT"),
+        10: PlayerDetails("Name", 4, 2, "QUESTIONABLE", (2, 23)),
+        11: PlayerDetails("Name", 3, 2, "OUT", (2, 23)),
     }
     assert log.player_changes(season=2026, player_ids=[10, 12], after=1, until=2) == (
         PlayerChange(10, 2, 2.0, 2, "QUESTIONABLE"),
@@ -312,6 +313,34 @@ def test_reads_the_weeks_filed_for_and_each_filing_as_it_stood(
         "DAL": (2.0, 4.0),
         "KC": (3.0, 3.0),
     }
+
+
+def test_reads_a_player_s_injury_listing_as_it_stood(tmp_path: Path) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+
+    def listed(at: float, player_id: int, entry: dict[str, str] | None) -> None:
+        listing = None if entry is None else json.dumps(entry)
+        log.record_attempt(
+            source=INJURY_LISTINGS,
+            started_at=at - 0.5,
+            finished_at=at,
+            outcome="read",
+            season=2026,
+            facts=[Fact("injury_listings", (2026, player_id), (listing,))],
+        )
+
+    listed(1.0, 1, {"injury": "Knee"})
+    listed(2.0, 2, {"injury": "Hip"})
+    listed(3.0, 1, {"injury": "Hamstring"})
+    listed(4.0, 1, None)
+
+    def at(attempt: int) -> dict[int, dict[str, Any]]:
+        return log.injury_listings_at(season=2026, player_ids=[1], at=attempt)
+
+    assert at(2) == {1: {"injury": "Knee"}}
+    assert at(3) == {1: {"injury": "Hamstring"}}
+    assert at(4) == {}
+    assert log.injury_listings_at(season=2026, player_ids=[], at=4) == {}
 
 
 def test_reads_each_version_of_a_club_s_inactive_list(tmp_path: Path) -> None:

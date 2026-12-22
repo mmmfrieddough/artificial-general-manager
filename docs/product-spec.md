@@ -277,9 +277,9 @@ projected lineup this week.
 - A player who carries a designation, or missed his club's last game, gets a
   chance of sitting from his designation and when ESPN set it, whether his
   club's final report is in and his last practice on it, or before it his
-  latest midweek practice, whether he missed last week and had a bye since,
-  whether ESPN still projects him, his position, and on game day his club's
-  inactive list and how near kickoff is. A report counts as in once the
+  latest midweek practice and the injury ESPN lists him with, whether he
+  missed last week and had a bye since, whether ESPN still projects him, his
+  position, and on game day his club's inactive list and how near kickoff is. A report counts as in once the
   recorder has kept it, and its designation then stands over a tag ESPN set
   before it, though not over one set since; a tag dates from when the recorder
   saw it change. One at least as likely to sit as to play is held out of the
@@ -907,10 +907,8 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
   system first observed a changed ESPN projection value. Do not label a fetch
   time or observed-change time as ESPN's projection-generation time.
 - Cached projection values remain usable and must be
-  marked when the latest refresh failed. The reference's optional local
-  projection state is limited initially to the last full-precision value and
-  its nullable last-observed numerical-change time; a clean startup must work
-  without it.
+  marked when the latest refresh failed. When a projection's value last changed
+  comes from the recorder's history; a clean startup must work without it.
 - Filtering, materiality, and retention must be
   deterministic and observable rather than delegated to an LLM.
 - Reference assembly must run on demand during outer-turn

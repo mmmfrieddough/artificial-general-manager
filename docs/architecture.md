@@ -977,11 +977,11 @@ outer-turn preparation
 ```
 
 The league's settings, status, standings, pending items, transactions, activity
-feed, and schedule, and the NFL's schedule, are read from the recorder's
-history rather than refreshed during preparation, and are shown with when they
-were read once the recorder has not read them within two polls (ADR 0139,
-ADR 0149). A write the agent makes is read back into the history as it lands
-(ADR 0142).
+feed, schedule, and rosters, every player's projections and results, and the
+NFL's schedule are read from the recorder's history rather than refreshed
+during preparation, and are shown with when they were read once the recorder
+has not read them within two polls (ADR 0139, ADR 0149, ADR 0151). A write the
+agent makes is read back into the history as it lands (ADR 0142).
 
 The reference is rendered on demand during preparation for each outer agent
 turn; no process continuously rewrites a reference file initially. Local
@@ -1327,7 +1327,7 @@ question about a week that has passed are not. The logical model includes:
   eligible shared source reads;
 - the history: every attempt each of Fantasy Recorder's sources made, and
   each value a source gave where it changed: a player's projected stat lines,
-  his details and his ownership, each team's results from ESPN's season
+  his results, his details and his ownership, each team's results from ESPN's season
   simulation, the bound league's settings, teams, rosters, waivers,
   transactions, pending items, activity feed, matchups, and results, each
   club's filing on NFL.com's weekly injury report and its game-day inactive
@@ -1356,11 +1356,8 @@ Required properties:
 
 There is no initial outbox table and no Postgres.
 
-The projection observation is minimal optional state, not a revision log. The
-current projection remains usable if this state is absent, empty, or
-unavailable; the observed-change time is then omitted. The first vertical
-slice establishes shared ESPN cache/state persistence even before the event
-daemon is released.
+The first vertical slice establishes shared ESPN cache/state persistence even
+before the event daemon is released.
 
 ### 6.4 Domain data
 
@@ -1497,7 +1494,7 @@ The read-only dashboard has a separate loopback backend for Telegram Mini
 Apps. Both the chat menu and a page button open the same application. Each
 data request must carry a Telegram signature for the configured bot and
 owner less than an hour old. The backend needs the bot and owner ids, and
-never receives the bot token (ADR 0151). Host deployment is still to come.
+never receives the bot token (ADR 0152). Host deployment is still to come.
 
 #### Delivery and silence
 
@@ -2332,7 +2329,6 @@ no retroactive scrubbing is planned.
 | Compaction fails or times out | Preserve the session mapping, surface an actionable operator error, avoid an infinite retry/blocking loop, and retain a documented reset/recovery path. |
 | Compaction occurs too frequently | Inspect fixed context and tool-result growth; reduce context or reconsider the route before adding summary machinery. |
 | Current-reference refresh fails | Render the latest safe cached canonical state with exceptional source health; do not discard a cached ESPN projection or manufacture missing facts. |
-| Optional projection observation state is absent | Use the current ESPN value and omit the last-observed-change time; clean startup remains functional. |
 | Source text attempts prompt injection | Preserve only the bounded attributed fact/headline as delimited data and ignore embedded instructions. |
 | Material decision information is unavailable | Name the gap and its effect, then ask the owner or qualify the answer; do not browse or store it in personal memory. No gap-capture artifact exists — the conversation is the record. |
 | Waiver order model unreadable from league settings | Stop the acquisition workflow explicitly rather than assuming a model or asking the owner. This is an ESPN contract change; handle it under the API-shape row and the RM-02 audit. |

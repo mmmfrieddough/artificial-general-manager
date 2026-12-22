@@ -27,7 +27,6 @@ from .activity_topics import SqliteActivityTopics, open_activity_topic_store
 from .event_cursors import SqliteEventCursors, open_event_cursors
 from .history import SqliteHistory, open_history_store
 from .model_runs import SqliteModelRuns, open_model_runs_store
-from .projections import SqliteProjectionObservations, open_projection_observations
 from .read_cache import SqliteReadCache, open_read_cache
 
 STATE_DIR_VARIABLE = "AGM_STATE_DIR"
@@ -186,11 +185,6 @@ def open_activity_topics(team_id: int) -> SqliteActivityTopics:
     return open_activity_topic_store(state_path(), team_id=team_id)
 
 
-def open_projections() -> SqliteProjectionObservations:
-    """The record of when each projection value was first seen here."""
-    return open_projection_observations(observations_path())
-
-
 def open_history(*, readonly: bool = False) -> SqliteHistory:
     """Everything the recorder has seen. A file of its own, since it grows all
     season and a cap on it would lose the record it exists to keep."""
@@ -205,9 +199,8 @@ def open_model_runs(*, readonly: bool = False) -> SqliteModelRuns:
 def open_cursors() -> SqliteEventCursors:
     """How far each league's events have been delivered.
 
-    Beside the projection record rather than in the run's own file, because
-    what the owner has already been told about the league does not stop being
-    true when a workspace is rebuilt.
+    Kept out of the run's own file, because what the owner has already been
+    told about the league does not stop being true when a workspace is rebuilt.
     """
     return open_event_cursors(observations_path())
 

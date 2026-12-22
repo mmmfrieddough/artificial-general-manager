@@ -133,7 +133,6 @@ class Player:
     """ESPN sends none for a defence, and none for a player it publishes no
     designation for, so an absent one is unknown rather than healthy."""
 
-    injured: bool
     pool_status: str
     """ESPN's own token. `ONTEAM`, `FREEAGENT` and `WAIVERS` are observed."""
 
@@ -289,7 +288,6 @@ def parse_player(entry: Mapping[str, Any], *, stats: bool = True) -> Player:
         eligible_slots=tuple(player["eligibleSlots"]),
         pro_team_id=player["proTeamId"],
         injury_status=player.get("injuryStatus"),
-        injured=player["injured"],
         pool_status=entry["status"],
         waiver_clears_at=_instant(entry.get("waiverProcessDate")),
         on_team_id=entry["onTeamId"],

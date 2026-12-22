@@ -74,8 +74,6 @@ def player(injury_status: str | None) -> Player:
         eligible_slots=(3, 4, 5, 23, 7, 20, 21),
         pro_team_id=16,
         injury_status=injury_status,
-        # ESPN sends `injured` true alongside these two tokens.
-        injured=injury_status in {"OUT", "INJURY_RESERVE"},
         pool_status="ONTEAM",
         waiver_clears_at=None,
         on_team_id=1,
