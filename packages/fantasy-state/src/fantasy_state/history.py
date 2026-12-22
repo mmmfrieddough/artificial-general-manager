@@ -800,6 +800,27 @@ class SqliteHistory:
             )
         }
 
+    def injury_listings_at(
+        self, *, season: int, player_ids: Iterable[int], at: int
+    ) -> dict[int, dict[str, Any]]:
+        """These players' entries on ESPN's injury listings as they stood at
+        attempt `at`, by player, leaving out any ESPN did not list then."""
+        wanted = sorted(set(player_ids))
+        marks = ", ".join("?" * len(wanted))
+        return {
+            player_id: json.loads(listing)
+            for player_id, listing in self._connection.execute(
+                "SELECT l.player_id, l.listing FROM injury_listings l"
+                " JOIN (SELECT player_id, MAX(attempt_id) AS kept"
+                f"  FROM injury_listings WHERE season = ? AND player_id IN ({marks})"
+                "  AND attempt_id <= ? GROUP BY player_id) latest"
+                " ON latest.player_id = l.player_id AND latest.kept = l.attempt_id"
+                " WHERE l.season = ?",
+                (season, *wanted, at, season),
+            )
+            if listing is not None
+        }
+
     def inactive_lists(
         self, *, season: int, week: int, at: int
     ) -> dict[str, list[list[list[str]]]]:

@@ -20,6 +20,7 @@ import pytest
 from fantasy_state import (
     EASTERN,
     INACTIVES,
+    INJURY_LISTINGS,
     INJURY_REPORT,
     TEMPLATE,
     Fact,
@@ -190,6 +191,16 @@ def file(club: str, at: datetime, *rows: list[str]) -> None:
 
 def report(player_id: int, practice: str, reason: str, game: str, at: datetime) -> None:
     file("DET", at, [f"Player {player_id}", "RB", reason, practice, game])
+
+
+def list_injury(player_id: int, injury: str | None, note: str = "") -> None:
+    """His entry on ESPN's injury listings, as the recorder kept it."""
+    entry = json.dumps({"injury": injury, "note": note})
+    keep(
+        INJURY_LISTINGS,
+        datetime.now(UTC),
+        Fact("injury_listings", (SEASON, player_id), (entry,)),
+    )
 
 
 def reported_without_him(at: datetime) -> None:
@@ -652,6 +663,44 @@ def test_before_the_final_report_his_latest_midweek_line_sets_his_chance(
     # A midweek filing carries no game status, which clears nobody.
     assert doubt["basis"].startswith("questionable, played his club's last game")
     assert words in doubt["basis"]
+
+
+@pytest.mark.parametrize(
+    ("injury", "note", "chance", "listed"),
+    [
+        ("Knee", "", 0.41, "ESPN lists knee"),
+        ("Hamstring", "", 0.709, "ESPN lists hamstring"),
+        # Listed with one thing and kept out of practice by another.
+        (
+            "Finger",
+            "He isn't practicing Thursday due to an illness.",
+            0.122,
+            "ESPN lists illness",
+        ),
+        # With no injury named, the line reads as it does without a listing.
+        (None, "", 0.45, None),
+    ],
+)
+@pytest.mark.usefixtures("configured")
+def test_before_the_final_report_the_injury_espn_lists_sets_his_chance(
+    monkeypatch: pytest.MonkeyPatch,
+    injury: str | None,
+    note: str,
+    chance: float,
+    listed: str | None,
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    filed = sunday_game(monkeypatch)
+    report(RUNNER, "Did Not Participate In Practice", "", "", filed)
+    list_injury(RUNNER, injury, note)
+
+    doubt = doubt_of(RUNNER)
+
+    assert doubt["chance"] == pytest.approx(chance, abs=0.001)
+    if listed is None:
+        assert "ESPN lists" not in doubt["basis"]
+    else:
+        assert listed in doubt["basis"].split(", ")
 
 
 @pytest.mark.usefixtures("configured")

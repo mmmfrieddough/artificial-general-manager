@@ -9,7 +9,8 @@ official reports. Where his club's midweek practice report lists him, his latest
 line there is read too, and for one who played his last game a practice line
 reads by whether ESPN tagged him from that game, before the final report and
 after it. Those come from the web archive's captures of NFL.com's reports, 2019
-to 2025, and of ESPN's injury listings, 2016 to 2024, which also give Doubtful.
+to 2025, and of ESPN's injury listings, 2016 to 2024, which also give Doubtful
+and what the injury itself adds before the final report.
 The figure for an Out is a rough estimate, which the few such cases in 2026 did
 not contradict. A line ESPN has withdrawn is evidence of its own, read from
 2026. On game day the inactive list settles it, and the fall in the last hours
@@ -48,6 +49,18 @@ class Tagged(Enum):
     UNKNOWN = "unknown"
     """Nothing says when: he already carried it when the recorder first saw
     him, or nothing is recorded."""
+
+
+class Injury(Enum):
+    """What is wrong with him, as far as it changes how often he sits."""
+
+    CONCUSSION = "concussion"
+    """He has a protocol to clear, whatever he does in practice."""
+    HAMSTRING = "hamstring"
+    """Clubs rest one, since playing on it risks a longer absence."""
+    ILLNESS = "illness"
+    """Most often over by the game."""
+    OTHER = "other"
 
 
 CEILING = 0.98
@@ -148,6 +161,36 @@ _MIDWEEK_PLAYED: dict[
 game, by his latest line on his club's midweek practice reports, whether he is a
 quarterback, and whether ESPN tagged him from that game."""
 
+_HURT: dict[bool | None, dict[Participation | None, float]] = {
+    True: {"did_not_participate": 0.68, "limited": 0.13, "full": 0.02, None: 0.35},
+    False: {"did_not_participate": 0.27, "limited": 0.045, "full": 0.02, None: 0.14},
+    None: {"did_not_participate": 0.41, "limited": 0.05, "full": 0.02, None: 0.2},
+}
+"""A Questionable player's chance before the final report after playing his last
+game, where his injury is known and is none of those `_injury_odds` moves, by
+whether ESPN tagged him from that game and his latest midweek line, or nothing
+where no line is known."""
+
+_HURT_QB_LIMITED: dict[bool | None, float] = {True: 0.3, False: 0.12, None: 0.13}
+"""The same for a quarterback limited in practice, the one line at which a
+quarterback sits more often than anyone else."""
+
+
+def _injury_odds(injury: Injury, *, practiced: bool) -> float:
+    """What the injury multiplies the odds he sits by, `practiced` saying a
+    midweek practice line is known. Before one is, a concussion says less: more
+    of the week is left to clear the protocol in."""
+    if injury is Injury.CONCUSSION:
+        return 3.1 if practiced else 2.2
+    return {Injury.HAMSTRING: 3.5, Injury.ILLNESS: 0.2}.get(injury, 1.0)
+
+
+def _scaled(chance: float, odds: float) -> float:
+    """The chance with its odds multiplied by `odds`."""
+    scaled = chance / (1 - chance) * odds
+    return scaled / (1 + scaled)
+
+
 _MIDWEEK_MISSED: dict[Position | None, dict[Participation, float]] = {
     None: {"did_not_participate": 0.94, "limited": 0.31, "full": 0.1},
     Position.QB: {"did_not_participate": 0.95, "limited": 0.5, "full": 0.25},
@@ -166,6 +209,7 @@ def sit_chance(
     line_withdrawn: bool,
     tagged: Tagged,
     practice: PracticeLine | None,
+    injury: Injury | None,
     final_report: bool,
     kickoff_near: bool,
     active: bool | None,
@@ -181,6 +225,8 @@ def sit_chance(
     when ESPN tagged him. `final_report` says his club's final injury report
     for the game is in, and `practice` is his last practice on it, where it
     lists him, or before it his latest line on a midweek practice report.
+    `injury` is what is wrong with him, or nothing where that is not known, and
+    is read before the final report for one who played his last game.
     `kickoff_near` says his game kicks off within four hours, and
     `active` whether he is on the active roster once his game's inactive list
     is out, or nothing before it is or where the list cannot say.
@@ -210,6 +256,7 @@ def sit_chance(
         line_withdrawn=line_withdrawn,
         tagged=tagged,
         practice=practice,
+        injury=injury,
         final_report=final_report,
         kickoff_near=kickoff_near,
     )
@@ -228,6 +275,7 @@ def _before_the_list(
     line_withdrawn: bool,
     tagged: Tagged,
     practice: PracticeLine | None,
+    injury: Injury | None,
     final_report: bool,
     kickoff_near: bool,
 ) -> float | None:
@@ -260,9 +308,15 @@ def _before_the_list(
             else:
                 chance = _AFTER_REPORT[group, missed_last_game][participation]
             if kickoff_near:
-                odds = chance / (1 - chance) * LAST_HOURS
-                chance = odds / (1 + odds)
+                chance = _scaled(chance, LAST_HOURS)
             return chance
+        if injury is not None and not missed_last_game and position is not Position.K:
+            line = None if practice is None else practice.participation
+            if position is Position.QB and line == "limited":
+                chance = _HURT_QB_LIMITED[from_game]
+            else:
+                chance = _HURT[from_game][line]
+            return _scaled(chance, _injury_odds(injury, practiced=line is not None))
         if practice is not None and position is not Position.K:
             if missed_last_game:
                 return _MIDWEEK_MISSED[group][practice.participation]

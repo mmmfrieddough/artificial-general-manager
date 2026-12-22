@@ -13,6 +13,7 @@ from fantasy_state import (
     CURRENT,
     DRAFT_DAY,
     INACTIVES,
+    INJURY_LISTINGS,
     INJURY_REPORT,
     LEAGUE,
     PLAYS,
@@ -312,6 +313,34 @@ def test_reads_the_weeks_filed_for_and_each_filing_as_it_stood(
         "DAL": (2.0, 4.0),
         "KC": (3.0, 3.0),
     }
+
+
+def test_reads_a_player_s_injury_listing_as_it_stood(tmp_path: Path) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+
+    def listed(at: float, player_id: int, entry: dict[str, str] | None) -> None:
+        listing = None if entry is None else json.dumps(entry)
+        log.record_attempt(
+            source=INJURY_LISTINGS,
+            started_at=at - 0.5,
+            finished_at=at,
+            outcome="read",
+            season=2026,
+            facts=[Fact("injury_listings", (2026, player_id), (listing,))],
+        )
+
+    listed(1.0, 1, {"injury": "Knee"})
+    listed(2.0, 2, {"injury": "Hip"})
+    listed(3.0, 1, {"injury": "Hamstring"})
+    listed(4.0, 1, None)
+
+    def at(attempt: int) -> dict[int, dict[str, Any]]:
+        return log.injury_listings_at(season=2026, player_ids=[1], at=attempt)
+
+    assert at(2) == {1: {"injury": "Knee"}}
+    assert at(3) == {1: {"injury": "Hamstring"}}
+    assert at(4) == {}
+    assert log.injury_listings_at(season=2026, player_ids=[], at=4) == {}
 
 
 def test_reads_each_version_of_a_club_s_inactive_list(tmp_path: Path) -> None:

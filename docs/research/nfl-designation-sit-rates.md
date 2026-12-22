@@ -5,7 +5,7 @@
 feature. Its figures come from past official NFL reports, except §8, §9, and
 the 2026 rows of §10 and §11, which read ESPN's tags as recorded in 2026; §11
 reads the clubs' midweek reports from the web archive's captures of NFL.com,
-and §12 ESPN's injury listings from its captures of ESPN.
+and §12 and §13 ESPN's injury listings from its captures of ESPN.
 **Method:** nflverse's official injury reports, weekly rosters, Pro Football
 Reference snap counts, player stats and schedules for the 2016 to 2025 regular
 seasons, retrieved October 17, 2026 (nflverse rebuilds them; the 2025 injuries
@@ -754,11 +754,57 @@ is not read where he has no last game, nor after the final report of a
 Thursday game, whose first report comes the day after his last game, when ESPN
 tags that game's injuries too.
 
-Not taken, each for a source the tools do not read: the injury before the
-final report, the reason for a midweek absence, and what a note expects need
-ESPN's note; the return date and the notes' detail words bear on later weeks,
+Not taken, each for a source the tools did not read when this was measured:
+the injury before the final report and the reason for a midweek absence, which
+§13 takes; what a note expects, which needs ESPN's note; the return date and the notes' detail words bear on later weeks,
 which this chance does not cover; leaving a game early needs snap shares. The
 injury on the final report is not added alone, because concussion and
 hamstring are twice as common among players tagged from the game and the two
 were measured together only midweek. Wednesday's line beside Thursday's waits
 on reading more than a club's latest filing.
+
+## 13. The injury before the final report, beside the tag and the line
+
+**Measured December 22, 2026**, on §12's captures of ESPN's injury listings,
+2016 to 2024: regulars ESPN lists as Questionable who played their last game,
+kickers apart. The injury is the one ESPN's note names, in three groups
+against every other. Two separate counts of the figures with a practice line
+agree.
+
+- **Derived.** With a midweek practice line, 413/1,937 sat. One logistic fit
+  of the line, the tag's timing, and the injury gives a concussion 3.4 times
+  the odds of sitting (95% interval 2.0 to 5.8; 56/103 sat) and a hamstring
+  3.5 times (2.4 to 5.3; 66/202). Held out by season, the three injuries gain
+  14 per 1,000 in log loss over §12's figures (4 to 24), in nine seasons of
+  nine.
+- **Derived.** One factor per injury is enough: it does not differ by practice
+  line, by the tag's timing, or for a quarterback. Players kept out of
+  practice by illness sat 5/53, against 211/475 kept out by another injury.
+- **Derived.** With other injuries, by line, tagged from the game, from the
+  practice report, and at an unknown time: not practicing 102/148, 50/178, and
+  59/149; limited 25/147, 25/543, and 25/393; full 0/7 over every timing. A
+  limited quarterback sat 29/131 with any injury, 2.9 times the odds of anyone
+  else at the same timing; one who did not practice sat like anyone else.
+- **Derived.** On Monday and Tuesday before a Sunday game, with no practice
+  line yet, 300/756 sat: concussion 75/139, hamstring 44/68, illness 0/6,
+  other injuries 162/475, and 19/68 where the note names none. A concussion is
+  2.2 times the odds here, less than once a practice line is known: more of
+  the week is left to clear the protocol in. Counted once. Before a Thursday
+  game it was 41/196: concussion 5/6, hamstring 6/14, illness 0/2, and others
+  29/169, fewer than the figures below give.
+- **Derived.** The injury adds nothing after a missed game, nor for a Doubtful
+  or an Out. After the final report a concussion (16/54) and a hamstring
+  (48/154) sat more often than others, and reading them does not beat §12's
+  figures on held-out seasons.
+
+The figures `sit_chance` takes from this, before the final report, for a
+Questionable who played his last game and whose injury ESPN names. With an
+injury other than the three, tagged from the game, from the practice report,
+and at an unknown time: 0.68, 0.27, and 0.41 not practicing; 0.13, 0.045, and
+0.05 limited, or 0.3, 0.12, and 0.13 for a quarterback; 0.02 after a full
+practice; and 0.35, 0.14, and 0.2 with no line, the last two being §9's, which
+nothing here measures apart. The odds are then multiplied by 3.1 for a
+concussion, or 2.2 with no line, by 3.5 for a hamstring, and by 0.2 for an
+illness. Where ESPN names no injury, §12's figures stand. The installed tools
+read the injury ESPN types on its listings, and an illness from its note as
+well, since the typed injury is not always why he missed a practice.
