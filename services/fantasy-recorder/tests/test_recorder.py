@@ -40,6 +40,7 @@ from fantasy_state import (
     ACTIVITY,
     CURRENT,
     DRAFT_DAY,
+    HEADLINES,
     HISTORY_PATH_VARIABLE,
     INACTIVES,
     INJURY_LISTINGS,
@@ -47,6 +48,7 @@ from fantasy_state import (
     MATCHUPS,
     NFL_CLUB,
     NFL_GAME,
+    NFL_TRANSACTIONS,
     PLAYS,
     POLL_INTERVAL,
     REST_OF_SEASON,
@@ -73,9 +75,11 @@ sys.path.append(
 )
 
 import fixtures
+import headline_fixtures
 import inactive_fixtures
 import listing_fixtures
 import play_fixtures
+import site_fixtures
 
 pytestmark = pytest.mark.anyio
 
@@ -619,19 +623,44 @@ class Site:
         return httpx.Response(200, json=feed)
 
 
+class News:
+    """ESPN's NFL news feed and the transactions it files: each read takes the
+    next of `feeds` or `filings`, a body or a status, the last answering every
+    read after."""
+
+    def __init__(
+        self,
+        feeds: list[str | int] | None = None,
+        filings: list[str | int] | None = None,
+    ) -> None:
+        self.feeds = feeds or [headline_fixtures.feed()]
+        self.filings = filings or [site_fixtures.transactions()]
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        queue = self.feeds if request.url.path.endswith("/news") else self.filings
+        answer = queue.pop(0) if len(queue) > 1 else queue[0]
+        if isinstance(answer, int):
+            return httpx.Response(answer)
+        return httpx.Response(200, text=answer)
+
+
 def pages(
     nfl: Nfl,
     meteo: Meteo | None = None,
     core: Core | None = None,
     site: Site | None = None,
+    news: News | None = None,
 ) -> Callable[[], PageClient]:
     site = site or Site()
+    news = news or News()
 
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.open-meteo.com":
             return (meteo or Meteo())(request)
         if request.url.host == "sports.core.api.espn.com":
             return (core or Core())(request)
+        if request.url.path.endswith(("/nfl/news", "/nfl/transactions")):
+            return news(request)
         if request.url.host == "site.api.espn.com":
             return site(request)
         return nfl(request)
@@ -647,6 +676,7 @@ async def run(
     meteo: Meteo | None = None,
     core: Core | None = None,
     site: Site | None = None,
+    news: News | None = None,
     between: Callable[[int], None] = lambda poll: None,
     cache: ReadCache | None = None,
 ) -> list[float]:
@@ -664,7 +694,7 @@ async def run(
         logged_in=connect(espn, read_credentials),
         league=connect(espn, read_credentials, cache),
         public=connect(espn, None, cache),
-        pages=pages(nfl or Nfl(), meteo, core, site),
+        pages=pages(nfl or Nfl(), meteo, core, site, news),
         polls=polls,
         sleep=sleep,
     )
@@ -1432,6 +1462,78 @@ async def test_an_answer_that_is_not_the_listings_fails_the_read() -> None:
         (outcome, failure) for outcome, failure, *_ in attempts(INJURY_LISTINGS)
     ] == [("failed", "unreadable")]
     assert rows("injury_listings", "player_id") == []
+
+
+def headlines_standing() -> list[list[str]]:
+    """The headlines as each read of them left the history, first to last."""
+    with closing(open_history(readonly=True)) as history:
+        return [
+            [
+                record["headline"]
+                for _, record in history.headlines_at(season=YEAR, at=at)
+            ]
+            for at in attempt_ids(HEADLINES)
+        ]
+
+
+async def test_a_headline_is_kept_once_and_the_order_whenever_it_changes() -> None:
+    espn = Espn(week=14, templates=[{"players": []}] * 10)
+    first, second = headline_fixtures.MARIOTA, headline_fixtures.HARMON
+    news = News(
+        feeds=[
+            headline_fixtures.feed(first, second),
+            headline_fixtures.feed(second, first),
+            headline_fixtures.feed(second),
+        ]
+    )
+    await run(espn, polls=10, news=news)
+
+    one, two = first["headline"], second["headline"]
+    # Read every third poll, the last time with nothing new.
+    assert headlines_standing() == [[one, two], [two, one], [two], [two]]
+    assert [changed for *_, changed in attempts(HEADLINES)] == [3, 1, 1, 0]
+
+
+async def test_a_feed_that_fails_leaves_the_headlines_as_they_were() -> None:
+    espn = Espn(week=14, templates=[{"players": []}] * 4)
+    news = News(feeds=[headline_fixtures.feed(headline_fixtures.MARIOTA), 503])
+    await run(espn, polls=4, news=news)
+
+    assert headlines_standing() == [[headline_fixtures.MARIOTA["headline"]]] * 2
+    assert [(outcome, failure) for outcome, failure, *_ in attempts(HEADLINES)] == [
+        ("read", None),
+        ("failed", "transport"),
+    ]
+
+
+async def test_a_club_s_entry_is_kept_as_it_grows_and_as_withdrawn() -> None:
+    today = datetime.now(UTC).date()
+    recent, gone = str(today - timedelta(days=2)), str(today - timedelta(days=9))
+    entry = site_fixtures.transaction
+    espn = Espn(week=14, templates=[{"players": []}] * 13)
+    news = News(
+        filings=[
+            site_fixtures.transactions(
+                entry(recent, 5, "CLE", "Waived WR A Man."),
+                entry(recent, 6, "DAL", "Signed K A Man."),
+                entry(gone, 6, "DAL", "Released K A Man."),
+            ),
+            site_fixtures.transactions(
+                entry(recent, 5, "CLE", "Waived WR A Man. Signed RB A Man."),
+            ),
+        ]
+    )
+    await run(espn, polls=13, news=news)
+
+    # Read every twelfth poll: the first and the last here.
+    assert [outcome for outcome, *_ in attempts(NFL_TRANSACTIONS)] == ["read", "read"]
+    assert rows("nfl_transactions", "day, pro_team_id, club, description") == [
+        (recent, 5, "CLE", "Waived WR A Man."),
+        (recent, 6, "DAL", "Signed K A Man."),
+        (gone, 6, "DAL", "Released K A Man."),
+        (recent, 5, "CLE", "Waived WR A Man. Signed RB A Man."),
+        (recent, 6, None, None),
+    ]
 
 
 async def test_with_no_kickoff_within_hours_the_inactives_are_not_due() -> None:

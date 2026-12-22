@@ -45,6 +45,20 @@ INJURY_LISTINGS = "injury_listings"
 ESPN lists, with his status, the injury, ESPN's estimate of his return, and its
 note."""
 
+HEADLINES = "headlines"
+"""The source reading ESPN's NFL news feed, with no login: its top headlines
+and the order ESPN ranks them in."""
+
+HEADLINES_EVERY = 3 * POLL_INTERVAL
+"""Seconds between reads of the headlines, each of which is about a megabyte."""
+
+NFL_TRANSACTIONS = "nfl_transactions"
+"""The source reading the NFL transactions ESPN files, with no login: each
+club's entry for each day."""
+
+NFL_TRANSACTIONS_EVERY = 12 * POLL_INTERVAL
+"""Seconds between reads of the NFL transactions, which ESPN files by day."""
+
 WEATHER = "weather"
 """The source reading Open-Meteo's forecasts, with no login: each open-air
 game's, hour by hour across its window, and nothing for a game under a roof."""
@@ -296,6 +310,42 @@ MIGRATIONS = (
         """,
         "CREATE INDEX results_player ON results (season, player_id, week, attempt_id)",
     ),
+    (
+        """
+        CREATE TABLE headlines (
+            attempt_id  INTEGER NOT NULL,
+            season      INTEGER NOT NULL,
+            headline_id INTEGER NOT NULL,
+            record      TEXT
+        )
+        """,
+        """
+        CREATE INDEX headlines_headline
+            ON headlines (season, headline_id, attempt_id)
+        """,
+        """
+        CREATE TABLE headline_rankings (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            ranking    TEXT
+        )
+        """,
+        "CREATE INDEX headline_rankings_season ON headline_rankings (season, attempt_id)",
+        """
+        CREATE TABLE nfl_transactions (
+            attempt_id  INTEGER NOT NULL,
+            season      INTEGER NOT NULL,
+            day         TEXT NOT NULL,
+            pro_team_id INTEGER NOT NULL,
+            club        TEXT,
+            description TEXT
+        )
+        """,
+        """
+        CREATE INDEX nfl_transactions_entry
+            ON nfl_transactions (season, day, pro_team_id, attempt_id)
+        """,
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -322,6 +372,12 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "pro_teams": (("season", "pro_team_id"), ("abbrev",)),
     "nfl_schedule": (("season", "kind", "id"), ("record",)),
     "injury_listings": (("season", "player_id"), ("listing",)),
+    "headlines": (("season", "headline_id"), ("record",)),
+    "headline_rankings": (("season",), ("ranking",)),
+    "nfl_transactions": (
+        ("season", "day", "pro_team_id"),
+        ("club", "description"),
+    ),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
@@ -927,6 +983,44 @@ class SqliteHistory:
         ):
             lists.setdefault(club, []).append(json.loads(listing))
         return lists
+
+    def headlines_at(self, *, season: int, at: int) -> list[tuple[int, Any]]:
+        """The headlines as ESPN ranked them at attempt `at`, first to last: each
+        one's id and its record as it stood then."""
+
+        def standing(column: str, table: str, *key: int) -> Any:
+            keys = " AND ".join(f"{name} = ?" for name in TABLES[table][0])
+            row = self._connection.execute(
+                f"SELECT {column} FROM {table} WHERE {keys} AND attempt_id <= ?"
+                " ORDER BY attempt_id DESC LIMIT 1",
+                (*key, at),
+            ).fetchone()
+            return None if row is None else json.loads(row[0])
+
+        return [
+            (headline_id, standing("record", "headlines", season, headline_id))
+            for headline_id in standing("ranking", "headline_rankings", season) or ()
+        ]
+
+    def nfl_transactions_at(
+        self, *, season: int, since: str, at: int
+    ) -> list[tuple[str, int, str, str]]:
+        """Each club's entry filed on or after the day `since`, as it stood at
+        attempt `at`, newest first: its day, the club's id and abbreviation,
+        and what it says."""
+        return self._connection.execute(
+            "SELECT t.day, t.pro_team_id, t.club, t.description"
+            # SQLite runs a CROSS JOIN in the order written, and would otherwise
+            # read every entry of the season.
+            " FROM (SELECT day, pro_team_id, MAX(attempt_id) AS kept"
+            "  FROM nfl_transactions WHERE season = ? AND day >= ?"
+            "  AND attempt_id <= ? GROUP BY day, pro_team_id) latest"
+            " CROSS JOIN nfl_transactions t ON latest.day = t.day AND latest.pro_team_id = t.pro_team_id"
+            " AND latest.kept = t.attempt_id"
+            " WHERE t.season = ? AND t.description IS NOT NULL"
+            " ORDER BY t.day DESC, t.pro_team_id",
+            (season, since, at, season),
+        ).fetchall()
 
     def filings_at(self, *, season: int, week: int, at: int) -> dict[str, Any]:
         """Each club's injury report filing for a week as it stood at attempt

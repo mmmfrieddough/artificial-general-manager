@@ -16,6 +16,7 @@ from fantasy_state import (
     INJURY_LISTINGS,
     INJURY_REPORT,
     LEAGUE,
+    NFL_TRANSACTIONS,
     PLAYS,
     REST_OF_SEASON,
     SEASON,
@@ -364,6 +365,40 @@ def test_reads_each_version_of_a_club_s_inactive_list(tmp_path: Path) -> None:
         "DAL": [[["Name", "WR"]], [["Name", "WR"], ["Other", "RB"]]]
     }
     assert log.inactive_lists(season=2026, week=14, at=2) == {}
+
+
+def test_reads_the_transactions_filed_since_a_day_as_they_stood(tmp_path: Path) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+
+    def filed(at: float, *entries: tuple[str, int, str | None]) -> None:
+        log.record_attempt(
+            source=NFL_TRANSACTIONS,
+            started_at=at - 0.5,
+            finished_at=at,
+            outcome="read",
+            season=2026,
+            facts=[
+                Fact("nfl_transactions", (2026, day, club), (said and "DAL", said))
+                for day, club, said in entries
+            ],
+        )
+
+    filed(1.0, ("2026-12-13", 6, "Old."), ("2026-12-14", 6, "One."))
+    filed(2.0, ("2026-12-14", 6, "One. Two."), ("2026-12-14", 3, "Three."))
+    filed(3.0, ("2026-12-14", 3, None), ("2026-12-15", 9, "Four."))
+
+    def standing(at: int) -> list[tuple[str, int, str, str]]:
+        return log.nfl_transactions_at(season=2026, since="2026-12-14", at=at)
+
+    assert standing(1) == [("2026-12-14", 6, "DAL", "One.")]
+    assert standing(2) == [
+        ("2026-12-14", 3, "DAL", "Three."),
+        ("2026-12-14", 6, "DAL", "One. Two."),
+    ]
+    assert standing(3) == [
+        ("2026-12-15", 9, "DAL", "Four."),
+        ("2026-12-14", 6, "DAL", "One. Two."),
+    ]
 
 
 def test_reads_a_source_s_attempts_and_the_one_standing_at_any(

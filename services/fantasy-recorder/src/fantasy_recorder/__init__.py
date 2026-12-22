@@ -45,19 +45,25 @@ from fantasy_data import (
     SourceUnreachableError,
     SourceUnreadableError,
     games_for,
+    headline_record,
     open_client,
     read_current_inactives,
     read_forecast,
+    read_headlines,
     read_injury_listings,
     read_line,
+    read_nfl_transactions,
     read_plays,
     read_run,
     read_weekly_filings,
+    transaction_days,
 )
 from fantasy_state import (
     ACTIVITY,
     CURRENT,
     DRAFT_DAY,
+    HEADLINES,
+    HEADLINES_EVERY,
     INACTIVES,
     INJURY_LISTINGS,
     INJURY_REPORT,
@@ -66,6 +72,8 @@ from fantasy_state import (
     NFL_CLUB,
     NFL_GAME,
     NFL_SCHEDULE,
+    NFL_TRANSACTIONS,
+    NFL_TRANSACTIONS_EVERY,
     PLAYS,
     POLL_INTERVAL,
     REST_OF_SEASON,
@@ -613,6 +621,57 @@ async def _read_inactives(clients: Clients) -> Reading:
     )
 
 
+async def _read_headlines(clients: Clients) -> Reading:
+    """ESPN's top NFL headlines, with their order apart, so that a change of
+    order keeps no headline again."""
+    season = (await read_season_state(clients.public)).season
+    headlines = (await read_headlines(clients.pages)).items
+    ranking = [item.headline_id for item in headlines]
+    return Reading(
+        season=season,
+        scope={},
+        entries=len(headlines),
+        facts=(
+            Fact("headline_rankings", (season,), (spelled(ranking),)),
+            *(
+                Fact(
+                    "headlines",
+                    (season, item.headline_id),
+                    (spelled(headline_record(item)),),
+                )
+                for item in headlines
+            ),
+        ),
+    )
+
+
+async def _read_nfl_transactions(clients: Clients) -> Reading:
+    """Every club's entry for each day of the last week. ESPN adds to a day's
+    entry as the club files more."""
+    season = (await read_season_state(clients.public)).season
+    now = datetime.now(UTC)
+    filed = (await read_nfl_transactions(clients.pages, now=now)).items
+    facts = tuple(
+        Fact(
+            "nfl_transactions",
+            (season, entry.day.isoformat(), entry.club_id),
+            (entry.club, entry.description),
+        )
+        for entry in filed
+    )
+    keys = frozenset(fact.key for fact in facts)
+    days = [day.isoformat() for day in transaction_days(now)]
+    return Reading(
+        season=season,
+        scope={"days": days},
+        entries=len(facts),
+        facts=facts,
+        # By day, so that only an entry missing from a day asked for counts as
+        # withdrawn, and not one whose day has left the window.
+        listed=tuple(Listing("nfl_transactions", (season, day), keys) for day in days),
+    )
+
+
 FORECAST_AHEAD = 7 * 86400
 """Seconds before a kickoff its game's forecast is first read: past a week a
 forecast says little more than the time of year."""
@@ -852,6 +911,8 @@ SOURCES: Mapping[str, Source] = {
     INJURY_REPORT: Source(_read_injury_report, every=POLL_INTERVAL),
     INACTIVES: Source(_read_inactives, every=POLL_INTERVAL),
     INJURY_LISTINGS: Source(_read_injury_listings, every=LISTINGS_EVERY),
+    HEADLINES: Source(_read_headlines, every=HEADLINES_EVERY),
+    NFL_TRANSACTIONS: Source(_read_nfl_transactions, every=NFL_TRANSACTIONS_EVERY),
     WEATHER: Source(_read_weather, every=POLL_INTERVAL),
     PLAYS: Source(_read_plays, every=POLL_INTERVAL),
 }

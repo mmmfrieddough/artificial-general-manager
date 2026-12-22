@@ -11,7 +11,6 @@ import time
 from collections.abc import Mapping
 from dataclasses import replace
 
-import httpx
 import pytest
 from espn_fantasy import (
     MatchupSide,
@@ -21,19 +20,12 @@ from espn_fantasy import (
     StatKind,
     Transaction,
 )
-from fantasy_data import PageClient
 from fantasy_engine import Position, WinChance, typical_miss
 from fantasy_reference import SourceNote, assembly
 from fantasy_reference.assembly import (
-    NFL_HEADLINES,
-    NFL_MOVES,
-    OFFICIAL_INACTIVES,
     OUT_OF_TIME,
     _answered,
-    _headlines,
     _matchup_chance,
-    _nfl_moves,
-    _official_inactives,
     _surprises,
 )
 from fantasy_state import (
@@ -82,68 +74,11 @@ async def test_past_the_deadline_nothing_waits_on_a_source() -> None:
     notes: list[SourceNote] = []
     started = time.monotonic()
 
-    unanswered = await _answered(
-        notes, _in(0.01), "NFL headlines", _never(), (OSError,)
-    )
+    unanswered = await _answered(notes, _in(0.01), "games played", _never(), (OSError,))
 
     assert unanswered is None
     assert time.monotonic() - started < 1
-    assert notes == [SourceNote("NFL headlines", OUT_OF_TIME)]
-
-
-@pytest.mark.anyio
-async def test_a_refused_inactive_source_is_noted_rather_than_rendering_as_quiet() -> (
-    None
-):
-    """No block and no note would read as a slate nobody has filed for, which
-    is the same shape as the source being down."""
-
-    def refuse(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(503)
-
-    client = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(refuse)))
-    notes: list[SourceNote] = []
-    try:
-        found = await _official_inactives(notes, _in(60), client, season=2026, week=1)
-    finally:
-        await client.aclose()
-
-    assert found is None
-    assert [note.dataset for note in notes] == [OFFICIAL_INACTIVES]
-
-
-@pytest.mark.anyio
-async def test_a_refused_transaction_feed_is_noted_rather_than_a_quiet_week() -> None:
-    def refuse(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(403, text="<html>Access Denied</html>")
-
-    client = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(refuse)))
-    notes: list[SourceNote] = []
-    try:
-        found = await _nfl_moves(notes, _in(60), client, run_at=RUN_AT)
-    finally:
-        await client.aclose()
-
-    assert found is None
-    assert [note.dataset for note in notes] == [NFL_MOVES]
-
-
-@pytest.mark.anyio
-async def test_a_refused_headline_feed_is_noted_rather_than_rendering_as_no_news() -> (
-    None
-):
-    def refuse(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(503)
-
-    client = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(refuse)))
-    notes: list[SourceNote] = []
-    try:
-        found = await _headlines(notes, _in(60), client)
-    finally:
-        await client.aclose()
-
-    assert found is None
-    assert [note.dataset for note in notes] == [NFL_HEADLINES]
+    assert notes == [SourceNote("games played", OUT_OF_TIME)]
 
 
 def test_only_a_player_both_projected_and_scored_in_the_period_is_ranked() -> None:

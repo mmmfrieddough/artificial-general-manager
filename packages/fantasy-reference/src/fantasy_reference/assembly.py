@@ -1,15 +1,15 @@
 """The canonical state one outer turn is oriented from, and how it answered.
 
-Assembly rebuilds the league, its rosters, and every player's figures from the
-recorder's history, and reads live only the headlines, the NFL's transactions,
-the official inactives, and how far each game has gone. It calls no MCP.
+Assembly rebuilds the league, its rosters, every player's figures, and the NFL's
+news from the recorder's history, and reads live only how far each game has
+gone. It calls no MCP.
 """
 
 import asyncio
 import sqlite3
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, NamedTuple
 
 import httpx
@@ -34,16 +34,9 @@ from espn_fantasy.transport import (
 )
 from fantasy_data import (
     Headline,
-    InactiveGame,
-    InactiveState,
     NflTransaction,
-    PageClient,
-    SourceError,
-    current_state,
-    games_for,
-    read_current_inactives,
-    read_headlines,
-    read_nfl_transactions,
+    recorded_headline,
+    transaction_days,
 )
 from fantasy_engine import (
     PeriodResult,
@@ -58,9 +51,14 @@ from fantasy_engine import (
 )
 from fantasy_state import (
     ACTIVITY,
+    HEADLINES,
+    HEADLINES_EVERY,
+    INACTIVES,
     LEAGUE,
     MATCHUPS,
     NFL_SCHEDULE,
+    NFL_TRANSACTIONS,
+    NFL_TRANSACTIONS_EVERY,
     POLL_INTERVAL,
     POSITIONS,
     ROSTERS,
@@ -104,9 +102,9 @@ GAMES_PLAYED = "games played"
 ACTIVITY_FEED = "league activity feed"
 FANTASY_SCHEDULE = "fantasy schedule"
 
-RECORDED_CURRENT = 2 * POLL_INTERVAL
-"""Seconds within which the recorder's latest read of the league is current. It
-reads the league every poll, so one poll running late is not news."""
+MISSED = 2
+"""How many of a source's own intervals may pass before its latest read is no
+longer current: one read running late is not news."""
 
 RECORDED_LIMIT = 86400.0
 """Seconds past which what the recorder last read is too old to show."""
@@ -138,16 +136,14 @@ def _stored(notes: Sequence[SourceNote], dataset: str) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class Inactives:
-    """The official game-day lists as far as this turn could read them.
+    """The official game-day lists read for the week. A club with none is
+    unknown, and not a club whose every player is available."""
 
-    `state` is the whole answer and `games` only what it found. Nothing
-    published and nothing readable are both unknown, and a caller that reads an
-    empty `games` without reading `state` turns either into every player being
-    available.
-    """
+    lists: Mapping[str, Sequence[Sequence[str]]]
+    """Each player's name and position, by ESPN's abbreviation for the club."""
 
-    state: InactiveState
-    games: tuple[InactiveGame, ...]
+    unreadable: bool = False
+    """Whether the latest look for lists failed, in whole or for one of them."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,6 +227,9 @@ class _Recorded(NamedTuple):
     figures: Mapping[int, Player] | None = None
     rosters: tuple[Roster, ...] | None = None
     changes: Mapping[int, datetime] = {}
+    headlines: tuple[Headline, ...] | None = None
+    nfl_moves: tuple[NflTransaction, ...] | None = None
+    inactives: Inactives | None = None
 
 
 def _window_periods(league: League) -> range:
@@ -248,8 +247,8 @@ def _recorded(
     now: datetime,
 ) -> _Recorded:
     """The league, its standings, transactions, activity feed, schedule, and
-    rosters, the NFL's schedule, and every player's figures, as the recorder
-    last kept them, with a note for each one it has not read lately."""
+    rosters, the NFL's schedule and news, and every player's figures, as the
+    recorder last kept them, with a note for each one it has not read lately."""
     league_datasets = (
         WAIVERS,
         PLAYER_FIGURES,
@@ -260,8 +259,9 @@ def _recorded(
         "transaction history",
         ACTIVITY_FEED,
         FANTASY_SCHEDULE,
+        OFFICIAL_INACTIVES,
     )
-    datasets = (NFL_SCHEDULE, *league_datasets)
+    datasets = (NFL_SCHEDULE, NFL_HEADLINES, NFL_MOVES, *league_datasets)
 
     def unshown(unread: Sequence[str], detail: str) -> None:
         notes.extend(SourceNote(dataset, detail) for dataset in unread)
@@ -300,15 +300,25 @@ def _recorded(
         template = history.last_kept(
             source=TEMPLATE, season=season, at=at, part=NFL_SCHEDULE
         )
+        ranked = history.last_kept(source=HEADLINES, season=season, at=at)
+        filed = history.last_kept(source=NFL_TRANSACTIONS, season=season, at=at)
+        # Whatever came of it: most of the week there is no list to read, and
+        # those kept stand whether or not the latest look read another.
+        looked = history.last_attempt(source=INACTIVES, at=at)
     except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
         unshown(datasets, f"what the recorder kept could not be read: {failure!r}")
         return _Recorded()
 
     def part[T](
-        dataset: str, read: Attempt | None, rebuild: Callable[[], T | None]
+        dataset: str,
+        read: Attempt | None,
+        rebuild: Callable[[], T | None],
+        *,
+        every: int = POLL_INTERVAL,
     ) -> T | None:
-        """What `read` gave, with a note where it is not recent, and nothing
-        where there was no such read or it cannot be rebuilt."""
+        """What `read` gave, with a note where it is not recent for a source
+        read `every` so many seconds, and nothing where there was no such read
+        or it cannot be rebuilt."""
         read = current(read, "it", [dataset])
         if read is None:
             return None
@@ -319,7 +329,7 @@ def _recorded(
             return None
         if rebuilt is None:
             unshown([dataset], "the recorder has not read it yet")
-        elif now.timestamp() - read.finished_at > RECORDED_CURRENT:
+        elif now.timestamp() - read.finished_at > MISSED * every:
             notes.append(
                 SourceNote(
                     dataset,
@@ -334,11 +344,31 @@ def _recorded(
         template,
         lambda: nfl_schedule_at(history, season=season, at=at),
     )
+    headlines = part(
+        NFL_HEADLINES,
+        ranked,
+        lambda: tuple(
+            recorded_headline(headline_id, record)
+            for headline_id, record in history.headlines_at(season=season, at=at)
+        ),
+        every=HEADLINES_EVERY,
+    )
+    nfl_moves = part(
+        NFL_MOVES,
+        filed,
+        lambda: tuple(
+            NflTransaction(date.fromisoformat(day), club_id, club, description)
+            for day, club_id, club, description in history.nfl_transactions_at(
+                season=season, since=transaction_days(now)[0].isoformat(), at=at
+            )
+        ),
+        every=NFL_TRANSACTIONS_EVERY,
+    )
     league_read = current(
         None if recorded is None else recorded.read, "the league", league_datasets
     )
     if recorded is None or league_read is None:
-        return _Recorded(nfl=nfl)
+        return _Recorded(nfl=nfl, headlines=headlines, nfl_moves=nfl_moves)
 
     league = recorded.league
     periods = _window_periods(league)
@@ -407,6 +437,21 @@ def _recorded(
         figures=figures,
         rosters=rosters,
         changes=changes,
+        headlines=headlines,
+        nfl_moves=nfl_moves,
+        inactives=part(
+            OFFICIAL_INACTIVES,
+            looked,
+            lambda: Inactives(
+                {
+                    club: versions[-1]
+                    for club, versions in history.inactive_lists(
+                        season=season, week=league.current_scoring_period, at=at
+                    ).items()
+                },
+                unreadable=looked is not None and looked.outcome == "failed",
+            ),
+        ),
     )
 
 
@@ -428,60 +473,6 @@ async def _answered[T](
         detail = str(refused)
     notes.append(SourceNote(dataset, detail))
     return None
-
-
-_FOOTBALL_REFUSALS = (SourceError, OSError, sqlite3.Error)
-
-
-async def _official_inactives(
-    notes: list[SourceNote],
-    deadline: float,
-    client: PageClient,
-    *,
-    season: int,
-    week: int,
-) -> Inactives | None:
-    """Every club's list for this week, or a note saying the source refused.
-
-    Scoped to the week before anything else sees it: an article for a wave that
-    has been played stays in the provider's index for days, and its lists stay
-    true about the games they were filed for and about no others.
-    """
-    reports = await _answered(
-        notes,
-        deadline,
-        OFFICIAL_INACTIVES,
-        read_current_inactives(client, observed_at=datetime.now(UTC)),
-        _FOOTBALL_REFUSALS,
-    )
-    if reports is None:
-        return None
-    return Inactives(
-        state=current_state(reports),
-        games=games_for(reports, season=season, week=week),
-    )
-
-
-async def _headlines(
-    notes: list[SourceNote], deadline: float, client: PageClient
-) -> tuple[Headline, ...] | None:
-    read = await _answered(
-        notes, deadline, NFL_HEADLINES, read_headlines(client), _FOOTBALL_REFUSALS
-    )
-    return None if read is None else read.items
-
-
-async def _nfl_moves(
-    notes: list[SourceNote], deadline: float, client: PageClient, *, run_at: datetime
-) -> tuple[NflTransaction, ...] | None:
-    read = await _answered(
-        notes,
-        deadline,
-        NFL_MOVES,
-        read_nfl_transactions(client, now=run_at),
-        _FOOTBALL_REFUSALS,
-    )
-    return None if read is None else read.items
 
 
 def _projected(player: Player, *, season: int, scoring_period: int) -> float | None:
@@ -535,7 +526,7 @@ def _starting(roster: Roster, starting: Mapping[int, int]) -> list[RosterEntry]:
     return [entry for entry in roster.entries if entry.lineup_slot_id in starting]
 
 
-def _games(
+def games_in(
     entries: Iterable[RosterEntry], nfl: NflSeasonSchedule, *, week: int
 ) -> list[NflGame]:
     return [
@@ -655,7 +646,7 @@ async def _your_win_chance(
         notes,
         deadline,
         GAMES_PLAYED,
-        read_games_played(site, _games(entries, nfl, week=week), now=now),
+        read_games_played(site, games_in(entries, nfl, week=week), now=now),
         (EspnTransportError, OSError),
     )
     if played is None:
@@ -718,7 +709,6 @@ def _season(
 
 async def assemble(
     installation: Installation,
-    football: PageClient | None = None,
     site: httpx.AsyncClient | None = None,
     recorded: SqliteHistory | None = None,
 ) -> Snapshot:
@@ -741,30 +731,15 @@ async def assemble(
         figures,
         rosters,
         changes,
+        headlines,
+        nfl_moves,
+        inactives,
     ) = _recorded(notes, recorded, installation, now=run_at)
     roster = next(
         (one for one in rosters or () if one.team_id == installation.team_id), None
     )
     tape = None if history is None else material(history, feed or (), now=run_at)
 
-    official = None
-    if football is not None and league is not None:
-        official = await _official_inactives(
-            notes,
-            deadline,
-            football,
-            season=installation.season,
-            week=league.current_scoring_period,
-        )
-
-    headlines = (
-        None if football is None else await _headlines(notes, deadline, football)
-    )
-    nfl_moves = (
-        None
-        if football is None
-        else await _nfl_moves(notes, deadline, football, run_at=run_at)
-    )
     surprises = None
     if (
         league is not None
@@ -841,7 +816,7 @@ async def assemble(
         figures=figures,
         schedule=schedule,
         pending=pending,
-        inactives=official,
+        inactives=inactives,
         tape=tape,
         headlines=headlines,
         nfl_moves=nfl_moves,

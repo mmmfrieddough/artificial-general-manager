@@ -1,7 +1,7 @@
 """The current fantasy reference: the league as one outer turn finds it.
 
 Assembled and rendered when a turn is being prepared, from the recorder's
-history and the few sources still read live.
+history and how far each game has gone, the one thing read live.
 """
 
 import asyncio
@@ -11,7 +11,6 @@ from contextlib import closing
 from datetime import UTC, datetime
 
 from espn_fantasy.games_feed import open_site_client
-from fantasy_data import open_shared_client
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -59,17 +58,10 @@ def _history() -> SqliteHistory | None:
 
 async def _assemble(installation: Installation) -> Snapshot:
     recorded = _history()
-    football = open_shared_client()
     site = open_site_client()
     try:
-        snapshot = await assemble(
-            installation,
-            football,
-            site,
-            recorded=recorded,
-        )
+        snapshot = await assemble(installation, site, recorded)
     finally:
-        await football.aclose()
         await site.aclose()
         if recorded is not None:
             recorded.close()

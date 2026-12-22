@@ -19,6 +19,8 @@ const names = {
   injury_report: "NFL injury report",
   injury_listings: "ESPN injury listings",
   inactives: "Game-day inactives",
+  headlines: "NFL headlines",
+  nfl_transactions: "NFL transactions",
   weather: "Weather",
 };
 const date = new Intl.DateTimeFormat(undefined, {

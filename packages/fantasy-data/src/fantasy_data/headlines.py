@@ -5,6 +5,7 @@ served rather than sorted by time or filtered for fantasy relevance.
 """
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -36,6 +37,8 @@ class TaggedAthlete:
 
 @dataclass(frozen=True, slots=True)
 class Headline:
+    headline_id: int
+    """ESPN's id for the story, which an edited headline keeps."""
     headline: str
     description: str | None
     published_at: datetime | None
@@ -54,6 +57,7 @@ class Headlines:
 def _readable(item: Any) -> bool:
     return (
         isinstance(item, dict)
+        and isinstance(item.get("id"), int)
         and isinstance(item.get("headline"), str)
         and bool(item["headline"].strip())
         and item.get("type") != "Media"
@@ -79,6 +83,7 @@ def _headline(item: dict[str, Any]) -> Headline:
                 athletes.append(TaggedAthlete(athlete_id=athlete_id, name=name))
     description, published = item.get("description"), item.get("published")
     return Headline(
+        headline_id=item["id"],
         headline=item["headline"],
         description=description if isinstance(description, str) else None,
         published_at=_timestamp(published) if isinstance(published, str) else None,
@@ -98,6 +103,31 @@ def parse_headlines(document: str) -> tuple[Headline, ...]:
             "read_headlines", "the provider's answer was not the headline feed"
         )
     return tuple(_headline(item) for item in items if _readable(item))[:TOP_HEADLINES]
+
+
+def headline_record(item: Headline) -> dict[str, Any]:
+    """The headline as JSON can hold it, without its id, which is the key to keep
+    it under."""
+    return {
+        "headline": item.headline,
+        "description": item.description,
+        "published_at": item.published_at and item.published_at.isoformat(),
+        "clubs": item.clubs,
+        "athletes": [[tagged.athlete_id, tagged.name] for tagged in item.athletes],
+    }
+
+
+def recorded_headline(headline_id: int, record: Mapping[str, Any]) -> Headline:
+    """The headline a `headline_record` was made from."""
+    published = record["published_at"]
+    return Headline(
+        headline_id=headline_id,
+        headline=record["headline"],
+        description=record["description"],
+        published_at=published and datetime.fromisoformat(published),
+        clubs=tuple(record["clubs"]),
+        athletes=tuple(TaggedAthlete(*tagged) for tagged in record["athletes"]),
+    )
 
 
 async def read_headlines(

@@ -17,7 +17,7 @@ from espn_fantasy import (
     TransactionItem,
     WinLoss,
 )
-from fantasy_data import Headline, InactiveState, NflTransaction, TaggedAthlete
+from fantasy_data import Headline, NflTransaction, TaggedAthlete
 from fantasy_engine import PeriodResult, Position, SeasonOdds, TeamOdds, WinChance
 from fantasy_reference import (
     CLOSING,
@@ -396,45 +396,55 @@ def _inactive_block(snapshot: Snapshot) -> str:
     return _section(render(snapshot), "OFFICIAL INACTIVES")
 
 
+def _with_lists(unreadable: bool = False, **lists: list[list[str]]) -> Snapshot:
+    return replace(
+        sample_league.snapshot(), inactives=Inactives(lists, unreadable=unreadable)
+    )
+
+
 def test_nothing_published_reads_as_unknown_rather_than_as_nobody_out() -> None:
     """The ordinary state until about ninety minutes before kickoff, and the one
     a reader could mistake for a clean slate."""
-    snapshot = replace(
-        sample_league.snapshot(),
-        inactives=Inactives(state=InactiveState.NOT_PUBLISHED, games=()),
-    )
-    block = _inactive_block(snapshot)
+    block = _inactive_block(_with_lists())
     assert "says nothing about whether any player will play" in block
     assert "ninety minutes" in block
 
 
-def test_a_list_that_did_not_read_says_so_rather_than_rendering_empty() -> None:
-    snapshot = replace(
-        sample_league.snapshot(),
-        inactives=Inactives(state=InactiveState.UNREADABLE, games=()),
+def test_a_list_that_did_not_read_leaves_what_was_read_and_says_so() -> None:
+    assert "rather than as available" in _inactive_block(_with_lists(unreadable=True))
+
+    text = render(_with_lists(unreadable=True, BUF=[["A Buffalo Receiver", "WR"]]))
+    assert "rather than as available" in _section(text, "OFFICIAL INACTIVES")
+    assert [row["Club"] for row in _rows(text, "OFFICIAL INACTIVES")] == ["BUF"]
+
+
+def test_a_game_begun_with_no_list_read_is_unknown_rather_than_ordinary() -> None:
+    kicked_off = sample_league.KICKOFF
+    turn = replace(_with_lists(BUF=[["A Buffalo Receiver", "WR"]]), run_at=kicked_off)
+
+    assert [
+        (row["Club"], row["Inactive"])
+        for row in _rows(render(turn), "OFFICIAL INACTIVES")
+    ] == [("BUF", "WR A Buffalo Receiver"), ("MIA", "unknown: no list was read")]
+    assert "ordinary state" not in _inactive_block(
+        replace(_with_lists(), run_at=kicked_off)
     )
-    assert "rather than as available" in _inactive_block(snapshot)
 
 
 def test_the_roster_and_who_it_plays_decide_which_clubs_appear() -> None:
-    """Nothing is registered and nothing is asked for. The opposing club is
-    here because a defence is chosen against the line it faces."""
-    snapshot = replace(
-        sample_league.snapshot(),
-        inactives=sample_league.inactives(
-            sample_league.game_of(
-                "BUF",
-                "MIA",
-                *sample_league.listed("BUF", ("WR", "A Buffalo Receiver")),
-                *sample_league.listed("MIA", ("DT", "A Miami Tackle")),
-            ),
-            sample_league.game_of(
-                "NYJ", "NE", *sample_league.listed("NYJ", ("QB", "Nobody's Player"))
-            ),
-        ),
+    """The opposing club is here because a defence is chosen against the line
+    it faces."""
+    snapshot = _with_lists(
+        MIA=[["A Miami Tackle", "DT"]],
+        BUF=[["A Buffalo Receiver", "WR"], ["A Buffalo Guard", "G"]],
+        NYJ=[["Nobody's Player", "QB"]],
     )
     assert _rows(render(snapshot), "OFFICIAL INACTIVES") == [
-        {"Game": "BUF at MIA", "Club": "BUF", "Inactive": "WR A Buffalo Receiver"},
+        {
+            "Game": "BUF at MIA",
+            "Club": "BUF",
+            "Inactive": "WR A Buffalo Receiver, G A Buffalo Guard",
+        },
         {"Game": "BUF at MIA", "Club": "MIA", "Inactive": "DT A Miami Tackle"},
     ]
 
@@ -446,17 +456,10 @@ def test_the_roster_and_who_it_plays_decide_which_clubs_appear() -> None:
 
 
 def test_a_club_with_no_list_is_absent_rather_than_shown_holding_nobody() -> None:
-    """The roster holds a Denver player, Denver is on bye, and an empty Denver
-    line would read as Denver having declared everybody fit."""
-    snapshot = replace(
-        sample_league.snapshot(),
-        inactives=sample_league.inactives(
-            sample_league.game_of(
-                "BUF", "MIA", *sample_league.listed("BUF", ("WR", "A Buffalo Receiver"))
-            )
-        ),
+    """An empty Miami line would read as Miami having declared everybody fit."""
+    rows = _rows(
+        render(_with_lists(BUF=[["A Buffalo Receiver", "WR"]])), "OFFICIAL INACTIVES"
     )
-    rows = _rows(render(snapshot), "OFFICIAL INACTIVES")
     assert [row["Club"] for row in rows] == ["BUF"]
 
 
@@ -468,6 +471,7 @@ def _headline(
     text: str, *, description: str | None = None, tagged: int = 0
 ) -> Headline:
     return Headline(
+        headline_id=1,
         headline=text,
         description=description,
         published_at=RUN_AT,
@@ -524,7 +528,7 @@ def test_no_headline_block_where_the_feed_was_never_read() -> None:
 
 
 def _filed(*moves: str) -> NflTransaction:
-    return NflTransaction(day=date(2026, 10, 13), club_id=15, club="MIA", moves=moves)
+    return NflTransaction(date(2026, 10, 13), 15, "MIA", " ".join(moves))
 
 
 def _moves_block(*entries: NflTransaction) -> str:
