@@ -4005,9 +4005,9 @@ def build_server(
                 description=(
                     "When the offer lapses if nobody has answered it, ISO with"
                     " zone; 48 hours after it is made where none is given. ESPN's"
-                    " own trade screen offers one to seven days, and ESPN takes any"
-                    " later time, cuts one past the trade deadline to the deadline,"
-                    " and ignores one already past for the 48 hours."
+                    " own trade screen offers one to seven days, but ESPN takes any"
+                    " later time and cuts one past the trade deadline to the"
+                    " deadline. One already past is refused."
                 ),
             ),
         ] = None,

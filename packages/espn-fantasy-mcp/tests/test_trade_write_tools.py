@@ -250,8 +250,6 @@ def test_the_offer_carries_the_expiry_it_is_given() -> None:
 
 @pytest.mark.usefixtures("configured")
 def test_an_expiry_already_past_sends_nothing() -> None:
-    # ESPN takes a past expiry and gives the offer its default 48 hours, so
-    # sending it would make an offer nobody asked for.
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
             raise AssertionError("a write left the process")
