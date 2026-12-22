@@ -68,6 +68,7 @@ from fantasy_state import (
     SEASON_RUNS,
     SEASON_SEED,
     TEMPLATE,
+    WAIVERS,
     Attempt,
     Installation,
     Participation,
@@ -258,6 +259,7 @@ def _recorded(
     rosters, the NFL's schedule, and every player's figures, as the recorder
     last kept them, with a note for each one it has not read lately."""
     league_datasets = (
+        WAIVERS,
         PLAYER_FIGURES,
         EVERY_ROSTER,
         "league settings",
@@ -303,6 +305,7 @@ def _recorded(
         fed = latest_read(history, source=ACTIVITY, **where)
         scored = latest_read(history, source=MATCHUPS, **where)
         rostered = latest_read(history, source=LEAGUE, part=ROSTERS, **where)
+        waived = latest_read(history, source=LEAGUE, part=WAIVERS, **where)
         figured = history.last_kept(source=TEMPLATE, season=season, at=at)
         template = history.last_kept(
             source=TEMPLATE, season=season, at=at, part=NFL_SCHEDULE
@@ -350,8 +353,13 @@ def _recorded(
 
     league = recorded.league
     periods = _window_periods(league)
+    waivers = part(
+        WAIVERS, waived, lambda: history.league_state(**where, kind="waiver")
+    )
     figures = part(
-        PLAYER_FIGURES, figured, lambda: players_at(history, league=league, **where)
+        PLAYER_FIGURES,
+        figured,
+        lambda: players_at(history, league=league, waivers=waivers or {}, **where),
     )
     rosters = None
     if figures is None:
@@ -499,13 +507,17 @@ def _period_result(
 
 def _surprises(
     figures: Mapping[int, Player], *, season: int, period: int
-) -> RecentSurprises:
+) -> RecentSurprises | None:
+    """The finished period's largest surprises, and nothing where no player has
+    both a projection and a result for it, as before its results are read."""
     results = [
         result
         for player in figures.values()
         if (result := _period_result(player, season=season, scoring_period=period))
         is not None
     ]
+    if not results:
+        return None
     chosen = largest_surprises(results)
     return RecentSurprises(
         scoring_period=period,
@@ -720,6 +732,17 @@ async def assemble(
     roster = next(
         (one for one in rosters or () if one.team_id == installation.team_id), None
     )
+    # Before the live reads, during which the recorder can keep a newer projection
+    # than the one shown.
+    changes: Mapping[int, datetime] = {}
+    if recorded is not None and league and nfl and roster:
+        changes = projections_moved(
+            recorded,
+            season=installation.season,
+            league=league,
+            players=[entry.player for entry in roster.entries],
+            since=turnover(nfl, league.current_scoring_period - 1),
+        )
     tape = None if history is None else material(history, feed or (), now=run_at)
 
     official = None
@@ -779,16 +802,6 @@ async def assemble(
             yours=roster,
             rosters=rosters,
             now=run_at,
-        )
-
-    changes: Mapping[int, datetime] = {}
-    if recorded is not None and league and nfl and roster:
-        changes = projections_moved(
-            recorded,
-            season=installation.season,
-            league=league,
-            players=[entry.player for entry in roster.entries],
-            since=turnover(nfl, league.current_scoring_period - 1),
         )
 
     season = None

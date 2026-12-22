@@ -69,6 +69,9 @@ net yards can differ from his."""
 ROSTERS = "rosters"
 """The part of the league's read that gives every roster."""
 
+WAIVERS = "waivers"
+"""The part of the league's read that gives the players on waivers."""
+
 NFL_SCHEDULE = "NFL schedule"
 """The part of the template's read that gives the NFL's season schedule."""
 

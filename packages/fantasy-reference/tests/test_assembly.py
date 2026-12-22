@@ -175,7 +175,12 @@ def test_only_a_player_both_projected_and_scored_in_the_period_is_ranked() -> No
         season=installation().season,
         period=finished,
     )
+    unread = _surprises(
+        {3: unscored, 4: unprojected}, season=installation().season, period=finished
+    )
 
+    assert unread is None
+    assert chosen is not None
     assert chosen.scoring_period == finished
     assert [(one.player.player_id, one.result.difference) for one in chosen.above] == [
         (1, 15.0)

@@ -4,6 +4,7 @@ attempt, with every figure in the league's own scoring."""
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
+from typing import Any
 
 from espn_fantasy import (
     FREE_AGENCY,
@@ -22,9 +23,6 @@ from fantasy_engine.scoring import ScoringRule as Rule
 
 from .engine_terms import league_points, scoring
 from .history import SqliteHistory
-
-_RESULT_WEEKS = DEFAULT_RECENT_RESULTS + 1
-"""Weeks back that hold a player's recent results, one of them his bye."""
 
 
 def _line(
@@ -66,15 +64,21 @@ def _latest(
 
 
 def players_at(
-    history: SqliteHistory, *, season: int, league_id: int, league: League, at: int
+    history: SqliteHistory,
+    *,
+    season: int,
+    league_id: int,
+    league: League,
+    waivers: Mapping[int, Mapping[str, Any]],
+    at: int,
 ) -> dict[int, Player]:
     """Every player as he stood at attempt `at`, without his ownership or draft
     ranks: with his projection for the current week and the one before, his
-    latest results, and, for one on a roster, each later week's projection."""
+    latest results, and, for one on a roster, each later week's projection.
+    `waivers` is the league's waiver pool, by player."""
     week = league.current_scoring_period
     where = {"season": season, "league_id": league_id, "at": at}
     rosters = history.league_state(**where, kind="roster")
-    waivers = history.league_state(**where, kind="waiver")
     holders = {
         entry["playerId"]: team_id
         for team_id, entries in rosters.items()
@@ -96,10 +100,7 @@ def players_at(
         at=at,
     )
     results = history.results_at(
-        season=season,
-        player_ids=details,
-        weeks=range(week - _RESULT_WEEKS, week + 1),
-        at=at,
+        season=season, player_ids=details, weeks=range(1, week + 1), at=at
     )
     rules = scoring(league.scoring_rules)
 

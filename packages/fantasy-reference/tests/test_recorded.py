@@ -207,6 +207,7 @@ def move(transaction_id: str, period: int) -> dict[str, Any]:
 
 ALL = (
     "NFL schedule",
+    "waivers",
     "player figures",
     "rosters",
     "league settings",
@@ -380,22 +381,40 @@ def test_what_is_pending_and_the_moves_the_window_reaches_are_what_was_kept(
     assert [record.transaction_id for record in kept_now.history] == ["new"]
 
 
-def test_a_league_read_with_a_part_that_failed_still_orients_the_turn(
+def test_a_part_of_the_league_s_read_that_keeps_failing_is_dated_by_its_own(
+    history: SqliteHistory,
+) -> None:
+    later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
+    failed = {"waivers": "transport", "rosters": "transport"}
+    scope = {"league_id": LEAGUE_ID, "scoring_period": 2, "failed": failed}
+    read(history, LEAGUE, scope, [], later, failed=True)
+    for again in BESIDE_THE_LEAGUE.values():
+        again(history, later)
+    notes: list[SourceNote] = []
+
+    kept_now = _recorded(notes, history, INSTALLATION, now=later)
+
+    assert kept_now.league is not None and kept_now.rosters is not None
+    assert [(note.dataset, note.state, note.retrieved_at) for note in notes] == [
+        (dataset, DatasetState.STORED, READ_AT) for dataset in ("waivers", "rosters")
+    ]
+
+
+def test_a_roster_kept_before_its_locks_were_is_not_shown_as_unlocked(
     tmp_path: Path,
 ) -> None:
     history = open_history_store(tmp_path / "history.sqlite3")
-    scope = {"league_id": LEAGUE_ID, "scoring_period": 2, "failed": {"waivers": "x"}}
-    read(history, LEAGUE, scope, LEAGUE_FACTS, failed=True)
+    unlocked = [fact for fact in LEAGUE_FACTS if fact.key[2] != "locks"]
+    read(history, LEAGUE, {"league_id": LEAGUE_ID, "scoring_period": 2}, unlocked)
     read_beside_the_league(history)
     notes: list[SourceNote] = []
 
     kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
 
-    assert (kept_now.league is None, kept_now.teams is None, notes) == (
-        False,
-        False,
-        [],
-    )
+    assert kept_now.figures is not None and kept_now.rosters is None
+    assert [(note.dataset, note.state) for note in notes] == [
+        ("rosters", DatasetState.UNAVAILABLE)
+    ]
 
 
 def test_a_league_the_recorder_has_not_read_lately_says_when_it_was_read(
@@ -679,15 +698,20 @@ def test_the_rosters_and_figures_are_what_the_recorder_kept(
     assert unclaimed.pool_status == "FREEAGENT"
 
 
-def test_recent_results_are_the_latest_four_a_week_sat_out_among_them(
+def test_recent_results_are_the_latest_four_however_long_ago_they_were(
     tmp_path: Path,
 ) -> None:
     history = open_history_store(tmp_path / "history.sqlite3")
     read(history, LEAGUE, {"league_id": LEAGUE_ID, "scoring_period": 9}, LEAGUE_FACTS)
     read_beside_the_league(history)
-    # Week 6 was his bye, and he sat out week 7.
+    # Week 6 was the passer's bye, and he sat out week 7. The rival has not
+    # played since week 2.
     played = {3: 5.0, 4: 6.0, 5: 7.0, 7: None, 8: 9.0, 9: 1.0}
-    facts = [result(PASSER, week, points) for week, points in played.items()]
+    facts = [
+        *(result(PASSER, week, points) for week, points in played.items()),
+        result(RIVAL, 1, 4.0),
+        result(RIVAL, 2, 8.0),
+    ]
     read(history, TEMPLATE, {"first_week": 9}, facts)
 
     figures = _recorded([], history, INSTALLATION, now=READ_AT).figures
@@ -700,6 +724,23 @@ def test_recent_results_are_the_latest_four_a_week_sat_out_among_them(
         (5, 7.0),
         (4, 6.0),
     ]
+    idle = figures[RIVAL].recent_results(season=SEASON, scoring_period=9)
+    assert [line.points for line in idle] == [8.0, 4.0]
+
+
+def test_a_corrected_result_replaces_the_one_kept_before_it(
+    history: SqliteHistory,
+) -> None:
+    corrected = [result(PASSER, 1, 21.0)]
+    read(
+        history, TEMPLATE, {"first_week": 2}, corrected, READ_AT + timedelta(minutes=5)
+    )
+
+    figures = _recorded([], history, INSTALLATION, now=READ_AT).figures
+
+    assert figures is not None
+    line = figures[PASSER].weekly_result(season=SEASON, scoring_period=1)
+    assert line is not None and line.points == 21.0
 
 
 def test_a_projection_is_dated_by_the_read_that_replaced_a_different_one(
