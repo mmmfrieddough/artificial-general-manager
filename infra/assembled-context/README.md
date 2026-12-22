@@ -56,6 +56,13 @@ a file's own headings are indistinguishable from the one delimiting it.
   disk rather than only against that accounting, and a file rewritten between
   the turn and the comparison reads as a mismatch, which is why the deploy runs
   the two together.
+- **Every memory file the agent keeps reached the prompt.** `USER.md` and
+  `MEMORY.md` are seeded once and then left to the agent, so they are not
+  among the files the deployment installs and the first assertion never looks
+  for them. A runtime that withholds one, as the
+  release's memory plugin does with a file it distrusts, drops it from its
+  report rather than reporting it missing, and the turn runs without the
+  owner's directives or the agent's observations.
 - **Every file the deployment installs is in the assembled workspace.** The
   runtime names only what it injects, so the mechanics modules the agent opens
   on demand are outside every other reading here: a module that did not arrive
