@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum, auto
 from typing import Literal
 
@@ -552,11 +553,14 @@ async def propose_trade(
     scoring_period: int,
     member_id: str,
     items: Sequence[TradeItem],
+    expires_at: datetime | None = None,
 ) -> str | None:
     """Offer exactly these players to the other team, and return the offer's id.
 
-    The offer stands until the counterparty answers it or ESPN expires it,
-    which it has been observed to do 48 hours after it is made.
+    The offer stands until the counterparty answers it or ESPN expires it: at
+    `expires_at` where it is given, and otherwise 48 hours after it is made.
+    ESPN cuts an expiry past the trade deadline to the deadline, and ignores
+    one already past for the 48 hours.
     """
     return _filed(
         TRADE_PROPOSE,
@@ -573,6 +577,11 @@ async def propose_trade(
                 "executionType": "EXECUTE",
                 "scoringPeriodId": scoring_period,
                 "items": [_trade_item(item) for item in items],
+                **(
+                    {}
+                    if expires_at is None
+                    else {"expirationDate": round(expires_at.timestamp() * 1000)}
+                ),
             },
             invalidates=TRADE_INVALIDATES,
         ),

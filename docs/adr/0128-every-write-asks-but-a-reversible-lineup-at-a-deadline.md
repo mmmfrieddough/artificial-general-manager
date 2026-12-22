@@ -1,6 +1,6 @@
 # ADR 0128: Every write asks the owner, except a reversible lineup change at a deadline
 
-**Status:** Accepted; supersedes ADR 0051 and ADR 0108; amends ADR 0101  
+**Status:** Accepted; supersedes ADR 0051 and ADR 0108; amends ADR 0101; amended by ADR 0145  
 **Date:** December 11, 2026
 
 ## Context

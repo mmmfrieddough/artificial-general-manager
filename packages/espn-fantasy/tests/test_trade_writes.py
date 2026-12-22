@@ -2,6 +2,8 @@
 
 import json
 from collections.abc import Sequence
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -25,6 +27,7 @@ SEASON = 2026
 LEAGUE_ID = 9998887
 TEAM_ID = 4
 OTHER_TEAM_ID = 1
+EASTERN = ZoneInfo("America/New_York")
 MEMBER_ID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
 OFFER_ID = "7ae92f06-0000-4000-8000-000000000000"
 
@@ -452,3 +455,37 @@ async def test_an_acceptance_carries_the_accepting_side_s_drop() -> None:
             "toLineupSlotId": -1,
         }
     ]
+
+
+async def test_an_expiry_goes_as_epoch_milliseconds() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"id": OFFER_ID, "status": "PENDING"})
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        await propose_trade(
+            http,
+            season=SEASON,
+            league_id=LEAGUE_ID,
+            team_id=TEAM_ID,
+            counterparty_team_id=OTHER_TEAM_ID,
+            scoring_period=5,
+            member_id=MEMBER_ID,
+            items=[
+                TradeItem(
+                    player_id=16800,
+                    from_team_id=TEAM_ID,
+                    to_team_id=OTHER_TEAM_ID,
+                    from_lineup_slot_id=RUNNING_BACK,
+                )
+            ],
+            expires_at=datetime(2026, 12, 19, 13, 50, 0, 255000, tzinfo=EASTERN),
+        )
+    finally:
+        await http.aclose()
+
+    (request,) = seen
+    assert json.loads(request.content)["expirationDate"] == 1797706200255

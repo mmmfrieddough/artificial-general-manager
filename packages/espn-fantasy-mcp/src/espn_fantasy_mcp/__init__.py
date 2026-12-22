@@ -3999,6 +3999,18 @@ def build_server(
                 ),
             ),
         ] = (),
+        expires_at: Annotated[
+            AwareDatetime | None,
+            Field(
+                description=(
+                    "When the offer lapses if nobody has answered it, ISO with"
+                    " zone; 48 hours after it is made where none is given. ESPN's"
+                    " own trade screen offers one to seven days, but ESPN takes any"
+                    " later time and cuts one past the trade deadline to the"
+                    " deadline. One already past is refused."
+                ),
+            ),
+        ] = None,
     ) -> TradeResult:
         """Offer a trade to another team.
 
@@ -4010,10 +4022,10 @@ def build_server(
         player, a passed deadline, a position limit, and a package this league
         does not permit are all ESPN's to refuse.
 
-        The offer stands until the other team answers it or ESPN expires it, 48
-        hours after it is made or at the trade deadline if that comes first; a
-        deadline moved later does not extend it. Once filed it is in
-        `espn_get_pending_transactions`, with `expires_at`.
+        The offer stands until the other team answers it or ESPN expires it, at
+        `expires_at` or the trade deadline, whichever comes first; a deadline
+        moved later does not extend it. Once filed it is in
+        `espn_get_pending_transactions`, with the `expires_at` ESPN stamped.
 
         `offer` is what the trade moves and `drops` who it lets go, each player
         named beside his `player_id`. A dry run reports both having sent
@@ -4036,6 +4048,7 @@ def build_server(
                     sends=you_send,
                     receives=you_receive,
                     drops=you_drop,
+                    expires_at=expires_at,
                     mode=configured_write_mode(),
                 )
             ),
