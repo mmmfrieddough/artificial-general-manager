@@ -172,7 +172,6 @@ def test_a_team_rebuilt_from_the_history_has_its_owners_names_and_espn_s_outlook
     None
 ):
     record = team_body(4, seed=1)
-    del record["owners"]
     record["currentSimulationResults"] = {
         "modeRecord": {"wins": 10, "losses": 4, "ties": 0},
         "playoffClinchType": "PLAYOFFS",
@@ -182,7 +181,7 @@ def test_a_team_rebuilt_from_the_history_has_its_owners_names_and_espn_s_outlook
     (team,) = recorded_teams({4: record}, {4: ("John Smith",)})
 
     assert team.owners == ("John Smith",)
-    assert team.owner_ids == ()
+    assert team.owner_ids == (SWID,)
     assert team.playoff_outlook == PlayoffSimulation(
         clinch="PLAYOFFS",
         playoff_chance=1.0,

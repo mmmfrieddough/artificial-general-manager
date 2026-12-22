@@ -1083,18 +1083,14 @@ def _claim_event(
     return team, f"claim {activity.outcome}: {asked}{bid}{reason}"
 
 
-def _settings_event(
-    topic: ActivityTopic, teams: Sequence[Team] | None
-) -> tuple[str, str]:
+def _settings_event(topic: ActivityTopic, teams: Sequence[Team] | None) -> str:
     changes = "; ".join(
         describe_setting(
             message, team=lambda team_id: _team_name(teams, team_id), quote=_text
         )
         for message in topic.messages
     )
-    # The teams come from the history, which keeps no member's login id to
-    # match the author against.
-    return "not known", f"settings changed: {changes}"
+    return f"settings changed: {changes}"
 
 
 def _event_row(
@@ -1104,8 +1100,9 @@ def _event_row(
     bids: bool,
 ) -> dict[str, str | None]:
     happened = event.happened
+    team: str | None
     if isinstance(happened, ActivityTopic):
-        team, said = _settings_event(happened, teams)
+        team, said = None, _settings_event(happened, teams)
     elif happened.kind == "trade":
         team, said = _trade_event(happened, figures, teams)
     elif happened.kind == "waiver_claim":
@@ -1131,7 +1128,8 @@ def _tape_block(
         " skipped claims, trades seen without their players, and any injury,"
         " depth or game-status news. Claims awaiting their run are under"
         " OUTSTANDING TRANSACTIONS, and `espn_get_league_activity` has the rest"
-        " and older events. Team is who acted; for a trade, who offered it."
+        " and older events. Team is who acted; for a trade, who offered it. A settings change has"
+        " none: the league manager makes it, or a member where it is about a team."
     )
     lines = [f"MATERIAL EVENTS, since {tape.since:%m-%d}", scope]
     over = tape.omitted.get(Omission.OVER_CAP, 0)

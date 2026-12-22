@@ -30,6 +30,7 @@ from .engine_terms import (
 )
 from .event_cursors import Cursor, SqliteEventCursors, open_event_cursors
 from .history import (
+    ACTIVITY,
     CURRENT,
     DRAFT_DAY,
     INACTIVES,
@@ -114,6 +115,8 @@ from .reading import (
 )
 from .recorded_league import (
     RecordedLeague,
+    activity_at,
+    latest_read,
     league_at,
     pending_at,
     teams_at,
@@ -141,6 +144,7 @@ from .season_model import (
 from .store import UnknownSchema
 
 __all__ = [
+    "ACTIVITY",
     "CACHE_LIFETIME",
     "CREDENTIALS_PATH_VARIABLE",
     "CURRENT",
@@ -220,6 +224,7 @@ __all__ = [
     "WeeklyChange",
     "WeeklyInjuryReport",
     "WeeklyLine",
+    "activity_at",
     "bind_league",
     "bound_league",
     "connect",
@@ -233,6 +238,7 @@ __all__ = [
     "install_profile",
     "is_bound",
     "keep",
+    "latest_read",
     "league_at",
     "league_facts",
     "league_points",

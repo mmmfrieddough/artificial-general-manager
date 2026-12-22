@@ -4,6 +4,7 @@ attempt."""
 from dataclasses import dataclass
 
 from espn_fantasy import (
+    ActivityTopic,
     League,
     Team,
     Transaction,
@@ -11,6 +12,7 @@ from espn_fantasy import (
     recorded_teams,
     recorded_transactions,
 )
+from espn_fantasy.activity import recorded_activity
 
 from .history import LEAGUE, Attempt, SqliteHistory
 
@@ -22,13 +24,24 @@ class RecordedLeague:
     """The league read in force at the attempt asked about."""
 
 
+def latest_read(
+    history: SqliteHistory, *, source: str, league_id: int, at: int
+) -> Attempt | None:
+    """The read of this league by `source` in force at attempt `at`, and
+    nothing where there was none by then."""
+    read = history.last_kept(source=source, at=at)
+    if read is None or (read.scope or {}).get("league_id") != league_id:
+        return None
+    return read
+
+
 def league_at(
     history: SqliteHistory, *, season: int, league_id: int, at: int
 ) -> RecordedLeague | None:
     """The league's settings and status as they stood at attempt `at`, and
     nothing where the recorder had not read this league that season by then."""
-    read = history.last_kept(source=LEAGUE, at=at)
-    if read is None or (read.scope or {}).get("league_id") != league_id:
+    read = latest_read(history, source=LEAGUE, league_id=league_id, at=at)
+    if read is None:
         return None
     where = {"season": season, "league_id": league_id}
     settings = history.league_state(**where, kind="settings", at=at).get(0)
@@ -81,4 +94,16 @@ def transactions_at(
     """Every transaction of the season kept by attempt `at`, oldest first."""
     return _kept_transactions(
         history, season=season, league_id=league_id, kind="transaction", at=at
+    )
+
+
+def activity_at(
+    history: SqliteHistory, *, season: int, league_id: int, at: int
+) -> tuple[ActivityTopic, ...]:
+    """Every topic of the season's activity feed kept by attempt `at`, in no
+    order."""
+    return recorded_activity(
+        history.league_state(
+            season=season, league_id=league_id, kind="activity", at=at
+        ).values()
     )

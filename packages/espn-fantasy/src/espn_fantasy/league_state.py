@@ -1,6 +1,6 @@
 """The bound league's state, read with the installation's login: each part as
-ESPN gives it, without login ids, and without the player records a roster and
-the player pool carry, which the league template gives for every league."""
+ESPN gives it, without the player records a roster and the player pool carry,
+which the league template gives for every league."""
 
 import json
 from collections.abc import Collection, Mapping
@@ -8,9 +8,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from .players import _NO_RANKINGS
-from .reads import _league_url, _parsed
+from .reads import _activity_page, _league_url, _parsed
 from .teams import owner_names
-from .transactions import LEAGUE_PROCESSOR_MEMBER, TRADE_PROCESSOR_MEMBER
 from .transport import EspnHttpClient
 
 LEAGUE_STATE = "league_state"
@@ -18,16 +17,19 @@ MOVES = "moves"
 ROSTER_ENTRIES = "roster_entries"
 WAIVER_POOL = "waiver_pool"
 MATCHUP_SCORES = "matchup_scores"
+LEAGUE_FEED = "league_feed"
 
 POOL_LIMIT = 2000
 """Players asked for from the pool at once, above every player ESPN lists. The
 run that opens each week puts every unrostered one on waivers."""
 
-_PRIVATE = frozenset(
-    {"owners", "primaryOwner", "draftStrategy", "watchList", "logo", "logoType"}
-)
-"""Of a team's fields, its owners' login ids, the owner's own draft plans and
-watch list, which ESPN shows only the reading team, and its logo."""
+FEED_LIMIT = 5000
+"""Topics asked for from the activity feed at once, newest first, above what a
+league files in a season."""
+
+_PRIVATE = frozenset({"draftStrategy", "watchList", "logo", "logoType"})
+"""Of a team's fields, the owner's own draft plans and watch list, which ESPN
+shows only the reading team, and its logo."""
 
 _UNMOVED = frozenset({"playerPoolEntry", "injuryStatus", "pendingTransactionIds"})
 """Of a roster entry's fields, the player's record and two that change without
@@ -67,25 +69,13 @@ class LeagueState:
     claims and offers."""
 
 
-_JOBS = frozenset({TRADE_PROCESSOR_MEMBER, LEAGUE_PROCESSOR_MEMBER})
-"""What ESPN's own jobs write where the filing member's login id goes, which is
-how an offer that lapsed is told from one its proposer withdrew."""
-
-
 def _without(record: Mapping[str, Any], keys: Collection[str]) -> dict[str, Any]:
     return {key: value for key, value in record.items() if key not in keys}
 
 
-def _unsigned(record: Mapping[str, Any]) -> dict[str, Any]:
-    """A transaction without the login id of the member who filed it."""
-    if record.get("memberId") in _JOBS:
-        return dict(record)
-    return _without(record, {"memberId"})
-
-
 def _moves(payloads: Any) -> dict[str, dict[str, Any]]:
     """ESPN leaves the `transactions` key out where there are none."""
-    return {payload["id"]: _unsigned(payload) for payload in payloads or ()}
+    return {payload["id"]: payload for payload in payloads or ()}
 
 
 def parse_league_state(payload: Any) -> LeagueState:
@@ -104,8 +94,7 @@ def parse_league_state(payload: Any) -> LeagueState:
         managers=owner_names(payload),
         moves=_moves(payload.get("transactions")),
         pending={
-            record["id"]: _unsigned(record)
-            for record in payload.get("pendingTransactions") or ()
+            record["id"]: record for record in payload.get("pendingTransactions") or ()
         },
     )
 
@@ -140,6 +129,10 @@ def parse_matchup_scores(payload: Any) -> dict[int, dict[str, Any]]:
         }
         for matchup in payload["schedule"]
     }
+
+
+def parse_feed(payload: Any) -> dict[str, dict[str, Any]]:
+    return {topic["id"]: topic for topic in payload["topics"]}
 
 
 async def read_league_state(
@@ -233,3 +226,21 @@ async def read_matchup_scores(
         params={"view": "mMatchupScore"},
     )
     return _parsed(MATCHUP_SCORES, answer.payload, parse_matchup_scores)
+
+
+async def read_feed(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> dict[str, dict[str, Any]]:
+    """The season's whole activity feed, by topic id: every add, drop, and
+    trade event, and every change to the league's settings."""
+    # Not cached under `ACTIVITY`, which some writes invalidate: without the last
+    # answer's ETag the whole season would be downloaded again.
+    answer = await _activity_page(
+        http,
+        season=season,
+        league_id=league_id,
+        limit=FEED_LIMIT,
+        max_age=0.0,
+        operation=LEAGUE_FEED,
+    )
+    return _parsed(LEAGUE_FEED, answer.payload, parse_feed)

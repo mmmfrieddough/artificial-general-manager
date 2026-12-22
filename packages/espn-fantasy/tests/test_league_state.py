@@ -74,22 +74,24 @@ def league(**changes: Any) -> dict[str, Any]:
     }
 
 
-def test_the_state_names_each_team_s_owners_and_keeps_no_login_id() -> None:
+def test_the_state_keeps_who_owns_each_team_and_who_filed_each_move() -> None:
     state = parse_league_state(league())
 
     assert state.scoring_period == 14
-    assert state.teams == {1: {"id": 1, "name": "John's Supreme Team", "waiverRank": 3}}
+    assert state.teams == {
+        1: {
+            "id": 1,
+            "name": "John's Supreme Team",
+            "waiverRank": 3,
+            "owners": [SWID],
+            "primaryOwner": SWID,
+        }
+    }
     assert state.managers == {1: ("John Smith",)}
-    assert state.moves == {"a1": dict(MOVE)}
-    assert state.pending == {"p1": {"id": "p1", "type": "TRADE_PROPOSAL", "teamId": 2}}
-
-
-def test_a_move_espn_s_own_job_filed_keeps_the_job_s_name() -> None:
-    lapse = {**MOVE, "id": "a2", "memberId": "TradeTaskProcessor"}
-
-    state = parse_league_state(league(transactions=[{**MOVE, "memberId": SWID}, lapse]))
-
-    assert state.moves == {"a1": dict(MOVE), "a2": lapse}
+    assert state.moves == {"a1": {**MOVE, "memberId": SWID}}
+    assert state.pending == {
+        "p1": {"id": "p1", "type": "TRADE_PROPOSAL", "teamId": 2, "memberId": SWID}
+    }
 
 
 def test_a_period_with_no_moves_answers_without_them() -> None:

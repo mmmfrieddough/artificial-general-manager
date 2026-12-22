@@ -27,7 +27,7 @@ from espn_fantasy import (
     read_template_projections,
 )
 from espn_fantasy.game_summaries import read_scoreboard
-from espn_fantasy.league_state import read_matchup_scores
+from espn_fantasy.league_state import read_feed, read_matchup_scores
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
@@ -55,6 +55,7 @@ from fantasy_data import (
     read_weekly_filings,
 )
 from fantasy_state import (
+    ACTIVITY,
     CURRENT,
     DRAFT_DAY,
     INACTIVES,
@@ -452,6 +453,19 @@ async def _read_matchups(clients: Clients) -> Reading:
     )
 
 
+async def _read_activity(clients: Clients) -> Reading:
+    """The bound league's activity feed."""
+    installation = read_installation()
+    season, league_id = installation.season, installation.league_id
+    topics = await read_feed(clients.league, season=season, league_id=league_id)
+    return Reading(
+        season=season,
+        scope={"league_id": league_id},
+        entries=len(topics),
+        facts=league_facts(season, league_id, "activity", topics),
+    )
+
+
 REPORT_AHEAD = 7 * 86400
 """Seconds before a kickoff its week's injury report is read from: past any
 club's first filing for the game."""
@@ -835,6 +849,9 @@ three hours."""
 SOURCES: Mapping[str, Source] = {
     TEMPLATE: Source(_read_template, every=POLL_INTERVAL),
     SIMULATION: Source(_read_simulation, every=SIMULATION_EVERY),
+    # Ahead of the league, whose trade records name no players where two other
+    # teams trade: the feed that names them is then already kept.
+    ACTIVITY: Source(_read_activity, every=POLL_INTERVAL),
     LEAGUE: Source(_read_league, every=POLL_INTERVAL),
     MATCHUPS: Source(_read_matchups, every=POLL_INTERVAL),
     INJURY_REPORT: Source(_read_injury_report, every=POLL_INTERVAL),

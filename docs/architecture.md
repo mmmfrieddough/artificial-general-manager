@@ -755,9 +755,10 @@ Responsibilities:
 - every five minutes, for the bound league, with the installation's login, read
   its settings, status, teams with ESPN's playoff outlook for each,
   transactions, and what is pending for the owner's team, every roster, the
-  players on its waivers, and every matchup of its season with its score and
-  result, keeping each team's managers' names and no login id (ADR 0127,
-  ADR 0139);
+  players on its waivers, every matchup of its season with its score and
+  result, and its activity feed, keeping each team's managers' names and
+  login ids, and the login id of whoever filed each move or feed entry
+  (ADR 0127, ADR 0139, ADR 0149, ADR 0150);
 - every five minutes, with no login, read NFL.com's weekly injury report for
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
@@ -973,11 +974,11 @@ outer-turn preparation
   -> insertion at the end of the system prompt, ahead of the history
 ```
 
-The league's settings, status, standings, pending items, and transactions are
-read from the recorder's history rather than refreshed during preparation, and
-are shown with when they were read once the recorder has not read them within
-two polls (ADR 0139). A write the agent makes is read back into the history as
-it lands (ADR 0142).
+The league's settings, status, standings, pending items, transactions, and
+activity feed are read from the recorder's history rather than refreshed during
+preparation, and are shown with when they were read once the recorder has not
+read them within two polls (ADR 0139, ADR 0149). A write the agent makes is
+read back into the history as it lands (ADR 0142).
 
 The reference is rendered on demand during preparation for each outer agent
 turn; no process continuously rewrites a reference file initially. Local
@@ -1325,10 +1326,10 @@ question about a week that has passed are not. The logical model includes:
   each value a source gave where it changed: a player's projected stat lines,
   his details and his ownership, each team's results from ESPN's season
   simulation, the bound league's settings, teams, rosters, waivers,
-  transactions, pending items, matchups, and results, each club's filing on
-  NFL.com's weekly injury report and its game-day inactive list, each player
-  on ESPN's injury listings, the NFL's season schedule, each open-air game's
-  weather forecast, and each play of every game (§3.17).
+  transactions, pending items, activity feed, matchups, and results, each
+  club's filing on NFL.com's weekly injury report and its game-day inactive
+  list, each player on ESPN's injury listings, the NFL's season schedule, each
+  open-air game's weather forecast, and each play of every game (§3.17).
   It is a file of its own, written by the recorder and by ESPN Fantasy MCP
   as a write lands (ADR 0142), and read by ESPN Fantasy MCP, the reference
   renderer, Fantasy Events, and the health collector. It belongs with the durable half and is
@@ -1750,7 +1751,10 @@ they add egress and untrusted-input boundaries but no deployment secret.
   mutable credential bundle because each calls the shared library in its own
   process. Fantasy Events needs none: it reads only the recorder's history. Reference preparation also requires narrowly
   scoped access when it performs an ESPN refresh. Fantasy Data, Fantasy Tools,
-  and unrelated services cannot read ESPN credentials.
+  and unrelated services cannot read ESPN credentials. The recorder's history,
+  which several of them read, holds each member's login id, the owner's `SWID`
+  among them, and never `espn_s2`, without which an id signs nobody in
+  (ADR 0150).
 - Fantasy Data MCP and reference preparation receive only the provider
   credentials required by their released non-ESPN-Fantasy sources.
   ESPN Fantasy MCP and Fantasy Tools cannot read those keys without a concrete

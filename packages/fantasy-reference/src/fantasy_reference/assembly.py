@@ -16,7 +16,7 @@ from typing import NamedTuple
 import httpx
 from espn_fantasy import (
     WEEK_PROJECTIONS_MAX_AGE,
-    ActivityStore,
+    ActivityTopic,
     League,
     LeagueSchedule,
     MatchupSide,
@@ -30,7 +30,6 @@ from espn_fantasy import (
     Team,
     TeamWeekKind,
     Transaction,
-    read_activity_since,
     read_league_schedule,
     read_nfl_season_schedule,
     read_players,
@@ -39,7 +38,6 @@ from espn_fantasy import (
     read_season_projections,
 )
 from espn_fantasy.games_feed import read_games_played
-from espn_fantasy.transactions import TRADE_ACCEPTED
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
@@ -70,18 +68,22 @@ from fantasy_engine import (
     win_chance,
 )
 from fantasy_state import (
+    ACTIVITY,
     CACHE_LIFETIME,
     POLL_INTERVAL,
     POSITIONS,
     SEASON_RUNS,
     SEASON_SEED,
+    Attempt,
     Installation,
     Participation,
     SeasonReads,
     SqliteHistory,
     SqliteProjectionObservations,
+    activity_at,
     espn_availability,
     espn_participation,
+    latest_read,
     league_at,
     model_version,
     pending_at,
@@ -93,7 +95,7 @@ from fantasy_state import (
     unsupported,
 )
 
-from .tape import WINDOW, Tape, material, window_start
+from .tape import WINDOW, Tape, material
 
 PLAYER_FIGURES = "player figures"
 OFFICIAL_INACTIVES = "official inactives"
@@ -108,6 +110,8 @@ SEASON_STRUCTURE = 21600.0
 """Seconds a season-long structure is oriented from before it is asked for
 again. The NFL schedule is published once and amended by a postponement, which
 is rare enough that meeting one hours late costs a lineup nothing."""
+
+ACTIVITY_FEED = "league activity feed"
 
 RECORDED_CURRENT = 2 * POLL_INTERVAL
 """Seconds within which the recorder's latest read of the league is current. It
@@ -290,6 +294,7 @@ class _Recorded(NamedTuple):
     teams: tuple[Team, ...] | None = None
     pending: tuple[Transaction, ...] | None = None
     history: tuple[Transaction, ...] | None = None
+    feed: tuple[ActivityTopic, ...] | None = None
 
 
 def _window_periods(league: League) -> range:
@@ -306,19 +311,34 @@ def _recorded(
     *,
     now: datetime,
 ) -> _Recorded:
-    """The league, its standings, and its transactions as the recorder last
-    kept them, with a note for each one it has not read lately."""
+    """The league, its standings, its transactions, and its activity feed as
+    the recorder last kept them, with a note for each one it has not read
+    lately."""
     datasets = (
         "league settings",
         "standings",
         "outstanding transactions",
         "transaction history",
+        ACTIVITY_FEED,
     )
 
     def unshown(unread: Sequence[str], detail: str) -> None:
         notes.extend(
             SourceNote(dataset, DatasetState.UNAVAILABLE, detail) for dataset in unread
         )
+
+    def current(
+        read: Attempt | None, source: str, given: Sequence[str]
+    ) -> Attempt | None:
+        """The read where it is recent enough to show, and otherwise nothing,
+        with a note on each dataset it would have given."""
+        if read is None:
+            unshown(given, f"the recorder has not read {source} yet")
+        elif now.timestamp() - read.finished_at > RECORDED_LIMIT:
+            unshown(given, f"the recorder has not read {source} in over a day")
+        else:
+            return read
+        return None
 
     if history is None:
         unshown(datasets, "the recorder's history could not be opened")
@@ -328,26 +348,30 @@ def _recorded(
         latest = history.latest_attempt()
         at = 0 if latest is None else latest.attempt_id
         recorded = league_at(history, **where, at=at)
+        fed = latest_read(
+            history, source=ACTIVITY, league_id=installation.league_id, at=at
+        )
     except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
         unshown(datasets, f"what the recorder kept could not be read: {failure!r}")
         return _Recorded()
-    if recorded is None:
-        unshown(datasets, "the recorder has not read the league yet")
+    league_read = current(
+        None if recorded is None else recorded.read, "the league", datasets
+    )
+    if recorded is None or league_read is None:
         return _Recorded()
-    read = recorded.read
-    if now.timestamp() - read.finished_at > RECORDED_LIMIT:
-        unshown(datasets, "the recorder has not read the league in over a day")
-        return _Recorded()
+    feed_read = current(fed, "it", [ACTIVITY_FEED])
 
-    shown = ["league settings"]
+    shown = {"league settings": league_read}
 
-    def part[T](dataset: str, rebuild: Callable[[], T]) -> T | None:
+    def part[T](
+        dataset: str, rebuild: Callable[[], T], read: Attempt = league_read
+    ) -> T | None:
         try:
             rebuilt = rebuild()
         except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
             unshown([dataset], f"what the recorder kept could not be read: {failure!r}")
             return None
-        shown.append(dataset)
+        shown[dataset] = read
         return rebuilt
 
     periods = _window_periods(recorded.league)
@@ -365,17 +389,22 @@ def _recorded(
                 if record.scoring_period in periods
             ),
         ),
+        feed=None
+        if feed_read is None
+        else part(
+            ACTIVITY_FEED, lambda: activity_at(history, **where, at=at), feed_read
+        ),
     )
-    if now.timestamp() - read.finished_at > RECORDED_CURRENT:
-        notes.extend(
-            SourceNote(
-                dataset,
-                DatasetState.STORED,
-                "the recorder has not read it since",
-                retrieved_at=datetime.fromtimestamp(read.finished_at, UTC),
-            )
-            for dataset in shown
+    notes.extend(
+        SourceNote(
+            dataset,
+            DatasetState.STORED,
+            "the recorder has not read it since",
+            retrieved_at=datetime.fromtimestamp(kept.finished_at, UTC),
         )
+        for dataset, kept in shown.items()
+        if now.timestamp() - kept.finished_at > RECORDED_CURRENT
+    )
     return parts
 
 
@@ -451,17 +480,6 @@ async def _nfl_moves(
         _FOOTBALL_REFUSALS,
     )
     return None if read is None else read.items
-
-
-def _feed_since(history: Sequence[Transaction], run_at: datetime) -> datetime:
-    """The window, or as far back as an acceptance the history gives without its
-    players, whose feed message is what names them."""
-    unnamed = (
-        record.proposed_at
-        for record in history
-        if record.stage == TRADE_ACCEPTED and not record.items
-    )
-    return min(unnamed, default=window_start(run_at))
 
 
 def _named_players(
@@ -781,7 +799,6 @@ async def assemble(
     projections: SqliteProjectionObservations | None = None,
     football: PageClient | None = None,
     site: httpx.AsyncClient | None = None,
-    activity: ActivityStore | None = None,
     recorded: SqliteHistory | None = None,
 ) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
@@ -792,7 +809,7 @@ async def assemble(
     notes: list[SourceNote] = []
     where = {"season": installation.season, "league_id": installation.league_id}
 
-    league, teams, pending, history = _recorded(
+    league, teams, pending, history, feed = _recorded(
         notes, recorded, installation, now=run_at
     )
     nfl = await _dataset(
@@ -822,19 +839,6 @@ async def assemble(
         deadline,
         "fantasy schedule",
         lambda age: read_league_schedule(http, **where, max_age=age),
-        LIVE,
-    )
-    feed = await _dataset(
-        notes,
-        deadline,
-        "league activity feed",
-        lambda age: read_activity_since(
-            http,
-            **where,
-            since=_feed_since(history or (), run_at),
-            max_age=age,
-            store=activity,
-        ),
         LIVE,
     )
     tape = None if history is None else material(history, feed or (), now=run_at)

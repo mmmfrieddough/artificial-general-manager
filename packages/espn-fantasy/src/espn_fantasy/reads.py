@@ -786,7 +786,7 @@ async def read_rosters(
     )
 
 
-async def read_recent_activity(
+async def _activity_page(
     http: EspnHttpClient,
     *,
     season: int,
@@ -794,7 +794,8 @@ async def read_recent_activity(
     limit: int = DEFAULT_ACTIVITY_LIMIT,
     offset: int = 0,
     max_age: float = DEFAULT_MAX_AGE,
-) -> tuple[ActivityTopic, ...]:
+    operation: str = ACTIVITY,
+) -> Answer:
     """What the league has done lately, newest first.
 
     Every member sees the same feed, unlike the transaction views, except that
@@ -803,28 +804,8 @@ async def read_recent_activity(
     process writes nothing here for anyone, including the team that filed it,
     and neither does a declined or withdrawn offer.
     """
-    answer = await _activity_page(
-        http,
-        season=season,
-        league_id=league_id,
-        limit=limit,
-        offset=offset,
-        max_age=max_age,
-    )
-    return _parsed(ACTIVITY, answer.payload, parse_activity)
-
-
-async def _activity_page(
-    http: EspnHttpClient,
-    *,
-    season: int,
-    league_id: int,
-    limit: int,
-    offset: int,
-    max_age: float,
-) -> Answer:
     return await http.get_json(
-        operation=ACTIVITY,
+        operation=operation,
         url=f"{_league_url(season, league_id)}/communication/",
         params={"view": "kona_league_communication"},
         fantasy_filter=json.dumps(activity_filter(limit=limit, offset=offset)),
@@ -877,17 +858,16 @@ def _posted(topic: Mapping[str, Any]) -> datetime:
     return _instant(topic.get("date")) or FEED_START
 
 
-async def _held_activity_since(
+async def read_activity_since(
     http: EspnHttpClient,
-    store: ActivityStore,
     *,
     season: int,
     league_id: int,
     since: datetime | None,
-    max_age: float,
+    store: ActivityStore,
 ) -> tuple[ActivityTopic, ...]:
-    """The feed back to `since`, asking ESPN only for what the store does not
-    already hold.
+    """The feed back to `since`, or all of it where that is nothing, asking
+    ESPN only for what the store does not already hold.
 
     The feed runs newest first, so once a page ends on a topic held exactly as
     ESPN sends it now, every topic after it is held too.
@@ -900,12 +880,12 @@ async def _held_activity_since(
         else None
     )
     read: dict[str, Mapping[str, Any]] = {}
+    max_age = DEFAULT_MAX_AGE
     while True:
         answer = await _activity_page(
             http,
             season=season,
             league_id=league_id,
-            limit=DEFAULT_ACTIVITY_LIMIT,
             offset=len(read),
             max_age=max_age,
         )
@@ -942,67 +922,6 @@ async def _held_activity_since(
                 reverse=True,
             )
         }
-    )
-
-
-async def read_activity_until(
-    http: EspnHttpClient,
-    *,
-    season: int,
-    league_id: int,
-    reached: Callable[[Sequence[ActivityTopic]], bool],
-    max_age: float = DEFAULT_MAX_AGE,
-) -> tuple[ActivityTopic, ...]:
-    """The feed newest first, a page at a time, up to the first page `reached`
-    accepts or the feed's end."""
-    topics: dict[str, ActivityTopic] = {}
-    while True:
-        page = await read_recent_activity(
-            http,
-            season=season,
-            league_id=league_id,
-            offset=len(topics),
-            max_age=max_age,
-        )
-        # A topic filed while paging shifts the next page by one, repeating
-        # the last topic of this one.
-        before = len(topics)
-        topics |= {topic.topic_id: topic for topic in page}
-        stalled = len(topics) == before
-        if len(page) < DEFAULT_ACTIVITY_LIMIT or stalled or reached(page):
-            return tuple(topics.values())
-
-
-async def read_activity_since(
-    http: EspnHttpClient,
-    *,
-    season: int,
-    league_id: int,
-    since: datetime | None,
-    max_age: float = DEFAULT_MAX_AGE,
-    store: ActivityStore | None = None,
-) -> tuple[ActivityTopic, ...]:
-    """The feed back to `since`, or all of it where that is nothing.
-
-    With a store, only what it does not hold is read, and nothing posted before
-    `since` is returned. Without one the last page read can reach past `since`.
-    """
-    if store is not None:
-        return await _held_activity_since(
-            http,
-            store,
-            season=season,
-            league_id=league_id,
-            since=since,
-            max_age=max_age,
-        )
-
-    def reached(page: Sequence[ActivityTopic]) -> bool:
-        oldest = page[-1].occurred_at
-        return since is not None and oldest is not None and oldest < since
-
-    return await read_activity_until(
-        http, season=season, league_id=league_id, reached=reached, max_age=max_age
     )
 
 

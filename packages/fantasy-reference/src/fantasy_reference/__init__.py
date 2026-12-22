@@ -16,11 +16,9 @@ from fantasy_data import open_shared_client
 from fantasy_state import (
     Installation,
     NotConfigured,
-    SqliteActivityTopics,
     SqliteHistory,
     SqliteProjectionObservations,
     UnknownSchema,
-    open_activity_topics,
     open_espn_cache,
     open_history,
     open_model_runs,
@@ -66,16 +64,6 @@ def _projections() -> SqliteProjectionObservations | None:
         return None
 
 
-def _activity(installation: Installation) -> SqliteActivityTopics | None:
-    """None where the store cannot be opened: the feed is then read back over
-    the whole window."""
-    try:
-        return open_activity_topics(installation.team_id)
-    except (OSError, UnknownSchema, sqlite3.Error) as failure:
-        _logger.warning("activity topics unavailable", extra={"detail": str(failure)})
-        return None
-
-
 def _history() -> SqliteHistory | None:
     """None where the recorder's history cannot be opened, as before its first
     read: the league's settings and standings are then shown as unavailable."""
@@ -92,7 +80,6 @@ async def _assemble(installation: Installation) -> Snapshot:
     # transport is sized for.
     http = EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
     projections = _projections()
-    activity = _activity(installation)
     recorded = _history()
     football = open_shared_client()
     site = open_site_client()
@@ -103,7 +90,6 @@ async def _assemble(installation: Installation) -> Snapshot:
             projections,
             football,
             site,
-            activity=activity,
             recorded=recorded,
         )
     finally:
@@ -112,8 +98,6 @@ async def _assemble(installation: Installation) -> Snapshot:
         await site.aclose()
         if projections is not None:
             projections.close()
-        if activity is not None:
-            activity.close()
         if recorded is not None:
             recorded.close()
     _keep_run(installation, snapshot)

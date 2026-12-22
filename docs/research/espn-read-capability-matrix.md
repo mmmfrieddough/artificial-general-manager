@@ -2125,6 +2125,13 @@ for these topics is also their newest message's.
 Twenty-nine requests to this path from one installation, `200` and `304`
 alike, all returned it.
 
+**Observed December 22, 2026: one request returns a season's feed.** A `limit`
+of 5000 with this filter returned every topic in each of seven test leagues, 16
+to 1,280 of them. In the six whose feed was also paged to its end 25 at a time,
+the topics were identical. The 1,280 came to 1.4 MB, about 130 KB compressed.
+Beyond `author`, a topic and each of its messages carry the acting member's SWID
+in `creationInfo.source`, and a topic in `lastUpdateInfo.source`.
+
 ## 9. What was not observed
 
 Named so none of it is mistaken for established.

@@ -8,8 +8,9 @@ from typing import Any
 import httpx
 import pytest
 from conftest import SWID, FakeCache, FakeClock, build_client
-from espn_fantasy import HeldFeed, read_activity_since, read_recent_activity
-from espn_fantasy.activity import parse_activity
+from espn_fantasy import HeldFeed, read_activity_since
+from espn_fantasy.activity import parse_activity, recorded_activity
+from espn_fantasy.reads import _activity_page
 
 pytestmark = pytest.mark.anyio
 
@@ -91,9 +92,7 @@ async def test_the_feed_is_asked_for_with_the_sort_its_limit_requires() -> None:
 
     http = build_client(handler, clock=FakeClock())
     try:
-        await read_recent_activity(
-            http, season=2026, league_id=9998887, limit=10, offset=25
-        )
+        await _activity_page(http, season=2026, league_id=9998887, limit=10, offset=25)
     finally:
         await http.aclose()
 
@@ -130,39 +129,6 @@ def test_a_drop_alone_names_its_team_where_every_other_drop_does() -> None:
     (dropped,) = topic.messages
     assert dropped.event == "TRANSACTION_ROSTER_DROP"
     assert (dropped.from_team_id, dropped.to_team_id) == (None, 4)
-
-
-async def test_the_feed_is_paged_back_until_a_page_reaches_past_the_instant() -> None:
-    """Stopping at the first page loses a busy week's oldest events, and paging
-    on past the instant reads the whole season on every turn."""
-    day = 86_400_000
-    topics = [
-        topic_body(f"topic-{index}", messages=[]) | {"date": HAPPENED_AT - index * day}
-        for index in range(60)
-    ]
-    offsets: list[int] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        page = json.loads(request.headers["X-Fantasy-Filter"])["topics"]
-        offsets.append(page["offset"])
-        start = page["offset"]
-        return httpx.Response(
-            200, json={"topics": topics[start : start + page["limit"]]}
-        )
-
-    http = build_client(handler, clock=FakeClock())
-    try:
-        read = await read_activity_since(
-            http,
-            season=2026,
-            league_id=9998887,
-            since=datetime.fromtimestamp((HAPPENED_AT - 30 * day) / 1000, UTC),
-        )
-    finally:
-        await http.aclose()
-
-    assert offsets == [0, 25]
-    assert len(read) == 50
 
 
 class _Held:
@@ -267,9 +233,9 @@ async def test_a_later_page_is_never_older_than_the_page_before_it() -> None:
 
     http = build_client(handler, clock=clock, cache=cache)
     try:
-        await read_recent_activity(http, season=2026, league_id=9998887)
+        await _activity_page(http, season=2026, league_id=9998887)
         clock.now = 20.0
-        await read_recent_activity(http, season=2026, league_id=9998887, offset=25)
+        await _activity_page(http, season=2026, league_id=9998887, offset=25)
         clock.now = 70.0
         feed = [
             topic_body("new", messages=[]) | {"date": HAPPENED_AT + 1},
@@ -280,7 +246,6 @@ async def test_a_later_page_is_never_older_than_the_page_before_it() -> None:
             season=2026,
             league_id=9998887,
             since=_days_back(40),
-            max_age=60.0,
             store=_Held(),
         )
     finally:
@@ -290,3 +255,10 @@ async def test_a_later_page_is_never_older_than_the_page_before_it() -> None:
         "new",
         *(f"topic-{index}" for index in range(41)),
     ]
+
+
+def test_a_kept_topic_that_cannot_be_read_costs_only_itself() -> None:
+    good = {"id": "good", "type": "ACTIVITY_SETTINGS", "messages": []}
+    bad = {"id": "bad", "type": "ACTIVITY_SETTINGS", "messages": [{"id": "m"}]}
+
+    assert [topic.topic_id for topic in recorded_activity([bad, good])] == ["good"]

@@ -8,9 +8,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from espn_fantasy import ActivityTopic
+from espn_fantasy.league_activity import Activity
 from fantasy_reference import DatasetState, SourceNote
 from fantasy_reference.assembly import RECORDED_CURRENT, RECORDED_LIMIT, _recorded
+from fantasy_reference.tape import material
 from fantasy_state import (
+    ACTIVITY,
     LEAGUE,
     Fact,
     Installation,
@@ -170,13 +174,21 @@ ALL = (
     "standings",
     "outstanding transactions",
     "transaction history",
+    "league activity feed",
 )
+
+
+def read_activity(
+    history: SqliteHistory, topics: dict[str, Any], at: datetime = READ_AT
+) -> None:
+    read(history, ACTIVITY, {"league_id": LEAGUE_ID}, kept("activity", topics), at)
 
 
 @pytest.fixture
 def history(tmp_path: Path) -> SqliteHistory:
     history = open_history_store(tmp_path / "history.sqlite3")
     read(history, LEAGUE, {"league_id": LEAGUE_ID, "scoring_period": 2}, LEAGUE_FACTS)
+    read_activity(history, {})
     return history
 
 
@@ -211,6 +223,7 @@ def test_what_is_pending_and_the_moves_the_window_reaches_are_what_was_kept(
             *kept("transaction", {"old": move("old", 2), "new": move("new", 4)}),
         ],
     )
+    read_activity(history, {})
     notes: list[SourceNote] = []
 
     kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
@@ -228,6 +241,7 @@ def test_a_league_read_with_a_part_that_failed_still_orients_the_turn(
     history = open_history_store(tmp_path / "history.sqlite3")
     scope = {"league_id": LEAGUE_ID, "scoring_period": 2, "failed": {"waivers": "x"}}
     read(history, LEAGUE, scope, LEAGUE_FACTS, failed=True)
+    read_activity(history, {})
     notes: list[SourceNote] = []
 
     kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
@@ -298,3 +312,106 @@ def test_with_no_history_every_dataset_it_holds_is_named_and_none_is_shown() -> 
 
     assert _recorded(notes, None, INSTALLATION, now=READ_AT).league is None
     assert [note.dataset for note in notes] == list(ALL)
+
+
+def test_another_teams_trade_and_a_settings_change_are_told_from_the_kept_feed(
+    history: SqliteHistory,
+) -> None:
+    stamp = int(READ_AT.timestamp() * 1000)
+
+    def topic(kind: str, posted: int, **message: Any) -> dict[str, Any]:
+        return {
+            "type": kind,
+            "date": posted,
+            "messages": [{"id": "m", "date": posted, **message}],
+        }
+
+    accepted = move("a1", 2) | {
+        "type": "TRADE_ACCEPT",
+        "status": None,
+        "relatedTransactionId": "offer",
+    }
+    swap = {"targetId": 99, "from": 1, "to": 2}
+    read(
+        history,
+        LEAGUE,
+        {"league_id": LEAGUE_ID, "scoring_period": 2},
+        [*LEAGUE_FACTS, *kept("transaction", {"a1": accepted})],
+        READ_AT + timedelta(minutes=5),
+    )
+    trade, setting = "ACTIVITY_TRANSACTIONS", "ACTIVITY_SETTINGS"
+    read_activity(
+        history,
+        {
+            "t1": {"id": "t1", **topic(trade, stamp + 40, messageTypeId=224, **swap)},
+            "t2": {"id": "t2", **topic(trade, stamp + 9000, messageTypeId=244, **swap)},
+            "t3": {
+                "id": "t3",
+                **topic(
+                    setting, stamp + 5000, messageTypeId=177, **{"from": 4, "to": 3}
+                ),
+            },
+        },
+        READ_AT + timedelta(minutes=5),
+    )
+    now = READ_AT + timedelta(minutes=6)
+    notes: list[SourceNote] = []
+
+    kept_now = _recorded(notes, history, INSTALLATION, now=now)
+    assert notes == []
+    assert kept_now.history is not None and kept_now.feed is not None
+    changed, traded = (
+        event.happened
+        for event in material(kept_now.history, kept_now.feed, now=now).events
+    )
+
+    assert isinstance(changed, ActivityTopic) and isinstance(traded, Activity)
+    assert (changed.messages[0].previous_value, changed.messages[0].value) == ("4", "3")
+    assert traded.outcome == "executed"
+    assert [item.player_id for item in traded.record.items] == [99]
+
+
+def test_a_feed_not_read_yet_costs_the_turn_only_the_feed(tmp_path: Path) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    read(history, LEAGUE, {"league_id": LEAGUE_ID, "scoring_period": 2}, LEAGUE_FACTS)
+    notes: list[SourceNote] = []
+
+    kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
+
+    assert kept_now.history is not None and kept_now.feed is None
+    assert notes == [
+        SourceNote(
+            "league activity feed",
+            DatasetState.UNAVAILABLE,
+            "the recorder has not read it yet",
+        )
+    ]
+
+
+def test_a_feed_the_recorder_stopped_reading_is_dated_by_its_own_read(
+    history: SqliteHistory,
+) -> None:
+    later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
+    scope = {"league_id": LEAGUE_ID, "scoring_period": 2}
+    read(history, LEAGUE, scope, LEAGUE_FACTS, later)
+    notes: list[SourceNote] = []
+
+    _recorded(notes, history, INSTALLATION, now=later)
+
+    assert [(note.dataset, note.retrieved_at) for note in notes] == [
+        ("league activity feed", READ_AT)
+    ]
+
+
+def test_a_feed_last_read_over_a_day_ago_is_not_shown(history: SqliteHistory) -> None:
+    later = READ_AT + timedelta(seconds=RECORDED_LIMIT + 1)
+    scope = {"league_id": LEAGUE_ID, "scoring_period": 2}
+    read(history, LEAGUE, scope, LEAGUE_FACTS, later)
+    notes: list[SourceNote] = []
+
+    kept_now = _recorded(notes, history, INSTALLATION, now=later)
+
+    assert kept_now.league is not None and kept_now.feed is None
+    assert [(note.dataset, note.state) for note in notes] == [
+        ("league activity feed", DatasetState.UNAVAILABLE)
+    ]

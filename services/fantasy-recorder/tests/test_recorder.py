@@ -37,6 +37,7 @@ from fantasy_recorder import (
     serve,
 )
 from fantasy_state import (
+    ACTIVITY,
     CURRENT,
     DRAFT_DAY,
     HISTORY_PATH_VARIABLE,
@@ -267,7 +268,7 @@ CLEARS = 1797408000000
 
 
 def team(team_id: int) -> dict[str, Any]:
-    """A team as `mTeam` gives it, with the owner fields the record leaves out."""
+    """A team as `mTeam` gives it, with the fields the record leaves out."""
     return {
         "id": team_id,
         "name": f"Team {team_id}",
@@ -326,6 +327,20 @@ def move(
     }
 
 
+def settings_topic(topic_id: str, posted: int) -> dict[str, Any]:
+    """The league's veto votes going from 4 to 3, as the feed files it."""
+    signed = {"author": SWID, "date": posted, "creationInfo": {"source": SWID}}
+    return {
+        **signed,
+        "id": topic_id,
+        "type": "ACTIVITY_SETTINGS",
+        "lastUpdateInfo": {"source": SWID},
+        "messages": [
+            {**signed, "id": f"{topic_id}-m", "messageTypeId": 177, "from": 4, "to": 3}
+        ],
+    }
+
+
 class League:
     """The bound league as ESPN answers its views, read as it stands when
     asked, which a test changes between polls. Each read is noted in `asked`
@@ -356,6 +371,7 @@ class League:
                 "winner": "UNDECIDED",
             }
         ]
+        self.feed = [settings_topic("topic-1", CLEARS)]
         self.failing: dict[str, int] = {}
         self.asked: list[str] = []
         self.confirmed: list[str] = []
@@ -427,6 +443,8 @@ class League:
             )
         elif views == ["mMatchupScore"]:
             return httpx.Response(200, json={"schedule": self.matchups})
+        elif views == ["kona_league_communication"]:
+            return httpx.Response(200, json={"topics": self.feed})
         else:
             return httpx.Response(404)
         if self.transactions.get(period):
@@ -2034,9 +2052,16 @@ def bound(league: League, polls: int) -> Espn:
     )
 
 
-POLL = [SMALL, "mTransactions2", "mMatchup", "kona_player_info", "mMatchupScore"]
-"""What one poll reads of the bound league: the four views, the closed period's
-moves, every roster, the waivers, and the matchups."""
+POLL = [
+    "kona_league_communication",
+    SMALL,
+    "mTransactions2",
+    "mMatchup",
+    "kona_player_info",
+    "mMatchupScore",
+]
+"""What one poll reads of the bound league: the activity feed, the four views,
+the closed period's moves, every roster, the waivers, and the matchups."""
 
 
 async def test_a_league_read_espn_confirms_unchanged_keeps_what_it_held(
@@ -2055,9 +2080,9 @@ async def test_a_league_read_espn_confirms_unchanged_keeps_what_it_held(
     attempts = [
         (outcome, changed)
         for source, outcome, changed in rows("attempts", "source, outcome, changed")
-        if source in (LEAGUE_SOURCE, MATCHUPS)
+        if source in (LEAGUE_SOURCE, MATCHUPS, ACTIVITY)
     ]
-    assert attempts[2:] == [("read", 0), ("read", 0)]
+    assert attempts[3:] == [("read", 0), ("read", 0), ("read", 0)]
 
 
 async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed() -> (
@@ -2072,7 +2097,7 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
     assert [
         (attempt, kind, key)
         for attempt, kind, key in rows("league_state", "attempt_id, kind, id")
-        if kind != "matchup"
+        if kind not in ("matchup", "activity")
     ] == [
         (first, "settings", 0),
         (first, "status", 0),
@@ -2085,12 +2110,14 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
         (first, "waiver", 301),
     ]
     teams = [json.loads(record) for _, _, record in league_kept("team")]
-    # Nothing that names a member, and nothing of the owner's own.
+    # Nothing of the owner's own plans, and no logo.
     assert {key for record in teams for key in record} == {
         "id",
         "name",
         "waiverRank",
         "record",
+        "owners",
+        "primaryOwner",
     }
     assert [json.loads(record) for _, _, record in league_kept("managers")] == [
         ["Pat"],
@@ -2127,6 +2154,24 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
     ] == [("read", 9), ("read", 0), ("read", 0)]
 
 
+async def test_the_feed_is_kept_a_topic_at_a_time_as_espn_gives_it() -> None:
+    league = League()
+
+    def another(poll: int) -> None:
+        league.feed.insert(0, settings_topic("topic-2", CLEARS + 1))
+
+    espn = bound(league, polls=2)
+    await run(espn, polls=2, between=another)
+
+    first, second = attempt_ids(ACTIVITY)
+    kept = league_kept("activity")
+    assert [(attempt, key) for attempt, key, _ in kept] == [
+        (first, "topic-1"),
+        (second, "topic-2"),
+    ]
+    assert [json.loads(record) for _, _, record in kept] == league.feed[::-1]
+
+
 async def test_a_lineup_change_is_kept_with_the_roster_it_changed() -> None:
     league = League()
 
@@ -2145,7 +2190,7 @@ async def test_a_lineup_change_is_kept_with_the_roster_it_changed() -> None:
         if attempt >= third
     ] == [(third, "transaction", "a1"), (third, "roster", 1)]
     (filed,) = [json.loads(record) for _, _, record in league_kept("transaction")]
-    assert "memberId" not in filed
+    assert filed["memberId"] == SWID
 
 
 async def test_a_drop_is_kept_with_the_roster_and_the_waivers_it_changed() -> None:
@@ -2179,7 +2224,7 @@ async def test_a_move_filed_for_the_coming_period_is_kept() -> None:
     espn = bound(league, polls=1)
     await run(espn)
 
-    assert league.asked[:3] == [SMALL, "mTransactions2", "mTransactions2"]
+    assert league.asked[1:4] == [SMALL, "mTransactions2", "mTransactions2"]
     assert [key for _, key, _ in league_kept("transaction")] == ["n1"]
 
 
