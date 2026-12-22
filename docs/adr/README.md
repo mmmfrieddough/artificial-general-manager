@@ -157,8 +157,9 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0141](0141-a-deploy-stops-the-gateway-only-when-it-must.md) | A deploy stops the gateway, and the liveness timer with it, only for a repair the state still needs | Accepted; amends ADR 0133 |
 | [0142](0142-a-write-is-read-back-into-the-history.md) | A write the agent makes is read back into the history as it lands | Accepted; amends ADR 0114 and ADR 0139 |
 | [0143](0143-estimates-while-a-future-opponent-plays.md) | Keep a finished team's estimate while a future opponent plays | Accepted. Amends ADR 0119 and ADR 0121 |
-| [0144](0144-promotion-estimates-by-week.md) | Estimate a promotion for each requested week | Accepted. Extends ADR 0115 |
+| [0144](0144-promotion-estimates-by-week.md) | Estimate a promotion for each requested week | Accepted. Extends ADR 0115. Extended by ADR 0147 |
 | [0145](0145-an-offer-lapses-at-its-cutoff.md) | An offer that should stop being acceptable is sent with that point as its expiry | Accepted. Amends ADR 0094 and ADR 0128 |
 | [0146](0146-no-memory-plugin.md) | No memory plugin loads, so the agent's memory files always reach the prompt | Accepted; amends ADR 0019 |
+| [0147](0147-teammate-absences.md) | Estimate individual changes across an offense when teammates sit | Accepted. Extends ADR 0144 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

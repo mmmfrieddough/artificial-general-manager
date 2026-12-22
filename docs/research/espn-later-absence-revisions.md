@@ -135,3 +135,15 @@ Only Marks met the exploratory rule of at least two earlier shares spanning at m
 **Inferred.** A direct replacement estimate for a lead back remains defensible. The next TE gained in all eight revisions. Volume did better than the existing estimate in four fresh cases and worse in three continuations, too few to choose a new rule. The WR2 losses show gains in accuracy across the offense but hardly any for the leading receiver (.272 unchanged and .272 with volume). The results give no reliable automatic increase for a starter losing his backup. For deeper losses, incoming players, QB changes, and overlapping absences, the evidence does not establish an allocation of the missing work. A change in projections can include a returning teammate or unrelated news.
 
 **Untested.** Prior box scores here are the stored results, which can contain later corrections. The recorder does not establish when news became available, who was healthy at a hypothetical decision time, or what ESPN would have changed with only that news. More fresh repeats with the candidates and competing backs identified beforehand are needed to test the history rule. Actual fantasy scoring and the season simulation are outside this comparison.
+
+## December 22, 2026. Which other receivers gained?
+
+**Derived, exploratory.** Break the volume comparison above down by individual role, using the same 244 earlier revisions for the fractions and the same 80 later groups for errors. Compare receivers with positive targets before the withdrawal, ranked by PPR within the position before anyone is removed. Leave rushing unchanged for these rows. Each fraction is per player. The fourth and deeper WRs share one fitted fraction. The role breakdown was inspected to choose which estimates to use, so these are later observations for the fitted rates and no independent confirmation of the choice of roles.
+
+| Out | Player | Fraction of withdrawn targets | Rows | Target error, unchanged to rebuilt | PPR error, unchanged to rebuilt | Without reception points |
+|---|---|---:|---:|---:|---:|---:|
+| WR2 | WR3 | .2386 | 8 | 1.555 to .541 | 2.747 to 1.056 | 1.795 to .755 |
+| WR2 | WR4 and deeper | .2000 | 12 | 1.461 to .680 | 2.523 to 1.198 | 1.578 to .752 |
+| TE1 | TE3 | .3077 | 6 | 1.896 to .658 | 3.160 to 1.151 | 1.843 to .680 |
+
+PPR error improved in both represented weeks for each WR group and in all three weeks for TE3. The eight WR2 withdrawals included Cincinnati twice in week 13. The six TE3 observations included two teams twice each. The two WR1 withdrawals came in the same week. A second remaining RB after an RB1 withdrawal had both carries and targets to scale in just two of the later cases. Increases at a player's existing rates cannot account for a first target or carry.

@@ -711,7 +711,11 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   kickoff. It uses the latest completed game before that week and names
   it. The caller can name the replacement, inspect his rebuilt line beside
   his ordinary projection, and compare earlier games this season when the
-  same starter sat. The players list can show the
+  same starter sat. For one or more absences on an offense the caller
+  can inspect the whole offense or a teammate, including an existing
+  starter. The read distinguishes changes ESPN has already made from
+  conditional estimates and gives the evidence where a change cannot be
+  estimated (ADR 0147). The players list can show the
   likely replacements behind all projected starters or only those ESPN
   currently designates.
 - Pregame, live, season, and rest-of-season projection

@@ -252,7 +252,9 @@ Responsibilities:
 - the backup estimate: the figure ESPN can be expected to give a starter's
   likely replacement if he is ruled out, rebuilt on ESPN's projection
   arithmetic from the requested week's lines and the club's last completed
-  game before it. The projections tool also accepts a named replacement.
+  game before it. The projections tool also accepts a named replacement
+  or an absence scenario for the offense, with individual estimates for
+  measured changes in target share (ADR 0147).
   The players list gives the estimate behind any starter or just those
   in doubt (ADR 0106, ADR 0115, ADR 0144);
 - claim building for `acquisition`: the ordered claim list for the next
