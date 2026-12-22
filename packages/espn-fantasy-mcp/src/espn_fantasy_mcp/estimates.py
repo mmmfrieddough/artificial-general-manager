@@ -105,36 +105,36 @@ class OutEstimate:
 
 
 def prior_absences(
-    estimate: OutEstimate,
     players: Mapping[int, Player],
     *,
+    absent: Sequence[int],
+    beneficiary: int,
+    through: int,
     season: int,
     nfl: NflSeasonSchedule,
     rules: Mapping[int, Rule],
     stats: tuple[int, ...] | None,
 ) -> tuple[Absence, ...] | None:
-    """Compare the replacement's projections and results when the starter sat.
+    """Compare projections and results in games all the named teammates sat.
     The multiweek read gives PPR points, so rescore the projections here."""
-    starter = players.get(estimate.starter.player_id)
-    backup = players.get(estimate.replacement.player_id)
-    if starter is None or backup is None:
+    backup = players.get(beneficiary)
+    if backup is None or any(pid not in players for pid in absent):
         return None
     history = []
-    for week in range(1, estimate.reference_week + 1):
-        missed = starter.weekly_result(season=season, scoring_period=week)
-        if missed is None or missed.components or not missed.pro_team_id:
+    for week in range(1, through + 1):
+        result = backup.weekly_result(season=season, scoring_period=week)
+        if result is None or not result.components or not result.pro_team_id:
             continue
-        game = nfl.team_week(missed.pro_team_id, week).game
-        if game is None or missed.game_id != game.game_id:
+        game = nfl.team_week(result.pro_team_id, week).game
+        if game is None or result.game_id != game.game_id:
             continue
-        result = _game_result(backup, season=season, game=game)
-        if (
-            result is None
-            or not result.components
-            or result.pro_team_id != missed.pro_team_id
+        if not all(
+            (missed := _game_result(players[pid], season=season, game=game)) is not None
+            and not missed.components
+            and missed.pro_team_id == result.pro_team_id
+            and _projected(players[pid], season=season, week=week) is None
+            for pid in absent
         ):
-            continue
-        if _projected(starter, season=season, week=week) is not None:
             continue
         projected = backup.pregame_projection(season=season, scoring_period=week)
         if projected and projected.components:
