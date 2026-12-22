@@ -164,5 +164,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0148](0148-the-recorder-keeps-espns-injury-listings.md) | The recorder keeps ESPN's injury listings | Accepted; amends ADR 0025 and ADR 0114 |
 | [0149](0149-the-recorder-keeps-the-activity-feed.md) | The recorder keeps the league's activity feed | Accepted; amends ADR 0127 and ADR 0139; amended by ADR 0150 |
 | [0150](0150-the-history-keeps-login-ids.md) | The history keeps members' login ids | Accepted; amends ADR 0127, ADR 0132, ADR 0139, and ADR 0149 |
+| [0151](0151-dashboard-owner.md) | Telegram authenticates the dashboard owner | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

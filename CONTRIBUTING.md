@@ -115,6 +115,11 @@ credentials and can run before the first agent start, when there is no history
 yet. Refreshing reads this checkout's history and saved model runs without
 contacting ESPN or running a simulation. Ctrl-C stops it.
 
+Both local launchers use the unauthenticated loopback preview, even when
+Telegram messaging is enabled. They share the dashboard application with the
+authenticated backend. Its tests use signed fixtures, so local development
+needs no HTTPS tunnel or Telegram launch.
+
 The Gateway needs a token to authenticate operator connections against, and a
 port to listen on. The launcher settles both: the token is minted into
 `.run/state/gateway-token` on the first start and kept afterwards, and the port

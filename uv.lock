@@ -444,14 +444,20 @@ name = "fantasy-dashboard"
 version = "0.1.0"
 source = { editable = "services/fantasy-dashboard" }
 dependencies = [
+    { name = "cryptography" },
     { name = "espn-fantasy" },
     { name = "fantasy-state" },
+    { name = "starlette" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=50.0.0" },
     { name = "espn-fantasy", editable = "packages/espn-fantasy" },
     { name = "fantasy-state", editable = "packages/fantasy-state" },
+    { name = "starlette", specifier = ">=1.6.0" },
+    { name = "uvicorn", specifier = ">=0.52.3" },
 ]
 
 [[package]]
