@@ -1751,7 +1751,10 @@ they add egress and untrusted-input boundaries but no deployment secret.
   mutable credential bundle because each calls the shared library in its own
   process. Fantasy Events needs none: it reads only the recorder's history. Reference preparation also requires narrowly
   scoped access when it performs an ESPN refresh. Fantasy Data, Fantasy Tools,
-  and unrelated services cannot read ESPN credentials.
+  and unrelated services cannot read ESPN credentials. The recorder's history,
+  which several of them read, holds each member's login id, the owner's `SWID`
+  among them, and never `espn_s2`, without which an id signs nobody in
+  (ADR 0150).
 - Fantasy Data MCP and reference preparation receive only the provider
   credentials required by their released non-ESPN-Fantasy sources.
   ESPN Fantasy MCP and Fantasy Tools cannot read those keys without a concrete

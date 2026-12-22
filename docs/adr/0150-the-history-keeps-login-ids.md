@@ -11,7 +11,7 @@ ADR 0127 left the login id of every member out of the recorder's history, and th
 
 The history keeps login ids wherever ESPN gives them: a team's owners, the member who filed a transaction, and the members an activity feed topic and its messages name.
 
-A login id is not a secret within a league, since ESPN sends every member's to every other member. It does not sign anyone in without the session cookie that goes with it, which the history never holds. The history stays on the installation's own host, beside the credentials themselves.
+A login id is not a secret within a league, since ESPN sends every member's to every other member. It does not sign anyone in without the session cookie that goes with it, which the history never holds. What an id does open is ESPN's public list of the fantasy leagues its account plays in, which every member of the league can already look up.
 
 The reference still names no team for a settings change, since the league manager makes it rather than a team.
 
@@ -19,4 +19,4 @@ The reference still names no team for a settings change, since the league manage
 
 - Records kept before this gain the id only where the recorder still reads them, at its next poll: the teams, the feed, what is pending, and the transactions of the current scoring period and the one before it. An older transaction stays without one.
 - An event is still raised once, since a record kept again under the same id is not a new one.
-- A copy of a history file identifies the league's members by account as well as by name.
+- A copy of a history file, a host's provider backups included, identifies the league's members by account as well as by name.
