@@ -70,7 +70,10 @@ checkout holds, ignored files included, lands there too.
 `host.yml` configures whatever address it is given, though the `deploy`
 workflow only ever runs it against the server it provisions. Another host has
 to run the image `hetzner_host_image` names, which the role is written against,
-and be reachable as root over SSH by key. It has to be a virtual or dedicated machine rather than
+and be reachable as root over SSH by key. The inventory address must be the public
+IPv4 address or the play must receive it as `-e agm_dashboard_ipv4=...`. Allow
+inbound IPv4 TCP 80 and 443 there for the certificate challenge and dashboard.
+It has to be a virtual or dedicated machine rather than
 an unprivileged container: the workspace is held down with `chattr`, and the
 role changes settings for the whole host, such as refusing password SSH and
 capping the journal. The Healthchecks.io key is required all the same, and
@@ -112,7 +115,7 @@ workflows carry one installation's overrides (`infra/README.md`).
 | `hetzner_host_server_type` | `cx23` | 2 vCPU, 4 GB, 40 GB disk. Memory binds first: at their peaks the agent's processes outgrow the 4 GB, and the host role adds a 2 GB swap file out of the disk. Changing it rescales a server that already exists in place: the run powers it off for a few minutes, and its disk keeps the size it has, so a smaller type stays possible later |
 | `hetzner_host_image` | `ubuntu-26.04` | The image the server keeps. The host role is written against its package set |
 | `hetzner_host_backups` | `true` | Provider-native backups, which protect operator time rather than the data |
-| `hetzner_host_firewall_rules` | inbound SSH | Rules as the collection's `firewall` module takes them. No outbound rule means all egress is allowed |
+| `hetzner_host_firewall_rules` | SSH, IPv4 HTTP validation, and IPv4 HTTPS | Rules as the collection's `firewall` module takes them. No outbound rule means all egress is allowed |
 | `hetzner_host_address_file` | unset | Where to write the server's public IPv4. Nothing is written when it is unset |
 
 `host.yml` also takes these. It renders the period into both the timer and the
@@ -120,6 +123,7 @@ check, so the two cannot disagree:
 
 | Variable | Default | What it is |
 | --- | --- | --- |
+| `agm_dashboard_ipv4` | `inventory_hostname` | Public IPv4 address validated by the certificate authority |
 | `agm_check_name` | `hetzner_host_name` | Names the external liveness check, and is therefore the key it is matched by. Resolved in `group_vars/all.yml` from the server's name, so that one name matches every resource |
 | `agm_health_period` | `300` | Seconds between pushes, and the period the check expects one in |
 | `agm_health_grace` | `1200` | Seconds the check waits past the period before it alerts. Longer than a reboot and than a deploy onto a bare server |

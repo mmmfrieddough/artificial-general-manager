@@ -1,0 +1,24 @@
+limit_req_zone $binary_remote_addr zone=agm_client:1m rate=5r/s;
+limit_req_zone $server_name zone=agm_server:1m rate=30r/s;
+limit_conn_zone $binary_remote_addr zone=agm_connections:1m;
+limit_conn_zone $server_name zone=agm_total:1m;
+
+server {
+    listen 80 default_server;
+    server_name _;
+    access_log off;
+    error_log syslog:server=unix:/dev/log,tag=agm_dashboard crit;
+    client_max_body_size 1k;
+    client_header_timeout 10s;
+    keepalive_timeout 5s;
+
+    location ~ ^/\.well-known/acme-challenge/[A-Za-z0-9_-]+$ {
+        root /var/www/agm;
+        limit_except GET { deny all; }
+        limit_req zone=agm_client burst=10 nodelay;
+        limit_req zone=agm_server burst=40 nodelay;
+        limit_conn agm_connections 8;
+        limit_conn agm_total 64;
+    }
+    location / { return 404; }
+}

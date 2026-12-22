@@ -1,0 +1,189 @@
+---
+- name: Check the public address for the dashboard certificate
+  ansible.builtin.assert:
+    that: agm_dashboard_ipv4 is match('^([0-9]{1,3}\.){3}[0-9]{1,3}\Z')
+    fail_msg: Set agm_dashboard_ipv4 to the host's public IPv4 address.
+
+- name: Create the dashboard group
+  ansible.builtin.group:
+    name: agm-dashboard
+    system: true
+
+- name: Keep the network service outside the agent account
+  ansible.builtin.user:
+    name: agm-dashboard
+    group: agm-dashboard
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Give the dashboard the two Telegram ids
+  ansible.builtin.copy:
+    dest: /etc/agm-dashboard.env
+    mode: "0600"
+    content: |
+      AGM_TELEGRAM_BOT_ID={{ agm_telegram_bot_token.split(':')[0] }}
+      AGM_OWNER_TELEGRAM_ID={{ agm_owner_telegram_id }}
+  no_log: true
+
+- name: Restrict the reader to the binding, recordings, and SQLite auxiliary files
+  ansible.builtin.template:
+    src: agm-dashboard-reader.apparmor.j2
+    dest: /etc/apparmor.d/agm-dashboard-reader
+    mode: "0644"
+
+- name: Load the reader policy before starting it
+  ansible.builtin.command: apparmor_parser --replace /etc/apparmor.d/agm-dashboard-reader
+  changed_when: false
+
+- name: Install the dashboard and renewal units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - fantasy-dashboard-reader.service
+    - fantasy-dashboard.service
+    - agm-certbot.service
+    - agm-certbot.timer
+
+- name: Restart the private reader on the deployed code
+  ansible.builtin.systemd_service:
+    name: fantasy-dashboard-reader.service
+    daemon_reload: true
+    state: restarted
+
+- name: Run the dashboard on the deployed code and at boot
+  ansible.builtin.systemd_service:
+    name: fantasy-dashboard.service
+    state: restarted
+    enabled: true
+
+- name: Check that the web service account can reach the private reader
+  become: true
+  become_user: agm-dashboard
+  vars:
+    ansible_remote_tmp: /tmp
+  ansible.builtin.uri:
+    unix_socket: /run/agm-dashboard/data.sock
+    url: http://localhost/api/sources
+    use_proxy: false
+  retries: 5
+  delay: 2
+
+- name: Install nginx without starting its sample site
+  ansible.builtin.apt:
+    name: nginx
+    policy_rc_d: 101
+
+- name: Create the nginx service override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/nginx.service.d
+    state: directory
+    mode: "0755"
+
+- name: Bound TLS and request processing on the shared host
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nginx.service.d/agm.conf
+    mode: "0644"
+    content: |
+      [Service]
+      CPUQuota=50%
+      MemoryMax=128M
+  register: agm_nginx_limits
+
+- name: Remove the sample site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+
+- name: Create the ACME challenge directory
+  ansible.builtin.file:
+    path: /var/www/agm
+    state: directory
+    mode: "0755"
+
+- name: Serve only the ACME challenge on HTTP
+  ansible.builtin.template:
+    src: dashboard-http.conf.j2
+    dest: /etc/nginx/conf.d/agm-http.conf
+    mode: "0644"
+  register: agm_http
+
+- name: Validate the challenge site before starting or restarting nginx
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Enable challenge responses before requesting the certificate
+  ansible.builtin.systemd_service:
+    name: nginx
+    daemon_reload: true
+    state: "{{ 'restarted' if agm_nginx_limits.changed else 'reloaded' if agm_http.changed else 'started' }}"
+    enabled: true
+
+# The distribution's Certbot predates IP webroot validation.
+- name: Install Certbot with IP certificate support
+  ansible.builtin.command:
+    cmd: /usr/local/bin/uv tool install --python /usr/bin/python3 certbot==5.12.1
+  environment:
+    UV_TOOL_DIR: /opt/agm-certbot
+    UV_TOOL_BIN_DIR: /usr/local/bin
+  register: agm_certbot
+  changed_when: "'Installed' in agm_certbot.stderr"
+
+- name: Obtain or keep the short-lived certificate for this address
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/certbot
+      - certonly
+      - --non-interactive
+      - --agree-tos
+      - --register-unsafely-without-email
+      - --required-profile
+      - shortlived
+      - --webroot
+      - --webroot-path
+      - /var/www/agm
+      - --ip-address
+      - "{{ agm_dashboard_ipv4 }}"
+      - --cert-name
+      - agm-dashboard
+      - --keep-until-expiring
+  register: agm_certificate
+  changed_when: "'Successfully received certificate' in agm_certificate.stdout"
+
+- name: Reload the certificate after successful renewal
+  ansible.builtin.copy:
+    dest: /etc/letsencrypt/renewal-hooks/deploy/agm-nginx
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      nginx -t && systemctl reload nginx
+
+- name: Proxy dashboard HTTPS to loopback
+  ansible.builtin.template:
+    src: dashboard-https.conf.j2
+    dest: /etc/nginx/conf.d/agm-https.conf
+    mode: "0644"
+
+- name: Check nginx before reloading the site and certificate
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Load the dashboard site and certificate
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: reloaded
+
+- name: Enable automatic renewal
+  ansible.builtin.systemd_service:
+    name: agm-certbot.timer
+    enabled: true
+    state: started
+
+- name: Verify HTTPS and the unauthenticated data boundary
+  ansible.builtin.uri:
+    url: "https://{{ agm_dashboard_ipv4 }}/api/snapshot"
+    status_code: 401
+  retries: 5
+  delay: 2

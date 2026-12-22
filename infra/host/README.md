@@ -124,6 +124,23 @@ resolve on the unit's `PATH`. That puts a package index on the path of a
 rebuild: a deploy needs the index reachable and the locked versions still
 published.
 
+## The read-only dashboard
+
+Nginx serves only the ACME challenge on port 80. It limits requests,
+connections, and body size on HTTPS and proxies to `127.0.0.1:8000`. The
+dashboard receives the numeric bot id derived from the token and the owner
+id. Its account cannot enter the agent's home. A separate reader runs under
+the agent account without network access and answers only the two recorded
+views over a Unix socket. AppArmor limits its access to agent state to the
+binding and the history and saved model runs. SQLite opens the stores read-only
+and may create the auxiliary files for a database in write-ahead log mode.
+
+The host requests a [short-lived IP certificate](https://letsencrypt.org/2026/03/11/shorter-certs-certbot)
+and checks for renewal twice daily. Certbot reloads nginx after a successful
+renewal. Check `systemctl status agm-certbot.timer` and
+`journalctl -u agm-certbot.service` if renewal fails. A failed dashboard
+deploy leaves the agent, recorder, and their health timer running.
+
 ## The liveness signal
 
 `agm-health.timer` runs `agm-health.service` on the period the role's defaults

@@ -429,9 +429,10 @@ Applicable only where the configured review mode is a league vote.
   Short turns are what make single-lane session operation acceptable, since an
   owner message waits for a running injected turn to end. No facility may park a turn
   awaiting human input, and workflows must be bounded with this in mind.
-- The Telegram transport must use outbound long polling. No
-  webhook, inbound port, TLS certificate, or public DNS name is required or
-  configured.
+- Telegram messages must use outbound long polling without a webhook.
+  On a dedicated host, only the dashboard needs public web access. Deployment
+  must serve it over HTTPS on the host's IPv4 address, obtain and renew its
+  certificate automatically, and limit plain HTTP to certificate validation.
 - The deployed bot must carry a deliberate identity: display
   name, avatar, and the descriptions shown before a conversation starts. A
   fresh unconfigured deployment must present a usable first-contact message
