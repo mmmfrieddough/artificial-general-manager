@@ -4,6 +4,12 @@ document.title = title + " · AGM";
 document.querySelector("h1").textContent = title;
 document.querySelector(`nav a[href="${page}"]`).setAttribute("aria-current", "page");
 
+const preview = document.documentElement.hasAttribute("data-preview");
+if (preview) {
+  document.querySelector("header span").textContent = "Local preview";
+  document.querySelector("footer").textContent = "Development installation · Read only";
+}
+
 const names = {
   template: "ESPN projections",
   league: "League",
@@ -140,13 +146,36 @@ function showSeason(data) {
   poll(data, "simulation", "ESPN simulation checked");
 }
 
+function launchData() {
+  const launch = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData");
+  if (launch !== null) {
+    history.replaceState(null, "", location.pathname);
+    // If this launch fails, a refresh must not reuse the previous credentials.
+    sessionStorage.removeItem("agm.launch");
+    return launch;
+  }
+  return sessionStorage.getItem("agm.launch");
+}
+
 async function load() {
   const sources = page === "/sources";
-  const response = await fetch(sources ? "/api/sources" : "/api/snapshot");
+  const launch = preview ? null : launchData();
+  const response = await fetch(sources ? "/api/sources" : "/api/snapshot", {
+    headers: launch ? {Authorization: "tma " + launch} : {},
+    redirect: "error",
+  });
+  if (response.status === 401) {
+    sessionStorage.removeItem("agm.launch");
+    summary.textContent = "Open the dashboard from your bot’s private chat in Telegram.";
+    return;
+  }
   if (!response.ok) throw new Error(response.status);
+  if (launch) sessionStorage.setItem("agm.launch", launch);
   const data = await response.json();
   if (sources ? !data.length : !data.season) {
-    summary.textContent = "No history yet. Run just agent in this checkout, then refresh after the recorder’s first poll.";
+    summary.textContent = preview
+      ? "No history yet. Run just agent in this checkout, then refresh after the recorder’s first poll."
+      : "No history yet. Refresh after the recorder’s first poll.";
     return;
   }
   if (sources) return showSources(data);
@@ -162,6 +191,11 @@ async function load() {
   next.textContent = season ? "View matchup →" : "View season odds →";
 }
 
+// A restored page can otherwise show old data without checking the launch again.
+window.addEventListener("pageshow", event => {
+  if (event.persisted) location.reload();
+});
+
 load().catch(() => {
-  summary.textContent = "Couldn’t read this checkout’s history. Refresh to try again.";
+  summary.textContent = "Couldn’t load the dashboard. Refresh to try again.";
 });

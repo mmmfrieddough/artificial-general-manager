@@ -4,10 +4,17 @@ version = "0.1.0"
 description = "Read-only dashboard for a fantasy installation."
 requires-python = ">=3.14"
 license = "MIT"
-dependencies = ["espn-fantasy", "fantasy-state"]
+dependencies = [
+    "cryptography>=50.0.0",
+    "espn-fantasy",
+    "fantasy-state",
+    "starlette>=1.6.0",
+    "uvicorn>=0.52.3",
+]
 
 [project.scripts]
-fantasy-dashboard-preview = "fantasy_dashboard.preview:main"
+fantasy-dashboard = "fantasy_dashboard.server:main"
+fantasy-dashboard-preview = "fantasy_dashboard.server:preview"
 
 [build-system]
 requires = ["hatchling"]

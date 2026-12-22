@@ -808,7 +808,7 @@ fantasy-tools-mcp ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-recorder ──imports──> espn-fantasy + fantasy-data + fantasy-state
-fantasy-dashboard ─imports──> espn-fantasy + fantasy-state (development preview)
+fantasy-dashboard ─imports──> espn-fantasy + fantasy-state
 fantasy-state ────imports──> espn-fantasy + fantasy-engine
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine
@@ -1489,6 +1489,12 @@ Transport is outbound long polling, which is the platform default. No webhook
 URL is configured, so the deployment needs no inbound port, TLS certificate, or
 public DNS name. This is consistent with the loopback-bound Gateway and the
 key-only administrative access described in §9.
+
+The read-only dashboard has a separate loopback backend for Telegram Mini
+Apps. Both the chat menu and a page button open the same application. Each
+data request must carry a Telegram signature for the configured bot and
+owner less than an hour old. The backend needs the bot and owner ids, and
+never receives the bot token (ADR 0152). Host deployment is still to come.
 
 #### Delivery and silence
 

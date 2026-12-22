@@ -89,8 +89,8 @@ def test_preview_exposes_only_its_routes(tmp_path: Path) -> None:
     checkout = tmp_path / "checkout"
     with preview(checkout) as port:
         assert request(port, "/api/sources", host="outside.example")[0] == 403
-        assert request(port, "/api/sources", method="POST")[0] == 501
-        assert request(port, "/../preview.py")[0] == 404
+        assert request(port, "/api/sources", method="POST")[0] == 405
+        assert request(port, "/../server.py")[0] == 404
         state = checkout / ".run/state"
         state.mkdir(parents=True)
         history = state / "history.sqlite3"
