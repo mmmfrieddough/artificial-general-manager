@@ -768,7 +768,9 @@ on reading more than a club's latest filing.
 **Measured December 22, 2026**, on §12's captures of ESPN's injury listings,
 2016 to 2024: regulars ESPN lists as Questionable who played their last game,
 kickers apart. The injury is the one ESPN's note names, in three groups
-against every other. Each figure was counted twice, with separate code.
+against every other. The counts by injury and by line were made twice, with
+separate code; those by when a player was tagged before any practice line, and
+before a Thursday game, once.
 
 - **Derived.** With a midweek practice line, 413/1,937 sat: concussion 55/102,
   hamstring 66/202, illness 5/66. In one logistic fit of the line, the tag's
