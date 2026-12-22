@@ -114,9 +114,9 @@ from .reading import (
     spelled,
 )
 from .recorded_league import (
-    RecordedActivity,
     RecordedLeague,
     activity_at,
+    latest_read,
     league_at,
     pending_at,
     teams_at,
@@ -203,7 +203,6 @@ __all__ = [
     "ProjectionChange",
     "PulledWeek",
     "Reading",
-    "RecordedActivity",
     "RecordedLeague",
     "Run",
     "SeasonReads",
@@ -239,6 +238,7 @@ __all__ = [
     "install_profile",
     "is_bound",
     "keep",
+    "latest_read",
     "league_at",
     "league_facts",
     "league_points",

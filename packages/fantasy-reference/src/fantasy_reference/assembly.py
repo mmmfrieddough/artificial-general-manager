@@ -68,11 +68,13 @@ from fantasy_engine import (
     win_chance,
 )
 from fantasy_state import (
+    ACTIVITY,
     CACHE_LIFETIME,
     POLL_INTERVAL,
     POSITIONS,
     SEASON_RUNS,
     SEASON_SEED,
+    Attempt,
     Installation,
     Participation,
     SeasonReads,
@@ -81,6 +83,7 @@ from fantasy_state import (
     activity_at,
     espn_availability,
     espn_participation,
+    latest_read,
     league_at,
     model_version,
     pending_at,
@@ -323,6 +326,19 @@ def _recorded(
             SourceNote(dataset, DatasetState.UNAVAILABLE, detail) for dataset in unread
         )
 
+    def current(
+        read: Attempt | None, source: str, given: Sequence[str]
+    ) -> Attempt | None:
+        """A source's latest read where it is recent enough to show, or a note
+        on each dataset it gives."""
+        if read is None:
+            unshown(given, f"the recorder has not read {source} yet")
+        elif now.timestamp() - read.finished_at > RECORDED_LIMIT:
+            unshown(given, f"the recorder has not read {source} in over a day")
+        else:
+            return read
+        return None
+
     if history is None:
         unshown(datasets, "the recorder's history could not be opened")
         return _Recorded()
@@ -331,20 +347,24 @@ def _recorded(
         latest = history.latest_attempt()
         at = 0 if latest is None else latest.attempt_id
         recorded = league_at(history, **where, at=at)
+        fed = latest_read(
+            history, source=ACTIVITY, league_id=installation.league_id, at=at
+        )
     except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
         unshown(datasets, f"what the recorder kept could not be read: {failure!r}")
         return _Recorded()
-    if recorded is None:
-        unshown(datasets, "the recorder has not read the league yet")
+    league_read = current(
+        None if recorded is None else recorded.read, "the league", datasets
+    )
+    if recorded is None or league_read is None:
         return _Recorded()
-    read = recorded.read
-    if now.timestamp() - read.finished_at > RECORDED_LIMIT:
-        unshown(datasets, "the recorder has not read the league in over a day")
-        return _Recorded()
+    feed_read = current(fed, "it", [ACTIVITY_FEED])
 
-    shown = {"league settings": read}
+    shown = {"league settings": league_read}
 
-    def part[T](dataset: str, rebuild: Callable[[], T]) -> T | None:
+    def part[T](
+        dataset: str, rebuild: Callable[[], T], read: Attempt = league_read
+    ) -> T | None:
         try:
             rebuilt = rebuild()
         except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
@@ -368,17 +388,12 @@ def _recorded(
                 if record.scoring_period in periods
             ),
         ),
+        feed=None
+        if feed_read is None
+        else part(
+            ACTIVITY_FEED, lambda: activity_at(history, **where, at=at), feed_read
+        ),
     )
-    # A source of its own, so its latest read is not the league's.
-    activity = part(ACTIVITY_FEED, lambda: activity_at(history, **where, at=at))
-    if shown.pop(ACTIVITY_FEED, None) is not None:
-        if activity is None:
-            unshown([ACTIVITY_FEED], "the recorder has not read it yet")
-        elif now.timestamp() - activity.read.finished_at > RECORDED_LIMIT:
-            unshown([ACTIVITY_FEED], "the recorder has not read it in over a day")
-        else:
-            shown[ACTIVITY_FEED] = activity.read
-            parts = parts._replace(feed=activity.topics)
     notes.extend(
         SourceNote(
             dataset,

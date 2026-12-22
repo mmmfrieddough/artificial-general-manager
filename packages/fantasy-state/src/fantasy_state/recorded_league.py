@@ -14,7 +14,7 @@ from espn_fantasy import (
 )
 from espn_fantasy.activity import recorded_activity
 
-from .history import ACTIVITY, LEAGUE, Attempt, SqliteHistory
+from .history import LEAGUE, Attempt, SqliteHistory
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,11 +24,15 @@ class RecordedLeague:
     """The league read in force at the attempt asked about."""
 
 
-@dataclass(frozen=True, slots=True)
-class RecordedActivity:
-    topics: tuple[ActivityTopic, ...]
-    read: Attempt
-    """The feed read in force at the attempt asked about."""
+def latest_read(
+    history: SqliteHistory, *, source: str, league_id: int, at: int
+) -> Attempt | None:
+    """The read of this league by `source` in force at attempt `at`, and
+    nothing where there was none by then."""
+    read = history.last_kept(source=source, at=at)
+    if read is None or (read.scope or {}).get("league_id") != league_id:
+        return None
+    return read
 
 
 def league_at(
@@ -36,8 +40,8 @@ def league_at(
 ) -> RecordedLeague | None:
     """The league's settings and status as they stood at attempt `at`, and
     nothing where the recorder had not read this league that season by then."""
-    read = history.last_kept(source=LEAGUE, at=at)
-    if read is None or (read.scope or {}).get("league_id") != league_id:
+    read = latest_read(history, source=LEAGUE, league_id=league_id, at=at)
+    if read is None:
         return None
     where = {"season": season, "league_id": league_id}
     settings = history.league_state(**where, kind="settings", at=at).get(0)
@@ -95,16 +99,11 @@ def transactions_at(
 
 def activity_at(
     history: SqliteHistory, *, season: int, league_id: int, at: int
-) -> RecordedActivity | None:
-    """The league's activity feed as it stood at attempt `at`, and nothing
-    where the recorder had not read this league's by then."""
-    read = history.last_kept(source=ACTIVITY, at=at)
-    if read is None or (read.scope or {}).get("league_id") != league_id:
-        return None
-    topics = history.league_state(
-        season=season, league_id=league_id, kind="activity", at=at
-    )
-    return RecordedActivity(
-        recorded_activity(topics.values()),
-        read,
+) -> tuple[ActivityTopic, ...]:
+    """Every topic of the season's activity feed kept by attempt `at`, in no
+    order."""
+    return recorded_activity(
+        history.league_state(
+            season=season, league_id=league_id, kind="activity", at=at
+        ).values()
     )

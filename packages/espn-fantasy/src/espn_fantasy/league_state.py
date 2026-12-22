@@ -7,9 +7,8 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .activity import activity_filter
 from .players import _NO_RANKINGS
-from .reads import _league_url, _parsed
+from .reads import _activity_page, _league_url, _parsed
 from .teams import owner_names
 from .transactions import LEAGUE_PROCESSOR_MEMBER, TRADE_PROCESSOR_MEMBER
 from .transport import EspnHttpClient
@@ -262,10 +261,14 @@ async def read_feed(
 ) -> dict[str, dict[str, Any]]:
     """The season's whole activity feed, by topic id: every add, drop, and
     trade event, and every change to the league's settings."""
-    answer = await http.get_json(
+    # Under a name of its own, since a write drops what is cached under the
+    # activity tool's.
+    answer = await _activity_page(
+        http,
+        season=season,
+        league_id=league_id,
+        limit=FEED_LIMIT,
+        max_age=0.0,
         operation=LEAGUE_FEED,
-        url=f"{_league_url(season, league_id)}/communication/",
-        params={"view": "kona_league_communication"},
-        fantasy_filter=json.dumps(activity_filter(limit=FEED_LIMIT, offset=0)),
     )
     return _parsed(LEAGUE_FEED, answer.payload, parse_feed)
