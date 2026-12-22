@@ -122,7 +122,7 @@ tagged from a game he played was hurt in it or came out of it sore, and sits far
 more often at the same practice line than one the practice report added."""
 
 _AFTER_REPORT_PLAYED: dict[bool | None, dict[Participation | None, float]] = {
-    True: {"did_not_participate": 0.8, "limited": 0.27, "full": 0.2, None: 0.36},
+    True: {"did_not_participate": 0.8, "limited": 0.27, "full": 0.12, None: 0.36},
     False: {"did_not_participate": 0.25, "limited": 0.1, "full": 0.03, None: 0.1},
     None: {"did_not_participate": 0.5, "limited": 0.16, "full": 0.05, None: 0.21},
 }

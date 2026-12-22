@@ -92,6 +92,7 @@ def chance(
         # tagged him from that game or from the practice report.
         ("QUESTIONABLE", {"practice": SAT_OUT, "final_report": True}, 0.8),
         ("QUESTIONABLE", {"practice": LIMITED, "final_report": True}, 0.27),
+        ("QUESTIONABLE", {"practice": FULL, "final_report": True}, 0.12),
         (
             "QUESTIONABLE",
             {

@@ -663,7 +663,11 @@ who missed their last game.
   report on, 25/97, 30/270, and 1/47. A second count on fixed days of the week
   gives 11/14, 22/74, and 4/15 against 12/56, 15/209, and 2/27. Over every
   line, 37/103 against 29/292. Quarterbacks show no split (13/35 from the
-  game).
+  game). The four who sat after a full practice were three of eight with a
+  concussion and one of twelve with another injury, and on the final report's
+  own Questionables, with tags carried from earlier weeks counted, the cell is
+  4/32: 3/12 with a concussion and 1/20 without, against 3/155 first listed
+  from the practice report.
 - **Derived.** After a missed game, when ESPN set the tag adds nothing: an Out
   reset to Questionable and a Questionable all week sit alike. Midweek an
   RB/WR/TE sat 192/211 after not practicing and 128/368 limited, as §11 has
@@ -741,13 +745,14 @@ not practice is 0.8 tagged from the game, 0.27 from the practice report, and
 0.57 where nothing says when; 0.22 limited and 0.02 full. A quarterback who
 missed his last game is 0.95 when he did not practice, 0.5 limited, and 0.25
 full. After the final report, an RB/WR/TE who played and was tagged from the
-game is 0.8 after not practicing, 0.27 limited, 0.2 full, and 0.36 where no
-line is known; tagged from the practice report on, 0.25, 0.1, 0.03, and 0.1;
-§10's cells stand where nothing says when, and for quarterbacks, kickers, and
-a missed game. A Questionable is timed from when ESPN first listed him in an
-unbroken run of tags. The timing is not read where he has no last game, nor
-after the final report of a Thursday game, whose first report comes the day
-after his last game, when ESPN tags that game's injuries too.
+game is 0.8 after not practicing, 0.27 limited, 0.12 full (the 4/32, since the
+4/20 is mostly concussions), and 0.36 where no line is known; tagged from the
+practice report on, 0.25, 0.1, 0.03, and 0.1; §10's cells stand where nothing
+says when, and for quarterbacks, kickers, and a missed game. A Questionable is
+timed from when ESPN first listed him in an unbroken run of tags. The timing
+is not read where he has no last game, nor after the final report of a
+Thursday game, whose first report comes the day after his last game, when ESPN
+tags that game's injuries too.
 
 Not taken, each for a source the tools do not read: the injury before the
 final report, the reason for a midweek absence, and what a note expects need
