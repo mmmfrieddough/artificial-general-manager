@@ -1,6 +1,6 @@
 """The bound league's state, read with the installation's login: each part as
-ESPN gives it, without login ids, and without the player records a roster and
-the player pool carry, which the league template gives for every league."""
+ESPN gives it, without the player records a roster and the player pool carry,
+which the league template gives for every league."""
 
 import json
 from collections.abc import Collection, Mapping
@@ -10,7 +10,6 @@ from typing import Any
 from .players import _NO_RANKINGS
 from .reads import _activity_page, _league_url, _parsed
 from .teams import owner_names
-from .transactions import LEAGUE_PROCESSOR_MEMBER, TRADE_PROCESSOR_MEMBER
 from .transport import EspnHttpClient
 
 LEAGUE_STATE = "league_state"
@@ -28,15 +27,9 @@ FEED_LIMIT = 5000
 """Topics asked for from the activity feed at once, newest first, above what a
 league files in a season."""
 
-_SIGNED = frozenset({"author", "creationInfo", "lastUpdateInfo", "viewableBy"})
-"""Of a feed topic's fields and its messages', the ones that carry a member's
-login id: the one who acted, or those a trade's topic is shown to."""
-
-_PRIVATE = frozenset(
-    {"owners", "primaryOwner", "draftStrategy", "watchList", "logo", "logoType"}
-)
-"""Of a team's fields, its owners' login ids, the owner's own draft plans and
-watch list, which ESPN shows only the reading team, and its logo."""
+_PRIVATE = frozenset({"draftStrategy", "watchList", "logo", "logoType"})
+"""Of a team's fields, the owner's own draft plans and watch list, which ESPN
+shows only the reading team, and its logo."""
 
 _UNMOVED = frozenset({"playerPoolEntry", "injuryStatus", "pendingTransactionIds"})
 """Of a roster entry's fields, the player's record and two that change without
@@ -76,25 +69,13 @@ class LeagueState:
     claims and offers."""
 
 
-_JOBS = frozenset({TRADE_PROCESSOR_MEMBER, LEAGUE_PROCESSOR_MEMBER})
-"""What ESPN's own jobs write where the filing member's login id goes, which is
-how an offer that lapsed is told from one its proposer withdrew."""
-
-
 def _without(record: Mapping[str, Any], keys: Collection[str]) -> dict[str, Any]:
     return {key: value for key, value in record.items() if key not in keys}
 
 
-def _unsigned(record: Mapping[str, Any]) -> dict[str, Any]:
-    """A transaction without the login id of the member who filed it."""
-    if record.get("memberId") in _JOBS:
-        return dict(record)
-    return _without(record, {"memberId"})
-
-
 def _moves(payloads: Any) -> dict[str, dict[str, Any]]:
     """ESPN leaves the `transactions` key out where there are none."""
-    return {payload["id"]: _unsigned(payload) for payload in payloads or ()}
+    return {payload["id"]: payload for payload in payloads or ()}
 
 
 def parse_league_state(payload: Any) -> LeagueState:
@@ -113,8 +94,7 @@ def parse_league_state(payload: Any) -> LeagueState:
         managers=owner_names(payload),
         moves=_moves(payload.get("transactions")),
         pending={
-            record["id"]: _unsigned(record)
-            for record in payload.get("pendingTransactions") or ()
+            record["id"]: record for record in payload.get("pendingTransactions") or ()
         },
     )
 
@@ -152,15 +132,7 @@ def parse_matchup_scores(payload: Any) -> dict[int, dict[str, Any]]:
 
 
 def parse_feed(payload: Any) -> dict[str, dict[str, Any]]:
-    return {
-        topic["id"]: _without(topic, _SIGNED)
-        | {
-            "messages": [
-                _without(message, _SIGNED) for message in topic.get("messages") or ()
-            ]
-        }
-        for topic in payload["topics"]
-    }
+    return {topic["id"]: topic for topic in payload["topics"]}
 
 
 async def read_league_state(

@@ -756,8 +756,9 @@ Responsibilities:
   its settings, status, teams with ESPN's playoff outlook for each,
   transactions, and what is pending for the owner's team, every roster, the
   players on its waivers, every matchup of its season with its score and
-  result, and its activity feed, keeping each team's managers' names and no
-  login id (ADR 0127, ADR 0139, ADR 0149);
+  result, and its activity feed, keeping each team's managers' names and
+  login ids, and the login id of whoever filed each move or feed entry
+  (ADR 0127, ADR 0139, ADR 0149, ADR 0150);
 - every five minutes, with no login, read NFL.com's weekly injury report for
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week

@@ -59,8 +59,7 @@ login: who plays whom in each matchup period, and each score and result."""
 
 ACTIVITY = "activity"
 """The source reading the bound league's activity feed, with the installation's
-login: every add, drop, and trade event, and every settings change, without who
-made it."""
+login: every add, drop, and trade event, and every settings change."""
 
 PLAYS = "plays"
 """The source reading ESPN's play list for each game, with no login: every

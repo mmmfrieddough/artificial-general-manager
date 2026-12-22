@@ -1,6 +1,6 @@
 # ADR 0132: Events are read from the recorder's history
 
-**Status:** Accepted; amends ADR 0006, ADR 0076, ADR 0114, and ADR 0127; supersedes ADR 0090  
+**Status:** Accepted; amends ADR 0006, ADR 0076, ADR 0114, and ADR 0127; amended by ADR 0150; supersedes ADR 0090  
 **Date:** December 14, 2026
 
 ## Context
