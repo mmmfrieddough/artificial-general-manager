@@ -145,8 +145,8 @@ from that game and his last practice."""
 
 _TAG_ALONE: dict[bool | None, float] = {True: 0.38, False: 0.14, None: 0.2}
 """A Questionable player's chance before the final report after playing his last
-game, where neither a practice line nor his injury is known, by whether ESPN
-tagged him from it."""
+game, where no practice line is known, by whether ESPN tagged him from it. His
+injury, where it is known, moves this by `_INJURY_ODDS`."""
 
 _MIDWEEK_PLAYED: dict[
     tuple[Position | None, bool | None], dict[Participation, float]
@@ -163,28 +163,27 @@ game, where his injury is not known, by his latest line on his club's midweek
 practice reports, whether he is a quarterback, and whether ESPN tagged him from
 that game."""
 
-_HURT: dict[bool | None, dict[Participation | None, float]] = {
-    True: {"did_not_participate": 0.68, "limited": 0.13, "full": 0.02, None: 0.35},
-    False: {"did_not_participate": 0.27, "limited": 0.045, "full": 0.02, None: 0.14},
-    None: {"did_not_participate": 0.41, "limited": 0.05, "full": 0.02, None: 0.2},
+_HURT: dict[bool | None, dict[Participation, float]] = {
+    True: {"did_not_participate": 0.68, "limited": 0.13, "full": 0.02},
+    False: {"did_not_participate": 0.27, "limited": 0.045, "full": 0.02},
+    None: {"did_not_participate": 0.41, "limited": 0.05, "full": 0.02},
 }
 """A Questionable player's chance before the final report after playing his last
-game, where his injury is known and is none of those `_injury_odds` moves, by
-whether ESPN tagged him from that game and his latest midweek line, or nothing
-where no line is known."""
+game, where his injury is known and is none of those `_INJURY_ODDS` moves, by
+whether ESPN tagged him from that game and his latest midweek line."""
 
 _HURT_QB_LIMITED: dict[bool | None, float] = {True: 0.3, False: 0.12, None: 0.13}
 """The same for a quarterback limited in practice, the one line at which a
 quarterback sits more often than anyone else."""
 
-
-def _injury_odds(injury: Injury, *, practiced: bool) -> float:
-    """What the injury multiplies the odds he sits by, `practiced` saying a
-    midweek practice line is known. Before one is, a concussion says less: more
-    of the week is left to clear the protocol in."""
-    if injury is Injury.CONCUSSION:
-        return 3.1 if practiced else 2.2
-    return {Injury.HAMSTRING: 3.5, Injury.ILLNESS: 0.2}.get(injury, 1.0)
+_INJURY_ODDS = {
+    Injury.CONCUSSION: 3.0,
+    Injury.HAMSTRING: 3.5,
+    Injury.ILLNESS: 0.2,
+    Injury.OTHER: 1.0,
+}
+"""What the injury multiplies the odds he sits by, whether or not a practice
+line is known."""
 
 
 def _scaled(chance: float, odds: float) -> float:
@@ -314,12 +313,13 @@ def _before_the_list(
                 chance = _scaled(chance, LAST_HOURS)
             return chance
         if injury is not None and not missed_last_game and position is not Position.K:
-            line = None if practice is None else practice.participation
-            if position is Position.QB and line == "limited":
+            if practice is None:
+                chance = _TAG_ALONE[from_game]
+            elif position is Position.QB and practice.participation == "limited":
                 chance = _HURT_QB_LIMITED[from_game]
             else:
-                chance = _HURT[from_game][line]
-            return _scaled(chance, _injury_odds(injury, practiced=line is not None))
+                chance = _HURT[from_game][practice.participation]
+            return _scaled(chance, _INJURY_ODDS[injury])
         if practice is not None and position is not Position.K:
             if missed_last_game:
                 return _MIDWEEK_MISSED[group][practice.participation]
