@@ -13,10 +13,10 @@ from pathlib import Path
 from typing import Any
 
 import anyio
-import fantasy_tools_mcp
 import league_fixture
 import pytest
 from espn_fantasy import Player
+from fantasy_data import playing
 from fantasy_data.playing import health_by_player
 from fantasy_engine.availability import VACANT_SLOT_SHARE
 from fantasy_engine.playing_chance import Health
@@ -567,7 +567,7 @@ def test_a_trade_reads_how_long_its_players_have_been_out(
         seen.extend(players)
         return health_by_player(players, **rest)
 
-    monkeypatch.setattr(fantasy_tools_mcp, "health_by_player", spying)
+    monkeypatch.setattr(playing, "health_by_player", spying)
     swap()
 
     assert seen

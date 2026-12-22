@@ -3,7 +3,7 @@ ESPN's tag, his club's injury reports, and the inactive lists as recorded."""
 
 import re
 import sqlite3
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Container, Iterable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -502,11 +502,10 @@ RESERVE_MINIMUM = 4
 
 def _games(schedule: NflSeasonSchedule, team_id: int) -> list[NflGame]:
     """His club's games in order."""
-    return [
-        game
-        for (club, _), game in sorted(schedule.games.items(), key=lambda one: one[0])
-        if club == team_id
-    ]
+    return sorted(
+        (game for (club, _), game in schedule.games.items() if club == team_id),
+        key=lambda game: game.scoring_period,
+    )
 
 
 def _missed_in_a_row(
@@ -732,19 +731,18 @@ def roster_health(
     results, so whom each player's club has played without comes from
     `figures`."""
     held = [entry for roster in rosters for entry in roster.entries]
-    players = carrying_results((entry.player for entry in held), figures)
+    others = list(unrostered)
     projected = {
         entry.player.player_id: None
         if entry.projection is None
         else entry.projection.points
         for entry in held
     }
-    for player in unrostered:
+    for player in others:
         line = player.pregame_projection(season=season, scoring_period=period)
-        players.append(player)
         projected[player.player_id] = None if line is None else line.points
     return health_by_player(
-        players,
+        carrying_results([*(entry.player for entry in held), *others], figures),
         projected=projected,
         schedule=schedule,
         season=season,
@@ -756,13 +754,22 @@ def roster_health(
 def lines_before_pulled(
     players: Iterable[Player],
     *,
+    health: Mapping[int, Health],
+    set_to_play: Container[int] = (),
     season: int,
     weeks: Iterable[int],
     rules: Mapping[int, Rule],
 ) -> dict[tuple[int, int], PulledWeek]:
     """What ESPN projected for these players in each week it has since pulled,
-    by player id and week, and nothing where the history cannot be read."""
-    positions = {player.player_id: player.default_position_id for player in players}
+    by player id and week, and nothing where the history cannot be read. Only
+    the hurt and those set to play are looked up: ESPN also pulls the weeks of
+    a healthy player who loses his job."""
+    positions = {
+        player.player_id: player.default_position_id
+        for player in players
+        if player.player_id in set_to_play
+        or ((his := health.get(player.player_id)) and his.absence)
+    }
     if not positions:
         return {}
     try:

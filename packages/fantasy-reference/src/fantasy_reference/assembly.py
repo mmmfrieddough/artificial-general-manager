@@ -711,12 +711,8 @@ def _season(
         now=now,
     )
     before = lines_before_pulled(
-        [
-            player
-            for player in players
-            if (his := health.get(player.player_id)) is not None
-            and his.absence is not None
-        ],
+        players,
+        health=health,
         season=league.season,
         weeks=played_out_weeks(schedule),
         rules=scoring(league.scoring_rules),

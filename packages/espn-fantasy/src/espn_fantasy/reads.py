@@ -389,7 +389,7 @@ async def read_season_projections(
         scoring_period=weeks[0],
         also_projected=weeks[1:],
         recent_results=RESULTS_BEHIND_AN_ABSENCE,
-        player_ids=sorted(set(player_ids)),
+        player_ids=wanted,
         max_age=WEEK_PROJECTIONS_MAX_AGE,
     )
     return read.players

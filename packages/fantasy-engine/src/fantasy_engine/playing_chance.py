@@ -114,18 +114,13 @@ def miss_chance(player: Health, ahead: int) -> float:
         return 1.0
     if player.reserve_games:
         return _at(_BACK_FROM_RESERVE, ahead - player.reserve_games)
-    if player.sits is None:
-        if player.absence is None:
-            return _healthy(player.position, ahead)
-        return _at(_STAYS_OUT[player.absence], ahead)
-    if ahead == 0:
+    if ahead == 0 and player.sits is not None:
         return player.sits
-    after = (
-        _healthy(player.position, ahead)
-        if player.absence is None
-        else _at(_PLAYED_THROUGH, ahead - 1)
+    if player.absence is None:
+        return _healthy(player.position, ahead)
+    stays_out = _STAYS_OUT[player.absence]
+    if player.sits is None:
+        return _at(stays_out, ahead)
+    return player.sits * _at(stays_out, ahead - 1) + (1.0 - player.sits) * _at(
+        _PLAYED_THROUGH, ahead - 1
     )
-    stays = (
-        after if player.absence is None else _at(_STAYS_OUT[player.absence], ahead - 1)
-    )
-    return player.sits * stays + (1.0 - player.sits) * after

@@ -124,6 +124,7 @@ from .season_odds import (
     compare_seasons,
     lineup_score,
     matchup_chance,
+    matchup_score,
     season_odds,
     set_chance,
 )
@@ -320,6 +321,7 @@ __all__ = [
     "lineup_score",
     "lineup_spread",
     "matchup_chance",
+    "matchup_score",
     "normalized_name",
     "optimize_current_lineup",
     "out_of_bye_race",

@@ -4,7 +4,12 @@ from datetime import UTC, datetime
 import pytest
 from fantasy_engine import LineupCandidate, PlayerGame, optimize_current_lineup
 from fantasy_engine.position import Position
-from fantasy_engine.uncertain_week import Candidate, seat_best, uncertain_week
+from fantasy_engine.uncertain_week import (
+    Candidate,
+    in_seating_order,
+    seat_best,
+    uncertain_week,
+)
 from fantasy_engine.win_chance import Starter
 
 SEATS = {0: 1, 2: 2, 4: 2, 6: 1, 23: 1, 16: 1, 17: 1}
@@ -54,7 +59,10 @@ def test_the_seating_scores_what_the_optimizer_does() -> None:
             starting_slots=SEATS,
             now=datetime(2027, 1, 1, tzinfo=UTC),
         )
-        seated = sum(one.starter.projection for one in seat_best(roster, SEATS))
+        seated = sum(
+            one.starter.projection
+            for one in seat_best(in_seating_order(roster, SEATS), SEATS)
+        )
         assert seated == pytest.approx(best.recommended_points)
 
 

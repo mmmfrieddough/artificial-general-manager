@@ -56,9 +56,7 @@ from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_data.playing import (
     RULED_OUT_BY_ESPN,
     RecordedWeek,
-    carrying_results,
     coming_chance,
-    health_by_player,
     last_game_before,
     lines_before_pulled,
     missed_game,
@@ -149,7 +147,6 @@ from fantasy_engine.claims import (
     Step,
     plan_claims,
 )
-from fantasy_engine.playing_chance import Health
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
@@ -1688,81 +1685,6 @@ def _available_pool(
     return tuple(available)
 
 
-def _hurt(health: Mapping[int, Health], player: Player) -> bool:
-    his = health.get(player.player_id)
-    return his is not None and his.absence is not None
-
-
-def _scored_players(
-    players: Sequence[Player],
-    weeks: Sequence[PlayerRead],
-    schedule: NflSeasonSchedule,
-    *,
-    season: int,
-    current: int,
-    now: datetime,
-    health: Mapping[int, Health],
-    if_plays: Mapping[tuple[int, int], float],
-) -> list[RosterPlayer]:
-    """Both currencies a roster is scored in, week by week, for the players a
-    team holds.
-
-    A bye scores nothing however ESPN projects it, since it projects a defence
-    in its bye. A player with no projected week still occupies a roster place,
-    so he is kept and scores nothing. A hurt player's adjusted points in a week
-    ESPN pulled are those it projected before, for the chance he is back.
-    """
-    projected: dict[int, dict[int, float]] = {}
-    for read in weeks:
-        period = read.scoring_period
-        for player in read.players:
-            line = player.pregame_projection(season=season, scoring_period=period)
-            if (
-                line is None
-                or line.points is None
-                or schedule.team_week(player.pro_team_id, period).kind
-                is TeamWeekKind.BYE
-            ):
-                continue
-            projected.setdefault(player.player_id, {})[period] = line.points
-    scored = []
-    for player in players:
-        position = POSITIONS.get(player.default_position_id)
-        raw = {} if position is None else projected.get(player.player_id, {})
-        his = health.get(player.player_id)
-        misses = (
-            {}
-            if his is None
-            else miss_chances(
-                schedule,
-                player,
-                his,
-                [read.scoring_period for read in weeks],
-                current=current,
-                now=now,
-            )
-        )
-        lines = dict(raw)
-        if _hurt(health, player):
-            for week in misses:
-                before = if_plays.get((player.player_id, week))
-                if before is not None and pulled(raw.get(week), before):
-                    lines[week] = before
-        scored.append(
-            RosterPlayer(
-                player_id=player.player_id,
-                eligible_slots=frozenset(player.eligible_slots),
-                adjusted_points={
-                    week: points * (1.0 - misses.get(week, 0.0))
-                    for week, points in lines.items()
-                },
-                raw_points=raw,
-                misses=misses,
-            )
-        )
-    return scored
-
-
 @dataclass(frozen=True)
 class CoverageReads:
     """Every roster in the league, as the weeks ahead find it.
@@ -2516,42 +2438,90 @@ def build_server(
         installation: Installation,
         league: League,
         schedule: NflSeasonSchedule,
-        players: Sequence[Player],
+        rosters: Sequence[Roster],
         weeks: Sequence[PlayerRead],
         *,
-        projected: Mapping[int, float | None],
+        unrostered: Sequence[Player] = (),
         now: datetime,
-    ) -> list[RosterPlayer]:
-        results = await read_season_projections(
-            espn,
-            season=installation.season,
-            weeks=[_period(league)],
-            player_ids=[player.player_id for player in players],
-        )
-        health = health_by_player(
-            carrying_results(players, results),
-            projected=projected,
+    ) -> dict[int, RosterPlayer]:
+        """Both currencies a roster is scored in, week by week, for the players
+        these teams hold and those `unrostered`.
+
+        A bye scores nothing however ESPN projects it, since it projects a
+        defence in its bye. A player with no projected week still occupies a
+        roster place, so he is kept and scores nothing. A hurt player's adjusted
+        points in a week ESPN pulled are those it projected before, for the
+        chance he is back.
+        """
+        season = installation.season
+        current = _period(league)
+        players = [
+            *(entry.player for roster in rosters for entry in roster.entries),
+            *unrostered,
+        ]
+        periods = [read.scoring_period for read in weeks]
+        health = roster_health(
+            rosters,
+            await read_season_projections(
+                espn,
+                season=season,
+                weeks=[current],
+                player_ids=[player.player_id for player in players],
+            ),
+            unrostered=unrostered,
             schedule=schedule,
-            season=installation.season,
-            period=_period(league),
+            season=season,
+            period=current,
             now=now,
         )
-        before = lines_before_pulled(
-            [player for player in players if _hurt(health, player)],
-            season=installation.season,
-            weeks=[read.scoring_period for read in weeks],
+        earlier = lines_before_pulled(
+            players,
+            health=health,
+            season=season,
+            weeks=periods,
             rules=league_scoring(league.scoring_rules),
         )
-        return _scored_players(
-            players,
-            weeks,
-            schedule,
-            season=installation.season,
-            current=_period(league),
-            now=now,
-            health=health,
-            if_plays={key: week.points for key, week in before.items()},
-        )
+        projected: dict[int, dict[int, float]] = {}
+        for read in weeks:
+            period = read.scoring_period
+            for player in read.players:
+                line = player.pregame_projection(season=season, scoring_period=period)
+                if (
+                    line is None
+                    or line.points is None
+                    or schedule.team_week(player.pro_team_id, period).kind
+                    is TeamWeekKind.BYE
+                ):
+                    continue
+                projected.setdefault(player.player_id, {})[period] = line.points
+        scored = {}
+        for player in players:
+            position = POSITIONS.get(player.default_position_id)
+            raw = {} if position is None else projected.get(player.player_id, {})
+            his = health.get(player.player_id)
+            misses = (
+                {}
+                if his is None
+                else miss_chances(
+                    schedule, player, his, periods, current=current, now=now
+                )
+            )
+            lines = dict(raw)
+            for week in misses:
+                before = earlier.get((player.player_id, week))
+                if before is not None and pulled(raw.get(week), before.points):
+                    lines[week] = before.points
+            scored[player.player_id] = RosterPlayer(
+                player_id=player.player_id,
+                eligible_slots=frozenset(player.eligible_slots),
+                adjusted_points={
+                    week: points * (1.0 - misses.get(week, 0.0))
+                    for week, points in lines.items()
+                },
+                raw_points=raw,
+                misses=misses,
+            )
+        return scored
 
     async def trade_of(
         installation: Installation, sides: Sequence[ProposedSide]
@@ -2627,43 +2597,33 @@ def build_server(
             for players in coverage.teams.values()
             for player in players
         }
-        trading = {
-            roster.team_id: [entry.player for entry in roster.entries]
+        trading = [
+            roster
             for roster in rosters
             if roster.team_id in {side.team_id for side in sides}
-        }
-        priced = [player for players in trading.values() for player in players] + list(
-            found.values()
-        )
+        ]
         season_periods = coverage.periods[1:]
         season_weeks = await weekly_projections(
             installation,
             season_periods,
-            sorted({player.player_id for player in priced}),
+            sorted(
+                found.keys()
+                | {
+                    entry.player.player_id
+                    for roster in trading
+                    for entry in roster.entries
+                }
+            ),
         )
-        season = {
-            player.player_id: player
-            for player in await season_scored(
-                installation,
-                league,
-                schedule,
-                priced,
-                season_weeks,
-                projected={
-                    player_id: figure.projection
-                    for player_id, figure in {
-                        **_roster_figures(rosters),
-                        **{
-                            player_id: _pool_figures(
-                                player, season=installation.season, week=period
-                            )
-                            for player_id, player in found.items()
-                        },
-                    }.items()
-                },
-                now=coverage.now,
-            )
-        }
+        season = await season_scored(
+            installation,
+            league,
+            schedule,
+            trading,
+            season_weeks,
+            unrostered=list(found.values()),
+            now=coverage.now,
+        )
         return TradeReads(
             teams=teams,
             starting=league.roster.starting_slot_counts,
@@ -2696,8 +2656,10 @@ def build_server(
                 ),
             ),
             season_rosters={
-                team_id: tuple(season[player.player_id] for player in players)
-                for team_id, players in trading.items()
+                roster.team_id: tuple(
+                    season[entry.player.player_id] for entry in roster.entries
+                )
+                for roster in trading
             },
             season_arrivals=tuple(
                 season[player_id] for player_id in received if player_id in season
@@ -3097,28 +3059,13 @@ def build_server(
                 for standing in standings
             )
 
-        scored = {
-            player.player_id: player
-            for player in await season_scored(
-                installation,
-                league,
-                schedule,
-                weeks[0].players,
-                weeks,
-                projected={
-                    entry.player.player_id: _projected_points(entry.projection)
-                    for roster in rosters
-                    for entry in roster.entries
-                },
-                now=datetime.now(UTC),
-            )
-        }
+        scored = await season_scored(
+            installation, league, schedule, rosters, weeks, now=datetime.now(UTC)
+        )
         ranking = rank_rosters(
             {
                 roster.team_id: [
-                    scored[entry.player.player_id]
-                    for entry in roster.entries
-                    if entry.player.player_id in scored
+                    scored[entry.player.player_id] for entry in roster.entries
                 ]
                 for roster in rosters
             },
@@ -4488,11 +4435,9 @@ def build_server(
             if one.plays
         }
         before = lines_before_pulled(
-            [
-                player
-                for player in involved
-                if player.player_id in set_to_play or _hurt(health, player)
-            ],
+            involved,
+            health=health,
+            set_to_play=set_to_play,
             season=installation.season,
             weeks=every_week,
             rules=league_scoring(league.scoring_rules),
@@ -4570,12 +4515,11 @@ def build_server(
                             player.player.player_id for player in lineup.starters
                         ),
                         set=lineup.set,
-                        expected=round(score.mean, 1),
-                        spread=round(score.spread, 1),
+                        expected=round(lineup.score.mean, 1),
+                        spread=round(lineup.score.spread, 1),
                     )
                     for lineup in stages.lineups
                     if lineup.team_id in selected and lineup.week in shown_weeks
-                    for score in [stages.weeks[(lineup.team_id, lineup.week)]]
                 )
             games = None
             if "games" in wanted or through == "games":

@@ -1738,11 +1738,8 @@ def build_server(
         )
         before: dict[int, dict[int, float]] = {}
         for (player_id, period), line in lines_before_pulled(
-            [
-                player
-                for player_id, player in players.items()
-                if player_id in health and health[player_id].absence is not None
-            ],
+            players.values(),
+            health=health,
             season=installation.season,
             weeks=list(projections),
             rules=scoring(league.scoring_rules),
