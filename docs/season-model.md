@@ -137,9 +137,10 @@ yet, so a statement here says what the model is to do, not what it does now.
 - The output lists every player valued at 0 for lack of a projection and every
   player being branched.
 - Availability is one figure for the whole project: the chance a player plays
-  each week, kept apart from his projection. The simulation draws whether he
-  plays from it, while the managers' rules and the agent's simple method read
-  his expected points, the two multiplied.
+  each week, kept apart from his projection. Wherever a lineup is picked he
+  plays or sits, drawn from that chance, with the bench behind him. The two are
+  multiplied only to value one player over his remaining weeks, for the
+  managers' pickups and the agent's simple method.
 - ADR 0113 records that a projection ESPN does not publish is zero, here and
   everywhere else.
 
