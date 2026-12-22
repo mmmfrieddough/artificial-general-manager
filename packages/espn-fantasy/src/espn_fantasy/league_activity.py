@@ -3,14 +3,12 @@
 Resolving a transaction writes new records naming it rather than changing it,
 so its outcome is read from the records that answered it. A trade between two
 other teams leaves this account only answers that name no players, and the
-activity feed supplies them, or what the history kept of the trade while it
-was under review and of the rosters since.
+activity feed supplies them.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
-from typing import Any
+from datetime import datetime, timedelta
 
 from .activity import ACCEPTED, TRADE_EXECUTED, VETOED, ActivityTopic
 from .transactions import (
@@ -31,7 +29,6 @@ from .transactions import (
     moves_a_player,
     resolutions,
 )
-from .writes import TRADE_ITEM
 
 KINDS: Mapping[str, str] = {
     "FREEAGENT": "add_drop",
@@ -350,170 +347,8 @@ def _filled(activity: Activity, feed: Sequence[_FeedTrade]) -> Activity:
     )
 
 
-BY_TRADE = "TRADE"
-"""How a roster entry says its player arrived in a trade."""
-
-VETOED_ANSWER = "VETOED"
-"""A team's answer to a trade under review that it voted to veto."""
-
-UNSETTLED = "unsettled"
-"""The outcome of a trade that left review with nothing kept to say how."""
-
-
-@dataclass(frozen=True, slots=True)
-class Executed:
-    """A trade as the rosters show it executing."""
-
-    at: datetime | None
-    items: tuple[TransactionItem, ...]
-
-
-def tallied(
-    filed: Iterable[Transaction], reviewing: Mapping[str, Transaction]
-) -> list[tuple[Transaction, int]]:
-    """Each veto vote among `filed`, oldest first, with how many teams had
-    voted to veto its trade once it was cast, counting from the trade's tally
-    in `reviewing`. A team's latest vote is the one that counts, so one voting
-    again is not counted twice."""
-    voters: dict[str | None, set[int]] = {}
-    counted: list[tuple[Transaction, int]] = []
-    for vote in filed:
-        if vote.stage != TRADE_VETO_VOTE:
-            continue
-        trade = reviewing.get(vote.related_transaction_id or "")
-        teams = voters.setdefault(
-            vote.related_transaction_id,
-            set()
-            if trade is None
-            else {
-                team
-                for team, answer in trade.team_responses.items()
-                if answer == VETOED_ANSWER
-            },
-        )
-        teams.add(vote.team_id)
-        counted.append((vote, len(teams)))
-    return counted
-
-
-def deciding_votes(
-    votes: Iterable[tuple[Transaction, int]], required: int | None
-) -> dict[str | None, Transaction]:
-    """The vote that vetoed each trade, by the trade: the league manager's, or
-    the one that brought its votes to the number `required`. ESPN sends zero
-    where the league set no number, which no count meets."""
-    return {
-        vote.related_transaction_id: vote
-        for vote, count in votes
-        if vote.is_league_manager or (required and count >= required)
-    }
-
-
-def arrived_by_trade(
-    before: Mapping[int, Iterable[Mapping[str, Any]]],
-    after: Mapping[int, Iterable[Mapping[str, Any]]],
-) -> dict[int, tuple[int, Any]]:
-    """Each player a team holds by trade in `after` and did not hold in
-    `before`, two readings of every roster's entries as ESPN sends them: the
-    team, and ESPN's stamp for when he arrived."""
-    held = _holders(before)
-    return {
-        entry["playerId"]: (team, entry.get("acquisitionDate"))
-        for team, entries in after.items()
-        for entry in entries
-        if entry.get("acquisitionType") == BY_TRADE
-        and held.get(entry["playerId"]) != team
-    }
-
-
-def _holders(rosters: Mapping[int, Iterable[Mapping[str, Any]]]) -> dict[int, int]:
-    return {
-        entry["playerId"]: team
-        for team, entries in rosters.items()
-        for entry in entries
-    }
-
-
-def _stamped(milliseconds: Any) -> datetime | None:
-    if not isinstance(milliseconds, int | float) or not milliseconds:
-        return None
-    return datetime.fromtimestamp(milliseconds / 1000, UTC)
-
-
-def execution(
-    trade: Transaction, arrived: dict[int, tuple[int, Any]]
-) -> Executed | None:
-    """The trade as executed, where every player it moves arrived on the team
-    it sends him to, taking each out of `arrived`."""
-    moved = [item for item in trade.items if item.action == TRADE_ITEM]
-    if not moved or not all(
-        arrived.get(item.player_id, (None, None))[0] == item.to_team_id
-        for item in moved
-    ):
-        return None
-    at = max(arrived.pop(item.player_id)[1] or 0 for item in moved)
-    return Executed(_stamped(at), trade.items)
-
-
-def moved_together(
-    arrived: Mapping[int, tuple[int, Any]],
-    before: Mapping[int, Iterable[Mapping[str, Any]]],
-) -> list[Executed]:
-    """The trades that `arrived` players moved in, where nothing names them:
-    players ESPN moved together share the time it stamped on each."""
-    held = _holders(before)
-    together: dict[Any, list[TransactionItem]] = {}
-    for player_id, (team, at) in arrived.items():
-        together.setdefault(at, []).append(
-            TransactionItem(
-                player_id=player_id,
-                action=TRADE_ITEM,
-                from_team_id=held.get(player_id, 0),
-                to_team_id=team,
-                from_lineup_slot_id=-1,
-                to_lineup_slot_id=-1,
-            )
-        )
-    return [
-        Executed(
-            _stamped(at),
-            tuple(sorted(items, key=lambda one: (one.from_team_id, one.player_id))),
-        )
-        for at, items in together.items()
-    ]
-
-
-@dataclass(frozen=True, slots=True)
-class Review:
-    """A trade this account's records do not name, as the history shows it."""
-
-    items: tuple[TransactionItem, ...]
-    outcome: str
-    """`accepted` while it waits out its review, then `executed`, `vetoed`, or
-    `UNSETTLED`."""
-
-    settled_at: datetime | None = None
-
-
-def _reviewed(row: Activity, reviews: Mapping[str, Review]) -> Activity:
-    """A trade this account was not party to, its players and its end taken
-    from what the history kept."""
-    review = reviews.get(row.transaction_id)
-    if row.kind != "trade" or row.record.items or review is None:
-        return row
-    row = replace(row, record=replace(row.record, items=review.items))
-    if row.outcome != "accepted" or review.outcome == "accepted":
-        return row
-    return replace(
-        row, outcome=review.outcome, settled_at=review.settled_at, due_at=None
-    )
-
-
 def activities(
-    records: Iterable[Transaction],
-    feed: Iterable[ActivityTopic] = (),
-    *,
-    reviews: Mapping[str, Review] | None = None,
+    records: Iterable[Transaction], feed: Iterable[ActivityTopic] = ()
 ) -> list[Activity]:
     """One row per root record, with what answered it folded in."""
     ordered = sorted(records, key=lambda record: record.proposed_at)
@@ -534,5 +369,4 @@ def activities(
         if target not in read
     )
     trades = _feed_trades(feed)
-    rows = [_filled(row, trades) for row in rows]
-    return rows if reviews is None else [_reviewed(row, reviews) for row in rows]
+    return [_filled(row, trades) for row in rows]

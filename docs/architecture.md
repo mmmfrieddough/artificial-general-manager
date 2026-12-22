@@ -755,9 +755,9 @@ Responsibilities:
 - every five minutes, for the bound league, with the installation's login, read
   its settings, status, teams with ESPN's playoff outlook for each,
   transactions, and what is pending for the owner's team, every roster, the
-  players on its waivers, and every matchup of its season with its score and
-  result, keeping each team's managers' names and no login id (ADR 0127,
-  ADR 0139);
+  players on its waivers, every matchup of its season with its score and
+  result, and its activity feed, keeping each team's managers' names and no
+  login id (ADR 0127, ADR 0139, ADR 0148);
 - every five minutes, with no login, read NFL.com's weekly injury report for
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
@@ -970,10 +970,10 @@ outer-turn preparation
 ```
 
 The league's settings, status, standings, pending items, transactions, and
-recent activity are read from the recorder's history rather than refreshed
-during preparation, and are shown with when they were read once the recorder
-has not read them within two polls (ADR 0139, ADR 0148). A write the agent
-makes is read back into the history as it lands (ADR 0142).
+activity feed are read from the recorder's history rather than refreshed during
+preparation, and are shown with when they were read once the recorder has not
+read them within two polls (ADR 0139, ADR 0148). A write the agent makes is read back into the history as
+it lands (ADR 0142).
 
 The reference is rendered on demand during preparation for each outer agent
 turn; no process continuously rewrites a reference file initially. Local
@@ -1321,7 +1321,7 @@ question about a week that has passed are not. The logical model includes:
   each value a source gave where it changed: a player's projected stat lines,
   his details and his ownership, each team's results from ESPN's season
   simulation, the bound league's settings, teams, rosters, waivers,
-  transactions, pending items, matchups, and results, each club's filing on
+  transactions, pending items, activity feed, matchups, and results, each club's filing on
   NFL.com's weekly injury report and its game-day inactive list, the NFL's
   season schedule, each open-air game's weather forecast, and each play of
   every game (§3.17).

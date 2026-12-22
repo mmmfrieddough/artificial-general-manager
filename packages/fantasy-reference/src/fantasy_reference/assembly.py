@@ -16,6 +16,7 @@ from typing import NamedTuple
 import httpx
 from espn_fantasy import (
     WEEK_PROJECTIONS_MAX_AGE,
+    ActivityTopic,
     League,
     LeagueSchedule,
     MatchupSide,
@@ -37,7 +38,6 @@ from espn_fantasy import (
     read_season_projections,
 )
 from espn_fantasy.games_feed import read_games_played
-from espn_fantasy.league_activity import Review
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
@@ -76,18 +76,16 @@ from fantasy_state import (
     Installation,
     Participation,
     SeasonReads,
-    SettingsChange,
     SqliteHistory,
     SqliteProjectionObservations,
+    activity_at,
     espn_availability,
     espn_participation,
     league_at,
     model_version,
     pending_at,
-    reviews_at,
     season_stages,
     season_weeks,
-    settings_changes_at,
     teams_at,
     transactions_at,
     under_review,
@@ -109,6 +107,8 @@ SEASON_STRUCTURE = 21600.0
 """Seconds a season-long structure is oriented from before it is asked for
 again. The NFL schedule is published once and amended by a postponement, which
 is rare enough that meeting one hours late costs a lineup nothing."""
+
+ACTIVITY_FEED = "league activity feed"
 
 RECORDED_CURRENT = 2 * POLL_INTERVAL
 """Seconds within which the recorder's latest read of the league is current. It
@@ -291,10 +291,7 @@ class _Recorded(NamedTuple):
     teams: tuple[Team, ...] | None = None
     pending: tuple[Transaction, ...] | None = None
     history: tuple[Transaction, ...] | None = None
-    reviews: Mapping[str, Review] | None = None
-    """The trades among `history` that it answers without naming."""
-
-    settings: tuple[SettingsChange, ...] | None = None
+    feed: tuple[ActivityTopic, ...] | None = None
 
 
 def _window_periods(league: League) -> range:
@@ -311,15 +308,14 @@ def _recorded(
     *,
     now: datetime,
 ) -> _Recorded:
-    """The league, its standings, its transactions, and what else the history
-    keeps of its trades and settings, as the recorder last kept them, with a
-    note for each one it has not read lately."""
+    """The league, its standings, and its transactions as the recorder last
+    kept them, with a note for each one it has not read lately."""
     datasets = (
         "league settings",
         "standings",
         "outstanding transactions",
         "transaction history",
-        "recent activity",
+        ACTIVITY_FEED,
     )
 
     def unshown(unread: Sequence[str], detail: str) -> None:
@@ -346,7 +342,7 @@ def _recorded(
         unshown(datasets, "the recorder has not read the league in over a day")
         return _Recorded()
 
-    shown = ["league settings"]
+    shown = {"league settings": read}
 
     def part[T](dataset: str, rebuild: Callable[[], T]) -> T | None:
         try:
@@ -354,48 +350,42 @@ def _recorded(
         except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
             unshown([dataset], f"what the recorder kept could not be read: {failure!r}")
             return None
-        shown.append(dataset)
+        shown[dataset] = read
         return rebuilt
 
-    teams = part("standings", lambda: teams_at(history, **where, at=at))
-    pending = part(
-        "outstanding transactions", lambda: pending_at(history, **where, at=at)
-    )
     periods = _window_periods(recorded.league)
-    window = part(
-        "transaction history",
-        lambda: tuple(
-            record
-            for record in transactions_at(history, **where, at=at)
-            if record.scoring_period in periods
-        ),
-    )
-    # What the tape takes beyond the records themselves, read as one dataset.
-    activity = part(
-        "recent activity",
-        lambda: (
-            reviews_at(history, **where, at=at, records=window or ()),
-            settings_changes_at(history, **where, at=at),
-        ),
-    )
     parts = _Recorded(
         league=recorded.league,
-        teams=teams,
-        pending=pending,
-        history=window,
-        reviews=None if activity is None else activity[0],
-        settings=None if activity is None else activity[1],
+        teams=part("standings", lambda: teams_at(history, **where, at=at)),
+        pending=part(
+            "outstanding transactions", lambda: pending_at(history, **where, at=at)
+        ),
+        history=part(
+            "transaction history",
+            lambda: tuple(
+                record
+                for record in transactions_at(history, **where, at=at)
+                if record.scoring_period in periods
+            ),
+        ),
     )
-    if now.timestamp() - read.finished_at > RECORDED_CURRENT:
-        notes.extend(
-            SourceNote(
-                dataset,
-                DatasetState.STORED,
-                "the recorder has not read it since",
-                retrieved_at=datetime.fromtimestamp(read.finished_at, UTC),
-            )
-            for dataset in shown
+    # A source of its own, so its latest read is not the league's.
+    activity = part(ACTIVITY_FEED, lambda: activity_at(history, **where, at=at))
+    if activity is not None:
+        shown[ACTIVITY_FEED] = activity.read
+        parts = parts._replace(feed=activity.topics)
+    elif shown.pop(ACTIVITY_FEED, None) is not None:
+        unshown([ACTIVITY_FEED], "the recorder has not read it yet")
+    notes.extend(
+        SourceNote(
+            dataset,
+            DatasetState.STORED,
+            "the recorder has not read it since",
+            retrieved_at=datetime.fromtimestamp(kept.finished_at, UTC),
         )
+        for dataset, kept in shown.items()
+        if now.timestamp() - kept.finished_at > RECORDED_CURRENT
+    )
     return parts
 
 
@@ -800,7 +790,7 @@ async def assemble(
     notes: list[SourceNote] = []
     where = {"season": installation.season, "league_id": installation.league_id}
 
-    league, teams, pending, history, reviews, settings = _recorded(
+    league, teams, pending, history, feed = _recorded(
         notes, recorded, installation, now=run_at
     )
     nfl = await _dataset(
@@ -832,11 +822,7 @@ async def assemble(
         lambda age: read_league_schedule(http, **where, max_age=age),
         LIVE,
     )
-    tape = (
-        None
-        if history is None
-        else material(history, now=run_at, reviews=reviews, settings=settings or ())
-    )
+    tape = None if history is None else material(history, feed or (), now=run_at)
 
     official = None
     if football is not None and league is not None:

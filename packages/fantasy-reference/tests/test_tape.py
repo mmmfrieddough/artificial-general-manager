@@ -6,10 +6,9 @@ complete recent history of a league it is no longer describing.
 
 from datetime import timedelta
 
-from espn_fantasy.league_activity import Activity, Review
+from espn_fantasy.league_activity import Activity
 from fantasy_reference.tape import CAP, WINDOW, Omission, Tape, material
-from fantasy_state import SettingsChange
-from sample_league import RUN_AT, filed, move
+from sample_league import RUN_AT, feed_topic, filed, move
 
 RECENTLY = RUN_AT - timedelta(hours=1)
 EARLIER = RUN_AT - timedelta(hours=5)
@@ -216,48 +215,20 @@ def test_a_claim_is_dated_to_the_run_that_decided_it() -> None:
     ]
 
 
-def test_a_settings_change_reaches_the_tape_while_it_is_inside_the_window() -> None:
-    changed = SettingsChange(RECENTLY, (("tradeSettings.vetoVotesRequired", 2, 1),))
-    old = SettingsChange(LONG_AGO, (("tradeSettings.vetoVotesRequired", 1, 2),))
+def test_a_settings_change_reaches_the_tape_and_the_feed_s_moves_do_not() -> None:
+    """The history carries every move already, so a move the feed also files
+    would be on the tape twice."""
+    changed = feed_topic(
+        "votes", 177, {"from": 2, "to": 1}, at=RECENTLY, kind="ACTIVITY_SETTINGS"
+    )
+    old = feed_topic(
+        "old", 177, {"from": 1, "to": 2}, at=LONG_AGO, kind="ACTIVITY_SETTINGS"
+    )
+    pickup = feed_topic("pickup", 178, {"targetId": CLAIMED, "to": 1}, at=RECENTLY)
 
-    tape = material([], now=RUN_AT, settings=[old, changed])
+    tape = material([], [changed, old, pickup], now=RUN_AT)
 
     assert [event.happened for event in tape.events] == [changed]
-
-
-ACCEPTED = filed(
-    "accept", stage="TRADE_ACCEPT", status=None, answers="offer", at=EARLIER
-)
-"""All this account reads of a trade between two other teams: that it was
-accepted, with nobody named."""
-
-
-def _trade(tape: Tape) -> Activity:
-    (activity,) = _activities(tape)
-    return activity
-
-
-def test_another_team_s_trade_is_named_from_what_the_history_shows_of_it() -> None:
-    tape = material([ACCEPTED], now=RUN_AT, reviews={"offer": Review(SWAP, "accepted")})
-
-    assert (_trade(tape).record.items, _trade(tape).outcome) == (SWAP, "accepted")
-    assert tape.omitted == {}
-
-
-def test_a_trade_out_of_review_ends_the_way_the_history_shows() -> None:
-    executed = Review(SWAP, "executed", RECENTLY)
-
-    tape = material([ACCEPTED], now=RUN_AT, reviews={"offer": executed})
-
-    (event,) = tape.events
-    assert (_trade(tape).outcome, event.at) == ("executed", RECENTLY)
-
-
-def test_a_trade_the_history_shows_nothing_of_stays_unnamed() -> None:
-    tape = material([ACCEPTED], now=RUN_AT, reviews={})
-
-    assert tape.events == ()
-    assert tape.omitted == {Omission.UNNAMED_TRADE: 1}
 
 
 def test_the_cap_keeps_the_newest_and_counts_what_it_left() -> None:

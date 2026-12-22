@@ -7,6 +7,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .activity import activity_filter, parse_activity
 from .players import _NO_RANKINGS
 from .reads import _league_url, _parsed
 from .teams import owner_names
@@ -18,10 +19,19 @@ MOVES = "moves"
 ROSTER_ENTRIES = "roster_entries"
 WAIVER_POOL = "waiver_pool"
 MATCHUP_SCORES = "matchup_scores"
+LEAGUE_FEED = "league_feed"
 
 POOL_LIMIT = 2000
 """Players asked for from the pool at once, above every player ESPN lists. The
 run that opens each week puts every unrostered one on waivers."""
+
+FEED_LIMIT = 5000
+"""Topics asked for from the activity feed at once, above what a league files
+in a season."""
+
+_SIGNED = frozenset({"author", "creationInfo", "lastUpdateInfo"})
+"""Of a feed topic's fields and its messages', the ones that carry the login id
+of the member who acted."""
 
 _PRIVATE = frozenset(
     {"owners", "primaryOwner", "draftStrategy", "watchList", "logo", "logoType"}
@@ -142,6 +152,23 @@ def parse_matchup_scores(payload: Any) -> dict[int, dict[str, Any]]:
     }
 
 
+def parse_feed(payload: Any) -> dict[str, dict[str, Any]]:
+    # Parsed only to refuse a topic this package could not read back.
+    parse_activity(payload)
+    topics = payload["topics"]
+    if len(topics) >= FEED_LIMIT:
+        raise ValueError("the feed runs past one page")
+    return {
+        topic["id"]: _without(topic, _SIGNED)
+        | {
+            "messages": [
+                _without(message, _SIGNED) for message in topic.get("messages") or ()
+            ]
+        }
+        for topic in topics
+    }
+
+
 async def read_league_state(
     http: EspnHttpClient, *, season: int, league_id: int
 ) -> LeagueState:
@@ -233,3 +260,17 @@ async def read_matchup_scores(
         params={"view": "mMatchupScore"},
     )
     return _parsed(MATCHUP_SCORES, answer.payload, parse_matchup_scores)
+
+
+async def read_feed(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> dict[str, dict[str, Any]]:
+    """The season's whole activity feed, by topic id: every add, drop, and
+    trade event, and every change to the league's settings."""
+    answer = await http.get_json(
+        operation=LEAGUE_FEED,
+        url=f"{_league_url(season, league_id)}/communication/",
+        params={"view": "kona_league_communication"},
+        fantasy_filter=json.dumps(activity_filter(limit=FEED_LIMIT, offset=0)),
+    )
+    return _parsed(LEAGUE_FEED, answer.payload, parse_feed)

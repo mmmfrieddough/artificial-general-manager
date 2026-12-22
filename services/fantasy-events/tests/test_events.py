@@ -361,19 +361,6 @@ def test_the_deciding_vote_is_the_veto(league: RecordedLeague) -> None:
     ]
 
 
-def test_no_vote_decides_where_the_league_set_no_number(
-    league: RecordedLeague,
-) -> None:
-    league.settings["tradeSettings"] = {"vetoVotesRequired": 0}
-    under_review(league)
-    start = league.poll()
-    veto(league, "v1", RIVAL, 25)
-    del league.pending["t1"]
-    league.poll()
-
-    assert not any("trade vetoed" in line for line in told(league, start))
-
-
 def test_each_vote_is_counted_as_it_was_cast(league: RecordedLeague) -> None:
     league.settings["tradeSettings"] = {"vetoVotesRequired": 3}
     under_review(league)

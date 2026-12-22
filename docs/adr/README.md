@@ -140,7 +140,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0124](0124-the-season-model-judges-a-decision.md) | A decision is judged by the change it makes to the season model's title odds, beside a simple method, and the agent explains it | Accepted; amends ADR 0099, ADR 0107, and ADR 0111 |
 | [0125](0125-the-recorder-keeps-weather-forecasts.md) | The recorder keeps weather forecasts for open-air games, from Open-Meteo | Accepted; amends ADR 0011, ADR 0025 and ADR 0114 |
 | [0126](0126-the-recorder-keeps-espns-play-by-play.md) | The recorder keeps ESPN's play-by-play | Accepted; amends ADR 0025 and ADR 0114 |
-| [0127](0127-the-recorder-keeps-the-bound-leagues-state.md) | The recorder keeps the bound league's state | Accepted; amends ADR 0114; amended by ADR 0132 and ADR 0139 |
+| [0127](0127-the-recorder-keeps-the-bound-leagues-state.md) | The recorder keeps the bound league's state | Accepted; amends ADR 0114; amended by ADR 0132, ADR 0139, and ADR 0148 |
 | [0128](0128-every-write-asks-but-a-reversible-lineup-at-a-deadline.md) | Every write asks the owner, except a reversible lineup change at a deadline | Accepted; supersedes ADR 0051 and ADR 0108; amends ADR 0101; amended by ADR 0145 |
 | [0129](0129-an-unprompted-message-needs-a-point-of-the-agents-own.md) | An unprompted message needs a point of the agent's own | Accepted; amends ADR 0056 |
 | [0130](0130-only-losing-on-purpose-needs-confirmation.md) | Only losing on purpose needs confirmation, and elimination leaves a result to play for | Accepted; amends ADR 0038 |
@@ -161,6 +161,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0145](0145-an-offer-lapses-at-its-cutoff.md) | An offer that should stop being acceptable is sent with that point as its expiry | Accepted. Amends ADR 0094 and ADR 0128 |
 | [0146](0146-no-memory-plugin.md) | No memory plugin loads, so the agent's memory files always reach the prompt | Accepted; amends ADR 0019 |
 | [0147](0147-teammate-absences.md) | Estimate individual changes across an offense when teammates sit | Accepted. Extends ADR 0144 |
-| [0148](0148-recent-activity-is-built-from-the-history.md) | The reference's recent activity is built from the history | Accepted; amends ADR 0139 |
+| [0148](0148-the-recorder-keeps-the-activity-feed.md) | The recorder keeps the league's activity feed | Accepted; amends ADR 0127 and ADR 0139 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

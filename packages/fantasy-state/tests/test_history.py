@@ -23,7 +23,6 @@ from fantasy_state import (
     WEEK,
     Attempt,
     Fact,
-    KeptRecord,
     Listing,
     PlayerChange,
     PlayerDetails,
@@ -268,19 +267,6 @@ def test_reads_the_league_as_it_stood_and_what_was_first_kept_since(
     assert pending(2) == {"a": {"tally": 2}}
     assert pending(3) == {"a": {"tally": 2}, "c": {"tally": 1}}
     assert log.league_state(season=2026, league_id=8, kind="pending", at=3) == {}
-
-    # One taken out is still read as it was last kept, with when it went.
-    def kept(record_id: str) -> KeptRecord | None:
-        return log.league_state_kept(
-            season=2026, league_id=7, kind="pending", record_id=record_id, at=3
-        )
-
-    assert kept("a") == KeptRecord({"tally": 2}, first_kept=1, removed=None)
-    assert kept("b") == KeptRecord({"tally": 1}, first_kept=1, removed=2)
-    assert kept("z") is None
-    assert log.league_state_versions(
-        season=2026, league_id=7, kind="pending", record_id="a", at=3
-    ) == ((1.0, {"tally": 1}), (2.0, {"tally": 2}))
     # A record kept again because it changed is not one kept for the first time.
     assert log.league_state_added(
         season=2026, league_id=7, kind="pending", after=1, until=3
