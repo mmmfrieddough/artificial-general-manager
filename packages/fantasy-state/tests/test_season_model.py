@@ -756,3 +756,30 @@ def test_a_starter_at_a_position_not_scored_refuses_the_season() -> None:
                 health={BACKUP.player_id: Health(Position.QB, 0.1)},
             )
         )
+
+
+@pytest.mark.parametrize(("sits", "planned"), [(0.45, STARTER), (0.55, BACKUP)])
+def test_a_team_plans_on_whoever_is_likely_to_play(
+    sits: float, planned: Player
+) -> None:
+    """20 points against a backup's 12."""
+    stages = standing(Health(Position.QB, sits, Absence.QUESTIONABLE))
+
+    assert planned.player_id in started(stages, WEEK)
+
+
+def test_a_player_likely_to_sit_keeps_a_seat_nobody_else_fills() -> None:
+    doubted = replace(
+        reads(),
+        health={
+            STARTER.player_id: Health(Position.QB, 0.9, Absence.DOUBTFUL),
+            BACKUP.player_id: Health(Position.QB, 1.0, Absence.OUT),
+        },
+    )
+
+    assert STARTER.player_id in started(season_stages(doubted), WEEK)
+
+
+def started(stages: SeasonStages, week: int) -> set[int]:
+    (lineup,) = (one for one in stages.lineups if (one.team_id, one.week) == (1, week))
+    return {player.player.player_id for player in lineup.starters}

@@ -691,9 +691,9 @@ def _week_score(
 def _lineups(
     reads: SeasonReads, players: Sequence[PlayerWeek], overrides: Overrides
 ) -> tuple[TeamWeek, ...]:
-    """The lineup each team plans on in each week, the best once each player's
-    projection counts for the chance he plays, from only the players named where
-    its lineup is set."""
+    """The lineup each team plans on in each week, from only the players named
+    where its lineup is set: the best from whoever is likely to play, with
+    anyone else counting for no more than the chance he does."""
     held: dict[tuple[int, int], list[PlayerWeek]] = {}
     for player in players:
         held.setdefault((player.team_id, player.week), []).append(player)
@@ -724,7 +724,8 @@ def _lineups(
                         eligible_slots=frozenset(player.player.eligible_slots),
                         slot=player.slot,
                         game=player.game,
-                        projection=player.projection * (1.0 - player.sit_chance),
+                        projection=player.projection
+                        * (1.0 if player.sit_chance < 0.5 else 1.0 - player.sit_chance),
                         ruled_out=player.sits in ("ruled out", "set")
                         or (named is not None and player.player.player_id not in named),
                     )
