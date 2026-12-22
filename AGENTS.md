@@ -187,7 +187,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   of what a player scores (ADR 0011). Do not invent, substitute, blend, or
   import a replacement. A projection ESPN does not publish is zero (ADR 0113).
   The chance he plays is this system's own, and a week is worth the two
-  multiplied (ADR 0152).
+  multiplied (ADR 0153).
 
 - **What the agent must not do is absent, not refused.** Absence from the
   model-visible catalog is the primary control for anything unsupported

@@ -1,4 +1,4 @@
-# ADR 0152: Each week counts for this system's chance the player plays it
+# ADR 0153: Each week counts for this system's chance the player plays it
 
 **Status:** Accepted; amends ADR 0011, ADR 0033, ADR 0035, ADR 0113, and ADR 0122
 **Date:** December 22, 2026

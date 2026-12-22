@@ -728,7 +728,7 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   weeks still to come, the whole season before it starts, and in season it is
   read week by week against the league's starter line rather than as that
   total (ADR 0099). In season each week counts for the chance he plays it, this
-  system's own figure (ADR 0152). Before the season it allows nothing for
+  system's own figure (ADR 0153). Before the season it allows nothing for
   injuries yet to happen, and under ADR 0033 it must be converted to expected points
   using a flat positional games-missed factor before informing any multi-game
   decision. Under ADR 0035 the factor must be source-published or measured over
