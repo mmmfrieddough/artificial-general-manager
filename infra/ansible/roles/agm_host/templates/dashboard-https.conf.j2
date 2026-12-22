@@ -1,0 +1,28 @@
+server {
+    listen 443 ssl default_server;
+    server_name {{ agm_dashboard_ipv4 }};
+    ssl_certificate /etc/letsencrypt/live/agm-dashboard/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/agm-dashboard/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    access_log off;
+    error_log syslog:server=unix:/dev/log,tag=agm_dashboard crit;
+    client_max_body_size 1k;
+    client_header_timeout 10s;
+    client_body_timeout 10s;
+    keepalive_timeout 10s;
+    send_timeout 10s;
+    large_client_header_buffers 2 8k;
+
+    location / {
+        limit_except GET { deny all; }
+        limit_req zone=agm_client burst=15 nodelay;
+        limit_req zone=agm_server burst=40 nodelay;
+        limit_req_status 429;
+        limit_conn agm_connections 8;
+        limit_conn agm_total 64;
+        limit_conn_status 429;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 10s;
+        proxy_pass http://127.0.0.1:8000;
+    }
+}

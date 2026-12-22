@@ -1,0 +1,26 @@
+[Unit]
+Description=Read the recorded dashboard views
+After=apparmor.service
+
+[Service]
+User={{ agm_user }}
+Group=agm-dashboard
+RuntimeDirectory=agm-dashboard
+RuntimeDirectoryMode=0750
+ExecStart={{ agm_source_dir }}/.venv/bin/fantasy-dashboard-reader
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+# AppArmor narrows this writable directory to SQLite's auxiliary files.
+ReadWritePaths={{ agm_state_dir }}/.local/state/agm
+InaccessiblePaths={{ agm_config_dir }} {{ agm_workspace }} {{ agm_state_dir }}/agents
+AppArmorProfile=agm-dashboard-reader
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+MemoryMax=256M
+CPUQuota=25%
+TasksMax=32

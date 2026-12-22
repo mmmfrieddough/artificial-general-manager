@@ -1,0 +1,19 @@
+#include <tunables/global>
+
+profile agm-dashboard-reader flags=(attach_disconnected) {
+  #include <abstractions/base>
+  /usr/bin/python3* ixr,
+  /usr/lib/python3*/** mr,
+  {{ agm_source_dir }}/** mr,
+  {{ agm_source_dir }}/.venv/bin/fantasy-dashboard-reader ix,
+  /etc/ssl/certs/** r,
+  /etc/os-release r,
+  /usr/lib/os-release r,
+  /run/agm-dashboard/data.sock rw,
+  network unix stream,
+
+  {{ agm_state_dir }}/.local/state/agm/espn-profile.json r,
+  {{ agm_state_dir }}/.local/state/agm/{history,model-runs}.sqlite3 rk,
+  # Even a read-only connection may need to create the WAL and shared memory.
+  {{ agm_state_dir }}/.local/state/agm/{history,model-runs}.sqlite3-{shm,wal} rwk,
+}

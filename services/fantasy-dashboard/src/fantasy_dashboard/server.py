@@ -6,6 +6,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+import httpx
 import uvicorn
 from fantasy_state import STATE_DIR_VARIABLE, history_path, open_history
 from starlette.requests import Request
@@ -15,6 +16,7 @@ from starlette.routing import Route
 from .snapshot import snapshot
 from .telegram import TelegramOwner
 
+_SOCKET = "/run/agm-dashboard/data.sock"
 _ASSETS = Path(__file__).parent
 _PAGES = {"/", "/matchup", "/season", "/sources"}
 _FILES = {"/dashboard.css": "text/css", "/dashboard.js": "text/javascript"}
@@ -41,6 +43,36 @@ def _data(path: str) -> Response:
     return Response(status_code=404)
 
 
+def reader() -> None:
+    """Serve recorded views. Socket directory permissions control access."""
+
+    def get(request: Request) -> Response:
+        return _data(request.scope["path"])
+
+    uvicorn.run(
+        Route("/{path:path}", get),
+        uds=str(Path(os.environ["RUNTIME_DIRECTORY"]) / "data.sock"),
+        access_log=False,
+        proxy_headers=False,
+        ws="none",
+        lifespan="off",
+        log_level="warning",
+    )
+
+
+def _recorded(path: str) -> Response:
+    if path not in {"/api/snapshot", "/api/sources"}:
+        return Response(status_code=404)
+    try:
+        with httpx.Client(transport=httpx.HTTPTransport(uds=_SOCKET)) as client:
+            result = client.get("http://localhost" + path)
+    except httpx.HTTPError:
+        return Response(status_code=503)
+    return Response(
+        result.content, status_code=result.status_code, media_type="application/json"
+    )
+
+
 def dashboard(*, owner: TelegramOwner | None, port: int) -> Route:
     def get(request: Request) -> Response:
         # This blocks DNS rebinding against the unauthenticated preview.
@@ -62,7 +94,7 @@ def dashboard(*, owner: TelegramOwner | None, port: int) -> Route:
         ):
             response = Response(status_code=401)
         else:
-            response = _data(path)
+            response = _data(path) if owner is None else _recorded(path)
         ancestors = "'none'" if owner is None else "https://web.telegram.org"
         response.headers["Content-Security-Policy"] = (
             f"default-src 'self'; frame-ancestors {ancestors}"

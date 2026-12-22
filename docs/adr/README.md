@@ -166,5 +166,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0150](0150-the-history-keeps-login-ids.md) | The history keeps members' login ids | Accepted; amends ADR 0127, ADR 0132, ADR 0139, and ADR 0149 |
 | [0151](0151-the-reference-scores-kept-stat-lines.md) | The reference scores the stat lines the recorder kept | Accepted; amends ADR 0011, ADR 0114, ADR 0127, and ADR 0139 |
 | [0152](0152-dashboard-owner.md) | Telegram authenticates the dashboard owner | Accepted |
+| [0153](0153-dashboard-https.md) | Public HTTPS for the dashboard on the host address | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

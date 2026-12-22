@@ -2,7 +2,7 @@
 - name: Require the values the deployment has to supply
   ansible.builtin.assert:
     that:
-      - agm_telegram_bot_token | default("") | length > 0
+      - agm_telegram_bot_token | default("") is match('[1-9][0-9]*:[A-Za-z0-9_-]+\Z')
       - agm_codex_auth_json | default("") | length > 0
       - agm_owner_telegram_id | default("") is match('[0-9]+\Z')
       - agm_healthchecks_api_key | default("") | length > 0
@@ -128,6 +128,7 @@
   loop:
     - "{{ agm_state_dir }}"
     - "{{ agm_state_dir }}/logs"
+    - "{{ agm_state_dir }}/.local/state/agm"
     # Where the credential seed below goes, which a host whose gateway has
     # never started does not have yet.
     - "{{ agm_state_dir }}/agents/main/agent"
@@ -597,3 +598,6 @@
         enabled: true
         state: started
         daemon_reload: true
+
+# A dashboard failure must leave the agent and its health timer running.
+- ansible.builtin.import_tasks: dashboard.yml
