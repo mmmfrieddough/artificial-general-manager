@@ -25,7 +25,8 @@ them."""
 
 TEMPLATE = "template"
 """The source reading ESPN's PPR league template, with no login: every
-player's projections, details and ownership, and the NFL's clubs."""
+player's projections, latest results, details, and ownership, and the NFL's
+clubs."""
 
 SIMULATION = "simulation"
 """The source reading ESPN's simulation of the bound league's season, with the
@@ -765,7 +766,7 @@ class SqliteHistory:
         self, *, season: int, player_ids: Iterable[int], weeks: Iterable[int], at: int
     ) -> dict[tuple[int, int], dict[int, float]]:
         """What these players had done in these weeks as it stood at attempt
-        `at`, by player and week, with no stats for a week one did not play
+        `at`, by player and week, a line being empty for a week he did not play
         in."""
         return self._stats_at(
             "results", {"season": season}, player_ids=player_ids, weeks=weeks, at=at
@@ -784,8 +785,8 @@ class SqliteHistory:
         where = " AND ".join(f"{column} = ?" for column in scope)
         return {
             (player_id, week): _stat_line(stats)
-            # The cross join holds the order, so each line is found by the index
-            # rather than every line of the season being walked to match them.
+            # SQLite runs a CROSS JOIN in the order written, so each line is
+            # looked up by the index instead of the whole season being scanned.
             for player_id, week, stats in self._connection.execute(
                 "SELECT s.player_id, s.week, s.stats"
                 " FROM (SELECT player_id, week, MAX(attempt_id) AS kept"

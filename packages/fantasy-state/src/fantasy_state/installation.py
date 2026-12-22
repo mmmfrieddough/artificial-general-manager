@@ -199,9 +199,8 @@ def open_model_runs(*, readonly: bool = False) -> SqliteModelRuns:
 def open_cursors() -> SqliteEventCursors:
     """How far each league's events have been delivered.
 
-    Beside the projection record rather than in the run's own file, because
-    what the owner has already been told about the league does not stop being
-    true when a workspace is rebuilt.
+    Kept out of the run's own file, because what the owner has already been
+    told about the league does not stop being true when a workspace is rebuilt.
     """
     return open_event_cursors(observations_path())
 

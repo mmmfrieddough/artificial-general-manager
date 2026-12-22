@@ -497,8 +497,8 @@ class TemplateProjections:
 
     results: Mapping[tuple[int, int], Mapping[str, Any]]
     """What each player did in each of his latest `RESULTS_READ` weeks, by
-    player id and week: his stat components as ESPN sent them, and none for a
-    week he did not play in."""
+    player id and week: his stat components as ESPN sent them, empty for
+    a week he did not play in."""
 
     season: Mapping[int, ProjectionLine]
     rest_of_season: Mapping[int, ProjectionLine]

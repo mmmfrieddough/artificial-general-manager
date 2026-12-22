@@ -55,10 +55,10 @@ def players_at(
     at: int,
 ) -> dict[int, Player]:
     """Every player as he stood at attempt `at`, without his ownership or draft
-    ranks: with his projections and results for the current week and the one
-    before, and, for one on a roster, each later week's projection and each
-    earlier week's result.
-    `waivers` is the league's waiver pool, by player."""
+    ranks. Each carries his projections and results for the current week and the
+    one before, and one on a roster also carries every later week's projection
+    and every earlier week's result. `waivers` is the league's waiver pool, by
+    player."""
     week = league.current_scoring_period
     where = {"season": season, "league_id": league_id, "at": at}
     rosters = history.league_state(**where, kind="roster")
@@ -189,8 +189,8 @@ def projections_moved(
     at: int,
 ) -> dict[int, datetime]:
     """When each of these players' projections for the current week, as it stood
-    at attempt `at`, was first read, for those that replaced a different one
-    after `since`, by player."""
+    at attempt `at`, was first read, by player, for those that replaced one
+    worth different points after `since`."""
     positions = {one.player_id: one.default_position_id for one in players}
     rules = scoring(league.scoring_rules)
     standing: dict[int, float] = {}
