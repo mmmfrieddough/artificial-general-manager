@@ -1,4 +1,4 @@
-# ADR 0145: No memory plugin loads, so the agent's memory files always reach the prompt
+# ADR 0146: No memory plugin loads, so the agent's memory files always reach the prompt
 
 **Status:** Accepted; amends ADR 0019
 **Date:** December 18, 2026

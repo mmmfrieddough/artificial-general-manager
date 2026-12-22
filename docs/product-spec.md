@@ -1437,7 +1437,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 - Reads, analysis, and notifications may occur autonomously.
 - During early live-write integration/testing, all autonomous writes may be disabled.
-- The repository commits the default stance every installation starts from (ADR 0101). The only writes it makes without asking are withdrawing an approved trade offer at the point named when it was approved, and the disclosed deadline default below (ADR 0128). Anything further is granted by the owner, per installation.
+- The repository commits the default stance every installation starts from (ADR 0101). The only write it makes without asking is the disclosed deadline default below (ADR 0128); an approved trade offer that should stop being acceptable at some point is sent with that point as its expiry (ADR 0145). Anything further is granted by the owner, per installation.
 - Every other write requires the owner's approval, given in conversation for the action in front of them or recorded earlier as described below.
 - The agent must describe the proposed action concretely, including affected players/slots or transaction and FAAB amount where applicable.
 - A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.

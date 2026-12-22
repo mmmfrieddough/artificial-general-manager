@@ -4,7 +4,7 @@
 `HEARTBEAT.md` amended by ADR 0047, which makes both the declared tick rather
 than facilities to disable; write path, workspace enforcement, and memory flush
 amended by ADR 0049; unattended-plan authority added by ADR 0034; the heartbeat
-turned off again by ADR 0080; memory plugin removed by ADR 0145  
+turned off again by ADR 0080; memory plugin removed by ADR 0146  
 **Date:** July 27, 2026  
 **Amended:** August 24, 2026. Scoped the prompt guarantee to the content this
 project authors. The decision is unchanged.
