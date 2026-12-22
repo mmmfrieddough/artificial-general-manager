@@ -11,7 +11,7 @@ import pytest
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
 from espn_fantasy_mcp.writes import WRITE_MODE_VARIABLE
-from fantasy_state import LEAGUE, open_history_store, read_credentials
+from fantasy_state import LEAGUE, MATCHUPS, open_history_store, read_credentials
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 from synthetic import (
@@ -316,9 +316,17 @@ STATE_VIEWS = [
 """The one read of the league the history keeps every poll."""
 
 
+MATCHUP = {
+    "id": 3,
+    "matchupPeriodId": 4,
+    "home": {"teamId": TEAM_ID, "totalPoints": 0.0, "totalProjectedPointsLive": 97.5},
+    "winner": "UNDECIDED",
+}
+
+
 def read_back(write: MockHandler) -> MockHandler:
-    """`write`, with the league read the history keeps answered too, as it
-    stands once the move is filed."""
+    """`write`, with the league reads the history keeps answered too, as they
+    stand once the move is filed."""
 
     def handler(request: httpx.Request) -> httpx.Response:
         views = request.url.params.get_list("view")
@@ -331,24 +339,26 @@ def read_back(write: MockHandler) -> MockHandler:
         if views == ["mMatchup"]:
             entries = {"teams": [{"id": TEAM_ID, "roster": {"entries": []}}]}
             return httpx.Response(200, json=entries)
+        if views == ["mMatchupScore"]:
+            return httpx.Response(200, json={"schedule": [MATCHUP]})
         return write(request)
 
     return handler
 
 
-def kept_moves(tmp_path: Path) -> dict[str, object] | None:
-    """The moves the history keeps as of its latest league read, or nothing
-    where it has made none."""
+def kept(tmp_path: Path, source: str, kind: str) -> dict[object, object] | None:
+    """The records of one kind the history keeps as of the source's latest
+    read, or nothing where it has made none."""
     path = tmp_path / "history.sqlite3"
     if not path.exists():
         return None
     history = open_history_store(path, readonly=True)
     try:
-        read = history.last_kept(source=LEAGUE, at=1_000_000)
+        read = history.last_kept(source=source, at=1_000_000)
         if read is None:
             return None
         return history.league_state(
-            season=SEASON, league_id=LEAGUE_ID, kind="transaction", at=read.attempt_id
+            season=SEASON, league_id=LEAGUE_ID, kind=kind, at=read.attempt_id
         )
     finally:
         history.close()
@@ -358,8 +368,9 @@ def kept_moves(tmp_path: Path) -> dict[str, object] | None:
 def test_a_move_espn_accepts_reaches_the_history_as_it_lands(tmp_path: Path) -> None:
     structured(read_back(accepted()), {"player_id": BENCHED_BACK, "slot": "RB"})
 
-    moves = kept_moves(tmp_path)
+    moves = kept(tmp_path, LEAGUE, "transaction")
     assert moves is not None and FILED in moves
+    assert kept(tmp_path, MATCHUPS, "matchup") == {3: MATCHUP}
 
 
 @pytest.mark.usefixtures("configured")
@@ -368,7 +379,7 @@ def test_a_move_espn_refuses_reads_nothing_back(tmp_path: Path) -> None:
 
     move(read_back(refused), {"player_id": BENCHED_BACK, "slot": "RB"})
 
-    assert kept_moves(tmp_path) is None
+    assert kept(tmp_path, LEAGUE, "transaction") is None
 
 
 @pytest.mark.usefixtures("configured")
@@ -388,4 +399,4 @@ def test_a_read_back_that_fails_leaves_a_move_espn_accepted_accepted(
     result = structured(unexpected, {"player_id": BENCHED_BACK, "slot": "RB"})
 
     assert result["outcome"] == "accepted"
-    assert kept_moves(tmp_path) is None
+    assert kept(tmp_path, LEAGUE, "transaction") is None

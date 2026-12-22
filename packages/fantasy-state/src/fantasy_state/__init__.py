@@ -111,6 +111,7 @@ from .reading import (
     keep,
     league_facts,
     read_bound_league,
+    read_bound_matchups,
     spelled,
 )
 from .recorded_league import (
@@ -119,6 +120,7 @@ from .recorded_league import (
     latest_read,
     league_at,
     pending_at,
+    schedule_at,
     teams_at,
     transactions_at,
 )
@@ -265,9 +267,11 @@ __all__ = [
     "pulled",
     "pulled_weeks",
     "read_bound_league",
+    "read_bound_matchups",
     "read_credentials",
     "read_installation",
     "resolve_game_participation",
+    "schedule_at",
     "scoring",
     "season_stages",
     "season_weeks",

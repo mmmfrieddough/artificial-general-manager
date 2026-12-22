@@ -108,6 +108,7 @@ from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
     DRAFT_DAY,
     LEAGUE,
+    MATCHUPS,
     REST_OF_SEASON,
     SEASON,
     SIMULATION,
@@ -117,6 +118,7 @@ from fantasy_state import (
     PlayerChange,
     ProjectionChange,
     PulledWeek,
+    Reading,
     SimulationChange,
     SqliteHistory,
     UnknownSchema,
@@ -135,6 +137,7 @@ from fantasy_state import (
     pulled,
     pulled_weeks,
     read_bound_league,
+    read_bound_matchups,
     read_credentials,
     read_installation,
     scoring,
@@ -2793,22 +2796,33 @@ def build_server(
     async def read_back[W: (LineupWrite, TradeWrite, AcquisitionWrite)](
         written: W,
     ) -> W:
-        """Keep the league as it stands once a write may have landed, so the
-        next turn sees it rather than waiting on the recorder's next poll."""
+        """Keep the league and its matchups as they stand once a write may have
+        landed, so the next turn sees it rather than waiting on the recorder's
+        next poll. A changed lineup moves ESPN's projection of its matchup."""
         if written.outcome not in ("accepted", "unacknowledged"):
             return written
-        nonlocal recorded
-        started_at = time.time()
-        try:
-            reading = await read_bound_league(espn, read_installation())
-            # Held for the server's life, so each write after the first catches
-            # up on what the recorder kept rather than loading it all again.
-            recorded = recorded or open_history()
-            keep(recorded, source=LEAGUE, started_at=started_at, reading=reading)
-        except Exception:
-            # Whatever it is: the write has gone, and an error here would read
-            # as one the agent answers by sending it again.
-            _logger.warning("league not kept after a write", exc_info=True)
+
+        async def kept(
+            source: str,
+            read: Callable[[EspnHttpClient, Installation], Awaitable[Reading]],
+        ) -> None:
+            nonlocal recorded
+            started_at = time.time()
+            try:
+                reading = await read(espn, read_installation())
+                # Held for the server's life, so each write after the first
+                # catches up on what the recorder kept rather than loading it
+                # all again.
+                recorded = recorded or open_history()
+                keep(recorded, source=source, started_at=started_at, reading=reading)
+            except Exception:
+                # Whatever it is: the write has gone, and an error here would
+                # read as one the agent answers by sending it again.
+                _logger.warning("%s not kept after a write", source, exc_info=True)
+
+        await asyncio.gather(
+            kept(LEAGUE, read_bound_league), kept(MATCHUPS, read_bound_matchups)
+        )
         return written
 
     @server.tool()

@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from espn_fantasy import (
     ActivityTopic,
     League,
+    LeagueSchedule,
     Team,
     Transaction,
     recorded_league,
+    recorded_schedule,
     recorded_teams,
     recorded_transactions,
 )
@@ -65,6 +67,20 @@ def teams_at(
     return recorded_teams(
         history.league_state(**where, kind="team", at=at),
         history.league_state(**where, kind="managers", at=at),
+    )
+
+
+def schedule_at(
+    history: SqliteHistory, *, season: int, league_id: int, at: int
+) -> LeagueSchedule:
+    """Every matchup of the season as it stood at attempt `at`, with the scores
+    and ESPN's live projections of the period in progress."""
+    where = {"season": season, "league_id": league_id}
+    matchups = history.league_state(**where, kind="matchup", at=at)
+    return recorded_schedule(
+        [matchups[key] for key in sorted(matchups)],
+        settings=history.league_state(**where, kind="settings", at=at)[0],
+        status=history.league_state(**where, kind="status", at=at)[0],
     )
 
 
