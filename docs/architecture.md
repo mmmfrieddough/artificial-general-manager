@@ -563,7 +563,10 @@ component it is installation configuration or state, not memory — memory is
 what the model reads, and the product adds no deterministic enforcement of
 memory contents.
 
-Routing is the agent's responsibility rather than the owner's. The owner states
+Memory holds only what the owner means to hold after the matter in hand: a
+request about what to do right now is followed and not stored, and the agent
+asks when it cannot tell. Routing what is kept is the
+agent's responsibility rather than the owner's. The owner states
 information conversationally and the agent selects the layer by mood, naming
 its choice when the classification is not obvious and asking when intent is
 unclear. Where ambiguity survives, the item is stored as an observation: a
