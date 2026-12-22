@@ -1719,7 +1719,8 @@ _NO_INJURY = frozenset({"undisclosed", "personal", "coach's decision"})
 _MISSED_ILL = re.compile(
     r"\(illness|due to (?:an? )?(?:[\w-]+ )?illness", re.IGNORECASE
 )
-"""A note giving illness as the reason, not one mentioning it beside another."""
+"""A note giving illness as the reason he missed practice, or the first of
+several, rather than naming it after an injury."""
 
 
 def _injury(listing: Mapping[str, Any]) -> Injury | None:
@@ -3656,7 +3657,8 @@ def build_server(
             )
             # A Thursday game's first report comes the day after his last game,
             # the day ESPN tags that game's injuries, so the day cannot say which
-            # a tag was.
+            # a tag was. An Out turns only on whether it predates that game, which
+            # the day still says.
             if thursday and (final or designation == "QUESTIONABLE"):
                 tag = Tagged.UNKNOWN
             position = POSITIONS.get(player.default_position_id)

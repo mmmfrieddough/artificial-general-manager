@@ -145,7 +145,8 @@ from that game and his last practice."""
 
 _TAG_ALONE: dict[bool | None, float] = {True: 0.38, False: 0.14, None: 0.2}
 """A Questionable player's chance before the final report after playing his last
-game, where no practice line is known, by whether ESPN tagged him from it."""
+game, where neither a practice line nor his injury is known, by whether ESPN
+tagged him from it."""
 
 _MIDWEEK_PLAYED: dict[
     tuple[Position | None, bool | None], dict[Participation, float]
@@ -158,8 +159,9 @@ _MIDWEEK_PLAYED: dict[
     (Position.QB, None): {"did_not_participate": 0.57, "limited": 0.22, "full": 0.02},
 }
 """A Questionable player's chance before the final report after playing his last
-game, by his latest line on his club's midweek practice reports, whether he is a
-quarterback, and whether ESPN tagged him from that game."""
+game, where his injury is not known, by his latest line on his club's midweek
+practice reports, whether he is a quarterback, and whether ESPN tagged him from
+that game."""
 
 _HURT: dict[bool | None, dict[Participation | None, float]] = {
     True: {"did_not_participate": 0.68, "limited": 0.13, "full": 0.02, None: 0.35},
@@ -195,9 +197,10 @@ _MIDWEEK_MISSED: dict[Position | None, dict[Participation, float]] = {
     None: {"did_not_participate": 0.94, "limited": 0.31, "full": 0.1},
     Position.QB: {"did_not_participate": 0.95, "limited": 0.5, "full": 0.25},
 }
-"""The same after missing his last game, where when ESPN set the tag adds
-nothing. Kickers are too few to measure either way, so a kicker keeps the figure
-his tag gives."""
+"""A Questionable player's chance before the final report after missing his last
+game, by his latest midweek line, where neither his injury nor when ESPN set the
+tag adds anything. Kickers are too few to measure either way, so a kicker keeps
+the figure his tag gives."""
 
 
 def sit_chance(

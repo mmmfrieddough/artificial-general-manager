@@ -345,7 +345,6 @@ def test_each_designation_reads_its_own_rate(
         ({"practice": LIMITED, "injury": Injury.CONCUSSION}, 0.32),
         ({"practice": LIMITED, "injury": Injury.HAMSTRING}, 0.34),
         ({"practice": LIMITED, "position": Position.QB}, 0.30),
-        # A quarterback who missed practice sits as often as anyone who did.
         ({"practice": SAT_OUT, "position": Position.QB}, 0.68),
         (
             {
