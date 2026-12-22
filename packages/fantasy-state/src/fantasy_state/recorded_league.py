@@ -2,6 +2,7 @@
 attempt."""
 
 from dataclasses import dataclass
+from typing import Any
 
 from espn_fantasy import (
     ActivityTopic,
@@ -27,11 +28,18 @@ class RecordedLeague:
 
 
 def latest_read(
-    history: SqliteHistory, *, source: str, season: int, league_id: int, at: int
+    history: SqliteHistory,
+    *,
+    source: str,
+    season: int,
+    league_id: int,
+    at: int,
+    part: str | None = None,
 ) -> Attempt | None:
     """The read of this league's season by `source` in force at attempt `at`,
-    and nothing where there was none by then."""
-    read = history.last_kept(source=source, season=season, at=at)
+    or the one its `part` was last read in, and nothing where there was none by
+    then."""
+    read = history.last_kept(source=source, season=season, at=at, part=part)
     if read is None or (read.scope or {}).get("league_id") != league_id:
         return None
     return read
@@ -78,7 +86,7 @@ def schedule_at(
     """Every matchup of the season as it stood at attempt `at`, with the scores
     and ESPN's live projections of the period in progress, and nothing where the
     recorder had not read the matchups by then."""
-    where = {"season": season, "league_id": league_id, "at": at}
+    where: dict[str, Any] = {"season": season, "league_id": league_id, "at": at}
     read = latest_read(history, source=MATCHUPS, **where)
     if read is None:
         return None

@@ -145,7 +145,6 @@ def player(
         eligible_slots=eligible_slots,
         pro_team_id=pro_team_id,
         injury_status=injury_status,
-        injured=False,
         pool_status="ONTEAM",
         waiver_clears_at=None,
         on_team_id=1,

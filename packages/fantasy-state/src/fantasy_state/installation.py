@@ -27,7 +27,6 @@ from .activity_topics import SqliteActivityTopics, open_activity_topic_store
 from .event_cursors import SqliteEventCursors, open_event_cursors
 from .history import SqliteHistory, open_history_store
 from .model_runs import SqliteModelRuns, open_model_runs_store
-from .projections import SqliteProjectionObservations, open_projection_observations
 from .read_cache import SqliteReadCache, open_read_cache
 
 STATE_DIR_VARIABLE = "AGM_STATE_DIR"
@@ -184,11 +183,6 @@ def open_activity_topics(team_id: int) -> SqliteActivityTopics:
     """The activity feed's topics this installation has already read as
     `team_id`."""
     return open_activity_topic_store(state_path(), team_id=team_id)
-
-
-def open_projections() -> SqliteProjectionObservations:
-    """The record of when each projection value was first seen here."""
-    return open_projection_observations(observations_path())
 
 
 def open_history(*, readonly: bool = False) -> SqliteHistory:

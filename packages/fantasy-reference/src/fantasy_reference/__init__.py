@@ -1,7 +1,7 @@
 """The current fantasy reference: the league as one outer turn finds it.
 
-Assembled and rendered when a turn is being prepared, from the canonical state
-the source integrations already share.
+Assembled and rendered when a turn is being prepared, from the recorder's
+history and the few sources still read live.
 """
 
 import asyncio
@@ -11,18 +11,14 @@ from contextlib import closing
 from datetime import UTC, datetime
 
 from espn_fantasy.games_feed import open_site_client
-from espn_fantasy.transport import EspnHttpClient
 from fantasy_data import open_shared_client
 from fantasy_state import (
     Installation,
     NotConfigured,
     SqliteHistory,
-    SqliteProjectionObservations,
     UnknownSchema,
-    open_espn_cache,
     open_history,
     open_model_runs,
-    open_projections,
     read_credentials,
     read_installation,
 )
@@ -52,18 +48,6 @@ __all__ = [
 ]
 
 
-def _projections() -> SqliteProjectionObservations | None:
-    """None where the record cannot be opened: the reference then renders
-    ESPN's figures with no times beside them."""
-    try:
-        return open_projections()
-    except (OSError, UnknownSchema, sqlite3.Error) as failure:
-        _logger.warning(
-            "projection observations unavailable", extra={"detail": str(failure)}
-        )
-        return None
-
-
 def _history() -> SqliteHistory | None:
     """None where the recorder's history cannot be opened, as before its first
     read: the league's settings and standings are then shown as unavailable."""
@@ -75,29 +59,19 @@ def _history() -> SqliteHistory | None:
 
 
 async def _assemble(installation: Installation) -> Snapshot:
-    # Composed the way every process in this installation composes it, or they
-    # stop sharing documents and their combined traffic outgrows the policy the
-    # transport is sized for.
-    http = EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
-    projections = _projections()
     recorded = _history()
     football = open_shared_client()
     site = open_site_client()
     try:
         snapshot = await assemble(
-            http,
             installation,
-            projections,
             football,
             site,
             recorded=recorded,
         )
     finally:
-        await http.aclose()
         await football.aclose()
         await site.aclose()
-        if projections is not None:
-            projections.close()
         if recorded is not None:
             recorded.close()
     _keep_run(installation, snapshot)

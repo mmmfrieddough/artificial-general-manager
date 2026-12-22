@@ -38,7 +38,6 @@ from fantasy_reference.tape import CAP, material
 from sample_league import (
     RUN_AT,
     feed_topic,
-    figures,
     filed,
     installation,
     league,
@@ -215,7 +214,9 @@ def test_a_dataset_that_did_not_answer_is_named_rather_than_invented() -> None:
         teams=teams("Home Team"),
         notes=(
             SourceNote("league settings", DatasetState.UNAVAILABLE, "league: HTTP 503"),
-            SourceNote("roster", DatasetState.STORED, "roster: HTTP 503"),
+            SourceNote(
+                "rosters", DatasetState.STORED, "not read since", retrieved_at=RUN_AT
+            ),
         ),
     )
     text = render(absent)
@@ -227,7 +228,7 @@ def test_a_dataset_that_did_not_answer_is_named_rather_than_invented() -> None:
         "Detail": "league: HTTP 503",
         "Shown above": "nothing",
     }
-    assert roster["Shown above"].startswith("what was retrieved earlier")
+    assert roster["Shown above"].startswith("what was retrieved at")
 
 
 def test_a_week_with_no_figure_is_left_out_rather_than_scored_as_zero() -> None:
@@ -238,8 +239,6 @@ def test_a_week_with_no_figure_is_left_out_rather_than_scored_as_zero() -> None:
 
 
 def test_recent_results_reach_back_no_further_than_this_season() -> None:
-    turn = snapshot()
-    assert turn.figures is not None
     played = sample_league.weekly_line(StatKind.ACTUAL, 17, 20.9)
     last_season = replace(
         played,
@@ -254,11 +253,7 @@ def test_recent_results_reach_back_no_further_than_this_season() -> None:
         )
         return replace(one, stats=(*kept, last_season))
 
-    reached_back = replace(
-        turn.figures, players=tuple(map(reaching_back, turn.figures.players))
-    )
-
-    text = render(replace(turn, figures=reached_back))
+    text = render(sample_league.rostering(snapshot(), reaching_back))
 
     assert _player(text, "Starting Quarterback")["Recent"] == "p2 21.0"
     assert _player(text, "Benched Receiver")["Recent"] == "none"
@@ -282,16 +277,6 @@ def test_players_carry_their_game_their_bye_and_their_designation() -> None:
     assert defence["ESPN designation"] == "none"
 
 
-def test_a_refused_stat_read_costs_the_projections_and_not_the_games() -> None:
-    text = render(replace(snapshot(), figures=None))
-
-    assert _player(text, "Starting Quarterback")["Game"] == ("at MIA Sun 09-27 17:00")
-    assert _player(text, "Benched Receiver")["Game"] == "on bye"
-    rows = _rows(text, "YOUR ROSTER")
-    assert {row["Pregame proj"] for row in rows} == {"not read"}
-    assert {row["Recent"] for row in rows} == {"not read"}
-
-
 def test_a_clean_installation_shows_espn_figures_and_claims_no_times() -> None:
     turn = snapshot()
     assert turn.projection_changes == {}
@@ -308,7 +293,12 @@ def test_a_cached_projection_is_marked_where_the_value_is_read() -> None:
         replace(
             snapshot(),
             notes=(
-                SourceNote(PLAYER_FIGURES, DatasetState.STORED, "players: HTTP 503"),
+                SourceNote(
+                    PLAYER_FIGURES,
+                    DatasetState.STORED,
+                    "not read since",
+                    retrieved_at=RUN_AT,
+                ),
             ),
         )
     )
@@ -318,8 +308,8 @@ def test_a_cached_projection_is_marked_where_the_value_is_read() -> None:
     )
     assert _player(text, "Starting Quarterback")["Pregame proj"] == "18.8"
     (health,) = _rows(text, "SOURCE HEALTH")
-    assert health["Detail"] == "players: HTTP 503"
-    assert health["Shown above"].startswith("what was retrieved earlier")
+    assert health["Detail"] == "not read since"
+    assert health["Shown above"].startswith("what was retrieved at")
 
 
 def test_a_changed_projection_carries_when_this_system_first_saw_it() -> None:
@@ -344,7 +334,7 @@ def test_a_first_seen_time_is_never_offered_as_espn_s_own() -> None:
     )
 
     assert "ESPN publishes no time of its own for a projection" in text
-    assert text.index("first-seen time is when this reference first read") < text.index(
+    assert text.index("A first-seen time is when a projection") < text.index(
         "first seen here 09-23"
     )
 
@@ -354,7 +344,12 @@ def test_a_cached_projection_that_has_moved_says_both() -> None:
         replace(
             snapshot(),
             notes=(
-                SourceNote(PLAYER_FIGURES, DatasetState.STORED, "players: HTTP 503"),
+                SourceNote(
+                    PLAYER_FIGURES,
+                    DatasetState.STORED,
+                    "not read since",
+                    retrieved_at=RUN_AT,
+                ),
             ),
             projection_changes={11: datetime(2026, 9, 23, 11, 0, tzinfo=UTC)},
         )
@@ -367,17 +362,19 @@ def test_a_cached_projection_that_has_moved_says_both() -> None:
 
 
 def test_a_player_espn_projects_nothing_for_gains_no_marking() -> None:
-    turn = snapshot()
-    roster = turn.roster
-    assert roster is not None
+    turn = sample_league.rostering(
+        snapshot(), lambda one: sample_league.with_figures(one, projection=None)
+    )
     text = render(
         replace(
             turn,
-            figures=figures(
-                *(entry.player for entry in roster.entries), projection=None
-            ),
             notes=(
-                SourceNote(PLAYER_FIGURES, DatasetState.STORED, "players: HTTP 503"),
+                SourceNote(
+                    PLAYER_FIGURES,
+                    DatasetState.STORED,
+                    "not read since",
+                    retrieved_at=RUN_AT,
+                ),
             ),
         )
     )
@@ -875,25 +872,15 @@ def test_no_block_at_all_where_the_history_was_never_read() -> None:
 def test_the_period_in_play_is_scored_apart_from_the_weeks_before_it() -> None:
     # Listed among the recent results, this week's points read as a week
     # already closed, and the projection beside them reads as a live one.
-    turn = snapshot()
-    assert turn.figures is not None
-    played = replace(
-        turn.figures,
-        players=tuple(
-            replace(
-                one,
-                stats=(
-                    *one.stats,
-                    sample_league.weekly_line(
-                        StatKind.ACTUAL, sample_league.SCORING_PERIOD, 35.3
-                    ),
-                ),
-            )
-            for one in turn.figures.players
-        ),
+    scored = sample_league.weekly_line(
+        StatKind.ACTUAL, sample_league.SCORING_PERIOD, 35.3
     )
 
-    text = render(replace(turn, figures=played))
+    text = render(
+        sample_league.rostering(
+            snapshot(), lambda one: replace(one, stats=(*one.stats, scored))
+        )
+    )
 
     quarterback = _player(text, "Starting Quarterback")
     assert quarterback["Pregame proj"] == "18.8"
@@ -901,18 +888,22 @@ def test_the_period_in_play_is_scored_apart_from_the_weeks_before_it() -> None:
     assert quarterback["Recent"] == "p2 21.0"
     assert "p3 35.3" not in text
 
-    unread = replace(
-        played,
-        players=tuple(one for one in played.players if one.name != "Benched Receiver"),
-    )
-    receiver = _player(render(replace(turn, figures=unread)), "Benched Receiver")
-    # Beside players who have scored, an unread one has not been seen to score.
-    assert receiver["Scored so far"] == "not read"
 
-
-def _surprise(player_id: int, name: str, projection: float, actual: float) -> Surprise:
+def _surprise(
+    player_id: int,
+    name: str,
+    projection: float,
+    actual: float,
+    *,
+    team_id: int = FREE_AGENCY,
+    pool_status: str = "ONTEAM",
+) -> Surprise:
     return Surprise(
-        player=sample_league.player(player_id, name),
+        player=replace(
+            sample_league.player(player_id, name),
+            on_team_id=team_id,
+            pool_status=pool_status,
+        ),
         result=PeriodResult(
             player_id=player_id,
             position=Position.QB,
@@ -926,40 +917,19 @@ def _surprises() -> RecentSurprises:
     return RecentSurprises(
         scoring_period=2,
         above=(
-            _surprise(31, "Rival Quarterback", 12.0, 31.5),
-            _surprise(32, "Waived Quarterback", 3.0, 19.0),
-            _surprise(34, "Unclaimed Quarterback", 2.0, 15.0),
+            _surprise(31, "Rival Quarterback", 12.0, 31.5, team_id=2),
+            _surprise(32, "Waived Quarterback", 3.0, 19.0, pool_status="WAIVERS"),
+            _surprise(34, "Unclaimed Quarterback", 2.0, 15.0, pool_status="FREEAGENT"),
         ),
         below=(
-            _surprise(33, "Own Quarterback", 22.0, 6.0),
-            _surprise(35, "Unread Quarterback", 20.26, 10.04),
+            _surprise(33, "Own Quarterback", 22.0, 6.0, team_id=1),
+            _surprise(35, "Other Quarterback", 20.26, 10.04, team_id=2),
         ),
     )
-
-
-def _held_now(
-    player_id: int, name: str, team_id: int, pool_status: str = "ONTEAM"
-) -> Player:
-    one = sample_league.player(player_id, name)
-    return replace(one, on_team_id=team_id, pool_status=pool_status)
 
 
 def _surprising_turn() -> Snapshot:
-    """The players as this turn reads them, which is where who holds each one
-    comes from."""
-    turn = snapshot()
-    assert turn.figures is not None
-    now = (
-        _held_now(31, "Rival Quarterback", 2),
-        _held_now(32, "Waived Quarterback", FREE_AGENCY, "WAIVERS"),
-        _held_now(34, "Unclaimed Quarterback", FREE_AGENCY, "FREEAGENT"),
-        _held_now(33, "Own Quarterback", 1),
-    )
-    return replace(
-        turn,
-        surprises=_surprises(),
-        figures=replace(turn.figures, players=(*turn.figures.players, *now)),
-    )
+    return replace(snapshot(), surprises=_surprises())
 
 
 def _surprise_block(turn: Snapshot) -> str:
@@ -1003,12 +973,6 @@ def test_the_difference_shown_is_the_difference_of_the_figures_shown() -> None:
         "20.3",
         "-10.3",
     )
-
-
-def test_a_player_this_turn_did_not_read_is_not_given_a_holder() -> None:
-    row = _surprise_rows(_surprising_turn())[-1]
-
-    assert (row["Player"], row["Holder"]) == ('"Unread Quarterback"', "not read")
 
 
 def test_a_direction_with_nobody_in_it_says_so() -> None:
@@ -1479,11 +1443,9 @@ def test_season_odds_name_the_version_of_the_model_that_computed_them() -> None:
 
 
 def test_season_odds_not_calculated_say_why() -> None:
-    turn = replace(
-        snapshot(), season=SeasonOutlook(None, "every team's roster was not read")
-    )
+    turn = replace(snapshot(), season=SeasonOutlook(None, "the rosters were not read"))
 
     assert _section(render(turn), "SEASON ODDS").splitlines() == [
         "SEASON ODDS",
-        "Not calculated this turn: every team's roster was not read",
+        "Not calculated this turn: the rosters were not read",
     ]

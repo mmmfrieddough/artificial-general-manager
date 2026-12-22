@@ -21,7 +21,7 @@ from espn_fantasy.transport import (
     EspnUnreadableError,
 )
 
-from .history import REFUSED, Fact, Listing, SqliteHistory
+from .history import REFUSED, ROSTERS, Fact, Listing, SqliteHistory
 from .installation import Installation
 
 
@@ -109,8 +109,8 @@ async def read_bound_league(
 ) -> Reading:
     """The bound league: its settings, status, teams and their managers' names,
     transactions, and pending items; the closed period's moves, and the coming
-    one's while ESPN files moves there; every roster; and the players on
-    waivers."""
+    one's while ESPN files moves there; every roster and which of its players are
+    locked; and the players on waivers."""
     season, league_id = installation.season, installation.league_id
     where = {"season": season, "league_id": league_id}
     state = await read_league_state(http, **where)
@@ -141,9 +141,10 @@ async def read_bound_league(
     try:
         rosters = await read_roster_entries(http, **where)
     except _PARTS as failure:
-        failed["rosters"] = failure
+        failed[ROSTERS] = failure
     else:
-        facts += league_facts(season, league_id, "roster", rosters)
+        facts += league_facts(season, league_id, "roster", rosters.entries)
+        facts += league_facts(season, league_id, "locks", rosters.locks)
     try:
         waivers = await read_waiver_pool(http, **where, scoring_period=period)
     except _PARTS as failure:

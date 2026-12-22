@@ -333,7 +333,7 @@ async def _read_template(clients: Clients) -> Reading:
     state = await read_season_state(clients.public)
     season = state.season
     template = await read_template_projections(
-        clients.anonymous, season=season, first_week=state.scoring_period
+        clients.anonymous, season=season, scoring_period=state.scoring_period
     )
     splits: dict[tuple[Split, int | None], Mapping[int, ProjectionLine]] = {
         **{(WEEK, week): lines for week, lines in template.weeks.items()},
@@ -381,6 +381,10 @@ async def _read_template(clients: Clients) -> Reading:
                 )
                 for (split, week), lines in splits.items()
                 for player_id, stats in lines.items()
+            ),
+            *(
+                Fact("results", (season, *played), (spelled(stats),))
+                for played, stats in template.results.items()
             ),
             *(
                 Fact(

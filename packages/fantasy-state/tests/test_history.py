@@ -218,8 +218,8 @@ def test_reads_players_as_they_stood_and_their_changes_since(tmp_path: Path) -> 
     read(log, 3.0, details(10, "OUT", team=4), details(12, None))
 
     assert log.players_at(season=2026, player_ids=[10, 11, 12], at=2) == {
-        10: PlayerDetails("Name", 4, 2, "QUESTIONABLE"),
-        11: PlayerDetails("Name", 3, 2, "OUT"),
+        10: PlayerDetails("Name", 4, 2, "QUESTIONABLE", (2, 23)),
+        11: PlayerDetails("Name", 3, 2, "OUT", (2, 23)),
     }
     assert log.player_changes(season=2026, player_ids=[10, 12], after=1, until=2) == (
         PlayerChange(10, 2, 2.0, 2, "QUESTIONABLE"),

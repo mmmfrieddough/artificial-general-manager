@@ -72,6 +72,9 @@ TRANSACTIONS = "transactions"
 DEFAULT_RECENT_RESULTS = 4
 """Recent enough to show a trend without reaching back past a role change."""
 
+RESULTS_READ = DEFAULT_RECENT_RESULTS + 1
+"""The week in progress is one of a player's latest once he has played in it."""
+
 LAST_PROJECTED_WEEK = 18
 """The furthest week ESPN carries a weekly figure for, past the final period a
 league of its own sets. Beyond it a read comes back carrying none, which reads
@@ -490,7 +493,13 @@ class TemplateProjections:
     """
 
     weeks: Mapping[int, Mapping[int, ProjectionLine]]
-    """By week, from the one asked for to `LAST_PROJECTED_WEEK`, then player id."""
+    """By week, from the one before the period asked for to
+    `LAST_PROJECTED_WEEK`, then player id."""
+
+    results: Mapping[tuple[int, int], Mapping[str, Any]]
+    """What each player did in each of his latest `RESULTS_READ` weeks, by
+    player id and week: his stat components as ESPN sent them, and none for a
+    week he did not play in."""
 
     season: Mapping[int, ProjectionLine]
     rest_of_season: Mapping[int, ProjectionLine]
@@ -501,23 +510,25 @@ class TemplateProjections:
 
 
 async def read_template_projections(
-    http: EspnHttpClient, *, season: int, first_week: int
+    http: EspnHttpClient, *, season: int, scoring_period: int
 ) -> TemplateProjections:
-    """Every week's projections from `first_week` on, the season's and the rest
-    of the season's, which the template answers in one read where a league
-    answers only the week asked for. It needs no login."""
+    """Every week's projections from the one before `scoring_period` on, the
+    season's and the rest of the season's, with each player's latest results,
+    which the template answers in one read where a league answers only the week
+    asked for. It needs no login."""
     # Source 1 (projected), then the split and its id: split 1 a week, 0 the
     # season, 2 the rest of it.
     weeks = {
-        week: f"11{season}{week}" for week in range(first_week, LAST_PROJECTED_WEEK + 1)
+        week: f"11{season}{week}"
+        for week in range(max(scoring_period - 1, 1), LAST_PROJECTED_WEEK + 1)
     }
     season_id, rest_id = f"10{season}", f"12{season}"
-    # ESPN refuses a recent-results window of zero, and naming the projections
-    # is what keeps them in a response the window otherwise fills.
+    # Naming the projections is what keeps them in a response the window of
+    # recent results otherwise fills.
     fantasy_filter = {
         "players": {
             "filterStatsForTopScoringPeriodIds": {
-                "value": 1,
+                "value": RESULTS_READ,
                 "additionalValue": [*weeks.values(), season_id, rest_id],
             },
             **_NO_RANKINGS,
@@ -526,7 +537,7 @@ async def read_template_projections(
     answer = await http.get_json(
         operation=TEMPLATE_PROJECTIONS,
         url=f"{READS_BASE}/seasons/{season}/segments/0/leaguedefaults/3",
-        params={"view": "kona_player_info", "scoringPeriodId": first_week},
+        params={"view": "kona_player_info", "scoringPeriodId": scoring_period},
         fantasy_filter=json.dumps(fantasy_filter),
     )
 
@@ -536,6 +547,14 @@ async def read_template_projections(
             weeks={week: _lines(players, stat_id) for week, stat_id in weeks.items()},
             season=_lines(players, season_id),
             rest_of_season=_lines(players, rest_id),
+            results={
+                (player["id"], line["scoringPeriodId"]): line["stats"]
+                for player in players
+                for line in player.get("stats") or ()
+                if line.get("seasonId") == season
+                and line.get("statSourceId") == _SOURCE_IDS[StatKind.ACTUAL]
+                and line.get("statSplitTypeId") == _SPLIT_IDS[StatHorizon.WEEK]
+            },
             players={player["id"]: _template_player(player) for player in players},
         )
 

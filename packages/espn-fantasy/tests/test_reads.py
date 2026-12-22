@@ -1,6 +1,7 @@
 """What the reads put on the wire, and what they do with the answer."""
 
 import json
+from typing import Any
 
 import httpx
 import pytest
@@ -65,6 +66,17 @@ async def test_a_body_the_parser_cannot_use_is_reported_as_an_espn_failure() -> 
         await http.aclose()
 
 
+def result(season: int, week: int, stats: dict[str, float]) -> dict[str, Any]:
+    return {
+        "id": f"01{season}{week}",
+        "seasonId": season,
+        "scoringPeriodId": week,
+        "statSourceId": 0,
+        "statSplitTypeId": 1,
+        "stats": stats,
+    }
+
+
 async def test_the_template_read_names_every_week_and_both_season_records() -> None:
     seen: list[httpx.Request] = []
     ownership = {"percentOwned": 99.6, "percentStarted": 97.1, "percentChange": 0.02}
@@ -84,6 +96,9 @@ async def test_the_template_read_names_every_week_and_both_season_records() -> N
                         {"id": "11202617", "appliedTotal": 9.5, "stats": {"53": 4.0}},
                         {"id": "102026", "appliedTotal": 150.0, "stats": {"53": 70}},
                         {"id": "122026", "appliedTotal": 0.0, "stats": {}},
+                        result(2026, 16, {"53": 7}),
+                        result(2026, 15, {}),
+                        result(2025, 18, {"53": 3}),
                     ],
                 }
             },
@@ -97,7 +112,7 @@ async def test_the_template_read_names_every_week_and_both_season_records() -> N
 
     http = build_client(handler, clock=FakeClock(), credentials=None)
     try:
-        read = await read_template_projections(http, season=2026, first_week=17)
+        read = await read_template_projections(http, season=2026, scoring_period=17)
     finally:
         await http.aclose()
 
@@ -108,10 +123,16 @@ async def test_the_template_read_names_every_week_and_both_season_records() -> N
         "filterStatsForTopScoringPeriodIds"
     ]
     assert named == {
-        "value": 1,
-        "additionalValue": ["11202617", "11202618", "102026", "122026"],
+        "value": 5,
+        "additionalValue": ["11202616", "11202617", "11202618", "102026", "122026"],
     }
-    assert read.weeks == {17: {1: {"53": 4.0}, 2: None}, 18: {1: None, 2: None}}
+    assert read.weeks == {
+        16: {1: None, 2: None},
+        17: {1: {"53": 4.0}, 2: None},
+        18: {1: None, 2: None},
+    }
+    # A week he sat out is kept as one, and last season's game is not.
+    assert read.results == {(1, 16): {"53": 7}, (1, 15): {}}
     # The stat components arrive as ESPN sent them, an integer staying one, so
     # a record kept from them spells them as ESPN did.
     assert json.dumps(read.season[1]) == '{"53": 70}'
