@@ -566,7 +566,8 @@ returns submitted values.
   capability are released.
 - Optional ESPN general NFL enrichments may provide listed
   depth order, available roster/list status, material dated transaction
-  descriptions, game status, and concise attributed availability notes. Each
+  descriptions, game status, a listed player's injury and ESPN's estimate of
+  his return, and concise attributed availability notes. Each
   field is released only with a concrete consumer and fixture-backed authority,
   identity, freshness, coverage, and failure contract.
 - Runtime data must not claim a complete daily practice
@@ -2016,7 +2017,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   game-day polling.
 - ESPN general NFL reads are relevant-team/player scoped and
   locally cached; Core responses honor the observed 15-minute cache horizon,
-  and the large league-wide ESPN injury payload is not polled. The recorder
+  and the large league-wide ESPN injury payload is polled by the recorder
+  alone, every fifteen minutes while a game kicks off within seven days
+  (ADR 0148). The recorder
   reads every game's play list from the Core host as well, with no local
   cache, every five minutes while the game is under way and hourly until seven
   days after its kickoff (ADR 0126).

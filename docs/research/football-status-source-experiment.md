@@ -109,7 +109,8 @@ objects, and athlete notes. Together these surfaces can add:
 Important constraints:
 
 - The league-wide injury response was roughly 9 MB and must not be polled.
-  Reads should be scoped to relevant teams or players.
+  Reads should be scoped to relevant teams or players. (The recorder has
+  polled it since ADR 0148; §3.3 has what it costs.)
 - Filtering the transaction surface to one team reduced an observed response
   from roughly 102 KB to 4.5 KB.
 - Site API responses showed very short cache lifetimes and no validators in the
@@ -186,6 +187,40 @@ Arena was 1775 in 2022 and 2024 and is 11930, "FC Bayern Munich Stadium", in
 the Chiefs and Dolphins on November 5, 2023 and open for the Colts and Patriots
 on November 12 ([report](https://cbsnews.com/boston/news/watch-unique-retractable-roof-frankfurt-colts-patriots-deutsche-bank-park)), so ESPN's flag says nothing about the roof
 there.
+
+### 3.3 The injury listings, read again
+
+**Observed December 18, 2026**, unauthenticated, under `curl` and `httpx`'s
+default client, on
+`site.api.espn.com/apis/site/v2/sports/football/nfl/injuries`. One answer
+carries the whole league: a `season` object with its `year`, and `injuries`,
+one object per club, each with its own `injuries` list. That day it held 800
+entries in 8.8 MB, 359 KB compressed, served with `Cache-Control: max-age=7`
+and no `ETag`, so a conditional read has nothing to send.
+
+Each entry has an `id` of its own, a `status` in words (Active, Questionable,
+Doubtful, Out, Injured Reserve, Suspension), a `date`, a `shortComment` and a
+`longComment`, and an `athlete` with `displayName`, `position.abbreviation`,
+`team.abbreviation`, and `links` whose addresses carry ESPN's athlete id
+(`/id/4047365/`), the id the fantasy league uses; the athlete object has no id
+field. No player appeared twice, though ESPN's injuries page listed one player
+twice in 33 of 1,527 archived captures from 2016 to 2024, none after 2021.
+Three quarters of the answer's size is each athlete's `team` object and
+`links`: parsed whole it took 30 MB beyond the text, and under 7 MB with those
+cut to a club's abbreviation and a link's address as it is parsed.
+
+Every entry that is not Active also has `details`: `type` (the body part or
+condition, such as Knee, Hamstring, Concussion, Illness, Coach's Decision),
+`location`, `detail` (Sprain, Surgery, Fracture, Strain, Soreness), `side`,
+`returnDate`, a day with no time, and a `fantasyStatus` whose `abbreviation`
+is finer than the status: an Out entry was OUT, INACTIVE, PUP-R, or NFI-R, an
+Injured Reserve one IR or IR-R, and a Suspension RESERVE-SUS. ESPN writes
+`Not Specified` where it does not know a detail or a side. The 578 Active
+entries are notes about players with no designation and carry no `details`.
+All 55 Questionable, Doubtful, and Out entries on a QB, RB, WR, TE, or K had a
+`type`, and where the short note names an injury in parentheses the two agree.
+The `type` is not always the reason for a missed practice: one running back
+typed Finger had a note saying he had missed a practice through illness.
 
 ## 4. NFL.com findings
 
