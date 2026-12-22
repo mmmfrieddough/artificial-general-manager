@@ -335,6 +335,7 @@ def settings_topic(topic_id: str, posted: int) -> dict[str, Any]:
         "id": topic_id,
         "type": "ACTIVITY_SETTINGS",
         "lastUpdateInfo": {"source": SWID},
+        "viewableBy": [SWID],
         "messages": [
             {**signed, "id": f"{topic_id}-m", "messageTypeId": 177, "from": 4, "to": 3}
         ],

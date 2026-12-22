@@ -28,9 +28,9 @@ FEED_LIMIT = 5000
 """Topics asked for from the activity feed at once, newest first, above what a
 league files in a season."""
 
-_SIGNED = frozenset({"author", "creationInfo", "lastUpdateInfo"})
-"""Of a feed topic's fields and its messages', the ones that carry the login id
-of the member who acted."""
+_SIGNED = frozenset({"author", "creationInfo", "lastUpdateInfo", "viewableBy"})
+"""Of a feed topic's fields and its messages', the ones that carry a member's
+login id: the one who acted, or those a trade's topic is shown to."""
 
 _PRIVATE = frozenset(
     {"owners", "primaryOwner", "draftStrategy", "watchList", "logo", "logoType"}
