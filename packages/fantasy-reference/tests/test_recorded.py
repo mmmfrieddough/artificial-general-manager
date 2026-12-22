@@ -130,6 +130,7 @@ def read(
     facts: list[Fact],
     at: datetime = READ_AT,
     *,
+    season: int = SEASON,
     failed: bool = False,
 ) -> None:
     history.record_attempt(
@@ -138,7 +139,7 @@ def read(
         finished_at=at.timestamp(),
         outcome="failed" if failed else "read",
         failure="refused" if failed else None,
-        season=SEASON,
+        season=season,
         scope=scope,
         facts=facts,
     )
@@ -248,10 +249,17 @@ def read_template(history: SqliteHistory, at: datetime = READ_AT) -> None:
     read(history, TEMPLATE, {"first_week": 2}, NFL_FACTS, at)
 
 
-def read_beside_the_league(history: SqliteHistory, at: datetime = READ_AT) -> None:
-    read_activity(history, {}, at)
-    read_matchups(history, at)
-    read_template(history, at)
+BESIDE_THE_LEAGUE: dict[str, Callable[[SqliteHistory, datetime], None]] = {
+    "league activity feed": lambda history, at: read_activity(history, {}, at),
+    "fantasy schedule": read_matchups,
+    "NFL schedule": read_template,
+}
+"""How each dataset with a read of its own is read."""
+
+
+def read_beside_the_league(history: SqliteHistory) -> None:
+    for again in BESIDE_THE_LEAGUE.values():
+        again(history, READ_AT)
 
 
 @pytest.fixture
@@ -463,21 +471,21 @@ def test_a_feed_not_read_yet_costs_the_turn_only_the_feed(tmp_path: Path) -> Non
     ]
 
 
-def test_a_feed_the_recorder_stopped_reading_is_dated_by_its_own_read(
-    history: SqliteHistory,
+@pytest.mark.parametrize("stopped", BESIDE_THE_LEAGUE)
+def test_a_dataset_the_recorder_stopped_reading_is_dated_by_its_own_read(
+    history: SqliteHistory, stopped: str
 ) -> None:
     later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
     scope = {"league_id": LEAGUE_ID, "scoring_period": 2}
     read(history, LEAGUE, scope, LEAGUE_FACTS, later)
-    read_matchups(history, later)
-    read_template(history, later)
+    for dataset, again in BESIDE_THE_LEAGUE.items():
+        if dataset != stopped:
+            again(history, later)
     notes: list[SourceNote] = []
 
     _recorded(notes, history, INSTALLATION, now=later)
 
-    assert [(note.dataset, note.retrieved_at) for note in notes] == [
-        ("league activity feed", READ_AT)
-    ]
+    assert [(note.dataset, note.retrieved_at) for note in notes] == [(stopped, READ_AT)]
 
 
 def test_a_feed_last_read_over_a_day_ago_is_not_shown(history: SqliteHistory) -> None:
@@ -509,34 +517,6 @@ def test_the_schedules_are_what_the_recorder_kept(history: SqliteHistory) -> Non
     ]
     game = kept_now.nfl.team_week(2, 2).game
     assert game is not None and game.kickoff == KICKOFF
-
-
-@pytest.mark.parametrize(
-    ("dataset", "stopped"),
-    [("fantasy schedule", read_matchups), ("NFL schedule", read_template)],
-)
-def test_a_schedule_the_recorder_stopped_reading_is_dated_by_its_own_read(
-    tmp_path: Path, dataset: str, stopped: Callable[[SqliteHistory, datetime], None]
-) -> None:
-    history = open_history_store(tmp_path / "history.sqlite3")
-    later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
-    stopped(history, READ_AT)
-    read(
-        history,
-        LEAGUE,
-        {"league_id": LEAGUE_ID, "scoring_period": 2},
-        LEAGUE_FACTS,
-        later,
-    )
-    read_activity(history, {}, later)
-    for again in (read_matchups, read_template):
-        if again is not stopped:
-            again(history, later)
-    notes: list[SourceNote] = []
-
-    _recorded(notes, history, INSTALLATION, now=later)
-
-    assert [(note.dataset, note.retrieved_at) for note in notes] == [(dataset, READ_AT)]
 
 
 def test_an_nfl_schedule_that_keeps_failing_is_dated_by_the_last_one_read(
@@ -582,18 +562,12 @@ def test_matchups_kept_without_their_period_take_the_league_s(tmp_path: Path) ->
 def test_last_season_s_matchups_and_feed_are_not_taken_for_this_season_s(
     history: SqliteHistory,
 ) -> None:
-    history.record_attempt(
-        source=LEAGUE,
-        started_at=READ_AT.timestamp(),
-        finished_at=READ_AT.timestamp(),
-        outcome="read",
-        season=SEASON + 1,
-        scope={"league_id": LEAGUE_ID, "scoring_period": 1},
-        facts=[
-            Fact(fact.table, (SEASON + 1, *fact.key[1:]), fact.values)
-            for fact in LEAGUE_FACTS
-        ],
-    )
+    facts = [
+        Fact(fact.table, (SEASON + 1, *fact.key[1:]), fact.values)
+        for fact in LEAGUE_FACTS
+    ]
+    scope = {"league_id": LEAGUE_ID, "scoring_period": 1}
+    read(history, LEAGUE, scope, facts, season=SEASON + 1)
     notes: list[SourceNote] = []
     rolled = Installation(season=SEASON + 1, league_id=LEAGUE_ID, team_id=1)
 

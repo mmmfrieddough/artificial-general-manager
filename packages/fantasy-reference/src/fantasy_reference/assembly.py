@@ -122,7 +122,8 @@ show: the reads still made live ask for the scoring period it names, which
 could by then be a week gone."""
 
 LIVE = 60.0
-"""Seconds a roster or a projection is oriented from. Short enough that a lineup set a minute ago is not reported as it was."""
+"""Seconds a roster or a projection is oriented from. Short enough that a lineup
+set a minute ago is not reported as it was."""
 
 FINISHED_PERIOD = 21600.0
 """Seconds a finished period's results are oriented from. Only a stat correction
@@ -345,17 +346,14 @@ def _recorded(
     if history is None:
         unshown(datasets, "the recorder's history could not be opened")
         return _Recorded()
-    season, league_id = installation.season, installation.league_id
+    season = installation.season
     try:
         latest = history.latest_attempt()
         at = 0 if latest is None else latest.attempt_id
-        recorded = league_at(history, season=season, league_id=league_id, at=at)
-        fed, scored = (
-            latest_read(
-                history, source=source, season=season, league_id=league_id, at=at
-            )
-            for source in (ACTIVITY, MATCHUPS)
-        )
+        where = {"season": season, "league_id": installation.league_id, "at": at}
+        recorded = league_at(history, **where)
+        fed = latest_read(history, source=ACTIVITY, **where)
+        scored = latest_read(history, source=MATCHUPS, **where)
         template = history.last_kept(
             source=TEMPLATE, season=season, at=at, part=NFL_SCHEDULE
         )
@@ -368,6 +366,7 @@ def _recorded(
     ) -> T | None:
         """What `read` gave, with a note where it is not recent, and nothing
         where there was no such read or it cannot be rebuilt."""
+        read = current(read, "it", [dataset])
         if read is None:
             return None
         try:
@@ -390,7 +389,7 @@ def _recorded(
 
     nfl = part(
         NFL_SCHEDULE,
-        current(template, "it", [NFL_SCHEDULE]),
+        template,
         lambda: nfl_schedule_at(history, season=season, at=at),
     )
     league_read = current(
@@ -399,7 +398,6 @@ def _recorded(
     if recorded is None or league_read is None:
         return _Recorded(nfl=nfl)
 
-    where = {"season": season, "league_id": league_id, "at": at}
     periods = _window_periods(recorded.league)
     return _Recorded(
         league=part("league settings", league_read, lambda: recorded.league),
@@ -420,12 +418,12 @@ def _recorded(
         ),
         feed=part(
             ACTIVITY_FEED,
-            current(fed, "it", [ACTIVITY_FEED]),
+            fed,
             lambda: activity_at(history, **where),
         ),
         schedule=part(
             FANTASY_SCHEDULE,
-            current(scored, "it", [FANTASY_SCHEDULE]),
+            scored,
             lambda: schedule_at(history, **where),
         ),
         nfl=nfl,
