@@ -9,6 +9,7 @@ than one tool result and a kickoff no read publishes are both reachable.
 import asyncio
 import json
 import logging
+import re
 import sqlite3
 import time
 from collections import Counter
@@ -1712,16 +1713,29 @@ def _practice_line(row: WeeklyInjuryReport) -> PracticeLine | None:
     return PracticeLine(participation, illness="illness" in reason.lower())
 
 
+_NO_INJURY = frozenset({"undisclosed", "personal", "coach's decision"})
+"""What ESPN types in place of an injury, naming none."""
+
+_MISSED_ILL = re.compile(
+    r"\(illness|due to (?:an? )?(?:[\w-]+ )?illness", re.IGNORECASE
+)
+"""A note giving illness as the reason, not one mentioning it beside another."""
+
+
 def _injury(listing: Mapping[str, Any]) -> Injury | None:
     """What ESPN lists as wrong with him, or nothing where it names no injury."""
     named = (listing["injury"] or "").lower()
+    # A player with no injury keeps an entry for his news, which can recall an
+    # old one.
+    if not named or listing["status"] != "Questionable":
+        return None
     if named in ("concussion", "hamstring"):
         return Injury(named)
     # The note says why he missed a practice, which is not always the injury
     # ESPN lists him with.
-    if "illness" in named or "illness" in (listing["note"] or "").lower():
+    if named == "illness" or _MISSED_ILL.search(listing["note"] or ""):
         return Injury.ILLNESS
-    return Injury.OTHER if named else None
+    return None if named in _NO_INJURY else Injury.OTHER
 
 
 STREAMED_POSITIONS = (KICKER_POSITION, DEFENSE_POSITION)
@@ -3641,9 +3655,9 @@ def build_server(
                 first_filed=None if abbrev is None else week.first_filed.get(abbrev),
             )
             # A Thursday game's first report comes the day after his last game,
-            # the day ESPN tags that game's injuries, so once the final report
-            # is in the day cannot say which a tag was.
-            if final and thursday:
+            # the day ESPN tags that game's injuries, so the day cannot say which
+            # a tag was.
+            if thursday and (final or designation == "QUESTIONABLE"):
                 tag = Tagged.UNKNOWN
             position = POSITIONS.get(player.default_position_id)
             practice = (

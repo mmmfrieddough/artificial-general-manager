@@ -193,9 +193,11 @@ def report(player_id: int, practice: str, reason: str, game: str, at: datetime) 
     file("DET", at, [f"Player {player_id}", "RB", reason, practice, game])
 
 
-def list_injury(player_id: int, injury: str | None, note: str = "") -> None:
+def list_injury(
+    player_id: int, injury: str | None, note: str = "", status: str = "Questionable"
+) -> None:
     """His entry on ESPN's injury listings, as the recorder kept it."""
-    entry = json.dumps({"injury": injury, "note": note})
+    entry = json.dumps({"injury": injury, "note": note, "status": status})
     keep(
         INJURY_LISTINGS,
         datetime.now(UTC),
@@ -319,6 +321,7 @@ def test_a_questionable_tag_reads_by_when_espn_set_it(
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
     played_last_week(monkeypatch, RUNNER)
+    sunday_game(monkeypatch)
     filed = yesterday_at(17, 36)
     reported_without_him(filed)
     tag(RUNNER, "QUESTIONABLE", filed + tagged_after)
@@ -380,6 +383,7 @@ def test_a_tag_espn_shows_that_the_recorder_has_not_kept_dates_from_its_last_rea
 ) -> None:
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
     played_last_week(monkeypatch, RUNNER)
+    sunday_game(monkeypatch)
     filed = yesterday_at(17, 36)
     reported_without_him(filed)
     # The recorder last read him untagged, that evening.
@@ -677,8 +681,16 @@ def test_before_the_final_report_his_latest_midweek_line_sets_his_chance(
             0.122,
             "ESPN lists illness",
         ),
+        # An illness beside the injury that keeps him out.
+        (
+            "Knee",
+            "He (knee/illness) didn't practice Thursday.",
+            0.41,
+            "ESPN lists knee",
+        ),
         # With no injury named, the line reads as it does without a listing.
-        (None, "", 0.45, None),
+        (None, "He (illness) didn't practice Thursday.", 0.45, None),
+        ("Coach's Decision", "", 0.45, None),
     ],
 )
 @pytest.mark.usefixtures("configured")
@@ -701,6 +713,35 @@ def test_before_the_final_report_the_injury_espn_lists_sets_his_chance(
         assert "ESPN lists" not in doubt["basis"]
     else:
         assert listed in doubt["basis"].split(", ")
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_listing_espn_has_not_caught_up_with_names_no_injury(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    sunday_game(monkeypatch)
+    list_injury(RUNNER, "Hamstring", status="Active")
+
+    doubt = doubt_of(RUNNER)
+
+    assert doubt["chance"] == pytest.approx(0.2)
+    assert "ESPN lists" not in doubt["basis"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_before_a_thursday_game_the_injury_is_read_and_the_tag_s_timing_is_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kickoff = thursday_game(monkeypatch)
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    played_last_week(monkeypatch, RUNNER)
+    list_injury(RUNNER, "Hamstring")
+    filed = kickoff.astimezone(UTC) - timedelta(days=3)
+    reported_without_him(filed)
+    tag(RUNNER, "QUESTIONABLE", filed - timedelta(days=1))
+
+    assert doubt_of(RUNNER)["chance"] == pytest.approx(0.467, abs=0.001)
 
 
 @pytest.mark.usefixtures("configured")

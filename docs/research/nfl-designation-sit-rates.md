@@ -789,9 +789,11 @@ agree.
   line yet, 300/756 sat: concussion 75/139, hamstring 44/68, illness 0/6,
   other injuries 162/475, and 19/68 where the note names none. A concussion is
   2.2 times the odds here, less than once a practice line is known: more of
-  the week is left to clear the protocol in. Counted once. Before a Thursday
-  game it was 41/196: concussion 5/6, hamstring 6/14, illness 0/2, and others
-  29/169, fewer than the figures below give.
+  the week is left to clear the protocol in. Counted once.
+- **Derived.** Before a Thursday game fewer sat, 41/196: concussion 5/6,
+  hamstring 6/14, illness 0/2, and others 29/169. That is near the figures for
+  an unknown time, not those for a tag from the game, though ESPN has tagged
+  the last game's injuries by then. Counted once.
 - **Derived.** The injury adds nothing after a missed game, nor for a Doubtful
   or an Out. After the final report a concussion (16/54) and a hamstring
   (48/154) sat more often than others, and reading them does not beat §12's
@@ -807,4 +809,5 @@ nothing here measures apart. The odds are then multiplied by 3.1 for a
 concussion, or 2.2 with no line, by 3.5 for a hamstring, and by 0.2 for an
 illness. Where ESPN names no injury, §12's figures stand. The installed tools
 read the injury ESPN types on its listings, and an illness from its note as
-well, since the typed injury is not always why he missed a practice.
+well, since the typed injury is not always why he missed a practice. Before a
+Thursday game a Questionable reads as tagged at an unknown time.
