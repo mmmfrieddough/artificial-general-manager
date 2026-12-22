@@ -757,7 +757,7 @@ Responsibilities:
   transactions, and what is pending for the owner's team, every roster, the
   players on its waivers, every matchup of its season with its score and
   result, and its activity feed, keeping each team's managers' names and no
-  login id (ADR 0127, ADR 0139, ADR 0148);
+  login id (ADR 0127, ADR 0139, ADR 0149);
 - every five minutes, with no login, read NFL.com's weekly injury report for
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
@@ -765,6 +765,10 @@ Responsibilities:
 - every five minutes, with no login, read NFL.com's game-day inactive lists
   while a game kicks off in the next three hours, keeping each club's list,
   and keep the attempt as not due when none does (ADR 0137);
+- every fifteen minutes, with no login, read ESPN's injury listings while a
+  game kicks off in the next seven days, keeping each listed player's status,
+  injury, estimated return, and notes, and keep the attempt as not due when
+  none does (ADR 0148);
 - with no login, read Open-Meteo's forecast for each open-air regular-season
   game kicking off in the next seven days, again each time its model has run,
   keeping each game's hour-by-hour forecast with its site, a game under a roof
@@ -972,8 +976,8 @@ outer-turn preparation
 The league's settings, status, standings, pending items, transactions, and
 activity feed are read from the recorder's history rather than refreshed during
 preparation, and are shown with when they were read once the recorder has not
-read them within two polls (ADR 0139, ADR 0148). A write the agent makes is read back into the history as
-it lands (ADR 0142).
+read them within two polls (ADR 0139, ADR 0149). A write the agent makes is
+read back into the history as it lands (ADR 0142).
 
 The reference is rendered on demand during preparation for each outer agent
 turn; no process continuously rewrites a reference file initially. Local
@@ -1321,10 +1325,10 @@ question about a week that has passed are not. The logical model includes:
   each value a source gave where it changed: a player's projected stat lines,
   his details and his ownership, each team's results from ESPN's season
   simulation, the bound league's settings, teams, rosters, waivers,
-  transactions, pending items, activity feed, matchups, and results, each club's filing on
-  NFL.com's weekly injury report and its game-day inactive list, the NFL's
-  season schedule, each open-air game's weather forecast, and each play of
-  every game (§3.17).
+  transactions, pending items, activity feed, matchups, and results, each
+  club's filing on NFL.com's weekly injury report and its game-day inactive
+  list, each player on ESPN's injury listings, the NFL's season schedule, each
+  open-air game's weather forecast, and each play of every game (§3.17).
   It is a file of its own, written by the recorder and by ESPN Fantasy MCP
   as a write lands (ADR 0142), and read by ESPN Fantasy MCP, the reference
   renderer, Fantasy Events, and the health collector. It belongs with the durable half and is
@@ -1603,7 +1607,8 @@ output.
 The sources do not establish daily practice progression, a publication
 timestamp, or historical inactive coverage. ESPN general reads are scoped to
 relevant teams/players and cached; the observed 15-minute Core API cache horizon
-is honored, and the large league-wide Site API injury payload is not polled.
+is honored, and the large league-wide Site API injury payload is polled by the
+recorder alone (ADR 0148).
 
 #### Current NFL headlines
 
