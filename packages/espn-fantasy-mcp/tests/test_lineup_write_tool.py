@@ -340,7 +340,7 @@ def read_back(write: MockHandler) -> MockHandler:
             entries = {"teams": [{"id": TEAM_ID, "roster": {"entries": []}}]}
             return httpx.Response(200, json=entries)
         if views == ["mMatchupScore"]:
-            return httpx.Response(200, json={"schedule": [MATCHUP]})
+            return httpx.Response(200, json={**LEAGUE_BODY, "schedule": [MATCHUP]})
         return write(request)
 
     return handler
@@ -354,7 +354,7 @@ def kept(tmp_path: Path, source: str, kind: str) -> dict[object, object] | None:
         return None
     history = open_history_store(path, readonly=True)
     try:
-        read = history.last_kept(source=source, at=1_000_000)
+        read = history.last_kept(source=source, season=SEASON, at=1_000_000)
         if read is None:
             return None
         return history.league_state(

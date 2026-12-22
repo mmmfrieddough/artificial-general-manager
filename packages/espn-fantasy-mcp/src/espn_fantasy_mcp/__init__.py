@@ -118,7 +118,6 @@ from fantasy_state import (
     PlayerChange,
     ProjectionChange,
     PulledWeek,
-    Reading,
     SimulationChange,
     SqliteHistory,
     UnknownSchema,
@@ -2801,28 +2800,25 @@ def build_server(
         next poll. A changed lineup moves ESPN's projection of its matchup."""
         if written.outcome not in ("accepted", "unacknowledged"):
             return written
-
-        async def kept(
-            source: str,
-            read: Callable[[EspnHttpClient, Installation], Awaitable[Reading]],
-        ) -> None:
-            nonlocal recorded
-            started_at = time.time()
-            try:
+        nonlocal recorded
+        try:
+            # One after the other, so that an outage ends at the first rather
+            # than counting twice towards the client's cooldown.
+            for source, read in (
+                (LEAGUE, read_bound_league),
+                (MATCHUPS, read_bound_matchups),
+            ):
+                started_at = time.time()
                 reading = await read(espn, read_installation())
                 # Held for the server's life, so each write after the first
                 # catches up on what the recorder kept rather than loading it
                 # all again.
                 recorded = recorded or open_history()
                 keep(recorded, source=source, started_at=started_at, reading=reading)
-            except Exception:
-                # Whatever it is: the write has gone, and an error here would
-                # read as one the agent answers by sending it again.
-                _logger.warning("%s not kept after a write", source, exc_info=True)
-
-        await asyncio.gather(
-            kept(LEAGUE, read_bound_league), kept(MATCHUPS, read_bound_matchups)
-        )
+        except Exception:
+            # Whatever it is: the write has gone, and an error here would read
+            # as one the agent answers by sending it again.
+            _logger.warning("league not kept after a write", exc_info=True)
         return written
 
     @server.tool()

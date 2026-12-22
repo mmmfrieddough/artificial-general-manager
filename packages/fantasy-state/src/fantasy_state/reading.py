@@ -167,16 +167,12 @@ async def read_bound_matchups(
 ) -> Reading:
     """Every matchup of the bound league's season, with its score and result."""
     season, league_id = installation.season, installation.league_id
-    matchups = league_facts(
-        season,
-        league_id,
-        "matchup",
-        await read_matchup_scores(http, season=season, league_id=league_id),
-    )
+    scores = await read_matchup_scores(http, season=season, league_id=league_id)
+    facts = league_facts(season, league_id, "matchup", scores.matchups)
     return Reading(
         season=season,
-        scope={"league_id": league_id},
-        entries=len(matchups),
-        facts=matchups,
-        listed=(_whole(season, league_id, "matchup", matchups),),
+        scope={"league_id": league_id, "matchup_period": scores.matchup_period},
+        entries=len(facts),
+        facts=facts,
+        listed=(_whole(season, league_id, "matchup", facts),),
     )

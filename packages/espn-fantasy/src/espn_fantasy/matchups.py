@@ -251,20 +251,24 @@ def parse_league_schedule(payload: Any) -> LeagueSchedule:
     status = payload.get("status")
     if schedule is None or settings is None or status is None:
         raise ValueError("no schedule, schedule settings, or status")
-    return recorded_schedule(schedule, settings=payload["settings"], status=status)
+    return recorded_schedule(
+        schedule,
+        matchup_period=status["currentMatchupPeriod"],
+        settings=payload["settings"],
+    )
 
 
 def recorded_schedule(
     matchups: Iterable[Mapping[str, Any]],
     *,
+    matchup_period: int,
     settings: Mapping[str, Any],
-    status: Mapping[str, Any],
 ) -> LeagueSchedule:
-    """The fantasy schedule from each matchup's record and the league's
-    `settings` and `status`."""
+    """The fantasy schedule from each matchup's record, the matchup period in
+    progress, and the league's `settings`."""
     schedule = settings["scheduleSettings"]
     return LeagueSchedule(
-        current_matchup_period=status["currentMatchupPeriod"],
+        current_matchup_period=matchup_period,
         regular_season_matchup_periods=schedule["matchupPeriodCount"],
         scoring_periods={
             int(period): tuple(weeks)

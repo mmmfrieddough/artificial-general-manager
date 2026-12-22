@@ -220,8 +220,9 @@ def test_a_waiver_pool_as_long_as_the_page_is_unreadable() -> None:
 
 
 def test_a_matchup_leaves_its_sides_rosters_to_the_rosters_read() -> None:
-    matchups = parse_matchup_scores(
+    scores = parse_matchup_scores(
         {
+            "status": {"currentMatchupPeriod": 15},
             "schedule": [
                 {
                     "id": 7,
@@ -234,11 +235,12 @@ def test_a_matchup_leaves_its_sides_rosters_to_the_rosters_read() -> None:
                     "away": {"teamId": 2, "totalPoints": 77.1},
                     "winner": "HOME",
                 }
-            ]
+            ],
         }
     )
 
-    assert matchups == {
+    assert scores.matchup_period == 15
+    assert scores.matchups == {
         7: {
             "id": 7,
             "matchupPeriodId": 14,

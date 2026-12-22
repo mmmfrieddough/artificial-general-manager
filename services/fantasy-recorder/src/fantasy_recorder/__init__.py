@@ -65,6 +65,7 @@ from fantasy_state import (
     MATCHUPS,
     NFL_CLUB,
     NFL_GAME,
+    NFL_SCHEDULE,
     PLAYS,
     POLL_INTERVAL,
     REST_OF_SEASON,
@@ -345,7 +346,7 @@ async def _read_template(clients: Clients) -> Reading:
     try:
         schedule = await read_nfl_schedule_records(clients.public, season=season)
     except PART_FAILURES as failure:
-        failed["NFL schedule"] = failure
+        failed[NFL_SCHEDULE] = failure
     else:
         clubs = tuple(
             Fact("pro_teams", (season, team_id), (team["abbrev"],))

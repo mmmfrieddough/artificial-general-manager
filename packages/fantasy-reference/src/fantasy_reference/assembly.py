@@ -69,6 +69,7 @@ from fantasy_state import (
     ACTIVITY,
     CACHE_LIFETIME,
     MATCHUPS,
+    NFL_SCHEDULE,
     POLL_INTERVAL,
     POSITIONS,
     SEASON_RUNS,
@@ -110,7 +111,6 @@ SEASON_PROJECTIONS = "season projections"
 
 ACTIVITY_FEED = "league activity feed"
 FANTASY_SCHEDULE = "fantasy schedule"
-NFL_SCHEDULE = "NFL schedule"
 
 RECORDED_CURRENT = 2 * POLL_INTERVAL
 """Seconds within which the recorder's latest read of the league is current. It
@@ -351,10 +351,14 @@ def _recorded(
         at = 0 if latest is None else latest.attempt_id
         recorded = league_at(history, season=season, league_id=league_id, at=at)
         fed, scored = (
-            latest_read(history, source=source, league_id=league_id, at=at)
+            latest_read(
+                history, source=source, season=season, league_id=league_id, at=at
+            )
             for source in (ACTIVITY, MATCHUPS)
         )
-        template = history.last_kept(source=TEMPLATE, at=at)
+        template = history.last_kept(
+            source=TEMPLATE, season=season, at=at, part=NFL_SCHEDULE
+        )
     except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
         unshown(datasets, f"what the recorder kept could not be read: {failure!r}")
         return _Recorded()
@@ -904,7 +908,18 @@ async def assemble(
         )
 
     chance = None
-    if league and schedule and nfl and roster and rosters and site is not None:
+    # How much of each game is left is read now, so against projections from an
+    # earlier point in the games it would tell a settled result that is not.
+    projected_now = not _stored(notes, FANTASY_SCHEDULE)
+    if (
+        league
+        and schedule
+        and projected_now
+        and nfl
+        and roster
+        and rosters
+        and site is not None
+    ):
         chance = await _your_win_chance(
             notes,
             deadline,
