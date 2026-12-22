@@ -808,6 +808,7 @@ fantasy-tools-mcp ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-recorder ──imports──> espn-fantasy + fantasy-data + fantasy-state
+fantasy-dashboard ─imports──> fantasy-state (development preview)
 fantasy-state ────imports──> espn-fantasy + fantasy-engine
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine
@@ -883,6 +884,7 @@ packages/
 ├── fantasy-data-mcp/
 └── fantasy-tools-mcp/
 services/
+├── fantasy-dashboard/
 ├── fantasy-events/
 └── fantasy-recorder/
 openclaw/
@@ -2034,6 +2036,9 @@ test league, bound when it starts. Everything it reaches is throwaway, and it
 has no means of reaching a real league. It keeps its state, its ESPN binding,
 and its logs under the checkout, so checkouts share nothing but the test
 credentials, the pool of test leagues each claims one of, and the Codex login.
+The checkout also runs a read-only dashboard preview on loopback. It can run
+alone against the same history. Neither installed launcher nor dedicated host
+starts the preview.
 
 Nothing in the runtime requires a host. Telegram transport is outbound long
 polling, so no inbound port, certificate, or public name is involved (§7.2);
