@@ -2802,8 +2802,7 @@ def build_server(
             return written
         nonlocal recorded
         try:
-            # One after the other, so that an outage ends at the first rather
-            # than counting twice towards the client's cooldown.
+            # In turn, since each failure counts towards the client's cooldown.
             for source, read in (
                 (LEAGUE, read_bound_league),
                 (MATCHUPS, read_bound_matchups),

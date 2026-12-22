@@ -906,8 +906,8 @@ async def assemble(
         )
 
     chance = None
-    # How much of each game is left is read now, so against projections from an
-    # earlier point in the games it would tell a settled result that is not.
+    # The time left in each game is read live. Beside projections from earlier in
+    # the games, it would make an undecided matchup look settled.
     projected_now = not _stored(notes, FANTASY_SCHEDULE)
     if (
         league

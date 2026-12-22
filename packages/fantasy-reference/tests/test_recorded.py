@@ -536,8 +536,6 @@ def test_an_nfl_schedule_that_keeps_failing_is_dated_by_the_last_one_read(
 def test_the_matchups_keep_the_period_they_were_read_in(
     history: SqliteHistory,
 ) -> None:
-    """A league read that has moved to the next period would settle a matchup on
-    the score it had when the matchups were last read."""
     scope = {"league_id": LEAGUE_ID, "scoring_period": 3}
     moved_on = kept("status", {0: STATUS | {"currentMatchupPeriod": 3}})
     read(history, LEAGUE, scope, moved_on)

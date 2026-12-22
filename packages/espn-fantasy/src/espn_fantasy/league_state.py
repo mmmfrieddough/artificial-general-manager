@@ -230,8 +230,8 @@ async def read_waiver_pool(
 async def read_matchup_scores(
     http: EspnHttpClient, *, season: int, league_id: int
 ) -> MatchupScores:
-    """Every matchup of the season, by id: who plays whom in which matchup
-    period, and the score and result of each one played."""
+    """The matchup period in progress and every matchup of the season: who plays
+    whom in which period, and the score and result of each one played."""
     answer = await http.get_json(
         operation=MATCHUP_SCORES,
         url=_league_url(season, league_id),

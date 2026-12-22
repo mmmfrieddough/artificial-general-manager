@@ -82,9 +82,11 @@ def schedule_at(
     read = latest_read(history, source=MATCHUPS, **where)
     if read is None:
         return None
+    # The period as of the matchups' own read: a league read already in the next
+    # one would settle a matchup on a score from before it ended.
     period = (read.scope or {}).get("matchup_period")
     if period is None:
-        # A read from before the matchups were kept with their own period.
+        # Older attempts in the history carry no matchup period.
         period = history.league_state(**where, kind="status")[0]["currentMatchupPeriod"]
     matchups = history.league_state(**where, kind="matchup")
     return recorded_schedule(
