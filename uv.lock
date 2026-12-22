@@ -10,6 +10,7 @@ resolution-markers = [
 members = [
     "espn-fantasy",
     "espn-fantasy-mcp",
+    "fantasy-dashboard",
     "fantasy-data",
     "fantasy-data-mcp",
     "fantasy-engine",
@@ -437,6 +438,17 @@ requires-dist = [
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "pydantic", specifier = ">=2" },
 ]
+
+[[package]]
+name = "fantasy-dashboard"
+version = "0.1.0"
+source = { editable = "services/fantasy-dashboard" }
+dependencies = [
+    { name = "fantasy-state" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "fantasy-state", editable = "packages/fantasy-state" }]
 
 [[package]]
 name = "fantasy-data"

@@ -1,0 +1,14 @@
+[project]
+name = "fantasy-dashboard"
+version = "0.1.0"
+description = "Read-only dashboard for a fantasy installation."
+requires-python = ">=3.14"
+license = "MIT"
+dependencies = ["fantasy-state"]
+
+[project.scripts]
+fantasy-dashboard-preview = "fantasy_dashboard.preview:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

@@ -113,6 +113,10 @@ export AGM_STATE_DIR="''' + agm_state + '''"
 launch=(python3 infra/local/agm.py --prefix "''' + agm_run + '''" --source "''' + justfile_directory() + '''")
 '''
 
+# Preview this checkout's recorded data without starting the agent or using credentials.
+dashboard:
+    @env -i .venv/bin/fantasy-dashboard-preview
+
 # Run the development installation from this checkout, on the configuration's `dev` model, the `configured` one, or any model named.
 [positional-arguments]
 agent model="dev":

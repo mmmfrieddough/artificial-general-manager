@@ -98,9 +98,21 @@ below describes, and binds it with the test manager's cookies on every start.
 It then runs the launcher an installation on a machine of its own runs
 (`infra/local/README.md`), with `.run/` as its prefix and the checkout as its
 source, holding the terminal until it is stopped. ESPN writes are enabled.
-`AGM_GATEWAY_ONLY=1` leaves the events service and the recorder out for a
+`AGM_GATEWAY_ONLY=1` leaves the events service, recorder, and dashboard out for a
 faster loop. Without the recorder the reference has no league, which it reads
 from the recorder's history.
+
+The launcher prints a local dashboard URL. Open it in a browser to see when
+this checkout's recorder last read each source. Refresh after the first poll.
+Stopping the agent also stops its dashboard.
+
+```console
+just dashboard
+```
+
+This starts only the read-only preview on a free loopback port. It needs no
+credentials and can run before the first agent start, when there is no history
+yet. It reads the checkout's existing history on each refresh. Ctrl-C stops it.
 
 The Gateway needs a token to authenticate operator connections against, and a
 port to listen on. The launcher settles both: the token is minted into

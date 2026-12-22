@@ -2,6 +2,7 @@ import json
 import runpy
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -62,3 +63,40 @@ def test_without_one_the_configured_model_runs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert "agents" not in local_config(tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize(
+    ("mode", "count"),
+    [("checkout", 4), ("installed", 3), ("gateway-only", 1), ("missing", 3)],
+)
+def test_preview_belongs_to_the_development_process_group(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, count: int
+) -> None:
+    source = tmp_path / "source"
+    prefix = tmp_path if mode == "installed" else source / ".run"
+    monkeypatch.setattr(
+        sys, "argv", ["agm", "--prefix", str(prefix), "--source", str(source)]
+    )
+    if mode == "gateway-only":
+        monkeypatch.setenv("AGM_GATEWAY_ONLY", "1")
+    else:
+        monkeypatch.delenv("AGM_GATEWAY_ONLY", raising=False)
+
+    children = [Mock(poll=Mock(return_value=None)) for _ in range(count)]
+    # Only the missing preview should reach the extra launch attempt.
+    launch = Mock(side_effect=[*children, FileNotFoundError()])
+    monkeypatch.setattr("subprocess.Popen", launch)
+    monkeypatch.setattr("socket.create_connection", Mock())
+    monkeypatch.setattr("signal.signal", Mock())
+    monkeypatch.setattr("time.sleep", Mock(side_effect=KeyboardInterrupt))
+    serve = runpy.run_path(str(LAUNCHER))["serve"]
+    with pytest.raises(FileNotFoundError if mode == "missing" else KeyboardInterrupt):
+        serve({}, 1234)
+
+    if mode == "checkout":
+        launch.assert_called_with(
+            [source / ".venv/bin/fantasy-dashboard-preview"], cwd=source, env={}
+        )
+    for child in children:
+        child.terminate.assert_called_once()
+        child.wait.assert_called_once()
