@@ -148,24 +148,22 @@ _TAG_ALONE: dict[bool | None, float] = {True: 0.38, False: 0.14, None: 0.2}
 game, where no practice line is known, by whether ESPN tagged him from it. His
 injury, where it is known, moves this by `_INJURY_ODDS`."""
 
-_MIDWEEK_PLAYED: dict[
-    tuple[Position | None, bool | None], dict[Participation, float]
-] = {
-    (None, True): {"did_not_participate": 0.7, "limited": 0.21, "full": 0.02},
-    (None, False): {"did_not_participate": 0.28, "limited": 0.05, "full": 0.02},
-    (None, None): {"did_not_participate": 0.45, "limited": 0.08, "full": 0.02},
-    (Position.QB, True): {"did_not_participate": 0.8, "limited": 0.22, "full": 0.02},
-    (Position.QB, False): {"did_not_participate": 0.27, "limited": 0.22, "full": 0.02},
-    (Position.QB, None): {"did_not_participate": 0.57, "limited": 0.22, "full": 0.02},
+_MIDWEEK_PLAYED: dict[bool | None, dict[Participation, float]] = {
+    True: {"did_not_participate": 0.75, "limited": 0.21, "full": 0.02},
+    False: {"did_not_participate": 0.3, "limited": 0.05, "full": 0.02},
+    None: {"did_not_participate": 0.5, "limited": 0.08, "full": 0.02},
 }
 """A Questionable player's chance before the final report after playing his last
-game, where his injury is not known, by his latest line on his club's midweek
-practice reports, whether he is a quarterback, and whether ESPN tagged him from
-that game."""
+game, where his injury is not known, by whether ESPN tagged him from that game
+and his latest line on his club's midweek practice reports."""
+
+_MIDWEEK_QB_LIMITED = 0.22
+"""The same for a quarterback limited in practice, the one line at which a
+quarterback sits more often than anyone else."""
 
 _HURT: dict[bool | None, dict[Participation, float]] = {
-    True: {"did_not_participate": 0.68, "limited": 0.13, "full": 0.02},
-    False: {"did_not_participate": 0.27, "limited": 0.045, "full": 0.02},
+    True: {"did_not_participate": 0.72, "limited": 0.13, "full": 0.02},
+    False: {"did_not_participate": 0.31, "limited": 0.045, "full": 0.02},
     None: {"did_not_participate": 0.41, "limited": 0.05, "full": 0.02},
 }
 """A Questionable player's chance before the final report after playing his last
@@ -173,8 +171,7 @@ game, where his injury is known and is none of those `_INJURY_ODDS` moves, by
 whether ESPN tagged him from that game and his latest midweek line."""
 
 _HURT_QB_LIMITED: dict[bool | None, float] = {True: 0.3, False: 0.12, None: 0.13}
-"""The same for a quarterback limited in practice, the one line at which a
-quarterback sits more often than anyone else."""
+"""The same for a quarterback limited in practice."""
 
 _INJURY_ODDS = {
     Injury.CONCUSSION: 3.0,
@@ -323,7 +320,9 @@ def _before_the_list(
         if practice is not None and position is not Position.K:
             if missed_last_game:
                 return _MIDWEEK_MISSED[group][practice.participation]
-            return _MIDWEEK_PLAYED[group, from_game][practice.participation]
+            if position is Position.QB and practice.participation == "limited":
+                return _MIDWEEK_QB_LIMITED
+            return _MIDWEEK_PLAYED[from_game][practice.participation]
         if missed_last_game:
             if position is Position.K:
                 return 0.44

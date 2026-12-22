@@ -651,7 +651,7 @@ def sunday_game(monkeypatch: pytest.MonkeyPatch) -> datetime:
     ("practice", "chance", "words"),
     [
         ("Limited Participation in Practice", 0.08, "limited in practice"),
-        ("Did Not Participate In Practice", 0.45, "did not practice"),
+        ("Did Not Participate In Practice", 0.5, "did not practice"),
     ],
 )
 @pytest.mark.usefixtures("configured")
@@ -689,8 +689,8 @@ def test_before_the_final_report_his_latest_midweek_line_sets_his_chance(
             "ESPN lists knee",
         ),
         # With no injury named, the line reads as it does without a listing.
-        (None, "He (illness) didn't practice Thursday.", 0.45, None),
-        ("Coach's Decision", "", 0.45, None),
+        (None, "He (illness) didn't practice Thursday.", 0.5, None),
+        ("Coach's Decision", "", 0.5, None),
     ],
 )
 @pytest.mark.usefixtures("configured")
@@ -768,9 +768,9 @@ def test_a_player_espn_leaves_untagged_is_in_doubt_once_his_final_report_lists_h
     ("tagged_after", "chance", "counted"),
     [
         # Tagged the day before his club reported: hurt in the game he played.
-        (timedelta(days=-1), 0.7, False),
+        (timedelta(days=-1), 0.75, False),
         # Tagged from the practice report, which lists everyone held back.
-        (timedelta(minutes=5), 0.28, True),
+        (timedelta(minutes=5), 0.3, True),
     ],
 )
 @pytest.mark.usefixtures("configured")

@@ -265,19 +265,19 @@ def chance(
         ("INJURY_RESERVE", {}, None),
         # Before the final report, after playing his last game, his latest
         # midweek line reads by whether ESPN tagged him from that game.
-        ("QUESTIONABLE", {"practice": SAT_OUT}, 0.7),
+        ("QUESTIONABLE", {"practice": SAT_OUT}, 0.75),
         ("QUESTIONABLE", {"practice": LIMITED, "tagged": Tagged.AFTER_LAST_GAME}, 0.21),
         (
             "QUESTIONABLE",
             {"practice": SAT_OUT, "tagged": Tagged.FROM_PRACTICE_REPORT},
-            0.28,
+            0.3,
         ),
         (
             "QUESTIONABLE",
             {"practice": LIMITED, "tagged": Tagged.FROM_PRACTICE_REPORT},
             0.05,
         ),
-        ("QUESTIONABLE", {"practice": SAT_OUT, "tagged": Tagged.UNKNOWN}, 0.45),
+        ("QUESTIONABLE", {"practice": SAT_OUT, "tagged": Tagged.UNKNOWN}, 0.5),
         ("QUESTIONABLE", {"practice": FULL}, 0.02),
         # After a missed game the line stands over the tag's timing and a bye.
         ("QUESTIONABLE", {"missed": True, "practice": SAT_OUT}, 0.94),
@@ -286,7 +286,7 @@ def chance(
             {"missed": True, "after_bye": True, "practice": LIMITED},
             0.31,
         ),
-        ("QUESTIONABLE", {"position": Position.QB, "practice": SAT_OUT}, 0.8),
+        ("QUESTIONABLE", {"position": Position.QB, "practice": SAT_OUT}, 0.75),
         (
             "QUESTIONABLE",
             {
@@ -294,7 +294,7 @@ def chance(
                 "practice": SAT_OUT,
                 "tagged": Tagged.FROM_PRACTICE_REPORT,
             },
-            0.27,
+            0.3,
         ),
         # A quarterback who missed his last game and is limited sits about half
         # the time, far less than one who is not practicing.
@@ -340,19 +340,19 @@ def test_each_designation_reads_its_own_rate(
         ({"injury": Injury.CONCUSSION}, 0.65),
         ({"injury": Injury.HAMSTRING}, 0.68),
         ({"injury": Injury.ILLNESS}, 0.11),
-        ({"practice": SAT_OUT}, 0.68),
-        ({"practice": SAT_OUT, "injury": Injury.CONCUSSION}, 0.86),
+        ({"practice": SAT_OUT}, 0.72),
+        ({"practice": SAT_OUT, "injury": Injury.CONCUSSION}, 0.89),
         ({"practice": LIMITED, "injury": Injury.CONCUSSION}, 0.31),
         ({"practice": LIMITED, "injury": Injury.HAMSTRING}, 0.34),
         ({"practice": LIMITED, "position": Position.QB}, 0.30),
-        ({"practice": SAT_OUT, "position": Position.QB}, 0.68),
+        ({"practice": SAT_OUT, "position": Position.QB}, 0.72),
         (
             {
                 "practice": SAT_OUT,
                 "injury": Injury.ILLNESS,
                 "tagged": Tagged.FROM_PRACTICE_REPORT,
             },
-            0.07,
+            0.08,
         ),
     ],
 )
