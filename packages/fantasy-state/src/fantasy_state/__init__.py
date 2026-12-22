@@ -49,6 +49,7 @@ from .history import (
     WEEK,
     Attempt,
     Fact,
+    KeptRecord,
     Listing,
     PlayerChange,
     PlayerDetails,
@@ -115,6 +116,7 @@ from .recorded_league import (
     RecordedLeague,
     league_at,
     pending_at,
+    reviews_at,
     teams_at,
     transactions_at,
 )
@@ -137,9 +139,17 @@ from .season_model import (
     under_review,
     unsupported,
 )
+from .settings_changes import (
+    ABSENT,
+    SettingsChange,
+    setting_changes,
+    setting_text,
+    settings_changes_at,
+)
 from .store import UnknownSchema
 
 __all__ = [
+    "ABSENT",
     "CACHE_LIFETIME",
     "CREDENTIALS_PATH_VARIABLE",
     "CURRENT",
@@ -184,6 +194,7 @@ __all__ = [
     "InactiveListRow",
     "InactiveListStatus",
     "Installation",
+    "KeptRecord",
     "KeptRun",
     "Listing",
     "NotConfigured",
@@ -201,6 +212,7 @@ __all__ = [
     "Run",
     "SeasonReads",
     "SeasonStages",
+    "SettingsChange",
     "SimulationChange",
     "Sits",
     "SourceAttribution",
@@ -260,9 +272,13 @@ __all__ = [
     "read_credentials",
     "read_installation",
     "resolve_game_participation",
+    "reviews_at",
     "scoring",
     "season_stages",
     "season_weeks",
+    "setting_changes",
+    "setting_text",
+    "settings_changes_at",
     "spelled",
     "state_path",
     "teams_at",

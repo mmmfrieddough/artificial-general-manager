@@ -152,7 +152,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0136](0136-fantasy-tools-reads-the-recorded-injury-report.md) | Fantasy Tools reads the recorded injury report through Fantasy Data | Accepted; amends ADR 0063 |
 | [0137](0137-the-recorder-keeps-the-game-day-inactive-lists.md) | The recorder keeps the game-day inactive lists | Accepted; amends ADR 0026 and ADR 0114 |
 | [0138](0138-the-season-model-s-runs-are-kept.md) | What the season model said is kept, under a version taken from its code | Accepted |
-| [0139](0139-the-reference-is-read-from-the-recorders-history.md) | The reference is read from the recorder's history | Accepted; amends ADR 0012 and ADR 0127; amended by ADR 0142 |
+| [0139](0139-the-reference-is-read-from-the-recorders-history.md) | The reference is read from the recorder's history | Accepted; amends ADR 0012 and ADR 0127; amended by ADR 0142 and ADR 0148 |
 | [0140](0140-the-recorder-keeps-the-nfl-schedule.md) | The recorder keeps the NFL schedule | Accepted; amends ADR 0114 |
 | [0141](0141-a-deploy-stops-the-gateway-only-when-it-must.md) | A deploy stops the gateway, and the liveness timer with it, only for a repair the state still needs | Accepted; amends ADR 0133 |
 | [0142](0142-a-write-is-read-back-into-the-history.md) | A write the agent makes is read back into the history as it lands | Accepted; amends ADR 0114 and ADR 0139 |
@@ -161,5 +161,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0145](0145-an-offer-lapses-at-its-cutoff.md) | An offer that should stop being acceptable is sent with that point as its expiry | Accepted. Amends ADR 0094 and ADR 0128 |
 | [0146](0146-no-memory-plugin.md) | No memory plugin loads, so the agent's memory files always reach the prompt | Accepted; amends ADR 0019 |
 | [0147](0147-teammate-absences.md) | Estimate individual changes across an offense when teammates sit | Accepted. Extends ADR 0144 |
+| [0148](0148-recent-activity-is-built-from-the-history.md) | The reference's recent activity is built from the history | Accepted; amends ADR 0139 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

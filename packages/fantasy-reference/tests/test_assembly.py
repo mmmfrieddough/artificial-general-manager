@@ -158,12 +158,10 @@ async def test_a_read_still_waiting_at_the_deadline_shows_what_was_stored() -> N
             await asyncio.sleep(3600)
         return "what was retrieved earlier"
 
-    assembled = await _dataset(notes, _in(0.01), "league activity feed", slow, 60.0)
+    assembled = await _dataset(notes, _in(0.01), "fantasy schedule", slow, 60.0)
 
     assert assembled == "what was retrieved earlier"
-    assert notes == [
-        SourceNote("league activity feed", DatasetState.STORED, OUT_OF_TIME)
-    ]
+    assert notes == [SourceNote("fantasy schedule", DatasetState.STORED, OUT_OF_TIME)]
 
 
 @pytest.mark.anyio

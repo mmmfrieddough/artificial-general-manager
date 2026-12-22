@@ -8,12 +8,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from espn_fantasy.league_activity import UNSETTLED
 from fantasy_reference import DatasetState, SourceNote
 from fantasy_reference.assembly import RECORDED_CURRENT, RECORDED_LIMIT, _recorded
 from fantasy_state import (
     LEAGUE,
     Fact,
     Installation,
+    Listing,
     SqliteHistory,
     open_history_store,
 )
@@ -170,6 +172,7 @@ ALL = (
     "standings",
     "outstanding transactions",
     "transaction history",
+    "recent activity",
 )
 
 
@@ -220,6 +223,237 @@ def test_what_is_pending_and_the_moves_the_window_reaches_are_what_was_kept(
     assert [record.transaction_id for record in kept_now.pending] == ["p1"]
     # Period 2 is outside the three the window reaches from period 5.
     assert [record.transaction_id for record in kept_now.history] == ["new"]
+
+
+LATER = READ_AT + timedelta(minutes=5)
+SCOPE = {"league_id": LEAGUE_ID, "scoring_period": 2}
+
+TRADED = {
+    "playerId": 11,
+    "type": "TRADE",
+    "fromTeamId": 1,
+    "toTeamId": 2,
+    "fromLineupSlotId": -1,
+    "toLineupSlotId": -1,
+}
+REVIEWING = move("t1", 2) | {
+    "type": "TRADE_ACCEPT",
+    "status": "PENDING",
+    "items": [TRADED],
+}
+"""A trade between two other teams as the pending view names it in review."""
+
+ACCEPTANCE = move("a1", 2) | {
+    "type": "TRADE_ACCEPT",
+    "status": None,
+    "relatedTransactionId": "t1",
+}
+"""All the bound team's own records say of it: accepted, with nobody named."""
+
+CAST = READ_AT + timedelta(minutes=2)
+"""Between the two reads."""
+
+
+def veto_vote(team: int, at: datetime) -> dict[str, Any]:
+    return move("v1", 2) | {
+        "type": "TRADE_VETO",
+        "teamId": team,
+        "relatedTransactionId": "t1",
+        "proposedDate": int(at.timestamp() * 1000),
+    }
+
+
+ON_ONE = {1: [{"playerId": 11, "acquisitionType": "DRAFT"}], 2: []}
+ON_TWO = {
+    1: [],
+    2: [
+        {
+            "playerId": 11,
+            "acquisitionType": "TRADE",
+            "acquisitionDate": int(LATER.timestamp() * 1000),
+        }
+    ],
+}
+
+
+def poll(
+    history: SqliteHistory,
+    at: datetime,
+    *,
+    pending: dict[str, Any],
+    **kinds: dict[Any, Any],
+) -> None:
+    """One read of the league, with what is pending read whole."""
+    facts = [fact for kind, records in kinds.items() for fact in kept(kind, records)]
+    history.record_attempt(
+        source=LEAGUE,
+        started_at=at.timestamp() - 1,
+        finished_at=at.timestamp(),
+        outcome="read",
+        season=SEASON,
+        scope=SCOPE,
+        facts=[*facts, *kept("pending", pending)],
+        listed=[
+            Listing(
+                "league_state",
+                (SEASON, LEAGUE_ID, "pending"),
+                frozenset((SEASON, LEAGUE_ID, "pending", key) for key in pending),
+            )
+        ],
+    )
+
+
+def review(tmp_path: Path, then: dict[str, dict[Any, Any]], **first: Any) -> Any:
+    """What the turn after two reads makes of the one trade: under review at
+    the first unless `first` says otherwise, and gone from review at the
+    second, which keeps `then`."""
+    history = open_history_store(tmp_path / "history.sqlite3")
+    read(history, LEAGUE, SCOPE, LEAGUE_FACTS)
+    poll(
+        history,
+        READ_AT,
+        **{
+            "pending": {"t1": REVIEWING},
+            "transaction": {"a1": ACCEPTANCE},
+            "roster": ON_ONE,
+            **first,
+        },
+    )
+    poll(history, LATER, pending={}, **then)
+    notes: list[SourceNote] = []
+    kept_now = _recorded(notes, history, INSTALLATION, now=LATER)
+    assert notes == []
+    assert kept_now.reviews is not None
+    return kept_now.reviews.get("t1")
+
+
+def test_a_trade_still_in_review_is_named_and_given_no_ending(tmp_path: Path) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    read(history, LEAGUE, SCOPE, LEAGUE_FACTS)
+    poll(history, READ_AT, pending={"t1": REVIEWING}, transaction={"a1": ACCEPTANCE})
+
+    reviews = _recorded([], history, INSTALLATION, now=READ_AT).reviews
+
+    assert reviews is not None
+    assert [item.player_id for item in reviews["t1"].items] == [11]
+    assert reviews["t1"].outcome == "accepted"
+
+
+def test_a_trade_executed_where_its_players_arrived_as_it_left_review(
+    tmp_path: Path,
+) -> None:
+    ended = review(tmp_path, {"roster": ON_TWO})
+
+    assert (ended.outcome, ended.settled_at) == ("executed", LATER)
+
+
+def test_a_trade_was_vetoed_where_its_votes_reached_the_league_s_number(
+    tmp_path: Path,
+) -> None:
+    ended = review(tmp_path, {"transaction": {"v1": veto_vote(3, CAST)}})
+
+    assert (ended.outcome, ended.settled_at) == ("vetoed", CAST)
+
+
+def test_a_team_that_vetoed_and_then_approved_is_not_counted_again(
+    tmp_path: Path,
+) -> None:
+    """Its old vote is still among the records, and the trade as last kept
+    says what it answered in the end."""
+    changed_its_mind = veto_vote(3, READ_AT - timedelta(minutes=1))
+    reviewing = REVIEWING | {"teamActions": {"3": "ACCEPTED"}}
+
+    ended = review(
+        tmp_path,
+        {},
+        pending={"t1": reviewing},
+        transaction={"a1": ACCEPTANCE, "v1": changed_its_mind},
+    )
+
+    assert ended.outcome == UNSETTLED
+
+
+def test_a_trade_that_executed_before_a_read_saw_it_gone_still_executed(
+    tmp_path: Path,
+) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    read(history, LEAGUE, SCOPE, LEAGUE_FACTS)
+    review_begins = {"pending": {"t1": REVIEWING}, "transaction": {"a1": ACCEPTANCE}}
+    poll(history, READ_AT, roster=ON_ONE, **review_begins)
+    poll(history, CAST, pending={"t1": REVIEWING}, roster=ON_TWO)
+    poll(history, LATER, pending={})
+
+    reviews = _recorded([], history, INSTALLATION, now=LATER).reviews
+
+    assert reviews is not None and reviews["t1"].outcome == "executed"
+
+
+def test_a_trade_that_left_review_with_nothing_to_say_why_claims_no_ending(
+    tmp_path: Path,
+) -> None:
+    assert review(tmp_path, {}).outcome == UNSETTLED
+
+
+def test_a_trade_never_kept_in_review_is_named_from_the_read_that_saw_it_accepted(
+    tmp_path: Path,
+) -> None:
+    """A league with no review executes a trade as it is accepted, so the
+    pending view never holds it."""
+    ended = review(
+        tmp_path,
+        {"transaction": {"a1": ACCEPTANCE}, "roster": ON_TWO},
+        pending={},
+        transaction={},
+    )
+
+    assert (ended.outcome, ended.settled_at) == ("executed", LATER)
+    assert [
+        (item.player_id, item.from_team_id, item.to_team_id) for item in ended.items
+    ] == [(11, 1, 2)]
+
+
+def test_a_trade_never_kept_in_review_is_left_unnamed_without_rosters_from_before(
+    tmp_path: Path,
+) -> None:
+    unseen = review(
+        tmp_path,
+        {"transaction": {"a1": ACCEPTANCE}, "roster": ON_TWO},
+        pending={},
+        transaction={},
+        roster={},
+    )
+
+    assert unseen is None
+
+
+def test_a_trade_never_kept_in_review_takes_no_players_of_a_trade_between_others(
+    tmp_path: Path,
+) -> None:
+    accepted_by_another = ACCEPTANCE | {"teamId": 3}
+
+    unseen = review(
+        tmp_path,
+        {"transaction": {"a1": accepted_by_another}, "roster": ON_TWO},
+        pending={},
+        transaction={},
+    )
+
+    assert unseen is None
+
+
+def test_a_settings_change_is_what_differs_between_two_reads_of_the_settings(
+    tmp_path: Path,
+) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    read(history, LEAGUE, SCOPE, LEAGUE_FACTS)
+    poll(history, LATER, pending={}, settings={0: SETTINGS | {"name": "Renamed"}})
+
+    settings = _recorded([], history, INSTALLATION, now=LATER).settings
+
+    assert settings is not None
+    assert [(change.at, change.changes) for change in settings] == [
+        (LATER, (("name", "Test League", "Renamed"),))
+    ]
 
 
 def test_a_league_read_with_a_part_that_failed_still_orients_the_turn(

@@ -16,7 +16,6 @@ from typing import NamedTuple
 import httpx
 from espn_fantasy import (
     WEEK_PROJECTIONS_MAX_AGE,
-    ActivityStore,
     League,
     LeagueSchedule,
     MatchupSide,
@@ -30,7 +29,6 @@ from espn_fantasy import (
     Team,
     TeamWeekKind,
     Transaction,
-    read_activity_since,
     read_league_schedule,
     read_nfl_season_schedule,
     read_players,
@@ -39,7 +37,7 @@ from espn_fantasy import (
     read_season_projections,
 )
 from espn_fantasy.games_feed import read_games_played
-from espn_fantasy.transactions import TRADE_ACCEPTED
+from espn_fantasy.league_activity import Review
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
@@ -78,6 +76,7 @@ from fantasy_state import (
     Installation,
     Participation,
     SeasonReads,
+    SettingsChange,
     SqliteHistory,
     SqliteProjectionObservations,
     espn_availability,
@@ -85,15 +84,17 @@ from fantasy_state import (
     league_at,
     model_version,
     pending_at,
+    reviews_at,
     season_stages,
     season_weeks,
+    settings_changes_at,
     teams_at,
     transactions_at,
     under_review,
     unsupported,
 )
 
-from .tape import WINDOW, Tape, material, window_start
+from .tape import WINDOW, Tape, material
 
 PLAYER_FIGURES = "player figures"
 OFFICIAL_INACTIVES = "official inactives"
@@ -290,6 +291,10 @@ class _Recorded(NamedTuple):
     teams: tuple[Team, ...] | None = None
     pending: tuple[Transaction, ...] | None = None
     history: tuple[Transaction, ...] | None = None
+    reviews: Mapping[str, Review] | None = None
+    """The trades among `history` that it answers without naming."""
+
+    settings: tuple[SettingsChange, ...] | None = None
 
 
 def _window_periods(league: League) -> range:
@@ -306,13 +311,15 @@ def _recorded(
     *,
     now: datetime,
 ) -> _Recorded:
-    """The league, its standings, and its transactions as the recorder last
-    kept them, with a note for each one it has not read lately."""
+    """The league, its standings, its transactions, and what else the history
+    keeps of its trades and settings, as the recorder last kept them, with a
+    note for each one it has not read lately."""
     datasets = (
         "league settings",
         "standings",
         "outstanding transactions",
         "transaction history",
+        "recent activity",
     )
 
     def unshown(unread: Sequence[str], detail: str) -> None:
@@ -350,21 +357,34 @@ def _recorded(
         shown.append(dataset)
         return rebuilt
 
+    teams = part("standings", lambda: teams_at(history, **where, at=at))
+    pending = part(
+        "outstanding transactions", lambda: pending_at(history, **where, at=at)
+    )
     periods = _window_periods(recorded.league)
+    window = part(
+        "transaction history",
+        lambda: tuple(
+            record
+            for record in transactions_at(history, **where, at=at)
+            if record.scoring_period in periods
+        ),
+    )
+    # What the tape takes beyond the records themselves, read as one dataset.
+    activity = part(
+        "recent activity",
+        lambda: (
+            reviews_at(history, **where, at=at, records=window or ()),
+            settings_changes_at(history, **where, at=at),
+        ),
+    )
     parts = _Recorded(
         league=recorded.league,
-        teams=part("standings", lambda: teams_at(history, **where, at=at)),
-        pending=part(
-            "outstanding transactions", lambda: pending_at(history, **where, at=at)
-        ),
-        history=part(
-            "transaction history",
-            lambda: tuple(
-                record
-                for record in transactions_at(history, **where, at=at)
-                if record.scoring_period in periods
-            ),
-        ),
+        teams=teams,
+        pending=pending,
+        history=window,
+        reviews=None if activity is None else activity[0],
+        settings=None if activity is None else activity[1],
     )
     if now.timestamp() - read.finished_at > RECORDED_CURRENT:
         notes.extend(
@@ -451,17 +471,6 @@ async def _nfl_moves(
         _FOOTBALL_REFUSALS,
     )
     return None if read is None else read.items
-
-
-def _feed_since(history: Sequence[Transaction], run_at: datetime) -> datetime:
-    """The window, or as far back as an acceptance the history gives without its
-    players, whose feed message is what names them."""
-    unnamed = (
-        record.proposed_at
-        for record in history
-        if record.stage == TRADE_ACCEPTED and not record.items
-    )
-    return min(unnamed, default=window_start(run_at))
 
 
 def _named_players(
@@ -781,7 +790,6 @@ async def assemble(
     projections: SqliteProjectionObservations | None = None,
     football: PageClient | None = None,
     site: httpx.AsyncClient | None = None,
-    activity: ActivityStore | None = None,
     recorded: SqliteHistory | None = None,
 ) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
@@ -792,7 +800,7 @@ async def assemble(
     notes: list[SourceNote] = []
     where = {"season": installation.season, "league_id": installation.league_id}
 
-    league, teams, pending, history = _recorded(
+    league, teams, pending, history, reviews, settings = _recorded(
         notes, recorded, installation, now=run_at
     )
     nfl = await _dataset(
@@ -824,20 +832,11 @@ async def assemble(
         lambda age: read_league_schedule(http, **where, max_age=age),
         LIVE,
     )
-    feed = await _dataset(
-        notes,
-        deadline,
-        "league activity feed",
-        lambda age: read_activity_since(
-            http,
-            **where,
-            since=_feed_since(history or (), run_at),
-            max_age=age,
-            store=activity,
-        ),
-        LIVE,
+    tape = (
+        None
+        if history is None
+        else material(history, now=run_at, reviews=reviews, settings=settings or ())
     )
-    tape = None if history is None else material(history, feed or (), now=run_at)
 
     official = None
     if football is not None and league is not None:

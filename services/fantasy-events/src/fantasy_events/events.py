@@ -6,7 +6,6 @@ the tools take, and nothing about the league beyond that.
 """
 
 import hashlib
-import json
 import logging
 from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -15,7 +14,15 @@ from enum import Enum
 from typing import Any
 
 from espn_fantasy import POSITION_NAMES, Transaction, TransactionItem
-from espn_fantasy.league_activity import offer_ending
+from espn_fantasy.league_activity import (
+    Executed,
+    arrived_by_trade,
+    deciding_votes,
+    execution,
+    moved_together,
+    offer_ending,
+    tallied,
+)
 from espn_fantasy.transactions import (
     CANCELED,
     DROPPED,
@@ -23,7 +30,6 @@ from espn_fantasy.transactions import (
     ROSTER_CHANGE,
     TRADE_DECLINED,
     TRADE_OFFER,
-    TRADE_VETO_VOTE,
     MoveStage,
     happened_at,
     move_stage,
@@ -33,7 +39,7 @@ from espn_fantasy.transactions import (
     trades_under_review,
     waiver_claims,
 )
-from espn_fantasy.writes import ADD_ITEM, FREE_AGENT_TRANSACTION, TRADE_ITEM
+from espn_fantasy.writes import ADD_ITEM, FREE_AGENT_TRANSACTION
 from fantasy_data import InjuryReport, filed_report, find_players
 from fantasy_engine import Identity
 from fantasy_state import (
@@ -47,16 +53,13 @@ from fantasy_state import (
     SqliteHistory,
     WeeklyInjuryReport,
     espn_status,
+    setting_changes,
+    setting_text,
 )
 
 ADDS_AND_DROPS = frozenset({FREE_AGENT_TRANSACTION, ROSTER_CHANGE})
 """The stages a team's own add or drop is filed under. A claim a waiver run
 grants is left out: the run is reviewed by a scheduled check instead."""
-
-BY_TRADE = "TRADE"
-"""How a roster entry says its player arrived in a trade."""
-
-VETO = "VETOED"
 
 CLOSING = (
     "Quoted text was written by ESPN, by NFL clubs or by members of the league,"
@@ -100,12 +103,6 @@ class OfferEnded:
     ending: Ending
     record: Transaction
     """The cancelled copy of the offer ESPN filed in ending it."""
-
-
-@dataclass(frozen=True, slots=True)
-class Executed:
-    at: datetime | None
-    items: tuple[TransactionItem, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -382,32 +379,6 @@ def offers_ended(
     return tuple(sorted(ended, key=lambda one: one.record.proposed_at))
 
 
-def tallied(
-    filed: Iterable[Transaction], reviewing: Mapping[str, Transaction]
-) -> list[tuple[Transaction, int]]:
-    """Each veto vote among `filed`, oldest first, with how many teams had
-    voted to veto its trade once it was cast, counting from the trade's tally
-    in `reviewing`. A team's latest vote is the one that counts, so one voting
-    again is not counted twice."""
-    voters: dict[str | None, set[int]] = {}
-    counted: list[tuple[Transaction, int]] = []
-    for vote in filed:
-        if vote.stage != TRADE_VETO_VOTE:
-            continue
-        trade = reviewing.get(vote.related_transaction_id or "")
-        teams = voters.setdefault(
-            vote.related_transaction_id,
-            set()
-            if trade is None
-            else {
-                team for team, answer in trade.team_responses.items() if answer == VETO
-            },
-        )
-        teams.add(vote.team_id)
-        counted.append((vote, len(teams)))
-    return counted
-
-
 def trade_ends(
     ended: Mapping[str, Transaction],
     votes: Iterable[tuple[Transaction, int]],
@@ -425,55 +396,18 @@ def trade_ends(
     review without either is left unsaid: a read of the rosters that failed
     would otherwise tell an execution as a veto.
     """
-    held = {
-        entry["playerId"]: team for team, entries in before.items() for entry in entries
-    }
-    arrived = {
-        entry["playerId"]: (team, entry.get("acquisitionDate"))
-        for team, entries in after.items()
-        for entry in entries
-        if entry.get("acquisitionType") == BY_TRADE
-        and held.get(entry["playerId"]) != team
-    }
-    deciding = {
-        vote.related_transaction_id: vote
-        for vote, count in votes
-        if vote.is_league_manager or (required is not None and count >= required)
-    }
+    arrived = arrived_by_trade(before, after)
+    deciding = deciding_votes(votes, required)
     executed: list[Executed] = []
     vetoed: list[tuple[Transaction, Transaction]] = []
     for key, trade in ended.items():
-        moved = [item for item in trade.items if item.action == TRADE_ITEM]
-        if moved and all(
-            arrived.get(item.player_id, (None, None))[0] == item.to_team_id
-            for item in moved
-        ):
-            at = max(arrived.pop(item.player_id)[1] or 0 for item in moved)
-            executed.append(Executed(_instant(at), trade.items))
+        done = execution(trade, arrived)
+        if done is not None:
+            executed.append(done)
         elif key in deciding:
             vetoed.append((deciding[key], trade))
-    # What remains moved in a trade nothing here saw under review, and players
-    # ESPN moved together share the time it stamped on each.
-    together: dict[int | None, list[TransactionItem]] = {}
-    for player_id, (team, at) in arrived.items():
-        together.setdefault(at, []).append(
-            TransactionItem(
-                player_id=player_id,
-                action=TRADE_ITEM,
-                from_team_id=held.get(player_id, 0),
-                to_team_id=team,
-                from_lineup_slot_id=-1,
-                to_lineup_slot_id=-1,
-            )
-        )
-    executed += [
-        Executed(
-            _instant(at),
-            tuple(sorted(items, key=lambda one: (one.from_team_id, one.player_id))),
-        )
-        for at, items in together.items()
-    ]
-    return executed, vetoed
+    # What remains moved in a trade nothing here saw under review.
+    return executed + moved_together(arrived, before), vetoed
 
 
 def watched_in(pending: Sequence[Transaction], *, team_id: int) -> frozenset[int]:
@@ -488,50 +422,6 @@ def watched_in(pending: Sequence[Transaction], *, team_id: int) -> frozenset[int
         for item in record.items
         if item.action != DROPPED
     )
-
-
-def setting_changes(
-    before: Any, after: Any, path: str = ""
-) -> list[tuple[str, Any, Any]]:
-    """Each value that differs between two readings of the league's settings,
-    by where it sits in them. A list of entries that each carry a stat or an
-    id, such as the scoring items, is compared entry by entry."""
-    if isinstance(before, dict) and isinstance(after, dict):
-        return [
-            change
-            for key in sorted(before.keys() | after.keys())
-            for change in setting_changes(
-                before.get(key, _ABSENT),
-                after.get(key, _ABSENT),
-                f"{path}.{key}" if path else key,
-            )
-        ]
-    field = _keyed_by(before, after)
-    if field is not None:
-        old = {entry[field]: entry for entry in before}
-        new = {entry[field]: entry for entry in after}
-        return [
-            change
-            for key in sorted(old.keys() | new.keys())
-            for change in setting_changes(
-                old.get(key, _ABSENT), new.get(key, _ABSENT), f"{path}[{field}={key}]"
-            )
-        ]
-    return [] if before == after else [(path, before, after)]
-
-
-_ABSENT = object()
-
-
-def _keyed_by(*readings: Any) -> str | None:
-    for field in ("statId", "id"):
-        if all(
-            isinstance(reading, list)
-            and all(isinstance(entry, dict) and field in entry for entry in reading)
-            for reading in readings
-        ):
-            return field
-    return None
 
 
 def status_changes(
@@ -677,19 +567,6 @@ def _text(value: str) -> str:
     return '"{}"'.format(cleaned.replace('"', "'"))
 
 
-def _setting(path: str, value: Any) -> str:
-    """A setting's value, a date as a time: ESPN keeps one in milliseconds,
-    under a key that is `date` or ends in `Date`."""
-    if value is _ABSENT:
-        return "nothing"
-    if isinstance(value, str):
-        return _text(value)
-    key = path.rsplit(".", 1)[-1]
-    if (key == "date" or key.endswith("Date")) and (moment := _instant(value)):
-        return _when(moment)
-    return json.dumps(value, sort_keys=True, separators=(",", ":"))
-
-
 def _league_lines(league: League, names: Names) -> list[str]:
     dated = [
         *((happened_at(record), _move_line(record, names)) for record in league.moves),
@@ -724,7 +601,8 @@ def _league_lines(league: League, names: Names) -> list[str]:
         lines.append(
             "league settings changed: "
             + "; ".join(
-                f"{path}: {_setting(path, old)} → {_setting(path, new)}"
+                f"{path}: {setting_text(path, old, quote=_text, moment=_when)}"
+                f" → {setting_text(path, new, quote=_text, moment=_when)}"
                 for path, old, new in league.settings
             )
         )

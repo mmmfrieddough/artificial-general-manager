@@ -13,7 +13,6 @@ from datetime import UTC, datetime
 from espn_fantasy import (
     FREE_AGENCY,
     POSITION_NAMES,
-    ActivityTopic,
     League,
     LeagueSchedule,
     Matchup,
@@ -29,8 +28,7 @@ from espn_fantasy import (
     TransactionItem,
     WinLoss,
 )
-from espn_fantasy.activity import describe_setting
-from espn_fantasy.league_activity import Activity
+from espn_fantasy.league_activity import UNSETTLED, Activity
 from espn_fantasy.transactions import TRADE_OFFER
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_engine import (
@@ -50,7 +48,9 @@ from fantasy_state import (
     CACHE_LIFETIME,
     EspnPlayerStatus,
     Installation,
+    SettingsChange,
     espn_availability,
+    setting_text,
 )
 
 from .assembly import (
@@ -1002,6 +1002,7 @@ def _asked(item: TransactionItem, figures: Mapping[int, Player]) -> str:
 _TRADE_OUTCOMES = {
     "accepted": "accepted and in review",
     "canceled": "canceled by ESPN",
+    UNSETTLED: "no longer in review, with nothing kept to say how it ended",
 }
 """What a trade's outcome is written as, where it is not the outcome's own
 word."""
@@ -1083,17 +1084,13 @@ def _claim_event(
     return team, f"claim {activity.outcome}: {asked}{bid}{reason}"
 
 
-def _settings_event(
-    topic: ActivityTopic, teams: Sequence[Team] | None
-) -> tuple[str, str]:
+def _settings_event(change: SettingsChange) -> tuple[str, str]:
     changes = "; ".join(
-        describe_setting(
-            message, team=lambda team_id: _team_name(teams, team_id), quote=_text
-        )
-        for message in topic.messages
+        f"{path} from {setting_text(path, before, quote=_text, moment=_when)}"
+        f" to {setting_text(path, after, quote=_text, moment=_when)}"
+        for path, before, after in change.changes
     )
-    # The teams come from the history, which keeps no member's login id to
-    # match the author against.
+    # The history keeps the settings, and not who changed them.
     return "not known", f"settings changed: {changes}"
 
 
@@ -1104,8 +1101,8 @@ def _event_row(
     bids: bool,
 ) -> dict[str, str | None]:
     happened = event.happened
-    if isinstance(happened, ActivityTopic):
-        team, said = _settings_event(happened, teams)
+    if isinstance(happened, SettingsChange):
+        team, said = _settings_event(happened)
     elif happened.kind == "trade":
         team, said = _trade_event(happened, figures, teams)
     elif happened.kind == "waiver_claim":

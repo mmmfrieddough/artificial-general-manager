@@ -356,6 +356,17 @@ class PlayerDetails:
 
 
 @dataclass(frozen=True, slots=True)
+class KeptRecord:
+    record: Any
+    first_kept: int
+    """The attempt that first kept it."""
+
+    removed: int | None
+    """The attempt that found it gone from a kind read whole, and nothing
+    while it stands."""
+
+
+@dataclass(frozen=True, slots=True)
 class Attempt:
     attempt_id: int
     finished_at: float
@@ -702,6 +713,42 @@ class SqliteHistory:
         leaving out those removed by then."""
         return self._records_at(
             "league_state", {"season": season, "league_id": league_id, "kind": kind}, at
+        )
+
+    def league_state_kept(
+        self, *, season: int, league_id: int, kind: str, record_id: Any, at: int
+    ) -> KeptRecord | None:
+        """One record as it was last kept by attempt `at`, with the attempt
+        that first kept it and the one that took it out of a whole read, and
+        nothing where it was never kept."""
+        rows = self._connection.execute(
+            "SELECT attempt_id, record FROM league_state"
+            " WHERE season = ? AND league_id = ? AND kind = ? AND id = ?"
+            " AND attempt_id <= ? ORDER BY attempt_id",
+            (season, league_id, kind, record_id, at),
+        ).fetchall()
+        kept = [record for _, record in rows if record is not None]
+        if not kept:
+            return None
+        last, standing = rows[-1]
+        return KeptRecord(
+            json.loads(kept[-1]), rows[0][0], last if standing is None else None
+        )
+
+    def league_state_versions(
+        self, *, season: int, league_id: int, kind: str, record_id: Any, at: int
+    ) -> tuple[tuple[float, Any], ...]:
+        """Every version of one record kept by attempt `at`, oldest first, each
+        with when the read that first saw it finished."""
+        return tuple(
+            (finished_at, json.loads(record))
+            for finished_at, record in self._connection.execute(
+                "SELECT a.finished_at, l.record FROM league_state l"
+                " JOIN attempts a ON a.id = l.attempt_id"
+                " WHERE l.season = ? AND l.league_id = ? AND l.kind = ? AND l.id = ?"
+                " AND l.attempt_id <= ? AND l.record IS NOT NULL ORDER BY l.attempt_id",
+                (season, league_id, kind, record_id, at),
+            )
         )
 
     def nfl_schedule(self, *, season: int, kind: str, at: int) -> dict[Any, Any]:
