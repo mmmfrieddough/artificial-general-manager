@@ -12,6 +12,7 @@ it so far.
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from math import fsum, sqrt
 from typing import Literal
 
 from espn_fantasy import (
@@ -48,10 +49,19 @@ from fantasy_engine import (
     seat_arrivals,
     set_chance,
 )
+from fantasy_engine.playing_chance import Health
 from fantasy_engine.scoring import ScoringRule as Rule
+from fantasy_engine.uncertain_week import Candidate, uncertain_week
 
 from .availability import Participation, espn_availability, espn_participation
-from .engine_terms import POSITIONS, league_points, player_game, scoring, turnover
+from .engine_terms import (
+    POSITIONS,
+    league_points,
+    miss_chances,
+    player_game,
+    scoring,
+    turnover,
+)
 from .pulled import pulled
 
 SEASON_RUNS = 2_000
@@ -72,12 +82,6 @@ def unsupported(league: League) -> str | None:
     if not league.ranks_on_record:
         return f"the {league.scoring_type} format ranks on no record"
     return None
-
-
-def season_weeks(schedule: LeagueSchedule, *, current_week: int) -> tuple[int, ...]:
-    """The weeks whose projections are read: all of `played_out_weeks` except
-    the current week, whose projections come with the rosters."""
-    return tuple(week for week in played_out_weeks(schedule) if week != current_week)
 
 
 def played_out_weeks(schedule: LeagueSchedule) -> tuple[int, ...]:
@@ -138,8 +142,8 @@ class SeasonReads:
     rosters: Sequence[Roster]
     figures: Sequence[Player]
     """Every rostered player, and every player a set roster brings in, carrying
-    his projected stat line for each week in `season_weeks`. The rosters carry
-    the current week's."""
+    his projected stat line for each week in `played_out_weeks`. The current
+    week's is read from the rosters."""
 
     nfl: NflSeasonSchedule
     now: datetime
@@ -148,6 +152,11 @@ class SeasonReads:
     )
     """By player id and week, for a week ESPN pulled, the stat line it
     projected before: what a player set to play scores."""
+
+    health: Mapping[int, Health] = field(default_factory=dict)
+    """How each player stands before his club's coming game, which his chance
+    of missing it and the ones after it is read from. One left out plays every
+    game he is not ruled out of."""
 
     unrostered: Sequence[Player] = ()
     """The players `pickups` names, as read for the current week, carrying its
@@ -213,11 +222,14 @@ class PlayerWeek:
     projection: float
     """Points if he plays: ESPN's projected stat line scored by the run's rules
     unless a figure was set, a missing one counting as zero, or for a player
-    set to play in a week ESPN pulled, the line it projected before."""
+    hurt or set to play in a week ESPN pulled, the line it projected before."""
 
     projection_set: bool
     sits: Sits | None
     """Why he scores nothing whatever he is projected for."""
+
+    sit_chance: float = 0.0
+    """The chance he misses a game nothing here says he sits."""
 
     def starter(self) -> Starter:
         if self.position is None:
@@ -255,6 +267,10 @@ class Game:
 class SeasonStages:
     players: tuple[PlayerWeek, ...]
     lineups: tuple[TeamWeek, ...]
+    weeks: Mapping[tuple[int, int], TeamScore]
+    """What each team scores, by team id and week, over who of its players
+    plays."""
+
     games: tuple[Game, ...]
     season: Season
 
@@ -585,6 +601,14 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
                 is Participation.EXCLUDED
             )
             plays = overrides.plays.get(key)
+            health = reads.health.get(player.player_id)
+            missing = 0.0
+            if health is not None and plays is None:
+                chance = miss_chances(
+                    nfl, player, health, [week], current=current, now=reads.now
+                ).get(week)
+                if chance is not None:
+                    missing, ruled_out = chance, chance >= 1.0
             sits: Sits | None = None
             if game is None:
                 sits = "no game"
@@ -595,7 +619,12 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
             fixture = nfl.team_week(player.pro_team_id, week).game
             projection = overrides.projections.get(key)
             figure = projected(player, week)
-            if plays and (line := reads.if_plays.get(key)) is not None:
+            # ESPN also pulls the weeks of a healthy player who loses his job, and
+            # those stay at nothing.
+            hurt = health is not None and health.absence is not None
+            if (plays or (plays is None and hurt)) and (
+                line := reads.if_plays.get(key)
+            ) is not None:
                 before = points(player, line)
                 if pulled(figure, before):
                     figure = before
@@ -613,9 +642,14 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
                     projection=figure if projection is None else projection,
                     projection_set=projection is not None,
                     sits=sits,
+                    sit_chance=0.0 if sits else missing,
                 )
             )
     return tuple(players)
+
+
+LIKELY_OUT = 0.5
+"""The chance of sitting from which a manager plans on starting someone else."""
 
 
 def _lineups(
@@ -651,6 +685,7 @@ def _lineups(
                         game=player.game,
                         projection=player.projection,
                         ruled_out=player.sits in ("ruled out", "set")
+                        or player.sit_chance >= LIKELY_OUT
                         or (named is not None and player.player.player_id not in named),
                     )
                     for player in roster
@@ -668,20 +703,84 @@ def _lineups(
     return tuple(lineups)
 
 
-def _scores(
-    reads: SeasonReads, lineups: Sequence[TeamWeek]
-) -> dict[tuple[int, int], TeamScore]:
-    by_week = {(lineup.team_id, lineup.week): lineup for lineup in lineups}
-    schedule = reads.schedule
-    return {
-        (period, team.team_id): lineup_score(
-            [player.starter() for player in by_week[(team.team_id, week)].starters]
-            for week in schedule.scoring_periods[period]
+def _week_score(
+    reads: SeasonReads,
+    lineup: TeamWeek,
+    roster: Sequence[PlayerWeek],
+    overrides: Overrides,
+) -> TeamScore:
+    """A team's score in one week, over who of its players plays."""
+    if not any(player.sit_chance for player in roster):
+        return lineup_score([[player.starter() for player in lineup.starters]])
+    seats = reads.league.roster.starting_slot_counts
+    named = overrides.lineups.get((lineup.team_id, lineup.week))
+    if lineup.set and named is None:
+        named = frozenset(
+            player.player.player_id for player in roster if player.slot in seats
         )
-        for period in schedule.matchup_periods()
-        if period >= schedule.current_matchup_period
-        for team in reads.teams
+    locks = player_locks(
+        {player.player.player_id: player.game for player in roster}, now=reads.now
+    )
+    candidates = []
+    for player in roster:
+        player_id = player.player.player_id
+        locked = locks[player_id].state is LockState.LOCKED
+        if player.game is None or player.position is None:
+            continue
+        if locked:
+            slots = frozenset({player.slot}) & seats.keys()
+        elif named is None or player_id in named:
+            slots = frozenset(player.player.eligible_slots) & seats.keys()
+        else:
+            slots = frozenset()
+        if slots:
+            candidates.append(
+                Candidate(
+                    player_id=player_id,
+                    slots=slots,
+                    starter=player.starter(),
+                    sits=1.0 if player.sits and not locked else player.sit_chance,
+                    locked=locked,
+                )
+            )
+    return uncertain_week(candidates, seats, week=lineup.week, seed=SEASON_SEED)
+
+
+def _week_scores(
+    reads: SeasonReads,
+    players: Sequence[PlayerWeek],
+    lineups: Sequence[TeamWeek],
+    overrides: Overrides,
+) -> dict[tuple[int, int], TeamScore]:
+    held: dict[tuple[int, int], list[PlayerWeek]] = {}
+    for player in players:
+        held.setdefault((player.team_id, player.week), []).append(player)
+    return {
+        (lineup.team_id, lineup.week): _week_score(
+            reads, lineup, held.get((lineup.team_id, lineup.week), ()), overrides
+        )
+        for lineup in lineups
     }
+
+
+def _scores(
+    reads: SeasonReads, by_week: Mapping[tuple[int, int], TeamScore]
+) -> dict[tuple[int, int], TeamScore]:
+    schedule = reads.schedule
+    scores = {}
+    for period in schedule.matchup_periods():
+        if period < schedule.current_matchup_period:
+            continue
+        for team in reads.teams:
+            weeks = [
+                by_week[(team.team_id, week)]
+                for week in schedule.scoring_periods[period]
+            ]
+            scores[(period, team.team_id)] = TeamScore(
+                mean=fsum(week.mean for week in weeks),
+                spread=sqrt(fsum(week.spread * week.spread for week in weeks)),
+            )
+    return scores
 
 
 def season_stages(
@@ -699,7 +798,8 @@ def season_stages(
     _check(reads, given)
     players = _players(reads, given)
     lineups = _lineups(reads, players, given)
-    scores = _scores(reads, lineups)
+    by_week = _week_scores(reads, players, lineups, given)
+    scores = _scores(reads, by_week)
 
     current = schedule.current_matchup_period
     regular = schedule.regular_season_matchup_periods
@@ -775,4 +875,4 @@ def season_stages(
                 set=chance is not None,
             )
         )
-    return SeasonStages(players, lineups, tuple(games), season)
+    return SeasonStages(players, lineups, by_week, tuple(games), season)

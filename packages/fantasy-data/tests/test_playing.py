@@ -1,0 +1,225 @@
+"""Which absence a player's status and past games describe decides every later
+week's chance, so one read wrong misprices him for the rest of the season."""
+
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from espn_fantasy import (
+    NflGame,
+    NflSeasonSchedule,
+    Player,
+    StatHorizon,
+    StatKind,
+    StatLine,
+    StatSurface,
+)
+from fantasy_data import playing
+from fantasy_data.playing import (
+    RecordedWeek,
+    health_by_player,
+    health_of,
+    last_game_before,
+    missed_game,
+)
+from fantasy_engine.playing_chance import Absence, Health
+
+SEASON = 2026
+CLUB = 4
+WEEK = 9
+SUNDAY = datetime(2026, 9, 13, 17, tzinfo=UTC)
+NOW = SUNDAY + timedelta(weeks=WEEK - 1, days=-3)
+
+
+def kickoff(week: int) -> datetime:
+    return SUNDAY + timedelta(weeks=week - 1)
+
+
+SCHEDULE = NflSeasonSchedule(
+    teams={},
+    games={
+        (CLUB, week): NflGame(
+            game_id=week,
+            scoring_period=week,
+            kickoff=kickoff(week),
+            home_team_id=CLUB,
+            away_team_id=5,
+            valid_for_locking=True,
+        )
+        for week in range(1, 18)
+    },
+)
+
+
+def back(status: str | None, *, last_played: int) -> Player:
+    return Player(
+        player_id=1,
+        name="A Back",
+        default_position_id=2,
+        eligible_slots=(2, 20),
+        pro_team_id=CLUB,
+        injury_status=status,
+        pool_status="ONTEAM",
+        waiver_clears_at=None,
+        on_team_id=1,
+        lineup_locked=False,
+        roster_locked=False,
+        trade_locked=False,
+        draft_ranks={},
+        percent_owned=None,
+        stats=tuple(result(week, played=week <= last_played) for week in range(1, 9)),
+    )
+
+
+def result(week: int, *, played: bool) -> StatLine:
+    """ESPN lists every game his club has played, empty where he did not."""
+    return StatLine(
+        surface=StatSurface(StatKind.ACTUAL, StatHorizon.WEEK, SEASON, week),
+        points=10.0 if played else 0.0,
+        average=None,
+        component_count=1 if played else 0,
+        components={24: 100.0} if played else {},
+        game_id=week,
+        pro_team_id=CLUB,
+    )
+
+
+def stands(
+    player: Player,
+    sits: float | None = 1.0,
+    *,
+    set_at: datetime | None = None,
+    returns: str | None = None,
+) -> Health:
+    listing: dict[str, Any] = {"return_date": returns}
+    found = health_of(
+        player,
+        sits=sits,
+        week=RecordedWeek(
+            tags={1: (player.injury_status or "ACTIVE", set_at, set_at)},
+            listings={1: listing},
+        ),
+        schedule=SCHEDULE,
+        season=SEASON,
+        period=WEEK,
+        now=NOW,
+    )
+    assert found is not None
+    return found
+
+
+@pytest.mark.parametrize(
+    ("last_played", "absence"),
+    [
+        (8, Absence.OUT),
+        (7, Absence.OUT_MISSED_ONE),
+        (5, Absence.OUT_MISSED_TWO),
+        (4, Absence.OUT_MISSED_FOUR),
+    ],
+)
+def test_an_out_reads_by_the_games_he_has_missed(
+    last_played: int, absence: Absence
+) -> None:
+    assert stands(back("OUT", last_played=last_played)).absence is absence
+
+
+def test_an_out_set_by_tuesday_after_playing_is_a_bad_one() -> None:
+    tuesday = kickoff(8) + timedelta(days=2)
+    assert stands(back("OUT", last_played=8), set_at=tuesday).absence is (
+        Absence.RULED_OUT_EARLY
+    )
+
+
+def test_a_questionable_reads_by_whether_the_final_report_is_in() -> None:
+    player = back("QUESTIONABLE", last_played=8)
+    early, final = (
+        health_of(
+            player,
+            sits=0.3,
+            week=RecordedWeek(),
+            schedule=SCHEDULE,
+            season=SEASON,
+            period=WEEK,
+            now=NOW,
+            final_report=known,
+        )
+        for known in (False, True)
+    )
+    assert early is not None and early.absence is Absence.QUESTIONABLE_EARLY
+    assert final is not None and final.absence is Absence.QUESTIONABLE
+
+
+def test_reserve_games_count_from_when_he_was_placed_on_it() -> None:
+    """Out for weeks 6 and 7, and placed on reserve before week 8."""
+    placed = kickoff(8) - timedelta(days=1)
+    recorded = stands(back("INJURY_RESERVE", last_played=5), set_at=placed)
+    assert recorded.reserve_games == 3
+    # A move from before the record began counts every game he has missed.
+    assert stands(back("INJURY_RESERVE", last_played=5)).reserve_games == 1
+
+
+def test_a_long_stay_past_the_minimum_reads_as_one() -> None:
+    long = stands(
+        back("INJURY_RESERVE", last_played=1), set_at=kickoff(2) - timedelta(1)
+    )
+    assert (long.reserve_games, long.absence) == (0, Absence.RESERVE_PASSED_OVER)
+
+
+def test_a_return_dated_past_the_season_ends_it() -> None:
+    out = back("INJURY_RESERVE", last_played=8)
+    assert stands(out, returns="2027-02-15").season_over
+    assert not stands(out, returns="2027-01-04").season_over
+
+
+def test_a_healthy_player_is_in_no_doubt() -> None:
+    assert stands(back("ACTIVE", last_played=8), None) == Health(
+        position=stands(back("ACTIVE", last_played=8), None).position
+    )
+
+
+def test_a_game_espn_lists_with_nothing_in_it_was_missed() -> None:
+    last = last_game_before(back("OUT", last_played=7), SCHEDULE, week=WEEK)
+    assert missed_game(back("OUT", last_played=7), last, season=SEASON)
+    played = back("OUT", last_played=8)
+    assert not missed_game(played, last, season=SEASON)
+    rebuilt = replace(
+        played, stats=tuple(replace(line, game_id=None) for line in played.stats)
+    )
+    assert not missed_game(rebuilt, last, season=SEASON)
+
+
+def looked_up(
+    player: Player, monkeypatch: pytest.MonkeyPatch, *, now: datetime = NOW
+) -> Health:
+    monkeypatch.setattr(playing, "recorded_week", lambda **_: RecordedWeek())
+    return health_by_player(
+        [player],
+        projected={1: 12.0},
+        schedule=SCHEDULE,
+        season=SEASON,
+        period=WEEK,
+        now=now,
+    )[1]
+
+
+def test_a_healthy_player_who_played_is_in_no_doubt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert looked_up(back("ACTIVE", last_played=8), monkeypatch).sits is None
+
+
+@pytest.mark.parametrize("status", ["SUSPENSION", "INJURY_RESERVE"])
+def test_a_player_off_the_active_roster_is_certain_to_sit(
+    monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    assert looked_up(back(status, last_played=8), monkeypatch).sits == 1.0
+
+
+def test_an_out_whose_game_has_begun_has_sat_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    health = looked_up(
+        back("OUT", last_played=8), monkeypatch, now=kickoff(WEEK) + timedelta(hours=1)
+    )
+    assert (health.sits, health.since) == (1.0, WEEK)

@@ -8,8 +8,9 @@ the owner departed from it.
 """
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
+from statistics import fmean
 
 from .availability import VACANT_SLOT_SHARE
 from .draft_board import BoardEntry, ValueBoard, replacement_levels
@@ -157,12 +158,17 @@ class RosterPlayer:
     and interprets neither."""
 
     adjusted_points: Mapping[int, float]
-    """Each week's projection discounted by his position's measured rate of
-    games missed, by scoring period."""
+    """Each week's points if he plays times the chance he does, by scoring
+    period."""
 
     raw_points: Mapping[int, float]
     """ESPN's projection for each week as published, by scoring period. A week
     he is not projected to play is absent and scores nothing."""
+
+    misses: Mapping[int, float] = field(default_factory=dict)
+    """His chance of missing each week, by scoring period, which says how often
+    the bench stands in for him in the adjusted currency. The raw one reads
+    nothing but ESPN's projections."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -215,6 +221,7 @@ def _solve_week(
     players: Sequence[RosterPlayer],
     graph: SlotGraph,
     scores: Mapping[int, float],
+    misses: Mapping[int, float],
 ) -> tuple[dict[int, float], float]:
     """Fill one week's starting slots with the best assignment the roster
     allows, and price the bench behind them.
@@ -245,7 +252,13 @@ def _solve_week(
         return best, chosen
 
     _, starters = fill(0, tuple(graph.seats.values()))
-    bench = VACANT_SLOT_SHARE * sum(
+    seated = [player for player in players if player.player_id in starters]
+    vacant = (
+        fmean(misses.get(player.player_id, VACANT_SLOT_SHARE) for player in seated)
+        if seated
+        else VACANT_SLOT_SHARE
+    )
+    bench = vacant * sum(
         score for score, player in scored if player.player_id not in starters
     )
     return {player_id: scores[player_id] for player_id in starters}, bench
@@ -267,6 +280,12 @@ def _solve_weeks(
             players,
             graph,
             {player.player_id: points(player).get(week, 0.0) for player in players},
+            {
+                player.player_id: missed
+                for player in players
+                if points(player) is not player.raw_points
+                and (missed := player.misses.get(week)) is not None
+            },
         )
         yield week, starters, bench
 

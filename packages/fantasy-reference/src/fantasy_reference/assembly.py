@@ -45,6 +45,7 @@ from fantasy_data import (
     read_headlines,
     read_nfl_transactions,
 )
+from fantasy_data.playing import lines_before_pulled, roster_health
 from fantasy_engine import (
     PeriodResult,
     SeasonOdds,
@@ -81,10 +82,12 @@ from fantasy_state import (
     model_version,
     nfl_schedule_at,
     pending_at,
+    played_out_weeks,
     players_at,
     projections_moved,
     rosters_at,
     schedule_at,
+    scoring,
     season_stages,
     teams_at,
     transactions_at,
@@ -697,6 +700,27 @@ def _season(
     # starts only while the turn still has the time it was budgeted.
     if asyncio.get_running_loop().time() > deadline:
         return SeasonOutlook(None, OUT_OF_TIME)
+    held = [entry for roster in rosters for entry in roster.entries]
+    players = [entry.player for entry in held]
+    health = roster_health(
+        rosters,
+        players,
+        schedule=nfl,
+        season=league.season,
+        period=league.current_scoring_period,
+        now=now,
+    )
+    before = lines_before_pulled(
+        [
+            player
+            for player in players
+            if (his := health.get(player.player_id)) is not None
+            and his.absence is not None
+        ],
+        season=league.season,
+        weeks=played_out_weeks(schedule),
+        rules=scoring(league.scoring_rules),
+    )
     try:
         stages = season_stages(
             SeasonReads(
@@ -704,9 +728,11 @@ def _season(
                 schedule=schedule,
                 teams=teams,
                 rosters=rosters,
-                figures=[entry.player for one in rosters for entry in one.entries],
+                figures=players,
                 nfl=nfl,
                 now=now,
+                if_plays={key: week.stats for key, week in before.items()},
+                health=health,
                 trades=under_review(pending),
             )
         )

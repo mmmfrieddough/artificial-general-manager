@@ -727,12 +727,13 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
 - ESPN's multi-game projection is the total of its weekly projections for the
   weeks still to come, the whole season before it starts, and in season it is
   read week by week against the league's starter line rather than as that
-  total (ADR 0099). It allows nothing for injuries yet to happen. Under ADR 0033
-  it must be converted to expected points
+  total (ADR 0099). In season each week counts for the chance he plays it, this
+  system's own figure (ADR 0152). Before the season it allows nothing for
+  injuries yet to happen, and under ADR 0033 it must be converted to expected points
   using a flat positional games-missed factor before informing any multi-game
   decision. Under ADR 0035 the factor must be source-published or measured over
   public historical fact, flat within a position and tier, applied only to the
-  multi-game surface, and computed by deterministic code, with the raw and
+  preseason total, and computed by deterministic code, with the raw and
   converted values both reported. Varying it by player, age, workload, injury
   history, or archetype is prohibited, and games already missed must not reduce
   the remaining factor. A static
@@ -817,9 +818,10 @@ The deterministic engine must support, progressively:
 - legal lineup enumeration and validation;
 - lineup optimization;
 - legal scenario comparison using ESPN projections;
-- ADR 0033 multi-game availability conversion from the ADR 0035 measured flat
-  positional factor and its deep-quarterback tier, reporting raw value, factor,
-  and converted value;
+- the chance a player misses his club's coming game and each one after it;
+- the preseason conversion of ESPN's season projection from the ADR 0035
+  measured flat positional factor and its deep-quarterback tier, reporting raw
+  value, factor, and converted value;
 - state fingerprints;
 - available-player ranking;
 - positional market survey: available-pool distribution, replacement baseline,

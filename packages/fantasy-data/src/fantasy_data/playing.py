@@ -1,0 +1,748 @@
+"""Whether a player plays: his chance of sitting his club's coming game, from
+ESPN's tag, his club's injury reports, and the inactive lists as recorded."""
+
+import re
+import sqlite3
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from contextlib import closing
+from dataclasses import dataclass, field, replace
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+
+from espn_fantasy import POSITION_NAMES, NflGame, NflSeasonSchedule, Player, Roster
+from fantasy_engine import Identity, Position, join_identity, normalized_name
+from fantasy_engine.playing_chance import Absence, Health
+from fantasy_engine.scoring import ScoringRule as Rule
+from fantasy_engine.sit_chance import Injury, PracticeLine, Tagged, sit_chance
+from fantasy_engine.sit_chance import Participation as Practice
+from fantasy_state import (
+    EASTERN,
+    POLL_INTERVAL,
+    POSITIONS,
+    TEMPLATE,
+    GameDesignation,
+    PracticeParticipation,
+    PulledWeek,
+    UnknownSchema,
+    WeeklyInjuryReport,
+    open_history,
+    pulled_weeks,
+)
+
+from .injuries import InjuryReport, espn_club, filed_report, find_players
+
+
+def last_game_before(
+    player: Player, schedule: NflSeasonSchedule, *, week: int
+) -> NflGame | None:
+    return next(
+        (
+            game
+            for earlier in range(week - 1, 0, -1)
+            if (game := schedule.team_week(player.pro_team_id, earlier).game)
+        ),
+        None,
+    )
+
+
+def missed_game(player: Player, game: NflGame | None, *, season: int) -> bool:
+    """Whether his club played this game without him."""
+    if game is None:
+        return False
+    result = player.weekly_result(season=season, scoring_period=game.scoring_period)
+    # ESPN lists a game he missed as a result with nothing in it, and one rebuilt
+    # from the history does not say which game it was.
+    return (
+        result is None
+        or not result.components
+        or result.game_id not in (None, game.game_id)
+    )
+
+
+def status_of(designation: str | None) -> str:
+    return "ACTIVE" if designation in (None, "NORMAL") else designation
+
+
+_PRACTICE: Mapping[PracticeParticipation, Practice] = {
+    PracticeParticipation.FULL: "full",
+    PracticeParticipation.LIMITED: "limited",
+    PracticeParticipation.DID_NOT_PARTICIPATE: "did_not_participate",
+}
+
+_PRACTICE_WORDS: Mapping[Practice, str] = {
+    "full": "practiced fully",
+    "limited": "limited in practice",
+    "did_not_participate": "did not practice",
+}
+
+
+_DESIGNATED: Mapping[GameDesignation, str | None] = {
+    GameDesignation.QUESTIONABLE: "QUESTIONABLE",
+    GameDesignation.DOUBTFUL: "DOUBTFUL",
+    GameDesignation.OUT: "OUT",
+    GameDesignation.NONE: None,
+}
+"""A club's designation in ESPN's words. On the final report, no status clears
+him."""
+
+_REPORTED = frozenset(_DESIGNATED) - {GameDesignation.NONE}
+
+RULED_OUT_BY_ESPN = frozenset({"OUT", "INJURY_RESERVE", "SUSPENSION"})
+
+
+@dataclass(frozen=True, slots=True)
+class RecordedWeek:
+    """What the recorder kept of a week's injury news. Nothing is kept where the
+    record cannot be read, and each report then reads as not yet in."""
+
+    reports: Mapping[str, InjuryReport] = field(default_factory=dict)
+    """Each club's own report as it stands, by ESPN's abbreviation: its latest
+    practice report, or its final one once that is in."""
+
+    first_filed: Mapping[str, datetime] = field(default_factory=dict)
+    """When each club's first practice report of the week was kept."""
+
+    last_filed: Mapping[str, datetime] = field(default_factory=dict)
+    """When each club's filing as it stands was kept."""
+
+    tags: Mapping[int, tuple[str, datetime | None, datetime | None]] = field(
+        default_factory=dict
+    )
+    """Each player's latest status as kept, when it was set, and since when he
+    has carried any tag without a break: each nothing where it reaches back to
+    when the recorder first saw him."""
+
+    last_read: datetime | None = None
+    """The recorder's latest read of ESPN's tags."""
+
+    listings: Mapping[int, Mapping[str, Any]] = field(default_factory=dict)
+    """Each tagged player's entry on ESPN's injury listings as it stands."""
+
+    inactive: Mapping[str, tuple[tuple[Identity, ...], ...]] = field(
+        default_factory=dict
+    )
+    """Each club's inactive list for the week in every version kept, oldest
+    first, for the clubs whose list is out."""
+
+
+def recorded_week(
+    *, season: int, week: int, tagged: Collection[int], now: datetime
+) -> RecordedWeek:
+    try:
+        with closing(open_history(readonly=True)) as history:
+            latest = history.latest_attempt()
+            if latest is None:
+                return RecordedWeek()
+            filings = history.filings_at(season=season, week=week, at=latest.attempt_id)
+            filed = history.filing_times(season=season, week=week)
+            changes = (
+                history.player_changes(season=season, player_ids=tagged)
+                if tagged
+                else ()
+            )
+            reads = history.read_between(source=TEMPLATE, season=season)
+            listings = history.injury_listings_at(
+                season=season, player_ids=tagged, at=latest.attempt_id
+            )
+            inactive = history.inactive_lists(
+                season=season, week=week, at=latest.attempt_id
+            )
+    except (OSError, UnknownSchema, sqlite3.Error):
+        return RecordedWeek()
+    report = filed_report(filings, season=season, week=week, observed_at=now)
+    by_club: dict[str, list[WeeklyInjuryReport]] = {}
+    for row in report.rows:
+        by_club.setdefault(row.team, []).append(row)
+    seen: dict[int, list[tuple[str, float]]] = {}
+    for change in changes:
+        seen.setdefault(change.player_id, []).append(
+            (status_of(change.injury_status), change.seen_at)
+        )
+    return RecordedWeek(
+        reports={
+            club: replace(report, rows=tuple(rows)) for club, rows in by_club.items()
+        },
+        first_filed={
+            espn_club(club): datetime.fromtimestamp(first, UTC)
+            for club, (first, _) in filed.items()
+        },
+        last_filed={
+            espn_club(club): datetime.fromtimestamp(latest, UTC)
+            for club, (_, latest) in filed.items()
+        },
+        tags={player_id: _tag_since(statuses) for player_id, statuses in seen.items()},
+        last_read=None if reads is None else datetime.fromtimestamp(reads[1], UTC),
+        listings=listings,
+        inactive={
+            club: tuple(
+                tuple(
+                    Identity(name=name, club=club, position=position)
+                    for name, position in listing
+                )
+                for listing in listings
+            )
+            for club, listings in inactive.items()
+        },
+    )
+
+
+def _tag_since(
+    statuses: Sequence[tuple[str, float]],
+) -> tuple[str, datetime | None, datetime | None]:
+    """His latest status, when it was set, and when he was first tagged in the
+    unbroken run of tags it ends, passing over a value the next read took back,
+    which is ESPN serving an older version for one poll."""
+    runs: list[tuple[str, float]] = []
+    for index, (status, at) in enumerate(statuses):
+        if runs and runs[-1][0] == status:
+            continue
+        following = statuses[index + 1] if index + 1 < len(statuses) else None
+        if (
+            following is not None
+            and runs
+            and following[0] == runs[-1][0]
+            and following[1] - at <= 1.5 * POLL_INTERVAL
+        ):
+            continue
+        runs.append((status, at))
+    status, since = runs[-1]
+    untagged = [index for index, (value, _) in enumerate(runs) if value == "ACTIVE"]
+    listed = (
+        runs[untagged[-1] + 1][1] if untagged and untagged[-1] + 1 < len(runs) else None
+    )
+    return (
+        status,
+        None if len(runs) == 1 else datetime.fromtimestamp(since, UTC),
+        None if listed is None else datetime.fromtimestamp(listed, UTC),
+    )
+
+
+def _tagged(
+    set_at: datetime | None,
+    *,
+    last_game: NflGame | None,
+    first_filed: datetime | None,
+) -> Tagged:
+    # With no last game, the timing says nothing the rates were measured on.
+    if set_at is None or last_game is None or last_game.kickoff is None:
+        return Tagged.UNKNOWN
+    if (
+        set_at.astimezone(EASTERN).date()
+        <= last_game.kickoff.astimezone(EASTERN).date()
+    ):
+        return Tagged.BY_LAST_GAME
+    # ESPN takes a club's report into its tags hours before NFL.com's page shows
+    # it, so a tag set on the day the report was first kept came with it.
+    if (
+        first_filed is not None
+        and set_at.astimezone(EASTERN).date() >= first_filed.astimezone(EASTERN).date()
+    ):
+        return Tagged.FROM_PRACTICE_REPORT
+    return Tagged.AFTER_LAST_GAME
+
+
+_TAGGED_WORDS: Mapping[Tagged, str] = {
+    Tagged.BY_LAST_GAME: "tagged by his last game",
+    Tagged.AFTER_LAST_GAME: "tagged after his last game",
+    Tagged.FROM_PRACTICE_REPORT: "tagged from the week's practice report",
+    Tagged.UNKNOWN: "tagged at a time not recorded",
+}
+
+
+def _report_row(
+    report: InjuryReport, player: Player, club: str
+) -> WeeklyInjuryReport | None:
+    """His row on his club's report, where one row joins him."""
+    identity = Identity(
+        name=player.name,
+        club=club,
+        position=POSITION_NAMES.get(player.default_position_id),
+    )
+    found = find_players(report, [identity])
+    return found.matched[0].row if found.matched else None
+
+
+def _active(
+    lists: Sequence[Sequence[Identity]], player: Player, club: str
+) -> bool | None:
+    """Whether he is on the active roster for his game, or nothing until his
+    club's inactive list is out or where it cannot say."""
+    if not lists:
+        return None
+    position = POSITION_NAMES.get(player.default_position_id)
+    join = join_identity(
+        Identity(name=player.name, club=club, position=position), lists[-1]
+    )
+    if join.matched is not None:
+        return False
+    # Missing from the list makes him active only where nothing his club has
+    # listed this week could be him: a list read short, or his name spelled
+    # another way, says nothing about him.
+    surname = normalized_name(player.name).split()[-1]
+    if join.ambiguous or any(
+        normalized_name(one.name).split()[-1] == surname
+        and (position is None or one.position in (None, position))
+        for listing in lists
+        for one in listing
+    ):
+        return None
+    return True
+
+
+_LAST_HOURS = timedelta(hours=4)
+
+
+def _final_report_day(kickoff: datetime) -> date:
+    """The day a club files its final injury report for a game: the day before a
+    Thursday game, two days before any other."""
+    day = kickoff.astimezone(EASTERN).date()
+    return day - timedelta(days=1 if day.weekday() == 3 else 2)
+
+
+def _practice_line(row: WeeklyInjuryReport) -> PracticeLine | None:
+    participation = _PRACTICE.get(row.participation)
+    if participation is None:
+        return None
+    # As in the rates, illness counts only as his primary reason, listed first.
+    reason = (row.injury or "").split(",")[0]
+    return PracticeLine(participation, illness="illness" in reason.lower())
+
+
+_NO_INJURY = frozenset({"undisclosed", "personal", "coach's decision"})
+"""What ESPN types in place of an injury, naming none."""
+
+_MISSED_ILL = re.compile(
+    r"\(illness|due to (?:an? )?(?:[\w-]+ )?illness", re.IGNORECASE
+)
+"""A note giving illness as the reason he missed practice, or the first of
+several, rather than naming it after an injury."""
+
+
+def _injury(listing: Mapping[str, Any]) -> Injury | None:
+    """What ESPN lists as wrong with him, or nothing where it names no injury."""
+    named = (listing["injury"] or "").lower()
+    # A player with no injury keeps an entry for his news, which can recall an
+    # old one.
+    if not named or listing["status"] != "Questionable":
+        return None
+    if named in ("concussion", "hamstring"):
+        return Injury(named)
+    # The note says why he missed a practice, which is not always the injury
+    # ESPN lists him with.
+    if named == "illness" or _MISSED_ILL.search(listing["note"] or ""):
+        return Injury.ILLNESS
+    return None if named in _NO_INJURY else Injury.OTHER
+
+
+def _final_report_in(week: RecordedWeek, abbrev: str | None, kickoff: datetime) -> bool:
+    """Whether the club's latest report is its final one. Only that carries game
+    statuses, and one that designates nobody is told from a practice report by
+    its day."""
+    filing = None if abbrev is None else week.reports.get(abbrev)
+    if filing is None or abbrev is None:
+        return False
+    filed = week.last_filed.get(abbrev)
+    return any(row.designation in _REPORTED for row in filing.rows) or (
+        filed is not None
+        and filed.astimezone(EASTERN).date() >= _final_report_day(kickoff)
+    )
+
+
+def coming_chance(
+    player: Player,
+    *,
+    last: NflGame | None,
+    kickoff: datetime,
+    missed: bool,
+    pulled: bool,
+    week: RecordedWeek,
+    schedule: NflSeasonSchedule,
+    period: int,
+    now: datetime,
+) -> tuple[float, str] | None:
+    """The chance he sits his club's coming game with the evidence for it, or
+    nothing where he is not in doubt."""
+    status = status_of(player.injury_status)
+    club = schedule.teams.get(player.pro_team_id)
+    abbrev = None if club is None else club.abbrev
+    active = (
+        None
+        if abbrev is None
+        else _active(week.inactive.get(abbrev, ()), player, abbrev)
+    )
+    filing = None if abbrev is None else week.reports.get(abbrev)
+    filed = None if abbrev is None else week.last_filed.get(abbrev)
+    final = _final_report_in(week, abbrev, kickoff)
+    # A Thursday game's reports before its final one estimate practices
+    # that were not held, and nothing measured what they say.
+    thursday = kickoff.astimezone(EASTERN).weekday() == 3
+    if not final and thursday:
+        filing = None
+    # Untagged and fresh from playing, he is in doubt only where his
+    # club has declared him inactive or its final report designates him.
+    untagged = status == "ACTIVE" and not missed and active is not False
+    if untagged and not final:
+        return None
+    row = (
+        None
+        if filing is None or abbrev is None
+        else _report_row(filing, player, abbrev)
+    )
+    if untagged and (row is None or row.designation not in _REPORTED):
+        return None
+    held = week.tags.get(player.player_id)
+    if held is None:
+        set_at = listed_since = None
+    elif held[0] == status:
+        _, set_at, listed_since = held
+    else:
+        # Set since the recorder last read ESPN's tags.
+        set_at = week.last_read
+        listed_since = week.last_read if held[0] == "ACTIVE" else held[2]
+    designation = player.injury_status
+    # Once his club's final report is in, its designation stands over a
+    # tag ESPN set before that filing and has not caught up with; one
+    # ESPN set since, such as a game-day downgrade, is the newer news.
+    if (
+        final
+        and row is not None
+        and row.designation in _DESIGNATED
+        and (set_at is None or filed is None or set_at <= filed)
+    ):
+        designation = _DESIGNATED[row.designation]
+    # A Questionable reads by when ESPN first listed him, whatever tags
+    # he has carried since; an Out, by when that Out was set.
+    tag = _tagged(
+        listed_since if designation == "QUESTIONABLE" else set_at,
+        last_game=last,
+        first_filed=None if abbrev is None else week.first_filed.get(abbrev),
+    )
+    # A Thursday game's first report comes the day after his last game,
+    # the day ESPN tags that game's injuries, so the day cannot say which
+    # a tag was. An Out turns only on whether it predates that game, which
+    # the day still says.
+    if thursday and (final or designation == "QUESTIONABLE"):
+        tag = Tagged.UNKNOWN
+    position = POSITIONS.get(player.default_position_id)
+    practice = (
+        _practice_line(row)
+        if row is not None
+        and not pulled
+        and (
+            designation == "QUESTIONABLE"
+            or (designation == "OUT" and missed and not final)
+        )
+        else None
+    )
+    # Read only where the chance reads it, so that the evidence lists no
+    # injury that moved nothing.
+    listing = (
+        week.listings.get(player.player_id)
+        if designation == "QUESTIONABLE"
+        and not (missed or pulled or final or position is Position.K)
+        else None
+    )
+    injury = None if listing is None else _injury(listing)
+    after_bye = last is not None and last.scoring_period < period - 1
+    kickoff_near = kickoff - now <= _LAST_HOURS
+    chance = sit_chance(
+        designation,
+        position=position,
+        missed_last_game=missed,
+        after_bye=after_bye,
+        line_withdrawn=pulled,
+        tagged=tag,
+        practice=practice,
+        injury=injury,
+        final_report=final,
+        kickoff_near=kickoff_near,
+        active=active,
+    )
+    if chance is None:
+        return None
+    shown = status_of(designation)
+    called = "no designation" if shown == "ACTIVE" else shown.lower()
+    evidence = [f"{called}, {'missed' if missed else 'played'} his club's last game"]
+    if shown != status:
+        evidence.append(f"ESPN still shows {status.lower()}")
+    if status != "ACTIVE":
+        evidence.append(_TAGGED_WORDS[tag])
+    evidence.append("his club's final report in" if final else "no final report seen")
+    if active is not None:
+        evidence.append("active" if active else "inactive")
+    elif kickoff_near:
+        evidence.append("kickoff within four hours")
+    if after_bye:
+        evidence.append("after a bye")
+    if practice is not None:
+        evidence.append(
+            _PRACTICE_WORDS[practice.participation]
+            + (" through illness" if practice.illness else "")
+        )
+    if listing is not None and injury is not None:
+        named = "illness" if injury is Injury.ILLNESS else listing["injury"].lower()
+        evidence.append(f"ESPN lists {named}")
+    if pulled:
+        evidence.append("ESPN projects nothing for him")
+    if position is Position.QB:
+        evidence.append("quarterback")
+    elif position is Position.K:
+        evidence.append("kicker")
+    return chance, ", ".join(evidence)
+
+
+RESERVE_MINIMUM = 4
+"""The club games a player placed on a reserve list must miss."""
+
+
+def _games(schedule: NflSeasonSchedule, team_id: int) -> list[NflGame]:
+    """His club's games in order."""
+    return [
+        game
+        for (club, _), game in sorted(schedule.games.items(), key=lambda one: one[0])
+        if club == team_id
+    ]
+
+
+def _missed_in_a_row(
+    player: Player, games: Sequence[NflGame], *, season: int, week: int
+) -> int:
+    """His club's latest games without him, as far back as his results go."""
+    results = {
+        line.surface.scoring_period or 0: bool(line.components)
+        for line in player.recent_results(season=season, scoring_period=week)
+    }
+    latest = max(
+        (period for period, played in results.items() if played),
+        default=min(results, default=1) - 1,
+    )
+    return sum(latest < game.scoring_period < week for game in games)
+
+
+def _season_over(listing: Mapping[str, Any] | None, last: NflGame | None) -> bool:
+    """ESPN dates a season-ending absence past his club's last game. A date in
+    that game's own week is not one: a player so dated has played it."""
+    if listing is None or not listing.get("return_date"):
+        return False
+    if last is None or last.kickoff is None:
+        return False
+    returns = date.fromisoformat(listing["return_date"])
+    return returns > last.kickoff.astimezone(EASTERN).date() + timedelta(days=6)
+
+
+def health_of(
+    player: Player,
+    *,
+    sits: float | None,
+    week: RecordedWeek,
+    schedule: NflSeasonSchedule,
+    season: int,
+    period: int,
+    now: datetime,
+    final_report: bool = False,
+) -> Health | None:
+    """How he stands before his club's coming game, `sits` being his chance of
+    sitting it where he is in doubt, and nothing for a position not scored."""
+    position = POSITIONS.get(player.default_position_id)
+    if position is None:
+        return None
+    every = _games(schedule, player.pro_team_id)
+    over = _season_over(
+        week.listings.get(player.player_id), every[-1] if every else None
+    )
+    status = status_of(player.injury_status)
+    missed = _missed_in_a_row(player, every, season=season, week=period)
+    held = week.tags.get(player.player_id)
+    set_at = held[1] if held is not None and held[0] == status else None
+    if status == "INJURY_RESERVE":
+        # Placed before the record began, he has served at most the games he
+        # has missed in a row.
+        served = (
+            missed
+            if set_at is None
+            else sum(
+                game.kickoff is not None and set_at < game.kickoff <= now
+                for game in every
+            )
+        )
+        eligible_for = served - RESERVE_MINIMUM
+        absence = (
+            Absence.RESERVE
+            if eligible_for < 2
+            else Absence.RESERVE_PASSED_OVER
+            if eligible_for < 5
+            else Absence.RESERVE_LONG
+        )
+        return Health(
+            position,
+            sits=1.0,
+            absence=absence,
+            reserve_games=max(0, -eligible_for),
+            season_over=over,
+        )
+    # A suspension runs as long as ESPN projects nothing for him.
+    if sits is None or status in ("ACTIVE", "SUSPENSION"):
+        return Health(position, sits=sits, season_over=over)
+    if status in ("OUT", "DOUBTFUL"):
+        early = (
+            set_at is not None
+            and missed == 0
+            and set_at.astimezone(EASTERN).weekday() in (6, 0, 1)
+        )
+        if early:
+            absence = Absence.RULED_OUT_EARLY
+        elif status == "DOUBTFUL":
+            absence = Absence.DOUBTFUL
+        elif missed == 0:
+            absence = Absence.OUT
+        elif missed == 1:
+            absence = Absence.OUT_MISSED_ONE
+        elif missed < 4:
+            absence = Absence.OUT_MISSED_TWO
+        else:
+            absence = Absence.OUT_MISSED_FOUR
+    else:
+        absence = Absence.QUESTIONABLE if final_report else Absence.QUESTIONABLE_EARLY
+    return Health(position, sits=sits, absence=absence, season_over=over)
+
+
+def health_by_player(
+    players: Sequence[Player],
+    *,
+    projected: Mapping[int, float | None],
+    schedule: NflSeasonSchedule,
+    season: int,
+    period: int,
+    now: datetime,
+) -> dict[int, Health]:
+    """How each of these players stands before his club's coming game, by player
+    id, from the injury news as recorded. `projected` is ESPN's figure for each
+    in the period in play."""
+    week = recorded_week(
+        season=season,
+        week=period,
+        tagged=[
+            player.player_id
+            for player in players
+            if status_of(player.injury_status) != "ACTIVE"
+        ],
+        now=now,
+    )
+    found = {}
+    for player in players:
+        game = schedule.team_week(player.pro_team_id, period).game
+        status = status_of(player.injury_status)
+        last = last_game_before(player, schedule, week=period)
+        missed = missed_game(player, last, season=season)
+        sits = None
+        since = None
+        if status in ("SUSPENSION", "INJURY_RESERVE"):
+            sits = 1.0
+        elif game is not None and (game.kickoff is None or game.kickoff > now):
+            coming = coming_chance(
+                player,
+                last=last,
+                kickoff=game.kickoff or now,
+                missed=missed,
+                pulled=not (projected.get(player.player_id) or 0.0) > 0.0,
+                week=week,
+                schedule=schedule,
+                period=period,
+                now=now,
+            )
+            sits = None if coming is None else coming[0]
+        elif status == "OUT" and game is not None:
+            # He sat the game under way or over, and what is ahead follows it.
+            sits, since = 1.0, period
+        elif status != "ACTIVE":
+            # His next game is a later week's, which no report speaks to yet.
+            sits = sit_chance(
+                player.injury_status,
+                position=POSITIONS.get(player.default_position_id),
+                missed_last_game=missed and game is None,
+                after_bye=game is None,
+                line_withdrawn=False,
+                tagged=Tagged.UNKNOWN,
+                practice=None,
+                injury=None,
+                final_report=False,
+                kickoff_near=False,
+                active=None,
+            )
+        club = schedule.teams.get(player.pro_team_id)
+        health = health_of(
+            player,
+            sits=sits,
+            final_report=club is not None
+            and game is not None
+            and _final_report_in(week, club.abbrev, game.kickoff or now),
+            week=week,
+            schedule=schedule,
+            season=season,
+            period=period,
+            now=now,
+        )
+        if health is not None:
+            found[player.player_id] = replace(health, since=since)
+    return found
+
+
+def roster_health(
+    rosters: Iterable[Roster],
+    figures: Iterable[Player],
+    *,
+    unrostered: Iterable[Player] = (),
+    schedule: NflSeasonSchedule,
+    season: int,
+    period: int,
+    now: datetime,
+) -> dict[int, Health]:
+    """`health_by_player` for a league's rosters. A roster read carries no
+    results, so whom each player's club has played without comes from
+    `figures`."""
+    read = {player.player_id: player for player in figures}
+    projected: dict[int, float | None] = {}
+    players = []
+    for roster in rosters:
+        for entry in roster.entries:
+            player = entry.player
+            found = read.get(player.player_id)
+            players.append(
+                player if found is None else replace(player, stats=found.stats)
+            )
+            projected[player.player_id] = (
+                None if entry.projection is None else entry.projection.points
+            )
+    for player in unrostered:
+        line = player.pregame_projection(season=season, scoring_period=period)
+        players.append(player)
+        projected[player.player_id] = None if line is None else line.points
+    return health_by_player(
+        players,
+        projected=projected,
+        schedule=schedule,
+        season=season,
+        period=period,
+        now=now,
+    )
+
+
+def lines_before_pulled(
+    players: Iterable[Player],
+    *,
+    season: int,
+    weeks: Iterable[int],
+    rules: Mapping[int, Rule],
+) -> dict[tuple[int, int], PulledWeek]:
+    """What ESPN projected for these players in each week it has since pulled,
+    by player id and week, and nothing where the history cannot be read."""
+    positions = {player.player_id: player.default_position_id for player in players}
+    if not positions:
+        return {}
+    try:
+        with closing(open_history(readonly=True)) as history:
+            return pulled_weeks(
+                history, season=season, positions=positions, weeks=weeks, rules=rules
+            )
+    except (OSError, UnknownSchema, sqlite3.Error):
+        return {}

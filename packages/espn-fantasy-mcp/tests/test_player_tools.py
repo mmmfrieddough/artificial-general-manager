@@ -614,7 +614,7 @@ def test_a_starter_out_for_weeks_outranks_one_a_point_short_of_the_line() -> Non
         "games": 8,
         "line_gap": 4.0,
         "points_above_line": 32.0,
-        "expected_points_above_line": pytest.approx(32.0 * 0.8012, abs=1e-3),
+        "expected_points_above_line": pytest.approx(27.144),
     }
     assert (figures["Starter"]["games"], figures["Starter"]["points_above_line"]) == (
         12,

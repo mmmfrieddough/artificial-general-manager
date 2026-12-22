@@ -8,9 +8,9 @@ pool by that week's projections.
 
 import statistics
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from math import fsum
 
-from .availability import availability_rate
 from .position import Position
 
 NEGLIGIBLE_WEEK_SHARE = 0.1
@@ -93,7 +93,7 @@ class SeasonValue:
     the line counting nothing."""
 
     expected_points_above_line: float | None
-    """The same, discounted by his position's measured rate of games missed."""
+    """The same, each week counted for the chance he plays it."""
 
 
 UNPROJECTED = SeasonValue(
@@ -110,12 +110,16 @@ def season_value(
     weeks: Sequence[ProjectedWeek],
     *,
     lines: Mapping[int, Mapping[Position, float]],
+    misses: Mapping[int, float],
+    if_plays: Mapping[int, float] | None = None,
 ) -> SeasonValue:
     """What a player's projected weeks come to against the league's lines.
 
     `weeks` holds only weeks he has a game and a projection in. A week whose
     line is unknown counts towards his games and his average, but not towards
-    any figure read against a line.
+    any figure read against a line. `misses` is his chance of missing each week,
+    none for a week left out, and `if_plays` what a hurt player scores in the
+    weeks ESPN projects nothing for him, which only the expected points count.
     """
     median = statistics.median(week.points for week in weeks) if weeks else 0.0
     played = [
@@ -123,21 +127,28 @@ def season_value(
         for week in weeks
         if median <= 0 or week.points >= NEGLIGIBLE_WEEK_SHARE * median
     ]
+    returns = fsum(
+        (1.0 - misses.get(week, 0.0)) * max(0.0, points - line)
+        for week, points in (if_plays or {}).items()
+        if (line := lines.get(week, {}).get(position)) is not None
+    )
     if not played:
-        return UNPROJECTED
-    margins = [
-        week.points - line
+        return replace(UNPROJECTED, expected_points_above_line=returns or None)
+    margins = {
+        week.scoring_period: week.points - line
         for week in played
         if (line := lines.get(week.scoring_period, {}).get(position)) is not None
-    ]
-    above = sum(max(0.0, margin) for margin in margins) if margins else None
-    # The quarterback depth tier is a statement about role, which an in-season
-    # projection may already carry, so only the position's rate applies.
-    factor = availability_rate(position)
+    }
+    above = {week: max(0.0, margin) for week, margin in margins.items()}
     return SeasonValue(
         games=len(played),
         per_game=statistics.fmean(week.points for week in played),
-        line_gap=statistics.fmean(margins) if margins else None,
-        points_above_line=above,
-        expected_points_above_line=None if above is None else above * factor,
+        line_gap=statistics.fmean(margins.values()) if margins else None,
+        points_above_line=sum(above.values()) if above else None,
+        expected_points_above_line=sum(
+            (1.0 - misses.get(week, 0.0)) * points for week, points in above.items()
+        )
+        + returns
+        if above
+        else None,
     )

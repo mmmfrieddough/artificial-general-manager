@@ -1,6 +1,6 @@
 # ADR 0122: A week ESPN pulled shows what ESPN projected before
 
-**Status:** Accepted; amends ADR 0113
+**Status:** Accepted; amends ADR 0113; amended by ADR 0152, under which a hurt player's pulled weeks count for the chance he is back
 **Date:** December 10, 2026
 
 ## Context

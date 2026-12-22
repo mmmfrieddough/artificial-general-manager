@@ -130,6 +130,10 @@ yet, so a statement here says what the model is to do, not what it does now.
   doubtful players). The plays branch uses ESPN's projection, or where ESPN
   withdrew it, ESPN's figure from before it did. The chance he plays comes from
   his designation and the injury report.
+- Each team's week is drawn 200 times over who plays, its manager starting the
+  best lineup from them, and the mean and spread of those draws are the team's
+  score. Weeks are drawn apart, so an absence that would carry from one week
+  into the next is in each week's chance but not in the draws.
 - The output lists every player valued at 0 for lack of a projection and every
   player being branched.
 - Availability is one figure for the whole project: the chance a player plays

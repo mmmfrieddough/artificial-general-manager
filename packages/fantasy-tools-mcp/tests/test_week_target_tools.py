@@ -17,6 +17,7 @@ from typing import Any
 import anyio
 import league_fixture
 import pytest
+from fantasy_data.playing import _tag_since
 from fantasy_state import (
     EASTERN,
     INACTIVES,
@@ -26,7 +27,7 @@ from fantasy_state import (
     Fact,
     open_history,
 )
-from fantasy_tools_mcp import _tag_since, build_server
+from fantasy_tools_mcp import build_server
 from league_fixture import (
     EARLY_TEAM,
     LATE_TEAM,

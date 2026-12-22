@@ -365,6 +365,11 @@ async def read_players(
     )
 
 
+RESULTS_BEHIND_AN_ABSENCE = 10
+"""Weeks of results that show how long a player has been out, up to the longest
+an absence is told apart by."""
+
+
 async def read_season_projections(
     http: EspnHttpClient,
     *,
@@ -372,9 +377,9 @@ async def read_season_projections(
     weeks: Sequence[int],
     player_ids: Iterable[int],
 ) -> tuple[Player, ...]:
-    """These players' projected stat lines for each of `weeks`, in one read of
-    the league template. Their points are PPR's whatever the league scores, so
-    a caller scores the stats by the league's own rules."""
+    """These players' projected stat lines for each of `weeks`, with their latest
+    results, in one read of the league template. Their points are PPR's whatever
+    the league scores, so a caller scores the stats by the league's own rules."""
     if not weeks:
         return ()
     read = await read_template_players(
@@ -382,7 +387,7 @@ async def read_season_projections(
         season=season,
         scoring_period=weeks[0],
         also_projected=weeks[1:],
-        recent_results=1,
+        recent_results=RESULTS_BEHIND_AN_ABSENCE,
         player_ids=sorted(set(player_ids)),
         max_age=WEEK_PROJECTIONS_MAX_AGE,
     )

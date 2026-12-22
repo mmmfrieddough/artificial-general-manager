@@ -13,7 +13,6 @@ from .acquisition import (
 from .availability import (
     ExpectedPoints,
     SeasonProjection,
-    availability_rate,
     convert_preseason_projections,
 )
 from .byes import Contender, bye_count, out_of_bye_race
@@ -299,7 +298,6 @@ __all__ = [
     "WeekGame",
     "WinChance",
     "Winner",
-    "availability_rate",
     "best_chance_lineup",
     "binding_deadline",
     "budget_standing",
