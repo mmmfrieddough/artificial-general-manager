@@ -3007,12 +3007,12 @@ def build_server(
         period. `starters` is everyone who starts at least one of them, with
         how many and what he scores in them.
 
-        `adjusted` ranks on each week's points if he plays times the chance he
-        does, from his injury news and, in later weeks, how long such absences
-        last, and `raw` on ESPN's projections as
-        published. Both come back because the first shares its inputs with the
-        decisions being ranked and the second does not, and `disagreements` is
-        where the two place a team differently.
+        `adjusted` ranks on each player's points if he plays times the chance
+        he does, from his injury news and, in later weeks, how long such
+        absences last, and `raw` on ESPN's projections as published. Both come
+        back because the first shares its inputs with the decisions being ranked
+        and the second does not, and `disagreements` is where the two place a
+        team differently.
 
         A player ESPN projects in no remaining week scores nothing rather than
         being left out, since he still occupies a place on the roster.

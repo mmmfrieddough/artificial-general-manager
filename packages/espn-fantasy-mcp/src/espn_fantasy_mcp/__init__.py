@@ -1677,6 +1677,7 @@ def build_server(
         lines: dict[int, Mapping[Position, float]] = {}
         weeks: dict[int, tuple[Position, list[ProjectedWeek]]] = {}
         projections: dict[int, dict[int, float]] = {}
+        # Reversed so that the current week's read, the first, is the one kept.
         players = {
             player.player_id: player
             for read in reversed(reads)

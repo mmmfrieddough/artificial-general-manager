@@ -679,7 +679,6 @@ def test_a_reserve_minimum_leaves_the_backup_starting() -> None:
 
 
 def test_only_a_hurt_player_gets_back_a_week_espn_pulled() -> None:
-    """ESPN pulls a healthy player's weeks when he loses his job."""
     pulled = replace(
         reads(weekly=figures(skipping={(STARTER.player_id, 4)})),
         if_plays={(STARTER.player_id, 4): {SCORED: 20.0}},
@@ -702,7 +701,7 @@ def test_a_player_set_to_play_is_in_no_doubt() -> None:
 
 
 def test_a_pulled_week_counts_for_nothing_once_its_game_has_begun() -> None:
-    """Nothing then says a doubtful starter ESPN projects at nothing plays."""
+    """With no chance of playing left to weigh, ESPN's figure of nothing stands."""
     pulled = replace(
         reads(weekly=figures()), if_plays={(STARTER.player_id, WEEK): {SCORED: 20.0}}
     )

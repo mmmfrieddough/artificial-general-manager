@@ -28,6 +28,8 @@ _HEALTHY_THIRTEENTH: Mapping[Position, float] = {
     Position.TE: 0.175,
     Position.K: 0.081,
 }
+"""The same for the thirteenth game. The chance climbs evenly to it from the end
+of `_HEALTHY` and stays there."""
 
 
 class Absence(Enum):

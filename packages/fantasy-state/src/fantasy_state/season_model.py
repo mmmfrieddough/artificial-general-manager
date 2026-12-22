@@ -3,10 +3,10 @@ plays out: the players, each team's lineup, each team's score, and the games.
 
 An override replaces one stage's values and leaves the rest of that stage as
 worked out, and every later stage is worked out from what it was given. Each
-team starts its highest-projected lineup in every week still to come where none
-is set. A matchup counts once ESPN settles it or its period has passed, and
-until then is played out from pregame projections, whatever has been scored in
-it so far.
+team plans on its best lineup in every week still to come where none is set, and
+its bench covers for a starter who sits. A matchup counts once ESPN settles it
+or its period has passed, and until then is played out from pregame projections,
+whatever has been scored in it so far.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -151,7 +151,7 @@ class SeasonReads:
         default_factory=dict
     )
     """By player id and week, for a week ESPN pulled, the stat line it
-    projected before: what a player set to play scores."""
+    projected before: what a player hurt or set to play scores."""
 
     health: Mapping[int, Health] = field(default_factory=dict)
     """How each player stands before his club's coming game, which his chance

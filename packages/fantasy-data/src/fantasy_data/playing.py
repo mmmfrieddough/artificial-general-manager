@@ -501,7 +501,6 @@ RESERVE_MINIMUM = 4
 
 
 def _games(schedule: NflSeasonSchedule, team_id: int) -> list[NflGame]:
-    """His club's games in order."""
     return sorted(
         (game for (club, _), game in schedule.games.items() if club == team_id),
         key=lambda game: game.scoring_period,
@@ -708,8 +707,8 @@ def health_by_player(
 
 
 def carrying_results(players: Iterable[Player], read: Iterable[Player]) -> list[Player]:
-    """These players with the results `read` carries, which a roster read and a
-    read of one week's projections are short of."""
+    """These players with the results `read` carries, each keeping his own where
+    `read` lacks him."""
     stats = {player.player_id: player.stats for player in read}
     return [
         replace(player, stats=stats.get(player.player_id, player.stats))
@@ -728,8 +727,7 @@ def roster_health(
     now: datetime,
 ) -> dict[int, Health]:
     """`health_by_player` for a league's rosters. A roster read carries no
-    results, so whom each player's club has played without comes from
-    `figures`."""
+    results, so how long each player has been out is read from `figures`."""
     held = [entry for roster in rosters for entry in roster.entries]
     others = list(unrostered)
     projected = {
@@ -761,7 +759,8 @@ def lines_before_pulled(
     rules: Mapping[int, Rule],
 ) -> dict[tuple[int, int], PulledWeek]:
     """What ESPN projected for these players in each week it has since pulled,
-    by player id and week, and nothing where the history cannot be read. Only
+    by player id and week, and nothing where the history cannot be read. The
+    history can trail ESPN, so a fresher figure may show a week restored. Only
     the hurt and those set to play are looked up: ESPN also pulls the weeks of
     a healthy player who loses his job."""
     positions = {

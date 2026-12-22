@@ -188,8 +188,8 @@ class Lineup:
 
     starting_points: float
     bench_points: float
-    """What everyone else contributes, discounted to the share of the season
-    the slot in front of them is expected to be vacant."""
+    """What everyone else contributes, discounted to how often the slot in front
+    of them is expected to be vacant."""
 
     points: float
     """What the roster is worth: `starting_points` and `bench_points` together."""

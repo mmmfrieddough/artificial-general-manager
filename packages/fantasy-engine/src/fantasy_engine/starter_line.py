@@ -119,7 +119,7 @@ def season_value(
     line is unknown counts towards his games and his average, but not towards
     any figure read against a line. `misses` is his chance of missing each week,
     none for a week left out, and `if_plays` what a hurt player scores in the
-    weeks ESPN projects nothing for him, which only the expected points count.
+    weeks ESPN pulled from him, which only the expected points count.
     """
     median = statistics.median(week.points for week in weeks) if weeks else 0.0
     played = [
