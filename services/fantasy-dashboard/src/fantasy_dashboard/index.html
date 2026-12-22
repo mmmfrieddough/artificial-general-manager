@@ -20,17 +20,16 @@
     <span>Local preview</span>
   </header>
   <nav aria-label="Dashboard">
-    <a href="/">Overview</a>
+    <a href="/matchup">Matchup</a>
+    <a href="/season">Season</a>
     <a href="/sources">Sources</a>
   </nav>
   <main>
-    <h1>Dashboard</h1>
+    <p id="league"></p>
+    <h1></h1>
     <p id="summary" role="status">Reading this checkout’s history…</p>
-    <section hidden>
-      <h2>Last successful read</h2>
-      <dl></dl>
-      <a href="/sources">See all sources →</a>
-    </section>
+    <div id="content"></div>
+    <a id="next"></a>
     <footer>Development installation · Read only</footer>
   </main>
 </body>

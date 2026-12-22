@@ -102,9 +102,9 @@ source, holding the terminal until it is stopped. ESPN writes are enabled.
 faster loop. Without the recorder the reference has no league, which it reads
 from the recorder's history.
 
-The launcher prints a local dashboard URL. Open it in a browser to see when
-this checkout's recorder last read each source. Refresh after the first poll.
-Stopping the agent also stops its dashboard.
+The launcher prints a local dashboard URL. Open it to see the current
+matchup, compare saved season odds from AGM and ESPN, and check when the
+recorder last read each source. Stopping the agent also stops its dashboard.
 
 ```console
 just dashboard
@@ -112,7 +112,8 @@ just dashboard
 
 This starts only the read-only preview on a free loopback port. It needs no
 credentials and can run before the first agent start, when there is no history
-yet. It reads the checkout's existing history on each refresh. Ctrl-C stops it.
+yet. Refreshing reads this checkout's history and saved model runs without
+contacting ESPN or running a simulation. Ctrl-C stops it.
 
 The Gateway needs a token to authenticate operator connections against, and a
 port to listen on. The launcher settles both: the token is minted into
