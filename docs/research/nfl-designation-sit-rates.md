@@ -638,7 +638,7 @@ practice line in 479, and its day in 179 of 185, and miss about a quarter of
 the notes saying he will not play. An earlier set read "head coach" as a
 concussion and missed some wordings of a missed practice; it was corrected on
 December 22, 2026, and the counts here are from the corrected one. A line it
-reads for a Friday practice matches the club's final report in 541 of 548.
+reads for a Friday practice matches the club's final report in 538 of 544.
 Regulars as in §10, the final regular-season week and players on a reserve
 list at the final report left out, each player-week counted once at each point
 of the week, at his latest capture there. Each finding below was recounted
@@ -650,13 +650,13 @@ game they played, and 5 of 72 Questionables who missed their last game.
 - **Derived.** When ESPN set a Questionable tag splits a player who played his
   last game at every practice line, before the final report and after it.
   Midweek, by the latest line in ESPN's note, an RB/WR/TE tagged from his last
-  game, before his club's first practice report, sat 188/246 after not
-  practicing and 33/163 when limited; one tagged from that report on, 84/279
-  and 33/587; where the captures cannot say, 86/197 and 24/405. Both seasons'
-  halves agree (not practicing, from the game: 52/75 in 2016 to 2019 and
-  136/171 from 2020; from the report: 18/61 and 66/218). A tag carried from
+  game, before his club's first practice report, sat 191/250 after not
+  practicing and 33/164 when limited; one tagged from that report on, 85/283
+  and 33/587; where the captures cannot say, 86/201 and 24/405. Both seasons'
+  halves agree (not practicing, from the game: 53/76 in 2016 to 2019 and
+  138/174 from 2020; from the report: 18/61 and 67/222). A tag carried from
   before the game reads as one from it. A quarterback who did not practice sat
-  like anyone else, 26/34 tagged from the game and 7/27 otherwise; limited, he
+  like anyone else, 28/37 tagged from the game and 6/27 otherwise; limited, he
   sat more often, 29/131. The timing counted is when ESPN first listed him,
   whatever tags he carried after, in weeks whose game was not on a Thursday.
 - **Derived.** After the final report, by its practice line, an RB/WR/TE
@@ -672,8 +672,8 @@ game they played, and 5 of 72 Questionables who missed their last game.
   from the practice report.
 - **Derived.** After a missed game, when ESPN set the tag adds nothing: an Out
   reset to Questionable and a Questionable all week sit alike. Midweek an
-  RB/WR/TE sat 233/255 after not practicing and 128/368 limited, as §11 has
-  it. A quarterback who missed sat 20/21 after not practicing and 27/51
+  RB/WR/TE sat 234/256 after not practicing and 128/368 limited, as §11 has
+  it. A quarterback who missed sat 21/22 after not practicing and 28/52
   limited, which §11's ten could not tell apart.
 - **Derived.** ESPN's Doubtful before the final report sat 147/150, 55/57
   after a missed game and 92/93 after a played one, alike in every season. An
@@ -686,15 +686,15 @@ game they played, and 5 of 72 Questionables who missed their last game.
 - **Derived.** The injury adds to the tag, the line, and the last game in
   three groups. Midweek, concussion sat 111/195 and hamstring 189/392, against
   about a third for other injuries in the same cells, and illness 10/96; a
-  concussed player held out of practice after playing sat 52/58, and one who
+  concussed player held out of practice after playing sat 53/59, and one who
   practiced fully 1/37. On the final report's Questionables, concussion sat
   20/55 where its cells give 16%, in both halves of the seasons, hamstring
   68/186 against 27%, and illness 7/46 against 41%, nearly all of it the
   missed practice §10 already reads. The other body parts cannot be told
   apart, and detail words (sprain, tear, fracture, high ankle) are too rare in
   a Questionable's note to measure.
-- **Derived.** A midweek absence through illness after playing sat 6/88,
-  against 380/779 for an injury. NFL.com's midweek lines give no reason (§11);
+- **Derived.** A midweek absence through illness after playing sat 6/89,
+  against 383/785 for an injury. NFL.com's midweek lines give no reason (§11);
   ESPN's note does.
 - **Derived.** What the note expects splits the final report's Questionables:
   a note saying he is expected to play sat 30/240 (RB/WR/TE 20/209, QB 10/28),
@@ -704,12 +704,12 @@ game they played, and 5 of 72 Questionables who missed their last game.
   about doubles the odds a Questionable sits, beside the practice line, the
   injury, and the tag's timing: after the final report an RB/WR/TE limited in
   practice sat 30/105 against 56/425, and midweek one who did not practice
-  138/176 against 141/366. It overlaps the tag's timing, since one tagged from
+  141/180 against 142/372. It overlaps the tag's timing, since one tagged from
   the game mostly left it early, and each still adds to the other. No source
   the project reads gives snap shares.
 - **Derived.** Wednesday's line adds to Thursday's in one place. An RB/WR/TE
-  who played and did not practice Thursday sat 178/281 after also missing
-  Wednesday and 13/51 after a limited Wednesday. Once the final report is in,
+  who played and did not practice Thursday sat 181/286 after also missing
+  Wednesday and 14/52 after a limited Wednesday. Once the final report is in,
   neither midweek line adds to its own.
 - **Derived.** ESPN's return date says nothing for a Questionable or Doubtful
   player: 1,667 of 1,674 Questionable listings gave his next game. For an Out
@@ -774,20 +774,20 @@ separate code, before the note patterns were corrected (§12), and once since;
 those by when a player was tagged before any practice line, and before a
 Thursday game, once.
 
-- **Derived.** With a midweek practice line, 511/2,089 sat: concussion 69/117,
-  hamstring 79/216, illness 6/76. In one logistic fit of the line, the tag's
-  timing, and the injury, a concussion has 2.7 times the odds of sitting (95%
-  interval 1.6 to 4.8), a hamstring 3.3 times (2.1 to 5.2), and an illness 0.2
-  times (0.1 to 0.5). Held out by season, the three injuries gain 15 per 1,000
-  in log loss over the line and the timing alone (6 to 24), in eight seasons
-  of nine; 2018 is 1.5 worse.
-- **Derived.** By line, not practicing then limited: concussion 55/66 and
-  13/38, hamstring 50/66 and 29/150, illness 6/62 and 0/14, and every other
-  injury 280/589 and 77/1,084. One factor per injury is enough: it does not
+- **Derived.** With a midweek practice line, 516/2,102 sat: concussion 71/120,
+  hamstring 80/217, illness 6/77. In one logistic fit of the line, the tag's
+  timing, and the injury, a concussion has 2.8 times the odds of sitting (95%
+  interval 1.6 to 4.8), a hamstring 3.4 times (2.2 to 5.3), and an illness 0.2
+  times (0.1 to 0.5). Held out by season, the three injuries gain 16 per 1,000
+  in log loss over the line and the timing alone (7 to 24), in eight seasons
+  of nine; 2018 is 1.9 worse.
+- **Derived.** By line, not practicing then limited: concussion 57/68 and
+  13/39, hamstring 51/67 and 29/150, illness 6/63 and 0/14, and every other
+  injury 282/600 and 77/1,084. One factor per injury is enough: it does not
   differ by practice line, by the tag's timing, or for a quarterback.
 - **Derived.** With other injuries, by line, tagged from the game, from the
-  practice report, and at an unknown time: not practicing 139/193, 70/218, and
-  71/178; limited 25/148, 27/544, and 25/392; full 0/7 over every timing. A
+  practice report, and at an unknown time: not practicing 139/196, 72/223, and
+  71/181; limited 25/148, 27/544, and 25/392; full 0/4 over every timing. A
   limited quarterback sat 29/131 with any injury, 2.9 times the odds of anyone
   else at the same timing; one who did not practice sat like anyone else.
 - **Derived.** On Monday and Tuesday before a Sunday game, before any practice
@@ -796,7 +796,7 @@ Thursday game, once.
   times the odds (1.7 to 4.3) and a hamstring 2.9 (1.7 to 5.0), so the factors
   are those with a practice line. Every tag then dates from the game. Until
   Wednesday afternoon, with no line in the note, other injuries tagged from
-  the game sat 185/461. On Wednesday, those tagged from the practice report
+  the game sat 184/458. On Wednesday, those tagged from the practice report
   sat 43/301, most with a line already.
 - **Derived.** Before a Thursday game fewer sat, 41/196: concussion 5/6,
   hamstring 6/14, illness 0/2, and others 29/169. Of the others, 8/24 sat

@@ -296,6 +296,7 @@ def chance(
             },
             0.3,
         ),
+        ("QUESTIONABLE", {"position": Position.QB, "practice": LIMITED}, 0.22),
         # A quarterback who missed his last game and is limited sits about half
         # the time, far less than one who is not practicing.
         (
