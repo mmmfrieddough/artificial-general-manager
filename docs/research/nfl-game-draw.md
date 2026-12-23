@@ -46,3 +46,9 @@ For each side's projected leader in each stat with a recorded line, excluding ov
 **Observed.** At 17 seconds, New Orleans trailed by seven on fourth and three at the eight with no timeouts. The first draw credited an 11-yard TD on its only pass attempt. Matching a similar possession does not enforce the exact starting field position or clock. A test of the current drive under those constraints would address a failure that credit balancing alone cannot fix.
 
 **Untested.** The sample carries no accumulated player usage or live availability. It omits overtime, conversion attempts for two, returns, points and yards allowed, and other defensive and bonus stats. It simplifies laterals, multiple fumbles, and plays involving penalties. The play-derived lines have not been reconciled to every official result. The comparison does not establish consistency between successive forecasts or the fidelity of all player distributions and correlations.
+
+## Replaying individual players
+
+**Observed December 22, 2026.** In the [nflverse play files and player lookup](../../tools/espn-projection-model/README.md#evaluatepy-and-comparepy), play 381 of `2024_01_ARI_BUF` had Arizona in possession. Both `posteam_score` and `defteam_score` were zero. The same row's `total_away_score` already included Arizona's six points. Use the possession and defense scores for a pre-snap replay and restore home and away order.
+
+**Derived.** Joining the passer, receiver, rusher, and kicker IDs to `gsis_id` for the ESPN ID left two of 347,977 player credits unassigned across the 1,758 eligible regulation games from 2018 through 2025. Those credits still count for the team.

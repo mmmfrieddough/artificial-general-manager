@@ -329,3 +329,47 @@ PY
 ```
 
 To supply projections directly, use `game_draw.Game(key, sides, state)` with two maps from player id to a Counter of projected stats. Use reconciled rosters with the same coverage as `replay.usable`. A single `forecast.draw(run, seed)` and its entry in a batch use the same random streams. Omitting `concentration` fixes the role weights across draws.
+
+## evaluate.py and compare.py
+
+Replay identical inputs through different game models. Use Python 3.11 or later on macOS or Linux. Keep the [games.py](#gamespy) downloads and the nflverse player lookup outside the checkout. Run from this directory.
+
+```bash
+curl -fLsS https://github.com/nflverse/nflverse-data/releases/download/players/players.csv -o "$data/players.csv"
+python3 evaluate.py "$data" --players "$data/players.csv" --candidate fixed > "$data/fixed.json"
+python3 evaluate.py "$data" --players "$data/players.csv" > "$data/replay.json"
+python3 compare.py "$data/fixed.json" "$data/replay.json" > "$data/change.csv"
+python3 evaluate.py "$data" --players "$data/players.csv" --year 2024 --game 2024_15_WAS_NO --every-play --trace "$data/was-no.csv" > "$data/was-no.json"
+```
+
+The JSON report covers one candidate. The CSV compares the second report with the first, with one row per checkpoint, statistic, and loss. Positive gain means lower loss. Match the inputs (including the lookup), sample, seed, and draw count. Preserve the files, model revision, Python version, and command to reproduce a run. Reports include a digest of the input files. The default 32 draws per input and seed 3242 are for iteration. Increase `--runs` and repeat with other `--seed` values before interpreting small differences or tail probabilities. The empirical scores include sampling noise.
+
+### Cases
+
+Fit on 2018 through 2021 and evaluate on 2022 through 2025. Repeat `--year` to restrict the evaluation. These are retrospective tests with [the replay's exclusions and projection repairs](../../docs/research/nfl-game-draw.md#method). Archived projections can change and club placement can use a later appearance. A prospective test needs the inputs as they arrived, including their timestamps and any revisions, and a model frozen before the outcomes. Keeping forecasts is optional. This command does no live collection.
+
+Score kickoff and the first eligible down per game in each of the following groups, in priority order. Use `--every-play` to keep all eligible downs, which weights games with more downs more heavily.
+
+1. The first minute of the second half, five to four minutes remaining, or the last 10 to 20 seconds inside the opponent's 20 (inclusive) trailing by 4 to 8 or 1 to 3.
+2. A fourth-quarter gap of 17 or more, trailing by 1 to 8 in the final minute, or third or fourth down with one yard to go.
+3. The remaining downs split by quarter.
+
+The target includes the selected play and stops at the end of regulation. A live drive already in progress does not count as a future start. The [player lookup and score fields](../../docs/research/nfl-game-draw.md#replaying-individual-players) put only earlier credits in the input. Total both teams' full boxes and track each side's leading projected QB, RB, two WRs, TE, kicker, and defense by attempts, carries, targets, field goal attempts, or sacks. Missing roles are omitted. A mapped player without a recorded credit has zero for that stat. Unmapped credits stay in the team totals and appear in the panel counts.
+
+### Reading a report
+
+- `distributions` scores remaining stats. CRPS measures error across the whole distribution in the stat's units. RMSE uses the forecast mean. Lower is better for both. Compare actual and forecast means, root mean forecast variance, zero frequency and its Brier score, and inclusive central 50% and 90% interval coverage and width. The intervals drop the same whole number of draws at both ends, rounding down. Ties can raise coverage. Team differences put home first at kickoff and the offense first live.
+- `scaled_rmse` uses the pregame projection times the fraction of regulation left. The marginal CRPS reference scales the outcomes for the 64 nearest projections of that statistic from the fitting seasons. Drive counts use all fitting outcomes. These are simple controls. Neither reproduces ESPN's live feed.
+- `offense_any` scores the probability of at least one more offensive TD or field goal attempt by the team in possession. The reference spreads the historical event counts uniformly across regulation. The Brier score is the mean squared probability error. Deciles pair forecast probability with observed frequency.
+- `correlations` compares pooled Pearson correlations of realized forecast errors with correlations of draws around their own forecast means. Compare teammates and opponents separately on passing, rushing, or receiving yards, kick attempts, sacks, and the downstream scoring check. A constant series gives null.
+- `changes` measures revisions of the predicted final total since the previous sampled state, grouped by destination. A positive average revision times remaining error suggests further movement in the same direction. Negative suggests reversal, which draw noise can also cause. The optional trace CSV gives the original projection, recorded total, clock-scaled and simulated final means, and final result at each state. It creates a new file. Side 0 is home.
+- `matchups` and `win_probability` check weekly lineup totals, margins, and wins at kickoff. Use up to 100 pairs of disjoint synthetic lineups per week, half favoring a passer with a teammate at WR. Each has one QB, two RBs, two WRs, one TE, one flex, a kicker, and a defense. Each run shares one outcome per game across both lineups. A tie counts as half a win. The correlated reference adds a shared historical game's centered player errors to projected scores, scaling errors by the square root of projected points floored at five. The independent control shuffles each player's draws separately, preserving the exact same marginal samples. These controls only test the downstream effect of dependence.
+- The scoring check uses the supported subset of PPR in `scorecard.PPR`. It excludes two-point conversions, return scores, and points allowed. It never feeds points back into a draw. This is a simulation diagnostic, not league scoring or a production season forecast.
+- `gain_interval` and the CSV bounds are approximate 95% intervals for relative loss reduction using a paired delete-one-week jackknife. They require at least three weeks and positive reference loss after each deletion. They do not account for tuning on this history or testing many statistics. Read the sample counts alongside rare situations.
+- Timings separate setup, evaluation, and time spent in prediction by checkpoint. Prediction includes preparing a state and producing all draws. Peak resident bytes cover the entire process, including the archive and scoring.
+
+### Supplying a candidate
+
+The default `replay` varies player shares. `fixed` holds them constant. To try another model, put a Python module on `PYTHONPATH` and pass its name to `--candidate`. Its `predict(snapshot, runs, seed)` yields exactly one `game_draw.Outcome` per run, in run order. Key independent games by game ID as well as seed and run. Keep the same order across players and both teams.
+
+`game_cases.Snapshot` contains the game key, prepared per-player stat projections, positions, state, possession side, current score, and player stats already recorded. State and possession are absent at kickoff. The state margin and timeouts are relative to the offense. All pairs, including returned lines and future drive counts, are in home, away order. Return **remaining** integer stat counters by ESPN player ID, with a defense on each side. The suite checks counts, passing and receiving identities, opposing defense credits, and kicking brackets before scoring.
