@@ -32,8 +32,10 @@ X-Fantasy-Filter: {"players":{"filterStatus":{"value":["FREEAGENT","WAIVERS","ON
 The filter carries no limit, so one response holds the whole pool with every
 player's weekly projected and actual lines (`statSourceId` 1 and 0,
 `statSplitTypeId` 1). `leaguedefaults/3` is ESPN's standard PPR template, and
-its `appliedTotal` is the score both sides were compared on. A past week's
-stored projection is the pregame one (matrix §11.7).
+its `appliedTotal` is the score both sides were compared on. The stored figure is ESPN's
+last available projection. **Correction, December 23, 2026:** it can change
+after kickoff (matrix §11.7). The historical results below measure archived
+lines. Rechecking their sensitivity to the decision time is tracked in #914.
 
 **Definitions.**
 
