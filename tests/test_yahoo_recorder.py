@@ -56,8 +56,15 @@ def line(week: int, points: str = "3.14") -> list[dict[str, Any]]:
     ]
 
 
-def replies(points: str = "3.14", status: str = "Q", key: str = KEY) -> list[Mock]:
-    base = {"league_key": LEAGUE, "current_week": "16", "season": "2026"}
+def replies(
+    points: str = "3.14", status: str = "Q", key: str = KEY, *, end_week: str = "18"
+) -> list[Mock]:
+    base = {
+        "league_key": LEAGUE,
+        "current_week": "16",
+        "season": "2026",
+        "end_week": end_week,
+    }
     profile = {
         "player_key": KEY,
         "name": {"full": "A Player"},
@@ -198,6 +205,8 @@ def test_league_specific_records_do_not_include_manager_details(
         "league_key": LEAGUE,
         "current_week": "16",
         "num_teams": 1,
+        "start_week": "16",
+        "end_week": "17",
         "season": "2026",
     }
     team = {
@@ -252,7 +261,8 @@ def test_league_specific_records_do_not_include_manager_details(
         assert not recorder.poll(db, reader, LEAGUE, [16, 17])
         assert db.execute("SELECT count(*) FROM versions").fetchone() == (0,)
         return
-    assert recorder.poll(db, reader, LEAGUE, [16, 17])
+    assert recorder.poll(db, reader, LEAGUE, None)
+    assert "week=16,17;" in server.request.call_args_list[2].args[1]
     facts = {k: json.loads(v) for k, v in db.execute("SELECT kind,value FROM versions")}
     assert facts["standing"]["waiver_priority"] == 2
     assert facts["roster"][KEY]["is_editable"] == 0
@@ -293,6 +303,32 @@ def test_invalid_data_is_not_logged_or_kept(
     ]
     assert db.execute("SELECT count(*) FROM versions").fetchone() == (0,)
     assert recorder.poll(db, reader, PUBLIC, [16, 17])
+
+
+@pytest.mark.parametrize("weeks", [None, [15]])
+def test_can_recheck_final_week_after_rollover(
+    recorder: SimpleNamespace,
+    db: sqlite3.Connection,
+    server: Mock,
+    weeks: list[int] | None,
+) -> None:
+    server.getresponse.side_effect = [
+        *replies(end_week="15")[:2],
+        batch(line(15)),
+    ]
+    assert recorder.poll(db, recorder.Reader(), PUBLIC, weeks)
+    assert "week=15;" in server.request.call_args_list[2].args[1]
+
+
+def test_explicit_week_outside_league_season_stops_before_pool_read(
+    recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock
+) -> None:
+    server.getresponse.return_value = replies(end_week="17")[0]
+    assert not recorder.poll(db, recorder.Reader(), LEAGUE, [17, 18])
+    assert server.request.call_count == 1
+    assert db.execute("SELECT failure FROM polls").fetchone() == (
+        "requested week outside the fantasy season",
+    )
 
 
 def test_default_batches_keep_previous_week_for_corrections_and_stop_at_18(

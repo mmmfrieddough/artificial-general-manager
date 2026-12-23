@@ -257,9 +257,13 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
     if league.get("game_code", "nfl") != "nfl":
         raise BadRead("expected football")
     current = int(league["current_week"])
-    weeks = requested or list(range(max(1, current - 1), 19))
+    first = max(1, int(league.get("start_week", 1)))
+    last = min(18, int(league.get("end_week", 18)))
     if not 1 <= current <= 18:
         raise BadRead("outside the NFL regular season")
+    weeks = requested or list(range(max(first, current - 1), last + 1))
+    if not weeks or any(not first <= week <= last for week in weeks):
+        raise BadRead("requested week outside the fantasy season")
     facts: Facts = {
         ("rules", 0, "league"): {
             "league_key": resolved,
@@ -316,10 +320,13 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
                     raise BadRead(f"no {required} returned for week {week}")
         del players_by_key
     if specific:
+        # The roster must match the scoreboard even when the NFL week has
+        # advanced past the league's final matchup.
+        roster_week = min(last, max(first, current))
         rosters = read(
-            f"/teams/roster;week={current}/players;show_is_editable=1/stats;type=week;week={current};show_projected_stats=1;show_live_projected_points=1"
+            f"/teams/roster;week={roster_week}/players;show_is_editable=1/stats;type=week;week={roster_week};show_projected_stats=1;show_live_projected_points=1"
         )
-        facts.update(competition(league, rosters, current))
+        facts.update(competition(league, rosters, roster_week))
     return facts
 
 
@@ -437,7 +444,7 @@ def main() -> int:
         type=int,
         nargs="+",
         choices=range(1, 19),
-        help="target NFL weeks (default: previous through 18)",
+        help="target NFL weeks (default: previous through the league's final week)",
     )
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
