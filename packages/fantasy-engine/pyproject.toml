@@ -6,6 +6,11 @@ requires-python = ">=3.14"
 license = "MIT"
 dependencies = []
 
+[project.optional-dependencies]
+games = [
+    "numpy>=2.5.5",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

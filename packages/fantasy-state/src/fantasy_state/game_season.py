@@ -1,0 +1,64 @@
+"""Adapt a season read to the experimental NFL game simulation."""
+
+from dataclasses import replace
+
+from fantasy_engine.game_season import GameSeason, Week
+
+from .engine_terms import PER_GAME_YARDS, scoring
+from .season_model import (
+    Overrides,
+    SeasonReads,
+    _by_team_week,
+    _candidates,
+    _named,
+    _participation,
+    season_stages,
+)
+
+
+def game_plan(reads: SeasonReads, overrides: Overrides | None = None) -> GameSeason:
+    """Use the ordinary schedule, moves, locks, and availability. The caller
+    supplies the full NFL forecasts separately, including free agents."""
+    given = overrides or Overrides()
+    if given.projections:
+        raise ValueError("point overrides cannot specify an NFL stat projection")
+    stages = season_stages(reads, given)
+    seats = reads.league.roster.starting_slot_counts
+    held = _by_team_week(stages.players)
+    planned = {
+        (t.week, t.team_id): {p.player.player_id for p in t.starters}
+        for t in stages.lineups
+    }
+    # A fantasy drop leaves an NFL player's status unchanged.
+    pool = {p.player_id: p for p in (*reads.figures, *reads.unrostered)}
+    pool.update(
+        {e.player.player_id: e.player for r in reads.rosters for e in r.entries}
+    )
+    weeks = []
+    for period, periods in reads.schedule.scoring_periods.items():
+        if period < reads.schedule.current_matchup_period:
+            continue
+        for week in periods:
+            rosters = {}
+            sits = {}
+            for pid, member in pool.items():
+                game, reason, chance = _participation(reads, given, member, week)
+                if game is not None:
+                    sits[pid] = 1.0 if reason else chance or 0.0
+            for team in stages.season.divisions:
+                roster = held.get((team, week), [])
+                named = _named(given, team, week, roster, seats)
+                # With no uncertainty, keep the optimizer's choices, including
+                # any seat better left empty or decided on a projection tie.
+                uncertain = any(p.sit_chance for p in roster)
+                rosters[team] = [
+                    replace(c, sits=sits[c.player_id])
+                    for c in _candidates(reads, roster, named)
+                    if uncertain or c.player_id in planned[week, team]
+                ]
+            weeks.append(Week(week, period, rosters, sits))
+
+    rules = {**scoring(reads.league.scoring_rules), **given.scoring}
+    for stat in PER_GAME_YARDS:
+        rules.pop(stat, None)
+    return GameSeason(stages.season, weeks, seats, rules)

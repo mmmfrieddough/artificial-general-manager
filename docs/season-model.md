@@ -170,6 +170,8 @@ yet, so a statement here says what the model is to do, not what it does now.
 - The baseline to beat is each player drawn on his own around ESPN's
   projection, linked to the others in his game by measured correlations.
 
+The [experimental season simulation](../experiments/README.md) runs the joint game model on a supplied schedule and league, alongside the installed method. It batches player scoring and the regular season table, sharing NFL outcomes between alternatives. ADR 0159 records the boundary.
+
 ## The week and the world
 
 - A simulated week runs on a clock of events: kickoffs and the locks they set,

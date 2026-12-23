@@ -3,6 +3,7 @@
 import math
 from bisect import bisect_right
 from collections import Counter, defaultdict
+from copy import copy
 from dataclasses import dataclass
 from itertools import accumulate
 from random import Random
@@ -496,7 +497,7 @@ class Roster:
             for key, (shape, scale) in self.rates.items()
         }
 
-    def choose(self, rng, role, event, stats, factors, sub, rest):
+    def choose(self, rng, role, event, stats, factors, sub, rest, cumulative):
         players = self.roles[role]
         u = rng.random()
         missing = self.remainder[role]
@@ -517,12 +518,17 @@ class Roster:
                     kind = group(self.positions[p], self.lines[p], role)
                     weights[i] *= self.gains.ratio(role, bucket, kind)
             self.weights[key] = weights
-        values = list(
-            accumulate(
-                0 if p in rest else w * factors[role, p]
-                for p, w in zip(players, self.weights[key])
+        # One draw fixes the workload factors and has at most two sets
+        # of active players per side, before and during a blowout.
+        lookup = key, bool(rest)
+        if lookup not in cumulative:
+            cumulative[lookup] = list(
+                accumulate(
+                    0 if p in rest else w * factors[role, p]
+                    for p, w in zip(players, self.weights[key])
+                )
             )
-        )
+        values = cumulative[lookup]
         if not values[-1]:
             return 0
         index = bisect_right(
@@ -559,12 +565,14 @@ class Forecast:
         self.key = snapshot.key
         self.state = snapshot.state
         self.offense = snapshot.offense or 0
-        self.rosters = [
-            Roster(lines, snapshot.positions, recorded, inactive, model.gains, recent)
-            for lines, recorded, recent in zip(
-                snapshot.sides, snapshot.recorded, snapshot.recent_passers
-            )
-        ]
+        self.recorded = snapshot.recorded
+        self.positions = {
+            p: snapshot.positions[p] for side in snapshot.sides for p in side
+        }
+        self._snapshot = snapshot
+        self._gains = model.gains
+        self._inactive = inactive
+        self.rosters = [self._roster(i) for i in range(2)]
         self.kicks = model.kicks
         if self.state and self.state.seconds == 0:
             return
@@ -584,6 +592,26 @@ class Forecast:
             )
         self.weights = sample_weights(scores)
 
+    def _roster(self, side):
+        return Roster(
+            self._snapshot.sides[side],
+            self.positions,
+            self.recorded[side],
+            self._inactive,
+            self._gains,
+            self._snapshot.recent_passers[side],
+        )
+
+    def without(self, absent):
+        """Redistribute player credits while keeping the sampled plays fixed."""
+        other = copy(self)
+        other._inactive = self._inactive.union(absent)
+        other.rosters = [
+            other._roster(i) if absent.intersection(lines) else self.rosters[i]
+            for i, lines in enumerate(self._snapshot.sides)
+        ]
+        return other
+
     def draw(self, run, seed=0):
         if self.state and self.state.seconds == 0:
             return Outcome(tuple({r.dst: Counter()} for r in self.rosters), (0, 0))
@@ -593,6 +621,7 @@ class Forecast:
         flip = sample.first ^ self.offense
         lines = defaultdict(Counter), defaultdict(Counter)
         drives = [0, 0]
+        cumulative = {}, {}
         streams = {}
         factors = []
         rest = []
@@ -652,6 +681,7 @@ class Forecast:
                             factors[side],
                             sub,
                             rest[side] if blowout else (),
+                            cumulative[side],
                         )
                     line = lines[side][pid]
                 for k, v in stats:

@@ -783,3 +783,44 @@ def test_a_player_likely_to_sit_keeps_a_seat_nobody_else_fills() -> None:
 def started(stages: SeasonStages, week: int) -> set[int]:
     (lineup,) = (one for one in stages.lineups if (one.team_id, one.week) == (1, week))
     return {player.player.player_id for player in lineup.starters}
+
+
+def test_game_plan_reuses_locks_set_starters_byes_and_scoring() -> None:
+    from fantasy_state.game_season import game_plan
+
+    rule = Rule(2.0)
+    bench = BACKUP.player_id
+    plan = game_plan(
+        reads(),
+        Overrides(
+            lineups={(1, WEEK): None},
+            scoring={SCORED: rule},
+            plays={(STARTER.player_id, WEEK): False},
+        ),
+    )
+    assert plan.rules[SCORED] == rule
+    first = plan.weeks[0]
+    assert [p.player_id for p in first.rosters[1]] == [bench]
+    assert first.sits[STARTER.player_id] == 1
+    assert DEFENCE_ON_BYE.player_id not in first.sits
+    live = game_plan(
+        reads(now=KICKOFF + timedelta(seconds=1)),
+        Overrides(plays={(bench, WEEK): False}),
+    )
+    (locked,) = live.weeks[0].rosters[1]
+    assert locked.player_id == bench and locked.locked and locked.sits == 1
+    with pytest.raises(ValueError, match="point overrides"):
+        game_plan(reads(), Overrides(projections={(bench, WEEK): 13}))
+
+
+def test_a_drop_cannot_clear_an_nfl_absence_and_a_negative_seat_stays_empty() -> None:
+    from fantasy_state.game_season import game_plan
+
+    key = (STARTER.player_id, WEEK)
+    out = Overrides(plays={key: False})
+    kept = game_plan(reads(), out)
+    dropped = game_plan(reads(), replace(out, rosters={key: None}))
+    assert kept.weeks[0].sits == dropped.weeks[0].sits
+    assert dropped.weeks[0].sits[STARTER.player_id] == 1
+    negative = game_plan(reads(), Overrides(scoring={SCORED: Rule(-1)}))
+    assert not negative.weeks[0].rosters[1]

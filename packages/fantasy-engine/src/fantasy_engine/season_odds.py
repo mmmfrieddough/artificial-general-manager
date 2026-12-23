@@ -649,7 +649,10 @@ class _Simulation:
         return _Run(list(seeds), table.wins, table.points_for, rounds, champion)
 
     def _playoffs(
-        self, seeds: Sequence[int], luck: Sequence[float]
+        self,
+        seeds: Sequence[int],
+        luck: Sequence[float],
+        points: Mapping[tuple[int, int], float] | None = None,
     ) -> tuple[int, list[list[tuple[int | None, int | None, int | None]]]]:
         """The champion, and each round's pairings with who came through each."""
         field = self._season.playoff_teams
@@ -670,7 +673,7 @@ class _Simulation:
             else:
                 pairs = list(zip(alive[::2], alive[1::2], strict=True))
             played = [
-                (one, other, self._advance(period, one, other, rank, luck))
+                (one, other, self._advance(period, one, other, rank, luck, points))
                 for one, other in pairs
             ]
             rounds.append(played)
@@ -688,6 +691,7 @@ class _Simulation:
         other: int | None,
         rank: Mapping[int, int],
         luck: Sequence[float],
+        points: Mapping[tuple[int, int], float] | None,
     ) -> int | None:
         if one is None or other is None:
             return other if one is None else one
@@ -710,8 +714,12 @@ class _Simulation:
                 luck[self._draw(period, other)],
             )
             return one if _wins(chance, margin_luck) else other
-        one_points = self._score(luck, period, one)
-        other_points = self._score(luck, period, other)
+        if points is None:
+            one_points = self._score(luck, period, one)
+            other_points = self._score(luck, period, other)
+        else:
+            one_points = points[period, one]
+            other_points = points[period, other]
         if one_points == other_points:
             return higher
         return one if one_points > other_points else other
