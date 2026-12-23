@@ -15,7 +15,15 @@ import league_fixture
 import pytest
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from fantasy_engine import SeasonOdds, TeamOdds
-from fantasy_state import model_version, open_model_runs, read_credentials
+from fantasy_state import (
+    TEMPLATE,
+    Fact,
+    Installation,
+    model_version,
+    open_history,
+    open_model_runs,
+    read_credentials,
+)
 from fantasy_tools_mcp import build_server
 from league_fixture import (
     LEAGUE_ID,
@@ -709,3 +717,118 @@ def test_what_was_kept_answers_while_espn_does_not(
         (TEAM_ID, f"team {TEAM_ID}"),
         (OTHER_TEAM_ID, f"team {OTHER_TEAM_ID}"),
     ]
+
+
+NOW = datetime.now(UTC)
+EARLIER = NOW - timedelta(minutes=20)
+STAGES = ["players", "lineups", "games", "season", "paths"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_league_as_recorded_plays_out_as_the_same_league_read_live() -> None:
+    league_fixture.record(EARLIER)
+    both = [TEAM_ID, OTHER_TEAM_ID]
+
+    # One of them brings in a player on no roster, for a later week too.
+    for asked in ({}, {"rosters": [{"player_id": 302, "team_id": TEAM_ID}]}):
+        live = call(detail=STAGES, team_ids=both, **asked)
+        recorded = call(
+            detail=STAGES, team_ids=both, league_as_of=NOW.isoformat(), **asked
+        )
+
+        read_at = recorded.pop("league_as_of")
+        assert datetime.fromisoformat(read_at) == EARLIER
+        assert live.pop("league_as_of") is None
+        for report in (live, recorded):
+            report["players"].sort(key=lambda row: (row["week"], row["player_id"]))
+        assert recorded == live
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_past_run_knows_nothing_recorded_after_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    league_fixture.record(EARLIER)
+    without_back = {
+        **league_fixture.ROSTERS,
+        TEAM_ID: [
+            one for one in league_fixture.ROSTERS[TEAM_ID] if one[1]["id"] != 102
+        ],
+    }
+    monkeypatch.setattr(league_fixture, "ROSTERS", without_back)
+    league_fixture.record(EARLIER + timedelta(minutes=10))
+
+    def starters(**asked: Any) -> set[int]:
+        (row,) = call(detail=["lineups"], **asked)["lineups"]
+        return set(row["starters"])
+
+    before = (EARLIER + timedelta(minutes=5)).isoformat()
+    assert 102 in starters(league_as_of=before)
+    assert 102 not in starters(league_as_of=NOW.isoformat())
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_run_now_is_compared_with_the_league_as_it_stood() -> None:
+    league_fixture.record(EARLIER)
+
+    report = call(
+        projections=[{"player_id": 102, "points": 40.0}],
+        against={"league_as_of": NOW.isoformat()},
+    )
+
+    assert report["league_as_of"] is None
+    assert datetime.fromisoformat(report["against"]["league_as_of"]) == EARLIER
+    mine = next(row for row in report["teams"] if row["team_id"] == TEAM_ID)
+    assert mine["title"]["change"] > 0
+
+
+@pytest.mark.usefixtures("configured")
+def test_rosters_from_before_locks_were_recorded_still_play_out() -> None:
+    league_fixture.record(EARLIER, locks=False)
+
+    assert call(league_as_of=NOW.isoformat())["teams"] == call()["teams"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_time_before_something_needed_was_recorded_is_refused_with_its_start() -> (
+    None
+):
+    league_fixture.record(EARLIER, nfl=False)
+    league_fixture.record(EARLIER + timedelta(minutes=10))
+    starts = f"{EARLIER + timedelta(minutes=10):%Y-%m-%dT%H:%M:%SZ}"
+
+    refused = refusal(league_as_of=(EARLIER + timedelta(minutes=5)).isoformat())
+    assert "had not kept the NFL's games" in refused and starts in refused
+    assert "had not kept the league's settings" in refusal(
+        league_as_of=(EARLIER - timedelta(days=1)).isoformat()
+    )
+    assert "is yet to come" in refusal(
+        league_as_of=(NOW + timedelta(days=1)).isoformat()
+    )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_finished_game_counts_as_played_before_results_were_recorded() -> None:
+    """Read as missed, it would keep a player in doubt out for longer."""
+    league_fixture.record(EARLIER)
+    with closing(open_history()) as history:
+        history.record_attempt(
+            source=TEMPLATE,
+            started_at=NOW.timestamp(),
+            finished_at=NOW.timestamp(),
+            outcome="read",
+            season=SEASON,
+            scope={"scoring_period": PERIOD},
+            facts=[Fact("results", (SEASON, 102, PERIOD - 1), ('{"24": 9.0}',))],
+        )
+        standing = fantasy_tools_mcp._recorded_standing(
+            history, Installation(SEASON, LEAGUE_ID, TEAM_ID), EARLIER
+        )
+
+    (player,) = (
+        entry.player
+        for roster in standing.rosters
+        for entry in roster.entries
+        if entry.player.player_id == 102
+    )
+    assert player.weekly_result(season=SEASON, scoring_period=PERIOD - 1) is not None

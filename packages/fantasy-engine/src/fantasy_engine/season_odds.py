@@ -7,7 +7,7 @@ for.
 
 import random
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from itertools import groupby
@@ -477,8 +477,16 @@ class _Run:
     champion: int
 
 
+def _periods(season: Season) -> set[int]:
+    return {fixture.period for fixture in season.to_play} | set(season.playoff_periods)
+
+
 class _Simulation:
-    def __init__(self, season: Season, *, seed: int) -> None:
+    def __init__(
+        self, season: Season, *, seed: int, periods: Collection[int] | None = None
+    ) -> None:
+        """`periods` are the matchup periods a run draws luck for, the ones this
+        season still plays where none are given."""
         self._season = season
         self._seed = seed
         self.teams = sorted(season.divisions)
@@ -501,19 +509,16 @@ class _Simulation:
                 " periods"
             )
         self._order = _bracket_order(size)
-        periods = sorted(
-            {fixture.period for fixture in season.to_play} | set(season.playoff_periods)
-        )
-        self._period_index = {period: index for index, period in enumerate(periods)}
-        self._draw_count = len(periods) * team_count
+        drawn = sorted(_periods(season) if periods is None else periods)
+        self._period_index = {period: index for index, period in enumerate(drawn)}
+        self._draw_count = len(drawn) * team_count
         self.layout = (
             tuple(self.teams),
-            tuple(periods),
             season.playoff_teams,
             tuple(season.playoff_periods),
         )
-        """What a run's draws and places are laid out by. Two seasons that share
-        it can be played on the same draws."""
+        """What a run's places are laid out by, which one league's seasons
+        share."""
         if season.seeds is not None and sorted(season.seeds) != self.teams:
             raise ValueError("the seeds name a different set of teams")
         self._divisions = [season.divisions[team] for team in self.teams]
@@ -988,11 +993,15 @@ def compare_seasons(
 ) -> SeasonComparison:
     """Play two versions of one league's season out on the same runs, as
     `season_odds` plays one, so the change between them is mostly the change
-    itself rather than luck, and give each change's error. Seasons that are
-    not the same league's are refused."""
+    itself rather than luck, and give each change's error. One can stand at an
+    earlier point than the other: a period only one still plays draws luck the
+    other leaves unused. Seasons that are not the same league's are refused."""
     if runs < 1:
         raise ValueError("at least one run")
-    simulations = (_Simulation(first, seed=seed), _Simulation(second, seed=seed))
+    periods = _periods(first) | _periods(second)
+    simulations = tuple(
+        _Simulation(season, seed=seed, periods=periods) for season in (first, second)
+    )
     if simulations[0].layout != simulations[1].layout:
         raise ValueError("the two seasons are not the same league's")
     tallies = tuple(_Tally(simulation, detail=detail) for simulation in simulations)

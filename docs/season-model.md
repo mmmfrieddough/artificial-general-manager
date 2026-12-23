@@ -252,8 +252,8 @@ matchup late in the week (`docs/research/espn-projection-accuracy.md`).
 ## History
 
 - Inputs are recorded when they change, stamped with the time, and the model can
-  run as of any past time. A question about the past is an as-of time plus
-  overrides.
+  run as of any past time every input it needs was recorded by. A question about
+  the past is an as-of time plus overrides.
 - The odds computed for the league as it stands store their headline outputs
   with the as-of time and the model version, kept only where they differ from
   the run before, and never replaced. Recomputing answers what today's model says about

@@ -310,10 +310,11 @@ def test_reads_the_weeks_filed_for_and_each_filing_as_it_stood(
     }
     filed(4.0, "DAL", {"name": [*row[:4], "Questionable"]})
     # A heading with no table is not a filing.
-    assert log.filing_times(season=2026, week=15) == {
+    assert log.filing_times(season=2026, week=15, at=99) == {
         "DAL": (2.0, 4.0),
         "KC": (3.0, 3.0),
     }
+    assert log.filing_times(season=2026, week=15, at=2) == {"DAL": (2.0, 2.0)}
 
 
 def test_reads_a_player_s_injury_listing_as_it_stood(tmp_path: Path) -> None:
@@ -416,6 +417,9 @@ def test_reads_a_source_s_attempts_and_the_one_standing_at_any(
     league(log, 3.0, "settings", {0: {}})
 
     assert log.latest_attempt() == Attempt(3, 3.0, "read", None, {"league_id": 7})
+    by_then = log.latest_attempt(by=2.5)
+    assert by_then is not None and by_then.attempt_id == 2
+    assert log.latest_attempt(by=0.5) is None
     assert log.attempt(1) == Attempt(1, 1.0, "failed", "refused", None)
     assert log.attempt(4) is None
     assert log.last_attempt(source=LEAGUE, at=2) == Attempt(

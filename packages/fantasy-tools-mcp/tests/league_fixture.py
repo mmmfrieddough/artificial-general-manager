@@ -7,19 +7,30 @@ deployed adapter makes rather than an instant a caller supplied.
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+from espn_fantasy.league_state import parse_matchup_scores, parse_roster_entries
+from espn_fantasy.nfl_games import parse_nfl_schedule_records
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
     HISTORY_PATH_VARIABLE,
+    LEAGUE,
+    MATCHUPS,
     MODEL_RUNS_PATH_VARIABLE,
+    NFL_CLUB,
+    NFL_GAME,
     PROFILE_PATH_VARIABLE,
+    TEMPLATE,
+    WEEK,
+    Fact,
+    open_history,
     read_credentials,
 )
 
@@ -715,3 +726,90 @@ def install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(credentials))
     monkeypatch.setenv(HISTORY_PATH_VARIABLE, str(tmp_path / "history.sqlite3"))
     monkeypatch.setenv(MODEL_RUNS_PATH_VARIABLE, str(tmp_path / "model-runs.sqlite3"))
+
+
+def record(at: datetime, *, nfl: bool = True, locks: bool = True) -> None:
+    """The league and its players as these bodies give them, kept in the history
+    as the recorder's reads at `at` keep them, without the NFL's games or
+    ESPN's locks where the recorder did not keep those yet."""
+    schedule = schedule_body()
+    settings = league_body()["settings"]
+    settings["scheduleSettings"] |= schedule["settings"]["scheduleSettings"]
+    rosters = parse_roster_entries(roster_body())
+    scores = parse_matchup_scores(schedule)
+    games = parse_nfl_schedule_records(nfl_body())
+
+    def league(kind: str, records: Mapping[Any, Any]) -> list[Fact]:
+        return [
+            Fact("league_state", (SEASON, LEAGUE_ID, kind, key), (json.dumps(one),))
+            for key, one in records.items()
+        ]
+
+    players = [entry["player"] for entry in EVERY_ENTRY]
+    reads: dict[str, tuple[dict[str, Any], list[Fact]]] = {
+        TEMPLATE: (
+            {"scoring_period": PERIOD},
+            [
+                *(
+                    Fact(
+                        "players",
+                        (SEASON, one["id"]),
+                        (
+                            one["fullName"],
+                            one["proTeamId"],
+                            one["defaultPositionId"],
+                            json.dumps(one["eligibleSlots"]),
+                            one["injuryStatus"],
+                            None,
+                        ),
+                    )
+                    for one in players
+                ),
+                *(
+                    Fact(
+                        "projections",
+                        (SEASON, one["id"], WEEK, week),
+                        (json.dumps(line["stats"]),),
+                    )
+                    for one in players
+                    for line in one["stats"]
+                    if line["statSplitTypeId"] == 1
+                    for week in range(PERIOD, 19)
+                ),
+                *(
+                    Fact("nfl_schedule", (SEASON, kind, key), (json.dumps(one),))
+                    for kind, records in (
+                        (NFL_CLUB, games.teams),
+                        (NFL_GAME, games.games),
+                    )
+                    for key, one in records.items()
+                    if nfl
+                ),
+            ],
+        ),
+        LEAGUE: (
+            {"league_id": LEAGUE_ID, "scoring_period": PERIOD},
+            [
+                *league("settings", {0: settings}),
+                *league("status", {0: league_body()["status"]}),
+                *league("team", {one["id"]: one for one in teams_body()["teams"]}),
+                *league("roster", rosters.entries),
+                *(league("locks", rosters.locks) if locks else ()),
+            ],
+        ),
+        MATCHUPS: (
+            {"league_id": LEAGUE_ID, "matchup_period": scores.matchup_period},
+            league("matchup", scores.matchups),
+        ),
+    }
+    with closing(open_history()) as history:
+        for source, (scope, facts) in reads.items():
+            history.record_attempt(
+                source=source,
+                started_at=at.timestamp(),
+                finished_at=at.timestamp(),
+                outcome="read",
+                season=SEASON,
+                scope=scope,
+                facts=facts,
+            )
