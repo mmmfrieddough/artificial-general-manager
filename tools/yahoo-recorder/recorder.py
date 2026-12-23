@@ -64,6 +64,10 @@ class BadRead(ValueError):
     """A reason safe to log without reproducing any part of a response body."""
 
 
+class RetryableRead(BadRead):
+    """Yahoo sometimes returns HTTP 400 for a request that succeeds unchanged."""
+
+
 def encoded(value: Any) -> str:
     # SQLite compares version values as text, so key order must be stable.
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
@@ -89,7 +93,15 @@ class Reader:
         self.next_settings = 0.0
 
     def read(self, path: str) -> dict:
-        raw = self.download(HOST, "/fantasy/v2/" + path + "?format=json_f")
+        resource = "/fantasy/v2/" + path + "?format=json_f"
+        try:
+            raw = self.download(HOST, resource)
+        except RetryableRead:
+            # Keep the extra traffic and the time skew within a poll bounded.
+            if sum(r.get("status") == 400 for r in self.reads) > 1:
+                raise
+            time.sleep(10)
+            raw = self.download(HOST, resource)
         league = json.loads(raw)["fantasy_content"]["league"]
         if league.get("exceptions"):
             raise BadRead("incomplete league response")
@@ -133,6 +145,8 @@ class Reader:
                 else:
                     self.cache.pop(path, None)
             else:
+                if response.status == 400 and response.getheader("Retry-After") is None:
+                    raise RetryableRead("HTTP 400")
                 if response.status in (401, 403, 429, 999):
                     self.delay = 3600
                 self.delay = max(

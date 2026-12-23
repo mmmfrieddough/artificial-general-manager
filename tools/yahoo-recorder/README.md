@@ -17,7 +17,7 @@ Use `--league-only` with a numeric league for additional formats. It keeps the w
 
 Every five minutes the recorder reads the scoring settings, the pool, then the weekly lines in groups of up to three target weeks. By default it follows the previous week for corrections, the current week, and upcoming weeks through the league's final week, up to Week 18. Use `--weeks 16 17` to keep checking the same weeks across a rollover. After the final week, the default keeps following that last week while the NFL regular season continues. Explicit weeks must fall within the league's season. The optional roster follows the current week within the league's season and the nearest league week outside it, regardless of that selection.
 
-Run one process per database. A restart respects the last poll's due time. A single poll exits unsuccessfully on a failure or if it is too early. Normal polling stops the current attempt on the first failure, waits at least an hour on HTTP 401, 403, 429, or 999, and honors a longer Retry-After. Only successful polls ping the optional `PING_URL` health check.
+Run one process per database. A restart respects the last poll's due time. A single poll exits unsuccessfully on a failure or if it is too early. Yahoo sometimes responds with HTTP 400 to a valid JSON request. Once per poll, the recorder waits ten seconds and repeats that read if the response has no Retry-After header. Other failures stop the poll. The recorder waits at least an hour on HTTP 401, 403, 429, or 999 and honors a longer Retry-After. Only successful polls ping the optional `PING_URL` health check.
 
 ## Read the history
 

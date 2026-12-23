@@ -230,7 +230,32 @@ def test_failure_cannot_publish_a_partial_snapshot(
     assert db.execute("SELECT DISTINCT poll FROM versions").fetchall() == [(1,)]
 
 
-@pytest.mark.parametrize("code", [401, 403, 429, 999])
+def test_retries_only_the_failed_read_once_per_poll(
+    recorder: SimpleNamespace,
+    db: sqlite3.Connection,
+    server: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleep = Mock()
+    monkeypatch.setattr("time.sleep", sleep)
+    first, *rest = replies()
+    error = response({}, 400)
+    server.getresponse.side_effect = [first, error, *rest, error, first, error]
+    reader = recorder.Reader()
+    assert recorder.poll(db, reader, PUBLIC, [16, 17])
+    sleep.assert_called_once_with(10)
+    assert server.request.call_args_list[1] == server.request.call_args_list[2]
+    assert [r["status"] for r in reader.reads] == [200, 400, 200, 200, 200]
+    assert not recorder.poll(db, reader, PUBLIC, [16, 17])
+    assert sleep.call_count == 2
+    assert db.execute("SELECT failure FROM polls ORDER BY id").fetchall() == [
+        (None,),
+        ("HTTP 400",),
+    ]
+    assert db.execute("SELECT DISTINCT poll FROM versions").fetchall() == [(1,)]
+
+
+@pytest.mark.parametrize("code", [400, 401, 403, 429, 999])
 def test_stops_on_throttle_and_keeps_the_cooldown(
     recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock, code: int
 ) -> None:
