@@ -260,4 +260,7 @@ class Forecast:
 def draw_batch(requests, seed=0, *, concentration=None):
     """One remaining box score per (run id, prepared forecast)."""
     for run, forecast in requests:
-        yield forecast.draw(run, seed, concentration=concentration)
+        if concentration is None:
+            yield forecast.draw(run, seed)
+        else:
+            yield forecast.draw(run, seed, concentration=concentration)

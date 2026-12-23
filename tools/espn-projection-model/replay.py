@@ -72,6 +72,23 @@ FIELDS = [
 ]
 
 
+def field_goal(distance, made):
+    # Each ESPN distance bracket has consecutive make, attempt, and miss IDs.
+    stat = 74 if distance >= 50 else 77 if distance >= 40 else 80
+    return (
+        KICKER,
+        84,
+        (
+            (84, 1),
+            (83, made),
+            (85, 1 - made),
+            (stat + 1, 1),
+            (stat, made),
+            (stat + 2, 1 - made),
+        ),
+    )
+
+
 def credits(row):
     if row["two_point_attempt"] == "1":
         return
@@ -107,21 +124,7 @@ def credits(row):
         )
     elif row["field_goal_result"]:
         distance = int(row["kick_distance"])
-        # Each ESPN distance bracket has consecutive make, attempt, and miss IDs.
-        stat = 74 if distance >= 50 else 77 if distance >= 40 else 80
-        made = int(row["field_goal_result"] == "made")
-        yield (
-            KICKER,
-            84,
-            (
-                (84, 1),
-                (83, made),
-                (85, 1 - made),
-                (stat + 1, 1),
-                (stat, made),
-                (stat + 2, 1 - made),
-            ),
-        )
+        yield field_goal(distance, int(row["field_goal_result"] == "made"))
         return
     elif row["extra_point_result"]:
         made = int(row["extra_point_result"] == "good")

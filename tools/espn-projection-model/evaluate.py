@@ -10,6 +10,7 @@ import resource
 import sys
 from collections import Counter, defaultdict
 from copy import deepcopy
+from itertools import islice
 from pathlib import Path
 from statistics import fmean
 from time import perf_counter
@@ -217,14 +218,16 @@ def main():
     parser.add_argument("--seed", type=int, default=3242)
     parser.add_argument("--year", type=int, action="append", choices=TEST)
     parser.add_argument("--game", help="one evaluation game ID")
-    parser.add_argument("--every-play", action="store_true")
+    sampling = parser.add_mutually_exclusive_group()
+    sampling.add_argument("--every-play", action="store_true")
+    sampling.add_argument("--kickoff-only", action="store_true")
     parser.add_argument(
         "--trace", type=Path, help="write per-state mean forecasts to a new CSV"
     )
     parser.add_argument(
         "--candidate",
         default="replay",
-        help="replay, fixed, or an importable predictor module",
+        help="joint, replay, fixed, or an importable predictor module",
     )
     args = parser.parse_args()
     if args.runs < 2:
@@ -250,6 +253,10 @@ def main():
         predict = replay_model(
             library, strength if args.candidate == "replay" else None
         )
+    elif args.candidate == "joint":
+        from joint import Model
+
+        predict = Model(directory, ids).predict
     else:
         predict = importlib.import_module(args.candidate).predict
     setup = perf_counter() - start
@@ -274,7 +281,8 @@ def main():
             )
         card = Scorecard(reference, args.runs, args.seed, trace)
         for game in archive(directory, years, ids, test, args.game):
-            card.game(predict, cases(*game, every=args.every_play))
+            fixtures = cases(*game, every=args.every_play)
+            card.game(predict, islice(fixtures, 1) if args.kickoff_only else fixtures)
         if not card.counts:
             parser.error("no eligible evaluation games")
         report = card.report()
@@ -293,6 +301,8 @@ def main():
         "candidate": args.candidate,
         "inputs_sha256": digest.hexdigest(),
     }
+    if args.kickoff_only:
+        report["panel"]["kickoff_only"] = True
     report["setup_seconds"] = setup
     report["evaluation_seconds"] = perf_counter() - start - setup
     report["peak_rss_bytes"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (
