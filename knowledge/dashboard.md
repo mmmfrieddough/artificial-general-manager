@@ -1,0 +1,1 @@
+When a dashboard page would help the owner inspect your answer, add one of these tags alone on the last line of your final reply. It becomes a read-only button. Give the full answer in the chat. Only promise what the page shows. Opening it grants no approval.

@@ -269,3 +269,63 @@ python3 same_game.py "$data/2026.json.gz"
 ```
 
 Each invocation pools its input seasons. The first block counts offenses and absolute discrepancies, including a sensitivity check restricted to weeks with every projection placed. Each following row gives the side and position pair, number of observations, correlation, standard error from dropping a week at a time, and contributions of magnitude at least 0.015. The two names separated by a slash are the scoring components of the two players in order. The share rows use opportunity counts. The 2026 window ends at week 14 to match the observation. Later ESPN reads can revise past weeks.
+
+## games.py
+
+Reproduce [the within-game error study](../../docs/research/nfl-game-errors.md)
+from this directory with Python 3.12 or later and curl. Keep the season files
+outside the checkout. The two inputs per year are the season file above and
+the regular-season rows of nflverse's compressed play by play.
+
+```bash
+data=$(mktemp -d)
+for year in {2018..2025}; do
+    python3 fetch.py "$year" "$data/$year.json.gz"
+    curl -fLsS "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_$year.csv.gz" -o "$data/pbp-$year.csv.gz"
+done
+python3 games.py "$data"
+```
+
+Each four-season block lists the player sample, the games dropped from club
+totals, and the correlations for pairs with at least 200 observations. The
+range drops whole weeks to estimate sampling error. The indented rows split
+a correlation by scoring term and give the spread of the two point errors
+added or subtracted, alongside their spread under independence. Club rows give
+the mean, standard deviation, 10th, 50th, and 90th percentiles, and correlation
+across the game. The final rows compare projected totals, the allocation of
+targets (58) and carries (23), and negative receiving touchdowns.
+
+## replay.py
+
+Use the ESPN and nflverse files downloaded above to reproduce [the joint draw experiment](../../docs/research/nfl-game-draw.md). The first command evaluates 2022 through 2025. The next two sample the same game from kickoff and from a fourth down with 17 seconds left. The last times repeated draws after loading the library.
+
+```bash
+python3 replay.py "$data"
+python3 replay.py "$data" --game 2024_15_WAS_NO --runs 2
+python3 replay.py "$data" --game 2024_15_WAS_NO --seconds 17 --runs 2
+python3 replay.py "$data" --game 2024_15_WAS_NO --runs 10000 --benchmark
+```
+
+The game command prints one JSON object per run with both teams' remaining lines keyed by ESPN player and stat ids, plus counts of drives still to start. Home comes first at kickoff. With `--seconds`, take the first recorded down at or below that clock with the required fields, possession first. Only regulation and the stats listed in the study are covered. The command uses varying player shares.
+
+For a batch of different inputs, prepare a `Forecast` for each distinct state. From this directory with the same data path, for example, the first two runs start at kickoff and the third starts on the last possession sampled here.
+
+```bash
+python3 - "$data" <<'PY'
+import sys
+from pathlib import Path
+from replay import Forecast, Season, draw_batch, games, prepared, situations, train
+
+data = Path(sys.argv[1])
+library, strength = train(data)
+season = Season(data / "2024.json.gz")
+game = next(g for g in games(data, season, prepared(season)) if g[0] == "2024_15_WAS_NO")
+states = situations(*game)
+start = Forecast(library, next(states)[0])
+live = Forecast(library, next(g for g, _ in states if g.state.seconds <= 17))
+for result in draw_batch([(0, start), (1, start), (2, live)], seed=7, concentration=strength):
+    print(result.drives, result.lines)
+PY
+```
+
+To supply projections directly, use `game_draw.Game(key, sides, state)` with two maps from player id to a Counter of projected stats. Use reconciled rosters with the same coverage as `replay.usable`. A single `forecast.draw(run, seed)` and its entry in a batch use the same random streams. Omitting `concentration` fixes the role weights across draws.
