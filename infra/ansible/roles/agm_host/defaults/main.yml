@@ -68,3 +68,5 @@ agm_journal_max_use: 2G
 # drift apart.
 agm_node_major: >-
   {{ lookup('file', playbook_dir + '/../../.nvmrc') | trim }}
+
+agm_dashboard_ipv4: "{{ inventory_hostname }}"

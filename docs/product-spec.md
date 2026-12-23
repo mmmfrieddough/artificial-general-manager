@@ -429,9 +429,10 @@ Applicable only where the configured review mode is a league vote.
   Short turns are what make single-lane session operation acceptable, since an
   owner message waits for a running injected turn to end. No facility may park a turn
   awaiting human input, and workflows must be bounded with this in mind.
-- The Telegram transport must use outbound long polling. No
-  webhook, inbound port, TLS certificate, or public DNS name is required or
-  configured.
+- Telegram messages must use outbound long polling without a webhook.
+  On a dedicated host, only the dashboard needs public web access. Deployment
+  must serve it over HTTPS on the host's IPv4 address, obtain and renew its
+  certificate automatically, and limit plain HTTP to certificate validation.
 - The deployed bot must carry a deliberate identity: display
   name, avatar, and the descriptions shown before a conversation starts. A
   fresh unconfigured deployment must present a usable first-contact message
@@ -728,7 +729,7 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   weeks still to come, the whole season before it starts, and in season it is
   read week by week against the league's starter line rather than as that
   total (ADR 0099). In season each week counts for the chance he plays it, this
-  system's own figure (ADR 0153). Before the season it allows nothing for
+  system's own figure (ADR 0154). Before the season it allows nothing for
   injuries yet to happen, and under ADR 0033 it must be converted to expected points
   using a flat positional games-missed factor before informing any multi-game
   decision. Under ADR 0035 the factor must be source-published or measured over

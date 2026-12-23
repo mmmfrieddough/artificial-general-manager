@@ -1,8 +1,12 @@
 import json
+import subprocess
+import sys
+import time
 from base64 import urlsafe_b64encode
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import urlencode
 
 import httpx
@@ -61,8 +65,30 @@ async def client() -> AsyncIterator[httpx.AsyncClient]:
         yield connection
 
 
+@pytest.fixture
+def reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    # Unix socket names have a short limit, which a full pytest path can exceed.
+    with TemporaryDirectory(dir="/tmp") as runtime:
+        path = Path(runtime) / "data.sock"
+        monkeypatch.setattr(server, "_SOCKET", str(path))
+        command = Path(sys.executable).with_name("fantasy-dashboard-reader")
+        env = {STATE_DIR_VARIABLE: str(tmp_path), "RUNTIME_DIRECTORY": runtime}
+        with subprocess.Popen([command], env=env) as process:
+            try:
+                for _ in range(100):
+                    if path.exists() or process.poll() is not None:
+                        break
+                    time.sleep(0.05)
+                assert path.exists()
+                yield
+            finally:
+                process.terminate()
+                process.wait(timeout=5)
+
+
 @pytest.mark.anyio
 async def test_launch_and_expiry(
+    reader: None,
     signer: Ed25519PrivateKey,
     client: httpx.AsyncClient,
     tmp_path: Path,
@@ -105,11 +131,10 @@ async def test_rejected_before_reading_data(
     client: httpx.AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def unexpected_read() -> None:
+    def unexpected_read(path: str) -> None:
         pytest.fail("An unauthorized request reached a data reader")
 
-    monkeypatch.setattr(server, "snapshot", unexpected_read)
-    monkeypatch.setattr(server, "sources", unexpected_read)
+    monkeypatch.setattr(server, "_recorded", unexpected_read)
     valid = launch(signer)
     for path in ("/api/snapshot", "/api/sources"):
         assert (await client.get(path)).status_code == 401
@@ -135,3 +160,16 @@ def test_no_deployed_fallback_to_preview(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("AGM_OWNER_TELEGRAM_ID", "456")
     with pytest.raises(SystemExit):
         server.main()
+
+
+@pytest.mark.anyio
+async def test_no_fallback_when_reader_is_down(
+    signer: Ed25519PrivateKey,
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with TemporaryDirectory(dir="/tmp") as runtime:
+        monkeypatch.setattr(server, "_SOCKET", runtime + "/missing")
+        headers = {"Authorization": launch(signer)}
+        for path in ("/api/snapshot", "/api/sources"):
+            assert (await client.get(path, headers=headers)).status_code == 503

@@ -1,6 +1,6 @@
 # ADR 0113: A projection ESPN does not publish is zero
 
-**Status:** Accepted; amends ADR 0011; amended by ADR 0122 and ADR 0153
+**Status:** Accepted; amends ADR 0011; amended by ADR 0122 and ADR 0154
 **Date:** December 4, 2026
 
 ## Context

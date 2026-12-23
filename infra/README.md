@@ -85,6 +85,13 @@ image it was created from, so a first run and a converge are the same playbook
 against a host that either already has what it asks for or does not. Converging
 an existing host replaces no data.
 
+The dashboard uses HTTPS at the server's public IPv4 address. Deployment
+opens TCP 443 for the dashboard and TCP 80 for certificate validation, and
+renews the certificate automatically. No DNS name or extra secret is needed.
+A direct browser visit can load the page shell. Reading the league requires
+a launch from the owner's Telegram account. Teardown removes the listener,
+certificate files, and renewal timer with the host and deletes the firewall.
+
 Configuring starts by registering the external liveness check the host will
 ping, by the server's name and before anything on the host changes. Every
 integration the Healthchecks.io project holds is attached, so the alert

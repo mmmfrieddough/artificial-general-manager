@@ -1,6 +1,6 @@
 # ADR 0035: Derive the availability factor by measurement over public game logs
 
-**Status:** Accepted; capability gating unchanged (`OQ-ESPN-03`); limited to the preseason conversion by ADR 0153
+**Status:** Accepted; capability gating unchanged (`OQ-ESPN-03`); limited to the preseason conversion by ADR 0154
 **Date:** August 2, 2026
 **Amends:** ADR 0033 — replaces boundary condition 1 and the factor values
 **Evidence:** `tools/nfl-availability/` (reproducible), `docs/research/espn-draft-api.md` §8.1

@@ -1486,16 +1486,16 @@ step `openclaw/config/README.md` carries. Exact pinned
 authorization, private-chat, forwarded-message, and deletion fields must be
 verified against a live bot.
 
-Transport is outbound long polling, which is the platform default. No webhook
-URL is configured, so the deployment needs no inbound port, TLS certificate, or
-public DNS name. This is consistent with the loopback-bound Gateway and the
-key-only administrative access described in §9.
+Telegram messages use outbound long polling. The Gateway stays on loopback
+and Telegram delivers no messages over a webhook.
 
 The read-only dashboard has a separate loopback backend for Telegram Mini
 Apps. Both the chat menu and a page button open the same application. Each
 data request must carry a Telegram signature for the configured bot and
 owner less than an hour old. The backend needs the bot and owner ids, and
-never receives the bot token (ADR 0152). Host deployment is still to come.
+never receives the bot token (ADR 0152). On a dedicated host, nginx terminates
+HTTPS at the public IPv4 address. The backend runs as a separate user and
+requests just the recorded views over a private Unix socket (ADR 0153).
 
 #### Delivery and silence
 
@@ -1738,7 +1738,9 @@ in `APPROVALS.md`, adds authority.
   dedicated deploy keypair for automated access and the owner's key for
   break-glass. No overlay network and no source-IP restriction; restricting to
   a CI provider's published runner ranges would be close to no restriction.
-- Network and firewall rules are declarative through Ansible.
+- Ansible opens IPv4 TCP 443 for the dashboard and TCP 80 for certificate
+  validation alone. The backend listens only on loopback. Certificate
+  renewal, like issuance, needs no domain or operator action.
 - Service egress should be limited where practical. Fantasy Tools has no
   network access; Fantasy Data receives only the approved provider egress
   needed by released sources.
@@ -2045,8 +2047,8 @@ The checkout also runs a read-only dashboard preview on loopback. It can run
 alone against the same recorded history and saved season model runs. Neither
 installed launcher nor dedicated host starts the preview.
 
-Nothing in the runtime requires a host. Telegram transport is outbound long
-polling, so no inbound port, certificate, or public name is involved (§7.2);
+The agent runs locally without the public dashboard. Telegram messages use
+outbound long polling (§7.2);
 the released MCP adapters are stdio children with no listening sockets and the
 Gateway binds loopback (§8.2); state is SQLite; and no GPU or local inference
 is required (§9.1). Each installation supplies its own Telegram bot, since one

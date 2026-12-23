@@ -1,7 +1,7 @@
 # ADR 0033: Convert ESPN multi-game projections to expected points with a published flat availability factor
 
 **Status:** Accepted; capability gated on `OQ-ESPN-03`; factor source and values
-amended by ADR 0035; the surface converted amended by ADR 0099; in season replaced by ADR 0153, whose
+amended by ADR 0035; the surface converted amended by ADR 0099; in season replaced by ADR 0154, whose
 chance for each week varies by status and games missed
 **Date:** August 1, 2026
 **Amends:** ADR 0011
