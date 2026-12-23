@@ -39,17 +39,19 @@ class TeamScore:
     """One standard deviation around `mean`."""
 
 
-def lineup_score(weeks: Iterable[Iterable[Starter]]) -> TeamScore:
-    """A team's score over a matchup period, from its starters in each week of
-    it. Weeks miss independently of one another."""
-    means: list[float] = []
-    variances: list[float] = []
-    for week in weeks:
-        starters = list(week)
-        means.append(projected_points(starters))
-        spread = lineup_spread(starters)
-        variances.append(spread * spread)
-    return TeamScore(mean=fsum(means), spread=sqrt(fsum(variances)))
+def lineup_score(starters: Sequence[Starter]) -> TeamScore:
+    """A team's score in one week, from its starters."""
+    return TeamScore(mean=projected_points(starters), spread=lineup_spread(starters))
+
+
+def matchup_score(weeks: Iterable[TeamScore]) -> TeamScore:
+    """A team's score over a matchup period, from its score in each week of it.
+    Weeks miss independently of one another."""
+    scores = list(weeks)
+    return TeamScore(
+        mean=fsum(score.mean for score in scores),
+        spread=sqrt(fsum(score.spread * score.spread for score in scores)),
+    )
 
 
 def _combined_spread(one: TeamScore, other: TeamScore) -> float:

@@ -14,6 +14,7 @@ from espn_fantasy import (
     StatLine,
     stat_name,
 )
+from fantasy_data.playing import RULED_OUT_BY_ESPN
 from fantasy_engine import Position
 from fantasy_engine.backup_estimate import (
     THIN_SHARE,
@@ -226,9 +227,6 @@ def replacement(
         ),
         default=None,
     )
-
-
-RULED_OUT = frozenset(("OUT", "INJURY_RESERVE", "SUSPENSION"))
 
 
 def was_projected(
@@ -562,7 +560,7 @@ def backup_estimate(
         (
             mate
             for mate in mates
-            if mate is not backup and mate.injury_status not in RULED_OUT
+            if mate is not backup and mate.injury_status not in RULED_OUT_BY_ESPN
         ),
         key=lambda mate: worked.get(mate.player_id, 0.0),
         default=None,

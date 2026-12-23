@@ -7,6 +7,7 @@ roster, the deadline the league itself sets, and the projection for this week
 rather than the season one beside it.
 """
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,11 @@ from typing import Any
 import anyio
 import league_fixture
 import pytest
+from espn_fantasy import Player
+from fantasy_data import playing
+from fantasy_data.playing import health_by_player
 from fantasy_engine.availability import VACANT_SLOT_SHARE
+from fantasy_engine.playing_chance import Health
 from fantasy_tools_mcp import build_server
 from league_fixture import (
     OTHER_TEAM_ID,
@@ -548,3 +553,22 @@ def test_a_player_whose_game_has_kicked_off_is_traded_once_the_week_is_over() ->
     assert mine["gain"] == 0.0
     assert mine["season"]["raw"] < 0
     assert all(row["scoring_period"] > PERIOD for row in mine["coverage"])
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_trade_reads_how_long_its_players_have_been_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A roster read carries no results, and without them every hurt player
+    looks out for the season so far."""
+    seen: list[Player] = []
+
+    def spying(players: Sequence[Player], **rest: Any) -> dict[int, Health]:
+        seen.extend(players)
+        return health_by_player(players, **rest)
+
+    monkeypatch.setattr(playing, "health_by_player", spying)
+    swap()
+
+    assert seen
+    assert all(player.stats for player in seen)
