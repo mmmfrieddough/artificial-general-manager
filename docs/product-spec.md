@@ -384,7 +384,7 @@ Applicable only where the configured review mode is a league vote.
 - The product must provide ordinary natural-language conversation through the owner's authorized private Telegram surface.
 - Normal chat, scheduled prompts, detected events, button callbacks, and routine workflow results must enter or report to one primary OpenClaw main session.
 - The product must support follow-up questions and conversational approvals in that same conversation.
-- On a dedicated host, the owner's private chat has a Dashboard button that opens the read-only dashboard without starting an agent turn. Typing `/` shows the command menu.
+- On a dedicated host, the owner's private chat has a Dashboard button that opens the read-only dashboard without starting an agent turn. A reply can also include a button that opens a relevant page directly. The reply must stand on its own, and opening the page grants no approval. Typing `/` shows the command menu.
 - The Telegram surface must expose the owner's named-skill commands through a command menu the project writes, rather than through the pinned OpenClaw release's own registration, which admits its whole built-in harness or nothing (ADR 0054). Command names must match the platform's `[a-z0-9_]{1,32}` form; hyphenated skill names fail registration.
 - The Telegram surface should support useful OpenClaw status, model, stop, and queue/steering controls when supported.
 - The product may use isolated sessions for intentionally large background analyses, but user-facing results must return to the main Telegram conversation. A permanent background session lane separate from conversation is rejected.

@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 
 import { approvalsContext } from "./approvals.mjs";
 import { cookieNote, installFromMessage, installPair, maskMessage } from "./cookies.mjs";
+import { dashboardHooks } from "./dashboard.mjs";
 import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
 import { recordedHooks } from "./outcomes.mjs";
@@ -44,6 +45,7 @@ export default {
     hooks.on("before_prompt_build", "strategy and mechanics", () => ({
       prependSystemContext: systemContext(repository),
     }));
+    dashboardHooks(hooks, process.env.AGM_DASHBOARD_IPV4, process.env.AGM_OWNER_TELEGRAM_ID);
     // Read every turn so an entry leaves the prompt the moment it expires,
     // whatever the agent remembers to tidy.
     hooks.on("before_prompt_build", "approvals", (_event, ctx) => ({
