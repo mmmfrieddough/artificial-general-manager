@@ -34,6 +34,7 @@ from fantasy_reference.assembly import (
 )
 from fantasy_reference.render import render
 from fantasy_reference.tape import CAP, material
+from fantasy_state import season_runner
 from sample_league import (
     RUN_AT,
     feed_topic,
@@ -1394,9 +1395,14 @@ def test_the_reference_names_days_rather_than_the_minute_it_was_built() -> None:
 
 def _odds(*teams: TeamOdds) -> SeasonOutlook:
     return SeasonOutlook(
-        odds=SeasonOdds(runs=10_000, seed=0, teams=teams),
         unavailable=None,
-        model="a1b2c3d4e5f6",
+        current=season_runner.Snapshot(
+            "id",
+            "a1b2c3d4e5f6",
+            RUN_AT,
+            RUN_AT,
+            SeasonOdds(runs=10_000, seed=0, teams=teams),
+        ),
     )
 
 
@@ -1446,7 +1452,7 @@ def test_season_odds_name_the_version_of_the_model_that_computed_them() -> None:
 
 
 def test_season_odds_not_calculated_say_why() -> None:
-    turn = replace(snapshot(), season=SeasonOutlook(None, "the rosters were not read"))
+    turn = replace(snapshot(), season=SeasonOutlook("the rosters were not read"))
 
     assert _section(render(turn), "SEASON ODDS").splitlines() == [
         "SEASON ODDS",

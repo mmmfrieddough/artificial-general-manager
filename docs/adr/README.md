@@ -151,7 +151,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0135](0135-the-season-model-scores-espns-stat-lines.md) | The season model scores ESPN's projected stat lines by the league's rules, read in one template read | Accepted; amends ADR 0011 |
 | [0136](0136-fantasy-tools-reads-the-recorded-injury-report.md) | Fantasy Tools reads the recorded injury report through Fantasy Data | Accepted; amends ADR 0063 |
 | [0137](0137-the-recorder-keeps-the-game-day-inactive-lists.md) | The recorder keeps the game-day inactive lists | Accepted; amends ADR 0026 and ADR 0114 |
-| [0138](0138-the-season-model-s-runs-are-kept.md) | What the season model said is kept, under a version taken from its code | Accepted; amended by ADR 0158 |
+| [0138](0138-the-season-model-s-runs-are-kept.md) | What the season model said is kept, under a version taken from its code | Accepted; amended by ADR 0158 and ADR 0161 |
 | [0139](0139-the-reference-is-read-from-the-recorders-history.md) | The reference is read from the recorder's history | Accepted; amends ADR 0012 and ADR 0127; amended by ADR 0142, ADR 0149, ADR 0150, ADR 0151, and ADR 0155 |
 | [0140](0140-the-recorder-keeps-the-nfl-schedule.md) | The recorder keeps the NFL schedule | Accepted; amends ADR 0114 |
 | [0141](0141-a-deploy-stops-the-gateway-only-when-it-must.md) | A deploy stops the gateway, and the liveness timer with it, only for a repair the state still needs | Accepted; amends ADR 0133 |
@@ -171,8 +171,9 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0155](0155-the-reference-shows-the-news-the-recorder-kept.md) | The reference shows the NFL news the recorder kept | Accepted; amends ADR 0114 and ADR 0139; amended by ADR 0156 |
 | [0156](0156-the-reference-shows-espns-win-chance-alone.md) | The reference shows ESPN's win chance alone, and asks no source for anything | Accepted; amends ADR 0155 |
 | [0157](0157-a-past-run-is-played-from-the-record.md) | A run on a past league is played from the record alone | Accepted |
-| [0158](0158-the-reference-is-rendered-ahead-of-the-turn.md) | The reference is rendered ahead of the turn | Accepted; amends ADR 0012 and ADR 0138 |
+| [0158](0158-the-reference-is-rendered-ahead-of-the-turn.md) | The reference is rendered ahead of the turn | Accepted; amends ADR 0012 and ADR 0138; amended by ADR 0161 |
 | [0159](0159-season-comparisons-share-nfl-games.md) | Season comparisons share NFL games | Accepted |
 | [0160](0160-replay-fantasy-leagues.md) | Replay fantasy leagues on independent NFL draws | Accepted. Extends ADR 0159 |
+| [0161](0161-resumable-season-odds.md) | The reference and manual season runs share resumable work | Accepted. Amends ADR 0138 and ADR 0158 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

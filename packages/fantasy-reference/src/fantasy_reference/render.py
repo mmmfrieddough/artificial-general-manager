@@ -43,6 +43,7 @@ from fantasy_engine import (
     Meeting,
     OpponentStrength,
     ScheduleStanding,
+    SeasonOdds,
     bye_count,
     out_of_bye_race,
     schedule_strength,
@@ -745,15 +746,46 @@ def _season_block(
     installation: Installation,
 ) -> list[str]:
     lines = ["SEASON ODDS"]
-    odds = outlook.odds
-    if odds is None:
+    if outlook.unavailable:
         lines.append(f"Not calculated: {outlook.unavailable}")
-        return lines
+    if outlook.changed:
+        lines.append(
+            "Changed since the previous estimate: " + ", ".join(outlook.changed) + "."
+        )
+    for result, label in (
+        (
+            outlook.current,
+            "Preliminary, more runs pending" if outlook.preliminary else "Current",
+        ),
+        (outlook.previous, "Previous state only"),
+    ):
+        if result is None:
+            continue
+        lines.append(
+            f"{label}. Inputs {result.identity[:12]} as of {_at(result.observed)}"
+            + (
+                f", computed {_at(result.computed)}."
+                if result.computed
+                else ", awaiting first draws."
+            )
+        )
+        if isinstance(result.estimate, SeasonOdds):
+            lines.extend(_odds(result.estimate, result.model, teams, installation))
+    return lines
+
+
+def _odds(
+    odds: SeasonOdds,
+    model: str,
+    teams: Sequence[Team] | None,
+    installation: Installation,
+) -> list[str]:
+    lines = []
     lines.append(
         "Simulated here, independently of ESPN: the rest of the season, playoffs"
         f" included, played out {odds.runs:,} times. ESPN's playoff chance in"
         " STANDINGS is ESPN's own simulation, of the regular season only. Model"
-        f" version {outlook.model}, seed {odds.seed}."
+        f" version {model}, seed {odds.seed}. Sampling error at most {50 / math.sqrt(odds.runs):.2f} percentage points (one standard error)."
     )
     # Every simulated season hands out every bye the bracket has.
     byes = any(team.bye for team in odds.teams)

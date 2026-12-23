@@ -97,6 +97,7 @@ from fantasy_engine import (
     Scenario,
     SearchSide,
     SeasonGain,
+    SeasonOdds,
     Standing,
     Starter,
     TeamOdds,
@@ -118,7 +119,6 @@ from fantasy_engine import (
     calculate_roster_surplus,
     calibrate_baselines,
     compare_lineup_scenarios,
-    compare_seasons,
     enumerate_trade_packages,
     evaluate_trade,
     fix_obvious_faults,
@@ -131,7 +131,6 @@ from fantasy_engine import (
     refuse_unsupported_board_lineup,
     required_starts,
     resolve_claim_allocation,
-    season_odds,
     select_survey_rows,
     simulate_roster_change,
     starter_in_week,
@@ -174,6 +173,7 @@ from fantasy_state import (
     espn_availability,
     espn_participation,
     history_path,
+    keep,
     latest_read,
     league_at,
     miss_chances,
@@ -189,10 +189,14 @@ from fantasy_state import (
     player_game,
     players_at,
     pulled,
+    read_bound_league,
+    read_bound_matchups,
     read_credentials,
     read_installation,
+    read_template,
     rosters_at,
     schedule_at,
+    season_runner,
     season_stages,
     teams_at,
     turnover,
@@ -764,6 +768,29 @@ class KeptRunRow:
 
 
 @dataclass(frozen=True)
+class PreviousOdds:
+    snapshot: str
+    observed: datetime
+    computed: datetime | None
+    model: str
+    runs: int
+    seed: int
+    teams: tuple[TeamOddsRow, ...]
+
+
+@dataclass(frozen=True)
+class SeasonProgress:
+    snapshot: str
+    observed: datetime
+    computed: datetime | None
+    target: int
+    continuing: bool
+    superseded: bool
+    changed: tuple[str, ...]
+    previous: PreviousOdds | None
+
+
+@dataclass(frozen=True)
 class SeasonModelReport:
     runs: int | None
     seed: int | None
@@ -773,6 +800,7 @@ class SeasonModelReport:
     games: tuple[GameRow, ...] | None
     season: tuple[SeasonRow, ...] | None
     paths: tuple[PathRow, ...] | None
+    progress: SeasonProgress | None = None
     against: "SeasonModelReport | None" = None
     """The run compared against, played on the same seasons."""
 
@@ -2180,6 +2208,45 @@ def _chance(share: float, runs: int) -> Chance:
     error = sqrt(share * (1.0 - share) / runs)
     places = _decimals(error, 3)
     return Chance(chance=_rounded(share, places), error=round(error, places))
+
+
+def _previous_odds(old: season_runner.Snapshot | None) -> PreviousOdds | None:
+    """Keep the earlier probabilities separate from the current rosters,
+    stage details, and team names."""
+    if old is None or old.estimate is None:
+        return None
+    earlier = old.estimate
+    rows = []
+    if isinstance(earlier, SeasonOdds):
+        first = second = errors = earlier.teams
+    else:
+        first, second, errors = earlier.first, earlier.second, earlier.errors
+    for one, other, error in zip(first, second, errors, strict=True):
+        rows.append(
+            TeamOddsRow(
+                one.team_id,
+                f"team {one.team_id}",
+                *(
+                    _figure(
+                        getattr(one, key),
+                        getattr(other, key),
+                        getattr(error, key),
+                        earlier.runs,
+                        compared=not isinstance(earlier, SeasonOdds),
+                    )
+                    for key in ("playoffs", "bye", "title")
+                ),
+            )
+        )
+    return PreviousOdds(
+        old.identity,
+        old.observed,
+        old.computed,
+        old.model,
+        earlier.runs,
+        earlier.seed,
+        tuple(rows),
+    )
 
 
 def _figure(
@@ -4039,6 +4106,32 @@ def build_server(
             unresolved=(*unread, *unread_theirs),
         )
 
+    async def refresh_season(installation: Installation) -> datetime:
+        """Read through the recorder's writers, then take a single cutoff
+        including any newer concurrent attempts accepted by the history."""
+        public = EspnHttpClient(credentials=None)
+        try:
+            with closing(open_history()) as history:
+                started = time.time()
+                template = await read_template(public, public)
+                keep(history, source=TEMPLATE, started_at=started, reading=template)
+                if template.season != installation.season or template.failed:
+                    raise ValueError(
+                        "the NFL schedule and projections could not be refreshed for this season"
+                    )
+                for source, reader in (
+                    (LEAGUE, read_bound_league),
+                    (MATCHUPS, read_bound_matchups),
+                ):
+                    started = time.time()
+                    reading = await reader(espn, installation)
+                    keep(history, source=source, started_at=started, reading=reading)
+                    if ROSTERS in reading.failed:
+                        raise ValueError("the league's rosters could not be refreshed")
+        finally:
+            await public.aclose()
+        return datetime.now(UTC)
+
     async def standing_of(
         installation: Installation, moment: datetime | None, joining: Iterable[int]
     ) -> _Standing:
@@ -4413,13 +4506,9 @@ def build_server(
             Field(
                 ge=1,
                 description=(
-                    "Seasons to play out; the default is the reference's. More"
-                    " shrink each `error`, and the seasons a smaller count plays"
-                    " are the first of a larger one's, so asking again with"
-                    " more refines the same answer, up to what one call has"
-                    " time for: a call that would run out of time stops early,"
-                    " `runs` says how many it played, and asking it for more"
-                    " plays the same seasons again."
+                    "Target seasons. A larger target extends matching work."
+                    " The result gives the actual count. A saved estimate with"
+                    " more draws can satisfy a smaller request."
                 ),
             ),
         ] = SEASON_RUNS,
@@ -4475,30 +4564,44 @@ def build_server(
                 ),
             ),
         ] = None,
+        wait_seconds: Annotated[
+            float | None,
+            Field(
+                ge=0,
+                description="How long to wait for draws within this call. Zero queues or checks immediately. The target survives the wait.",
+            ),
+        ] = None,
+        needed_by: Annotated[
+            AwareDatetime | None,
+            Field(
+                description="When a decision needs the estimate, if there is a deadline."
+            ),
+        ] = None,
+        refresh: Annotated[
+            bool,
+            Field(
+                description="Refresh and record the league, matchups, projections, and NFL schedule before comparing. Historical sides stay pinned."
+            ),
+        ] = False,
     ) -> SeasonModelReport:
-        """Plays the rest of the season out, as the reference's season odds
-        do, after anything set in place of what the model would work out, and
-        gives every team's chance of the playoffs, a bye and the title. For a
-        hypothetical now, or in the past with `league_as_of`, for why the odds
-        stand where they do, or with `as_of` for what it said before.
-        `fantasy_calculate_win_chance` answers this week's matchup from the
-        scores so far.
+        """Plays the rest of the season out for every team's chance of the
+        playoffs, a bye, and the title. Set a hypothetical now or at
+        `league_as_of`. Use `as_of` for what the model said then.
+        `fantasy_calculate_win_chance` answers this week's matchup live.
 
-        A set value replaces only what it names, and every later stage follows
-        from it: scoring rules decide each player's projection; rosters,
-        trades, projections and who plays decide each team's best lineup
-        unless one is set; lineups decide its score; scores decide each
-        matchup's chance; and matchups decide the season. Trades already
-        accepted count from when ESPN processes them.
+        Overrides replace only what they name. Scoring rules decide each
+        projection. Rosters, trades, projections, and who plays decide the
+        best lineup unless one is set. Lineups decide scores, scores decide
+        matchups, and matchups decide the season. Accepted trades count from
+        when ESPN processes them.
 
-        Each chance carries `error`, its sampling error from the run count
-        alone, and with `against`, its `change` from that run and the change's
-        own `change_error`. A player on no roster as read or as set, a trade of
-        one on no roster as read, a starter never on the team that sets him, a
-        week not still to be played, a matchup its team cannot still play, or a
-        vetoed trade not under review is refused.
+        `progress` dates the inputs and computation. Zero runs means no
+        estimate yet. Ask again for continuing work. Previous and superseded
+        answers belong to older inputs. Each chance carries sampling `error`.
+        With `against`, the change and its `change_error` use paired draws.
         """
         started = time.monotonic()
+        observed = datetime.now(UTC)
         installation = read_installation()
         if as_of is not None or since is not None:
             set_too = [
@@ -4512,6 +4615,9 @@ def build_server(
                     ("vetoed", vetoed),
                     ("lineups", lineups),
                     ("matchups", matchups),
+                    ("refresh", refresh or None),
+                    ("needed_by", needed_by),
+                    ("wait_seconds", wait_seconds),
                     ("league_as_of", league_as_of),
                     ("against", against),
                     ("detail", detail or None),
@@ -4545,10 +4651,15 @@ def build_server(
             ),
             *(() if against is None else (against,)),
         ]
+        refreshed = (
+            await refresh_season(installation)
+            if refresh and any(one.league_as_of is None for one in scenarios)
+            else None
+        )
         by_moment = {
             moment: await standing_of(
                 installation,
-                moment,
+                moment or refreshed,
                 {
                     one.player_id
                     for scenario in scenarios
@@ -4888,6 +4999,9 @@ def build_server(
                 report = replace(
                     report, against=report_of(staged[1], standings[1], played, second)
                 )
+            return report
+
+        def checked(report: SeasonModelReport) -> SeasonModelReport:
             size = _rendered(report)
             if size > MAX_RESULT_CHARACTERS:
                 raise ValueError(
@@ -4899,31 +5013,61 @@ def build_server(
 
         # Most of a long result is the stages, so it is refused before the
         # seasons are played rather than after.
-        stages_only = reported(0, None, None, None)
+        stages_only = checked(reported(0, None, None, None))
         if through == "games":
             return stages_only
         counted = bool(wanted & {"season", "paths"})
         deadline = started + MODEL_SECONDS
-        if against is None:
-            alone = await asyncio.to_thread(
-                season_odds,
-                staged[0].season,
-                runs=runs,
-                seed=seed,
-                detail=counted,
-                deadline=deadline,
-            )
-            return reported(alone.runs, alone.teams, None, None)
-        compared = await asyncio.to_thread(
-            compare_seasons,
+        if wait_seconds is not None:
+            deadline = min(deadline, time.monotonic() + wait_seconds)
+        # An unmodified scenario must share the baseline's empty override key.
+        settings = [
+            {k: v for k, v in asdict(one).items() if v is not None} for one in scenarios
+        ]
+        overrides = (
+            ""
+            if settings == [{}]
+            else json.dumps(settings, sort_keys=True, default=str)
+        )
+        job = season_runner.submit(
             staged[0].season,
-            staged[1].season,
+            staged[1].season if against is not None else None,
+            season=installation.season,
+            league=installation.league_id,
+            observed=refreshed or observed,
+            overrides=overrides,
             runs=runs,
             seed=seed,
             detail=counted,
-            deadline=deadline,
+            needed=needed_by,
+            waiting=time.time() + max(deadline - time.monotonic(), 0),
         )
-        return reported(compared.runs, compared.first, compared.second, compared.errors)
+        found = await asyncio.to_thread(season_runner.wait, job, runs, deadline)
+        result = found.current
+        estimate = result.estimate
+        if estimate is None:
+            report = replace(stages_only, runs=0, seed=seed)
+        elif isinstance(estimate, SeasonOdds):
+            report = reported(estimate.runs, estimate.teams, None, None)
+        else:
+            report = reported(
+                estimate.runs, estimate.first, estimate.second, estimate.errors
+            )
+        previous = _previous_odds(found.previous)
+        report = replace(
+            report,
+            progress=SeasonProgress(
+                result.identity,
+                result.observed,
+                result.computed,
+                found.target,
+                found.continuing,
+                found.superseded,
+                found.changed,
+                previous,
+            ),
+        )
+        return checked(report)
 
     @server.tool()
     async def fantasy_enumerate_trade_packages(

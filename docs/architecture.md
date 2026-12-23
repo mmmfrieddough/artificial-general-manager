@@ -680,7 +680,7 @@ Responsibilities:
   from the same reading.
 - the season model's stages, from the league as read to the season the engine
   plays out, so the reference's season odds and the agent's runs of the model
-  are one calculation;
+  share a queue of resumable calculations (ADR 0161);
 - what the season model said about the league as it stood, run by run, under
   the version of the model, a digest of the code it runs (ADR 0138).
 
@@ -989,8 +989,10 @@ recorder's history, and are shown with when they were read once two of their
 source's intervals have passed without a read (ADR 0139, ADR 0149, ADR 0151,
 ADR 0155). A render asks no source for anything (ADR 0156). A write the agent makes is read back into the history as it lands (ADR 0142).
 
-The reference is rendered after each of the recorder's polls and each write the
-agent makes, by a service that keeps the latest in a file. Preparing a turn for
+The reference service renders after each recorder poll, each write the agent
+makes, and each update to the baseline odds. It keeps the latest in a file.
+A background worker prepares and advances the season model. Rendering reads
+its stored answer without waiting for a simulation (ADR 0161). Preparing a turn for
 an owner's message reads that file, and preparing any other renders it again
 (ADR 0158).
 The reference is never appended as a transcript message. One outer turn sees

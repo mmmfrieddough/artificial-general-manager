@@ -70,7 +70,7 @@ def test_only_a_player_both_projected_and_scored_in_the_period_is_ranked() -> No
 
 def season_outlook(
     pending: tuple[Transaction, ...] | None,
-) -> assembly.SeasonOutlook:
+) -> str | None:
     return assembly._season(
         league=league(),
         schedule=schedule(),
@@ -78,6 +78,7 @@ def season_outlook(
         nfl=nfl(),
         rosters=(),
         pending=pending,
+        attempt=1,
         now=RUN_AT,
     )
 
@@ -102,6 +103,4 @@ def test_the_season_odds_count_the_trades_under_review(
 
 
 def test_the_season_odds_wait_on_the_outstanding_transactions() -> None:
-    assert season_outlook(None) == assembly.SeasonOutlook(
-        None, "the outstanding transactions were not read"
-    )
+    assert season_outlook(None) == "the outstanding transactions were not read"

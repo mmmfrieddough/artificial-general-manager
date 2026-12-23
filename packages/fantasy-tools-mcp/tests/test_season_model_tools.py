@@ -25,6 +25,7 @@ from fantasy_state import (
     open_history,
     open_model_runs,
     read_credentials,
+    season_runner,
 )
 from fantasy_tools_mcp import build_server
 from league_fixture import (
@@ -437,8 +438,22 @@ def test_a_call_that_would_run_out_of_time_stops_early_saying_how_far_it_got(
 ) -> None:
     monkeypatch.setattr(fantasy_tools_mcp, "MODEL_SECONDS", -1.0)
 
-    assert call(runs=500)["runs"] == 1
-    assert call(runs=500, against={})["runs"] == 1
+    comparison: dict[str, object] | None
+    for comparison in (None, {}):
+        pending = call(runs=500, against=comparison)
+        assert pending["runs"] == 0
+        assert pending["progress"]["continuing"]
+        assert pending["progress"]["target"] == 500
+        assert all(team["title"] is None for team in pending["teams"])
+        assert season_runner.work(deadline=0)
+        partial = call(runs=500, against=comparison)
+        assert partial["runs"] == 1
+        assert partial["progress"]["snapshot"] == pending["progress"]["snapshot"]
+        while season_runner.work():
+            pass
+        done = call(runs=500, against=comparison)
+        assert done["runs"] == 500
+        assert not done["progress"]["continuing"]
 
 
 @pytest.mark.usefixtures("configured")
@@ -542,8 +557,7 @@ def test_a_result_past_what_one_call_returns_is_refused_before_it_is_played(
         raise AssertionError("the seasons were played before the refusal")
 
     monkeypatch.setattr(fantasy_tools_mcp, "MAX_RESULT_CHARACTERS", 2_000)
-    monkeypatch.setattr(fantasy_tools_mcp, "season_odds", unplayed)
-    monkeypatch.setattr(fantasy_tools_mcp, "compare_seasons", unplayed)
+    monkeypatch.setattr(season_runner, "submit", unplayed)
 
     assert "the result runs to" in refusal(detail=["players"])
     assert "the result runs to" in refusal(detail=["players"], against={})
@@ -742,6 +756,7 @@ def test_the_league_as_recorded_plays_out_as_the_same_league_read_live() -> None
         read_at = recorded.pop("league_as_of")
         assert datetime.fromisoformat(read_at) == EARLIER
         assert live.pop("league_as_of") is None
+        assert recorded.pop("progress")["snapshot"] != live.pop("progress")["snapshot"]
         for report in (live, recorded):
             report["players"].sort(key=lambda row: (row["week"], row["player_id"]))
         assert recorded == live
@@ -861,3 +876,45 @@ def test_a_finished_game_counts_as_played_before_results_were_recorded() -> None
     assert [one.surface.scoring_period for one in results] == [PERIOD - 1, PERIOD - 2]
     # The week in play had not finished, so its result was not known then.
     assert player.weekly_result(season=SEASON, scoring_period=PERIOD) is None
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_refresh_records_all_three_reads_and_leaves_the_past_pinned(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fantasy_state import MATCHUPS, Reading
+
+    league_fixture.record(EARLIER)
+    at = NOW.isoformat()
+    past = call(league_as_of=at)
+    seen = []
+
+    def current(source: str, scope: dict[str, int]) -> Any:
+        async def read(*_: object) -> Reading:
+            seen.append(source)
+            return Reading(season=SEASON, scope=scope, entries=0, facts=())
+
+        return read
+
+    monkeypatch.setattr(
+        fantasy_tools_mcp,
+        "read_template",
+        current(TEMPLATE, {"scoring_period": PERIOD}),
+    )
+    monkeypatch.setattr(
+        fantasy_tools_mcp,
+        "read_bound_league",
+        current(LEAGUE, {"league_id": LEAGUE_ID, "scoring_period": PERIOD}),
+    )
+    monkeypatch.setattr(
+        fantasy_tools_mcp,
+        "read_bound_matchups",
+        current(MATCHUPS, {"league_id": LEAGUE_ID, "matchup_period": PERIOD}),
+    )
+    refreshed = call(refresh=True, against={"league_as_of": at})
+    assert seen == [TEMPLATE, LEAGUE, MATCHUPS]
+    assert datetime.fromisoformat(refreshed["league_as_of"]) > NOW
+    assert refreshed["against"]["teams"] == past["teams"]
+    assert refreshed["against"]["league_as_of"] == past["league_as_of"]
+    assert call(refresh=True, league_as_of=at) == past
+    assert len(seen) == 3

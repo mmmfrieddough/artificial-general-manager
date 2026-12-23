@@ -38,8 +38,9 @@ yet, so a statement here says what the model is to do, not what it does now.
   worth. Each shortcut is checked: the run with nothing fixed should match the
   best fixed run, and a fuller run shows what a cost shortcut changes.
 - Deterministic: a fixed seed, so the same inputs and number of seasons give
-  the same outputs. A call cut short by its time limit plays as many seasons as
-  the machine manages, so only that count is not fixed.
+  the same outputs. A call can return a completed prefix while the runner
+  continues toward the requested count. A larger target extends the same
+  stream, including both sides and the errors of a comparison.
 - Moves are compared on shared draws, so the difference between two outputs is
   the move and not luck. Each random number is tied to what it decides, the run
   and the game, player, period, or team it is drawn for, never taken in
@@ -113,10 +114,14 @@ yet, so a statement here says what the model is to do, not what it does now.
   the rule. A solver ranks the candidates it is given and decides how many runs
   each needs; decision tools generate the candidates for their own kind of
   choice.
-- Heavy work runs as jobs outside turns, in short slices, the most urgent first,
-  and is stored under the question and the state it was computed on. A call
-  waits briefly, and a job still running wakes the agent when it finishes.
-  Questions registered ahead are computed just in time, due before the real
+- The reference service prepares current odds in the background. A manual
+  run joins the same queue and can help run short slices. Work is identified
+  by the question, effective inputs, model version, seed, and counts needed
+  for the requested detail. A past state stays pinned. A newer state of the
+  same question takes precedence over further draws on the previous state.
+  The last complete answer is separate while the new answer is pending.
+- A future completion notice will wake the agent when a job finishes.
+  Questions registered ahead will be computed just in time, due before the real
   deadline by what has to follow: the agent's action and any approval.
 
 ## Missing projections and availability

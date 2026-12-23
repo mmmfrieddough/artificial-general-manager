@@ -12,6 +12,7 @@ whatever has been scored in it so far.
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import Literal
 
 from espn_fantasy import (
@@ -607,7 +608,11 @@ def _players(reads: SeasonReads, overrides: Overrides) -> tuple[PlayerWeek, ...]
     later = {player.player_id: player for player in reads.figures}
 
     def points(player: Player, stats: Mapping[int, float]) -> float:
-        return league_points(stats, rules, player.default_position_id)
+        # Live and recorded projections can list the same stats in different
+        # orders. Add them in the same order so they yield identical inputs.
+        return league_points(
+            dict(sorted(stats.items())), rules, player.default_position_id
+        )
 
     def projected(player: Player, week: int) -> float:
         if week == current:
@@ -680,7 +685,7 @@ def _candidates(
             candidates.append(
                 Candidate(
                     player_id=player_id,
-                    slots=slots,
+                    slots=frozenset(slots),
                     starter=player.starter(),
                     sits=1.0 if player.sits and not locked else player.sit_chance,
                     locked=locked,
@@ -703,7 +708,26 @@ def _week_score(
         return lineup_score(planned)
     seats = reads.league.roster.starting_slot_counts
     candidates = _candidates(reads, roster, named)
-    return uncertain_week(candidates, seats, week=week, seed=SEASON_SEED)
+    return _uncertain(tuple(candidates), tuple(seats.items()), week)
+
+
+@lru_cache(maxsize=1024)
+def _uncertain(
+    candidates: tuple[Candidate, ...], seats: tuple[tuple[int, int], ...], week: int
+) -> TeamScore:
+    return uncertain_week(candidates, dict(seats), week=week, seed=SEASON_SEED)
+
+
+@lru_cache(maxsize=1024)
+def _starters(
+    candidates: tuple[LineupCandidate, ...],
+    seats: tuple[tuple[int, int], ...],
+    locked_through: datetime,
+) -> tuple[int, ...]:
+    best = optimize_current_lineup(
+        candidates, starting_slots=dict(seats), now=locked_through
+    )
+    return tuple(placement.player_id for placement in best.placements)
 
 
 def _named(
@@ -739,7 +763,9 @@ def _lineups(
     lineups = []
     for week in played_out_weeks(reads.schedule):
         for team in reads.teams:
-            roster = held.get((team.team_id, week), [])
+            roster = sorted(
+                held.get((team.team_id, week), []), key=lambda p: p.player.player_id
+            )
             named = _named(overrides, team.team_id, week, roster, starting)
             # The optimizer refuses a roster with nobody on it.
             if not roster:
@@ -749,27 +775,31 @@ def _lineups(
                     )
                 )
                 continue
-            best = optimize_current_lineup(
-                [
-                    LineupCandidate(
-                        player_id=player.player.player_id,
-                        eligible_slots=frozenset(player.player.eligible_slots),
-                        slot=player.slot,
-                        game=player.game,
-                        projection=player.projection
-                        * (1.0 if player.sit_chance < 0.5 else 1.0 - player.sit_chance),
-                        ruled_out=player.sits in ("ruled out", "set")
-                        or (named is not None and player.player.player_id not in named),
-                    )
-                    for player in roster
-                ],
-                starting_slots=starting,
-                now=reads.now,
+            candidates = tuple(
+                LineupCandidate(
+                    player_id=player.player.player_id,
+                    eligible_slots=frozenset(player.player.eligible_slots),
+                    slot=player.slot,
+                    game=player.game,
+                    projection=player.projection
+                    * (1.0 if player.sit_chance < 0.5 else 1.0 - player.sit_chance),
+                    ruled_out=player.sits in ("ruled out", "set")
+                    or (named is not None and player.player.player_id not in named),
+                )
+                for player in roster
             )
+            # The optimizer uses the clock only to compare it with kickoffs.
+            through = max(
+                (
+                    one.game.kickoff
+                    for one in candidates
+                    if one.game and one.game.kickoff and one.game.kickoff <= reads.now
+                ),
+                default=datetime.min.replace(tzinfo=reads.now.tzinfo),
+            )
+            ids = _starters(candidates, tuple(starting.items()), through)
             by_id = {player.player.player_id: player for player in roster}
-            starters = tuple(
-                by_id[placement.player_id] for placement in best.placements
-            )
+            starters = tuple(by_id[player_id] for player_id in ids)
             lineups.append(
                 TeamWeek(
                     team.team_id,

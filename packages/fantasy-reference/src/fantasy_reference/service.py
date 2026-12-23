@@ -9,18 +9,24 @@ import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
+from threading import Thread
 
 from espn_fantasy import replace_text
 from fantasy_state import (
+    NotConfigured,
     UnknownSchema,
     credentials_path,
     open_history,
     profile_path,
+    read_credentials,
+    read_installation,
     reference_path,
+    season_runner,
 )
 from fantasy_telemetry import configure, log_file
 
 from . import SERVICE, build
+from .assembly import prepare
 
 CHECK_INTERVAL = 1.0
 """Seconds between looks at the history, and how long it has to hold still to
@@ -35,13 +41,13 @@ class Renderer:
         self._rendered: tuple[int | None, ...] | None = None
 
     def check(self) -> None:
-        """Render again if anything the reference is built from has changed and
-        settled. The recorder keeps an attempt of every poll, whatever it read,
-        so what depends on the time is rendered again with each."""
-        found = _state()
+        """Every poll advances time-sensitive content even if no facts change.
+        Season estimates can update every slice, so only the poll must settle."""
+        state = _state()
         # A poll keeps a dozen reads one after the other, and each would
         # otherwise be a render of its own.
-        settled, self._seen = found == self._seen, found
+        settled, self._seen = state == self._seen, state
+        found = state + season_runner.revision()
         if not settled or found == self._rendered:
             return
         # Whether or not the render works: one that fails waits for the next
@@ -78,8 +84,30 @@ def _written(path: Path) -> int | None:
         return None
 
 
+def _run_seasons() -> None:
+    prepared = None
+    while True:
+        try:
+            state = _state()
+            if state != prepared:
+                if all(part is not None for part in state):
+                    installation = read_installation()
+                    read_credentials()
+                    with closing(open_history(readonly=True)) as history:
+                        prepare(installation, history)
+                prepared = state
+            if season_runner.work():
+                continue
+        except NotConfigured:
+            prepared = state
+        except Exception:
+            _logger.exception("season work interrupted")
+        time.sleep(CHECK_INTERVAL)
+
+
 def main() -> None:
     configure(service=SERVICE, destination=log_file(SERVICE))
+    Thread(target=_run_seasons, daemon=True).start()
     renderer = Renderer()
     while True:
         renderer.check()

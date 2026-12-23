@@ -5,6 +5,7 @@ Each team's score for a matchup period is normal around what it is projected
 for.
 """
 
+import json
 import random
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -745,6 +746,29 @@ class _Counts:
             [Counter() for _ in rounds] for _ in range(count)
         ]
 
+    def save(self) -> str:
+        """Counters use numeric keys. Store their entries as pairs so a JSON
+        round trip preserves both win totals and opponent ids."""
+        return json.dumps(
+            (
+                self.places,
+                self.titles,
+                self.points,
+                self.advanced,
+                [list(row.items()) for row in self.wins],
+                [[list(row.items()) for row in team] for team in self.met],
+                [[list(row.items()) for row in team] for team in self.beaten],
+            )
+        )
+
+    def restore(self, saved: str) -> None:
+        (self.places, self.titles, self.points, self.advanced, wins, met, beaten) = (
+            json.loads(saved)
+        )
+        self.wins = [Counter(dict(row)) for row in wins]
+        self.met = [[Counter(dict(row)) for row in team] for team in met]
+        self.beaten = [[Counter(dict(row)) for row in team] for team in beaten]
+
     def playoffs(self, position: int) -> float:
         raise NotImplementedError
 
@@ -810,6 +834,13 @@ class _Gaps(_Counts):
         # between two playoff places differs there, not in making the playoffs.
         self._playoffs = [0] * count
         self._byes = [0] * count
+
+    def save(self) -> str:
+        return json.dumps((super().save(), self._playoffs, self._byes))
+
+    def restore(self, saved: str) -> None:
+        counts, self._playoffs, self._byes = json.loads(saved)
+        super().restore(counts)
 
     def add(self, one: _Run, other: _Run) -> None:
         simulation = self.simulation
@@ -964,6 +995,84 @@ class _Round:
         )
 
 
+class SeasonTrials:
+    """One ordered stream of seasons, optionally paired. Only the cumulative
+    counts and the next run number need to survive between slices. Restore
+    with the same inputs, sampling settings, and engine version."""
+
+    def __init__(
+        self,
+        first: Season,
+        second: Season | None = None,
+        *,
+        seed: int,
+        detail: bool = False,
+        saved: str | None = None,
+    ) -> None:
+        self.seed = seed
+        if second is None:
+            self.one = _Tally(_Simulation(first, seed=seed), detail=detail)
+            self.pair: tuple[_Tally, _Gaps] | None = None
+        else:
+            periods = _periods(first) | _periods(second)
+            left, right = (
+                _Simulation(season, seed=seed, periods=periods)
+                for season in (first, second)
+            )
+            if left.layout != right.layout:
+                raise ValueError("the two seasons are not the same league's")
+            self.one = _Tally(left, detail=detail)
+            self.pair = _Tally(right, detail=detail), _Gaps(left, detail=detail)
+        if saved is not None:
+            self.one.runs, counts, *paired = json.loads(saved)
+            self.one.restore(counts)
+            if self.pair:
+                other, gaps = self.pair
+                other.runs = self.one.runs
+                other.restore(paired[0])
+                gaps.restore(paired[1])
+
+    def save(self) -> str:
+        return json.dumps(
+            [self.one.runs, self.one.save(), *(side.save() for side in self.pair or ())]
+        )
+
+    def advance(self, runs: int, *, deadline: float | None = None) -> None:
+        """Aim for a cumulative count. If work remains, finish at least one
+        draw even past the monotonic deadline so every slice makes progress."""
+        if runs < 1:
+            raise ValueError("at least one run")
+        start = self.one.runs
+        simulation = self.one.simulation
+        for run in range(start, runs):
+            if run > start and deadline is not None and monotonic() >= deadline:
+                break
+            if self.pair is None:
+                self.one.add(simulation.run(run))
+            else:
+                other, gaps = self.pair
+                draws = simulation.draws(run)
+                left, right = simulation.play(*draws), other.simulation.play(*draws)
+                self.one.add(left)
+                other.add(right)
+                gaps.add(left, right)
+
+    def odds(self) -> SeasonOdds:
+        return SeasonOdds(self.one.runs, self.seed, self.one.odds())
+
+    def comparison(self) -> SeasonComparison:
+        if not self.pair:
+            raise ValueError("a comparison needs two seasons")
+        other, gaps = self.pair
+        return SeasonComparison(
+            self.one.runs,
+            self.seed,
+            self.one.odds(other),
+            other.odds(),
+            gaps.errors(self.one, other),
+        )
+
+
 def season_odds(
     season: Season,
     *,
@@ -982,15 +1091,9 @@ def season_odds(
     cannot play out, such as a bracket the league's playoff periods do not
     fit, is refused rather than answered.
     """
-    if runs < 1:
-        raise ValueError("at least one run")
-    simulation = _Simulation(season, seed=seed)
-    tally = _Tally(simulation, detail=detail)
-    for run in range(runs):
-        if run and deadline is not None and monotonic() >= deadline:
-            break
-        tally.add(simulation.run(run))
-    return SeasonOdds(runs=tally.runs, seed=seed, teams=tally.odds())
+    trials = SeasonTrials(season, seed=seed, detail=detail)
+    trials.advance(runs, deadline=deadline)
+    return trials.odds()
 
 
 def compare_seasons(
@@ -1007,28 +1110,6 @@ def compare_seasons(
     itself rather than luck, and give each change's error. One can stand at an
     earlier point than the other: a period only one still plays draws luck the
     other leaves unused. Seasons that are not the same league's are refused."""
-    if runs < 1:
-        raise ValueError("at least one run")
-    periods = _periods(first) | _periods(second)
-    simulations = tuple(
-        _Simulation(season, seed=seed, periods=periods) for season in (first, second)
-    )
-    if simulations[0].layout != simulations[1].layout:
-        raise ValueError("the two seasons are not the same league's")
-    tallies = tuple(_Tally(simulation, detail=detail) for simulation in simulations)
-    gaps = _Gaps(simulations[0], detail=detail)
-    for run in range(runs):
-        if run and deadline is not None and monotonic() >= deadline:
-            break
-        luck, coins = simulations[0].draws(run)
-        outcomes = [simulation.play(luck, coins) for simulation in simulations]
-        for tally, outcome in zip(tallies, outcomes, strict=True):
-            tally.add(outcome)
-        gaps.add(*outcomes)
-    return SeasonComparison(
-        runs=tallies[0].runs,
-        seed=seed,
-        first=tallies[0].odds(tallies[1]),
-        second=tallies[1].odds(),
-        errors=gaps.errors(*tallies),
-    )
+    trials = SeasonTrials(first, second, seed=seed, detail=detail)
+    trials.advance(runs, deadline=deadline)
+    return trials.comparison()

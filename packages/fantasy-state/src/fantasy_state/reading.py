@@ -7,6 +7,12 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from espn_fantasy import (
+    ProjectionLine,
+    read_nfl_schedule_records,
+    read_season_state,
+    read_template_projections,
+)
 from espn_fantasy.league_state import (
     read_league_state,
     read_matchup_scores,
@@ -21,7 +27,21 @@ from espn_fantasy.transport import (
     EspnUnreadableError,
 )
 
-from .history import REFUSED, ROSTERS, WAIVERS, Fact, Listing, SqliteHistory
+from .history import (
+    NFL_CLUB,
+    NFL_GAME,
+    NFL_SCHEDULE,
+    REFUSED,
+    REST_OF_SEASON,
+    ROSTERS,
+    SEASON,
+    WAIVERS,
+    WEEK,
+    Fact,
+    Listing,
+    Split,
+    SqliteHistory,
+)
 from .installation import Installation
 
 
@@ -176,4 +196,85 @@ async def read_bound_matchups(
         entries=len(facts),
         facts=facts,
         listed=(_whole(season, league_id, "matchup", facts),),
+    )
+
+
+async def read_template(public: EspnHttpClient, anonymous: EspnHttpClient) -> Reading:
+    """Every player's projections and results alongside the NFL schedule."""
+    state = await read_season_state(public)
+    season = state.season
+    template = await read_template_projections(
+        anonymous, season=season, scoring_period=state.scoring_period
+    )
+    splits: dict[tuple[Split, int | None], Mapping[int, ProjectionLine]] = {
+        **{(WEEK, week): lines for week, lines in template.weeks.items()},
+        (SEASON, None): template.season,
+        (REST_OF_SEASON, None): template.rest_of_season,
+    }
+    failed: dict[str, Exception] = {}
+    clubs: tuple[Fact, ...] = ()
+    listed: tuple[Listing, ...] = ()
+    try:
+        schedule = await read_nfl_schedule_records(public, season=season)
+    except _PARTS as failure:
+        failed[NFL_SCHEDULE] = failure
+    else:
+        clubs = tuple(
+            Fact("pro_teams", (season, team_id), (team["abbrev"],))
+            for team_id, team in schedule.teams.items()
+        )
+        for kind, records in ((NFL_CLUB, schedule.teams), (NFL_GAME, schedule.games)):
+            facts = tuple(
+                Fact("nfl_schedule", (season, kind, key), (spelled(record),))
+                for key, record in records.items()
+            )
+            clubs += facts
+            listed += (
+                Listing(
+                    "nfl_schedule",
+                    (season, kind),
+                    frozenset(fact.key for fact in facts),
+                ),
+            )
+    return Reading(
+        season=season,
+        scope={"scoring_period": state.scoring_period},
+        entries=len(template.players),
+        failed=failed,
+        listed=listed,
+        facts=(
+            *clubs,
+            *(
+                Fact(
+                    "projections",
+                    (season, player_id, split, week),
+                    (spelled(stats),),
+                )
+                for (split, week), lines in splits.items()
+                for player_id, stats in lines.items()
+            ),
+            *(
+                Fact("results", (season, *played), (spelled(stats),))
+                for played, stats in template.results.items()
+            ),
+            *(
+                Fact(
+                    "players",
+                    (season, player_id),
+                    (
+                        player.name,
+                        player.pro_team_id,
+                        player.position_id,
+                        spelled(player.eligible_slots),
+                        player.injury_status,
+                        player.last_news_at,
+                    ),
+                )
+                for player_id, player in template.players.items()
+            ),
+            *(
+                Fact("ownership", (season, player_id), (spelled(player.ownership),))
+                for player_id, player in template.players.items()
+            ),
+        ),
     )

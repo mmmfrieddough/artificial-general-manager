@@ -118,6 +118,7 @@ from .reading import (
     league_facts,
     read_bound_league,
     read_bound_matchups,
+    read_template,
     spelled,
 )
 from .recorded_league import (
@@ -282,6 +283,7 @@ __all__ = [
     "read_bound_matchups",
     "read_credentials",
     "read_installation",
+    "read_template",
     "reference_path",
     "resolve_game_participation",
     "rosters_at",
