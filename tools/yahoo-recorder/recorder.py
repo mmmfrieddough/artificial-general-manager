@@ -65,7 +65,22 @@ class BadRead(ValueError):
 
 
 class RetryableRead(BadRead):
-    """Yahoo sometimes returns HTTP 400 for a request that succeeds unchanged."""
+    """Even HTTP 400 can be transient when Yahoo looks up a valid player key."""
+
+
+def missing_player(response: http.client.HTTPResponse) -> str | None:
+    # Keep only the public player key. Errors can echo the whole request.
+    try:
+        data = response.read(4096)
+        if response.getheader("Content-Encoding") == "gzip":
+            data = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(data, 4096)
+        message = json.loads(data)["error"]["description"]
+        match = re.fullmatch(
+            r"Player key ([0-9]+\.p\.[0-9]+) does not exist\.", message
+        )
+        return match[1] if match else None
+    except (ValueError, KeyError, TypeError, zlib.error):
+        return None
 
 
 def encoded(value: Any) -> str:
@@ -94,14 +109,23 @@ class Reader:
 
     def read(self, path: str) -> dict:
         resource = "/fantasy/v2/" + path + "?format=json_f"
-        try:
-            raw = self.download(HOST, resource)
-        except RetryableRead:
-            # Keep the extra traffic and the time skew within a poll bounded.
-            if sum(r.get("status") == 400 for r in self.reads) > 1:
-                raise
-            time.sleep(10)
-            raw = self.download(HOST, resource)
+        attempt = 0
+        while True:
+            try:
+                raw = self.download(HOST, resource)
+                break
+            except RetryableRead:
+                # Multiple reads can hit the same missing-player error. Bound
+                # both the wait for one resource and the skew across the poll.
+                retries = sum("retry_seconds" in row for row in self.reads)
+                last = self.reads[-1]
+                if retries >= 4 or attempt >= 3:
+                    raise
+                if retries and "missing_player" not in last:
+                    raise
+                attempt += 1
+                last["retry_seconds"] = 10 * attempt
+                time.sleep(last["retry_seconds"])
         league = json.loads(raw)["fantasy_content"]["league"]
         if league.get("exceptions"):
             raise BadRead("incomplete league response")
@@ -145,8 +169,11 @@ class Reader:
                 else:
                     self.cache.pop(path, None)
             else:
-                if response.status == 400 and response.getheader("Retry-After") is None:
-                    raise RetryableRead("HTTP 400")
+                if host == HOST and response.getheader("Retry-After") is None:
+                    if response.status == 400 and (key := missing_player(response)):
+                        log["missing_player"] = key
+                    if response.status in (400, 500, 502, 503, 504):
+                        raise RetryableRead(f"HTTP {response.status}")
                 if response.status in (401, 403, 429, 999):
                     self.delay = 3600
                 self.delay = max(

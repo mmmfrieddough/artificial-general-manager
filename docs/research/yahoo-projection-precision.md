@@ -49,3 +49,9 @@ If the client rounded richer numbers for display, another serialization or the r
 **Observed.** A keeper league returned `"is_keeper":{"status":true,"cost":null,"kept":true}` for 16 players. A pool read with `out=ownership,roster_actions` included `"action":"disabled_add","reason":"not_in_league"`. The reason describes the anonymous viewer. The HTML settings table included a Lock Benched Players row absent from the JSON settings. A numeric list in `scoreboard;week=15,16` returned both weeks in one list, each matchup carrying its own week. The value `all` returned HTTP 200 with a scoreboard exception. Inspect the embedded errors before publishing a snapshot.
 
 **Untested.** Anonymous reads cannot establish which pending claims a manager has, whether a particular lineup change would be accepted, or the exact time between polls when an action became unavailable. Record those as separate questions for a participating account.
+
+## Intermittent player lookup failures
+
+**Observed December 23, 2026.** During Week 16, the public league read with `out=settings,standings,transactions,draftresults` returned HTTP 400 with `{"description":"Player key 470.p.99001 does not exist."}` inside the error object. A second public read returned the same description for `470.p.99002`. Successful pool responses in an individual defensive player league included both keys for Travis Hunter, the first with primary position WR and the second DB. Other identical reads succeeded.
+
+**Derived.** Of 779 polls across nine public feeds with one retry allowed per poll, 676 completed, 101 ended on HTTP 400, and two ended on HTTP 500. Of the 101, 61 failed twice on the same resource and 40 encountered another failure later in the poll. The original logs kept response codes without the error descriptions, so the fraction attributable to these two player keys is unknown.

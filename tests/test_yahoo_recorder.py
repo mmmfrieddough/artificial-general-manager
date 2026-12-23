@@ -230,32 +230,34 @@ def test_failure_cannot_publish_a_partial_snapshot(
     assert db.execute("SELECT DISTINCT poll FROM versions").fetchall() == [(1,)]
 
 
+@pytest.mark.parametrize("code", [400, 500, 502, 503, 504])
 def test_retries_only_the_failed_read_once_per_poll(
     recorder: SimpleNamespace,
     db: sqlite3.Connection,
     server: Mock,
     monkeypatch: pytest.MonkeyPatch,
+    code: int,
 ) -> None:
     sleep = Mock()
     monkeypatch.setattr("time.sleep", sleep)
     first, *rest = replies()
-    error = response({}, 400)
+    error = response({}, code)
     server.getresponse.side_effect = [first, error, *rest, error, first, error]
     reader = recorder.Reader()
     assert recorder.poll(db, reader, PUBLIC, [16, 17])
     sleep.assert_called_once_with(10)
     assert server.request.call_args_list[1] == server.request.call_args_list[2]
-    assert [r["status"] for r in reader.reads] == [200, 400, 200, 200, 200]
+    assert [r["status"] for r in reader.reads] == [200, code, 200, 200, 200]
     assert not recorder.poll(db, reader, PUBLIC, [16, 17])
     assert sleep.call_count == 2
     assert db.execute("SELECT failure FROM polls ORDER BY id").fetchall() == [
         (None,),
-        ("HTTP 400",),
+        (f"HTTP {code}",),
     ]
     assert db.execute("SELECT DISTINCT poll FROM versions").fetchall() == [(1,)]
 
 
-@pytest.mark.parametrize("code", [400, 401, 403, 429, 999])
+@pytest.mark.parametrize("code", [400, 401, 403, 429, 500, 503, 999])
 def test_stops_on_throttle_and_keeps_the_cooldown(
     recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock, code: int
 ) -> None:
@@ -557,3 +559,113 @@ def test_live_and_pregame_projections_are_separate_from_results(
     assert result["player_live_points"] == 3.2
     assert result["player_live_stats"] == {"4": 80}
     assert result["player_points"] == 18.2
+
+
+def missing(key: str = "470.p.99001") -> Mock:
+    error = response({}, 400)
+    error.read.return_value = gzip.compress(
+        json.dumps(
+            {
+                "error": {
+                    "description": f"Player key {key} does not exist.",
+                    "uri": "private",
+                }
+            }
+        ).encode()
+    )
+    return error
+
+
+def test_missing_player_can_recover_on_multiple_resources(
+    recorder: SimpleNamespace,
+    db: sqlite3.Connection,
+    server: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sleep = Mock()
+    monkeypatch.setattr("time.sleep", sleep)
+    first, second, *rest = replies()
+    server.getresponse.side_effect = [
+        missing(),
+        missing(),
+        first,
+        missing("470.p.99002"),
+        second,
+        *rest,
+    ]
+    assert recorder.poll(db, recorder.Reader(), PUBLIC, [16, 17])
+    raw = db.execute("SELECT reads FROM polls").fetchone()[0]
+    assert "private" not in raw
+    reads = json.loads(raw)
+    assert [r["missing_player"] for r in reads if "missing_player" in r] == [
+        "470.p.99001",
+        "470.p.99001",
+        "470.p.99002",
+    ]
+    assert [c.args[0] for c in sleep.call_args_list] == [10, 20, 10]
+    assert server.request.call_args_list[0] == server.request.call_args_list[2]
+    assert server.request.call_args_list[3] == server.request.call_args_list[4]
+
+
+@pytest.mark.parametrize("spanning", [False, True])
+def test_missing_player_retries_stay_bounded(
+    recorder: SimpleNamespace,
+    db: sqlite3.Connection,
+    server: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+    spanning: bool,
+) -> None:
+    sleep = Mock()
+    monkeypatch.setattr("time.sleep", sleep)
+    first = replies()[0]
+    server.getresponse.side_effect = (
+        [missing(), missing(), first, missing(), missing(), missing()]
+        if spanning
+        else [missing()] * 4
+    )
+    assert not recorder.poll(db, recorder.Reader(), PUBLIC, [16, 17])
+    assert sleep.call_count == (4 if spanning else 3)
+    assert db.execute("SELECT failure FROM polls").fetchone() == ("HTTP 400",)
+    assert not db.execute("SELECT * FROM versions").fetchall()
+
+
+@pytest.mark.parametrize("code", [401, 403, 429, 999])
+def test_auth_or_throttle_without_retry_after(
+    recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock, code: int
+) -> None:
+    server.getresponse.side_effect = [response({}, code)]
+    assert not recorder.poll(db, recorder.Reader(), PUBLIC, None)
+    assert server.request.call_count == 1
+    assert db.execute("SELECT next_poll-finished FROM polls").fetchone() == (3600,)
+
+
+@pytest.mark.parametrize("recovers", [True, False])
+def test_health_ping_requires_a_completed_poll(
+    recorder: SimpleNamespace,
+    tmp_path: Path,
+    server: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+    recovers: bool,
+) -> None:
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "recorder",
+            str(tmp_path / "history.db"),
+            "--once",
+            "--league",
+            PUBLIC,
+            "--weeks",
+            "16",
+            "17",
+        ],
+    )
+    monkeypatch.setattr("time.sleep", Mock())
+    ping = Mock()
+    monkeypatch.setattr("urllib.request.urlopen", ping)
+    monkeypatch.setenv("PING_URL", "https://example.invalid/health")
+    server.getresponse.side_effect = (
+        [missing(), missing(), *replies()] if recovers else [missing()] * 4
+    )
+    assert recorder.main() == (0 if recovers else 1)
+    assert ping.call_count == (1 if recovers else 0)
