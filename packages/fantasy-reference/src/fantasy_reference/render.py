@@ -5,6 +5,7 @@ the prefix a model has already been sent stays byte for byte what it was.
 """
 
 import logging
+import math
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -18,6 +19,7 @@ from espn_fantasy import (
     LeagueSchedule,
     Matchup,
     MatchupSide,
+    NflGame,
     NflSeasonSchedule,
     Player,
     Roster,
@@ -33,7 +35,7 @@ from espn_fantasy.activity import describe_setting
 from espn_fantasy.league_activity import Activity
 from espn_fantasy.reads import DEFAULT_RECENT_RESULTS
 from espn_fantasy.transactions import TRADE_OFFER
-from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
+from fantasy_data import Headline, NflTransaction
 from fantasy_engine import (
     SCHEDULE_FORMULA_VERSION,
     WIN_CHANCE_FORMULA_VERSION,
@@ -60,6 +62,7 @@ from .assembly import (
     Snapshot,
     SourceNote,
     Surprise,
+    games_in,
 )
 from .tape import CAP, Event, Omission, Tape
 
@@ -854,84 +857,75 @@ def _transactions_block(
     return lines
 
 
-def _exposed_clubs(
-    roster: Roster, nfl: NflSeasonSchedule | None, scoring_period: int | None
-) -> set[str]:
-    """Every club this roster is exposed to in the period.
+def _exposed_games(
+    roster: Roster, nfl: NflSeasonSchedule, scoring_period: int
+) -> list[NflGame]:
+    """Every game in the period with a club this roster holds a player on, in
+    the order they kick off.
 
-    The clubs it holds players on, and the clubs those play. An opposing line
-    missing two starters is what a defence is chosen against, and the roster is
-    the whole of what decides this: nothing is registered and nothing is asked
-    for.
+    Both its clubs count: an opposing line missing two starters is what a
+    defence is chosen against.
     """
-    if nfl is None or scoring_period is None:
-        return set()
-    clubs: set[str] = set()
-    for entry in roster.entries:
-        team_id = entry.player.pro_team_id
-        clubs.add(_pro_team(nfl, team_id))
-        game = nfl.team_week(team_id, scoring_period).game
-        if game is not None:
-            clubs.add(_pro_team(nfl, game.opponent_of(team_id)))
-    return clubs
-
-
-def _inactive_rows(game: InactiveGame, clubs: set[str]) -> list[dict[str, str | None]]:
-    rows: list[dict[str, str | None]] = []
-    for club in (game.away, game.home):
-        listed = [player for player in game.listed if player.club == club]
-        if club not in clubs or not listed:
-            continue
-        rows.append(
-            {
-                "Game": f"{game.away} at {game.home}",
-                "Club": club,
-                "Inactive": ", ".join(
-                    f"{player.position} {player.player_name}" for player in listed
-                ),
-            }
-        )
-    return rows
+    return sorted(
+        set(games_in(roster.entries, nfl, week=scoring_period)),
+        key=lambda game: (
+            math.inf if game.kickoff is None else game.kickoff.timestamp(),
+            game.game_id,
+        ),
+    )
 
 
 def _inactives_block(
     inactives: Inactives,
-    roster: Roster | None,
-    nfl: NflSeasonSchedule | None,
-    scoring_period: int | None,
+    roster: Roster,
+    nfl: NflSeasonSchedule,
+    scoring_period: int,
+    *,
+    now: datetime,
 ) -> list[str]:
-    """Who cannot play, for the games this roster is exposed to.
-
-    A club is here because the roster holds one of its players or plays it, so
-    nothing is registered and nothing is asked for. A club that is exposed and
-    absent below has no list rather than a list of nobody.
-    """
+    """Who cannot play, for the games this roster is exposed to. A club absent
+    below has no list yet rather than a list of nobody."""
     lines = ["OFFICIAL INACTIVES"]
-    if inactives.state is InactiveState.NOT_PUBLISHED:
+    rows: list[dict[str, str | None]] = []
+    for game in _exposed_games(roster, nfl, scoring_period):
+        away, home = (
+            _pro_team(nfl, club) for club in (game.away_team_id, game.home_team_id)
+        )
+        # Every list is published before its game kicks off, so one still missing
+        # after that was missed rather than yet to come.
+        begun = game.kickoff is not None and game.kickoff <= now
+        for club in (away, home):
+            listed = inactives.lists.get(club)
+            if listed is None and not begun:
+                continue
+            rows.append(
+                {
+                    "Game": f"{away} at {home}",
+                    "Club": club,
+                    "Inactive": "unknown: no list was read"
+                    if listed is None
+                    else ", ".join(f"{position} {name}" for name, position in listed),
+                }
+            )
+    if inactives.unreadable:
         lines.append(
-            "No club has published a list for these games yet. That is the"
+            "The latest look for lists could not read them all, so any club"
+            " without one below is unknown. Treat its players as unlisted rather"
+            " than as available."
+        )
+    elif not rows:
+        lines.append(
+            "No list has been read for a club you are exposed to yet. That is the"
             " ordinary state until about ninety minutes before kickoff, and it"
             " says nothing about whether any player will play."
         )
-        return lines
-    if inactives.state is InactiveState.UNREADABLE:
+    if rows:
         lines.append(
-            "A list was published and could not be read, so nothing here is"
-            " known. Treat every player as unlisted rather than as available."
+            "A listed player will not play in this game, whatever designation he"
+            " carries above. A player absent from a list is not listed, which is"
+            " not the same as fit."
         )
-        return lines
-
-    clubs = set() if roster is None else _exposed_clubs(roster, nfl, scoring_period)
-    rows = [row for game in inactives.games for row in _inactive_rows(game, clubs)]
-    if not rows:
-        lines.append("No club you are exposed to has published a list yet.")
-        return lines
-    lines.append(
-        "A listed player will not play in this game, whatever designation he"
-        " carries above. A player absent from a list is not listed, which is"
-        " not the same as fit."
-    )
-    lines.extend(_table(rows))
+        lines.extend(_table(rows))
     return lines
 
 
@@ -1321,15 +1315,19 @@ def render(snapshot: Snapshot) -> str:
         blocks.append(
             _transactions_block(snapshot.pending, figures, snapshot.teams, bids=bids)
         )
-    if snapshot.inactives is not None:
+    if (
+        snapshot.inactives is not None
+        and snapshot.roster is not None
+        and snapshot.nfl is not None
+        and snapshot.league is not None
+    ):
         blocks.append(
             _inactives_block(
                 snapshot.inactives,
                 snapshot.roster,
                 snapshot.nfl,
-                None
-                if snapshot.league is None
-                else snapshot.league.current_scoring_period,
+                snapshot.league.current_scoring_period,
+                now=snapshot.run_at,
             )
         )
     if snapshot.tape is not None:

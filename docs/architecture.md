@@ -771,6 +771,10 @@ Responsibilities:
   game kicks off in the next seven days, keeping each listed player's status,
   injury, estimated return, and notes, and keep the attempt as not due when
   none does (ADR 0148);
+- with no login, read ESPN's NFL news feed every fifteen minutes, keeping its
+  top ten headlines and the order it ranks them in, and the NFL transactions
+  ESPN files every hour, keeping each club's entry for each day of the last
+  seven (ADR 0155);
 - with no login, read Open-Meteo's forecast for each open-air regular-season
   game kicking off in the next seven days, again each time its model has run,
   keeping each game's hour-by-hour forecast with its site, a game under a roof
@@ -782,8 +786,8 @@ Responsibilities:
   net yards can differ from his, and the attempt as not due when no game is
   due (ADR 0126); and
 - read ESPN's fantasy and site hosts through the shared HTTP adapter, and
-  NFL.com, Open-Meteo, and ESPN's play lists through `fantasy-data`'s page
-  client, so every read asks its source. The bound league's reads but its
+  NFL.com, Open-Meteo, and ESPN's play lists, news, and NFL transactions
+  through `fantasy-data`'s page client, so every read asks its source. The bound league's reads but its
   simulation, the season, and the NFL's schedule go through the shared read
   cache, each sent with the `ETag` of its last answer, and the rest through no
   cache.
@@ -979,10 +983,10 @@ outer-turn preparation
 
 The league's settings, status, standings, pending items, transactions, activity
 feed, schedule, and rosters, every player's projections and results, and the
-NFL's schedule are read from the recorder's history rather than refreshed
-during preparation, and are shown with when they were read once the recorder
-has not read them within two polls (ADR 0139, ADR 0149, ADR 0151). A write the
-agent makes is read back into the history as it lands (ADR 0142).
+NFL's schedule, headlines, transactions, and inactive lists are read from the
+recorder's history rather than refreshed during preparation, and are shown with
+when they were read once two of their source's intervals have passed without a
+read (ADR 0139, ADR 0149, ADR 0151, ADR 0155). A write the agent makes is read back into the history as it lands (ADR 0142).
 
 The reference is rendered on demand during preparation for each outer agent
 turn; no process continuously rewrites a reference file initially. Local
@@ -1332,7 +1336,8 @@ question about a week that has passed are not. The logical model includes:
   simulation, the bound league's settings, teams, rosters, waivers,
   transactions, pending items, activity feed, matchups, and results, each
   club's filing on NFL.com's weekly injury report and its game-day inactive
-  list, each player on ESPN's injury listings, the NFL's season schedule, each
+  list, each player on ESPN's injury listings, ESPN's top NFL headlines, each
+  club's NFL transactions, the NFL's season schedule, each
   open-air game's weather forecast, and each play of every game (§3.17).
   It is a file of its own, written by the recorder and by ESPN Fantasy MCP
   as a write lands (ADR 0142), and read by ESPN Fantasy MCP, the reference
@@ -1599,8 +1604,9 @@ in the next seven days, keeping each club's filing where it changed (§3.17).
 Fantasy Events compares each watched player's row in a filing the recorder kept
 with his row in the one it replaced.
 
-The current inactive publication is read when a turn's reference is assembled
-or a tool asks for it, and wakes nothing (ADR 0103). Shared refresh
+The current inactive publication is read by the recorder while a kickoff is
+near, and when a tool asks for it, and wakes nothing (ADR 0103). The reference
+shows the lists the recorder kept (ADR 0155). Shared refresh
 coordination coalesces identical requests. The parser retains all source rows,
 while canonical hard availability requires sufficient identity evidence. A list
 applies only to games in the week it is read for, and a list not found, partial
@@ -1643,16 +1649,16 @@ assume is permanent:
   timestamps out of order, so ESPN is applying its own ranking, and the block
   therefore takes the top N in returned order rather than imposing a sort.
 
-The block is rendered from a single call per reference build and no news
-state is retained. It reads the feed's NFL-only address,
+The block is rendered from what the recorder last kept of the feed (ADR 0155).
+The recorder reads the feed's NFL-only address,
 `/v1/sports/football/nfl/news`, because the general one carries every sport:
 on September 25, 2026, 35 of its top 50 were not NFL items. Unasked, the
 NFL-only address serves ten items, so the call asks for the cap of 50, which
-ran to about a megabyte on October 4, 2026, and is reused for fifteen minutes.
+ran to about a megabyte on October 4, 2026, and is read every fifteen minutes.
 That address does page back a week and more, but nothing in it ranks a week's
 items by importance, so ESPN's current order is kept. The week-scale picture is carried
 by each player's designation and injury-report status and by the surprise
-block, so accumulation would buy little for the persistence it costs.
+block, so the block shows the current ten and no earlier ones.
 
 Filtering removes only what is structurally unusable — `type: Media`, which is
 video, and `premium: true`, which is paywalled and has nothing readable behind

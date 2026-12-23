@@ -127,7 +127,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0111](0111-lineup-for-this-weeks-win-chance.md) | This week's lineup is also chosen for the chance of winning the matchup | Accepted; amended by ADR 0124 |
 | [0112](0112-trade-jobs-bounded-by-the-deadline.md) | The trade deadline bounds the trade search and gets a search of its own | Accepted; amends ADR 0082 |
 | [0113](0113-a-projection-espn-does-not-publish-is-zero.md) | A projection ESPN does not publish is zero | Accepted; amends ADR 0011; amended by ADR 0122 and ADR 0154 |
-| [0114](0114-projection-recorder-in-every-installation.md) | The recorder runs in every installation, and the agent may read its history | Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117, ADR 0123, ADR 0125, ADR 0126, ADR 0127, ADR 0132, ADR 0137, ADR 0140, ADR 0142, ADR 0148, and ADR 0151 |
+| [0114](0114-projection-recorder-in-every-installation.md) | The recorder runs in every installation, and the agent may read its history | Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117, ADR 0123, ADR 0125, ADR 0126, ADR 0127, ADR 0132, ADR 0137, ADR 0140, ADR 0142, ADR 0148, ADR 0151, and ADR 0155 |
 | [0115](0115-backup-estimate-on-espns-arithmetic.md) | A ruled-out starter's replacement is estimated on ESPN's projection arithmetic | Accepted; amends ADR 0106; extended by ADR 0144 |
 | [0116](0116-tool-descriptions-within-the-runtimes-limit.md) | A tool's description fits what the runtime passes to the model | Accepted |
 | [0117](0117-recorder-reads-espns-season-simulation.md) | The recorder reads ESPN's season simulation, and the agent may read what it kept | Accepted; amends ADR 0114; amended by ADR 0123 |
@@ -152,7 +152,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0136](0136-fantasy-tools-reads-the-recorded-injury-report.md) | Fantasy Tools reads the recorded injury report through Fantasy Data | Accepted; amends ADR 0063 |
 | [0137](0137-the-recorder-keeps-the-game-day-inactive-lists.md) | The recorder keeps the game-day inactive lists | Accepted; amends ADR 0026 and ADR 0114 |
 | [0138](0138-the-season-model-s-runs-are-kept.md) | What the season model said is kept, under a version taken from its code | Accepted |
-| [0139](0139-the-reference-is-read-from-the-recorders-history.md) | The reference is read from the recorder's history | Accepted; amends ADR 0012 and ADR 0127; amended by ADR 0142, ADR 0149, ADR 0150, and ADR 0151 |
+| [0139](0139-the-reference-is-read-from-the-recorders-history.md) | The reference is read from the recorder's history | Accepted; amends ADR 0012 and ADR 0127; amended by ADR 0142, ADR 0149, ADR 0150, ADR 0151, and ADR 0155 |
 | [0140](0140-the-recorder-keeps-the-nfl-schedule.md) | The recorder keeps the NFL schedule | Accepted; amends ADR 0114 |
 | [0141](0141-a-deploy-stops-the-gateway-only-when-it-must.md) | A deploy stops the gateway, and the liveness timer with it, only for a repair the state still needs | Accepted; amends ADR 0133 |
 | [0142](0142-a-write-is-read-back-into-the-history.md) | A write the agent makes is read back into the history as it lands | Accepted; amends ADR 0114 and ADR 0139 |
@@ -168,5 +168,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0152](0152-dashboard-owner.md) | Telegram authenticates the dashboard owner | Accepted |
 | [0153](0153-dashboard-https.md) | Public HTTPS for the dashboard on the host address | Accepted |
 | [0154](0154-each-week-counts-for-the-chance-he-plays-it.md) | Each week counts for this system's chance the player plays it | Accepted; amends ADR 0011, ADR 0033, ADR 0035, ADR 0113, and ADR 0122 |
+| [0155](0155-the-reference-shows-the-news-the-recorder-kept.md) | The reference shows the NFL news the recorder kept | Accepted; amends ADR 0114 and ADR 0139 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

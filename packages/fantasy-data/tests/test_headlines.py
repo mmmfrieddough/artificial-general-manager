@@ -1,5 +1,6 @@
 """Feed readings that would lose ESPN's ranking or keep what cannot be read."""
 
+import json
 from datetime import UTC, datetime
 
 import headline_fixtures as fixtures
@@ -8,7 +9,9 @@ from fantasy_data import (
     TOP_HEADLINES,
     SourceUnavailableError,
     TaggedAthlete,
+    headline_record,
     parse_headlines,
+    recorded_headline,
 )
 
 
@@ -52,6 +55,16 @@ def test_tags_carry_the_espn_ids_a_league_player_joins_on() -> None:
     assert mariota.published_at == datetime(2026, 10, 4, 15, 29, 14, tzinfo=UTC)
     assert mariota.description is not None
     assert mariota.description.startswith("Marcus Mariota left")
+
+
+def test_a_kept_headline_reads_back_as_it_was() -> None:
+    undated = fixtures.item("Undated") | {"published": None}
+    read = parse_headlines(fixtures.feed(fixtures.MARIOTA, undated))
+
+    assert read == tuple(
+        recorded_headline(one.headline_id, json.loads(json.dumps(headline_record(one))))
+        for one in read
+    )
 
 
 def test_an_item_shaped_unexpectedly_loses_its_tags_rather_than_the_feed() -> None:

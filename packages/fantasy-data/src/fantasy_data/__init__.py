@@ -26,8 +26,10 @@ from .headlines import (
     Headline,
     Headlines,
     TaggedAthlete,
+    headline_record,
     parse_headlines,
     read_headlines,
+    recorded_headline,
 )
 from .inactives import (
     ARTICLE_MAX_AGE,
@@ -78,6 +80,7 @@ from .nfl_transactions import (
     NflTransactions,
     parse_nfl_transactions,
     read_nfl_transactions,
+    transaction_days,
 )
 from .plays import (
     GamePlays,
@@ -153,6 +156,7 @@ __all__ = [
     "filed_report",
     "find_players",
     "games_for",
+    "headline_record",
     "open_client",
     "open_shared_client",
     "parse_depth_chart",
@@ -178,4 +182,6 @@ __all__ = [
     "read_run",
     "read_weekly_filings",
     "read_weekly_report",
+    "recorded_headline",
+    "transaction_days",
 ]

@@ -13,15 +13,22 @@ import httpx
 import pytest
 from espn_fantasy import FREE_AGENCY, ActivityTopic
 from espn_fantasy.league_activity import Activity
+from fantasy_data import Headline, TaggedAthlete, headline_record
 from fantasy_reference import Snapshot, SourceNote, assemble
-from fantasy_reference.assembly import RECORDED_CURRENT, RECORDED_LIMIT, _recorded
+from fantasy_reference.assembly import RECORDED_LIMIT, Inactives, _recorded
 from fantasy_reference.tape import material
 from fantasy_state import (
     ACTIVITY,
+    HEADLINES,
+    HEADLINES_EVERY,
+    INACTIVES,
     LEAGUE,
     MATCHUPS,
     NFL_CLUB,
     NFL_GAME,
+    NFL_TRANSACTIONS,
+    NFL_TRANSACTIONS_EVERY,
+    POLL_INTERVAL,
     TEMPLATE,
     Fact,
     Installation,
@@ -29,6 +36,7 @@ from fantasy_state import (
     open_history_store,
     projections_moved,
 )
+from fantasy_state.history import Outcome
 
 SEASON = 2026
 LEAGUE_ID = 7
@@ -207,6 +215,8 @@ def move(transaction_id: str, period: int) -> dict[str, Any]:
 
 ALL = (
     "NFL schedule",
+    "NFL headlines",
+    "NFL transactions",
     "waivers",
     "player figures",
     "rosters",
@@ -216,6 +226,7 @@ ALL = (
     "transaction history",
     "league activity feed",
     "fantasy schedule",
+    "official inactives",
 )
 
 
@@ -317,17 +328,87 @@ def read_template(history: SqliteHistory, at: datetime = READ_AT) -> None:
     read(history, TEMPLATE, {"scoring_period": 2}, [*NFL_FACTS, *PLAYER_FACTS], at)
 
 
+def ranked(*headline_ids: int) -> list[Fact]:
+    stories = [
+        Headline(
+            headline_id=one,
+            headline=f"Story {one}",
+            description=None,
+            published_at=READ_AT,
+            clubs=("ARI",),
+            athletes=(TaggedAthlete(PASSER, "Passer"),),
+        )
+        for one in headline_ids
+    ]
+    return [
+        Fact("headline_rankings", (SEASON,), (json.dumps(headline_ids),)),
+        *(
+            Fact(
+                "headlines",
+                (SEASON, story.headline_id),
+                (json.dumps(headline_record(story)),),
+            )
+            for story in stories
+        ),
+    ]
+
+
+def filed(day: str, club_id: int, *moves: str) -> Fact:
+    return Fact(
+        "nfl_transactions", (SEASON, day, club_id), (f"C{club_id}", " ".join(moves))
+    )
+
+
+def out(week: int, club: str, *players: list[str]) -> Fact:
+    return Fact("inactives", (SEASON, week, club), (json.dumps(players),))
+
+
+def read_headlines(history: SqliteHistory, at: datetime) -> None:
+    read(history, HEADLINES, {}, ranked(9, 4), at)
+
+
+def read_moves(history: SqliteHistory, at: datetime) -> None:
+    read(history, NFL_TRANSACTIONS, {}, [filed("2026-12-18", 2, "Waived a man.")], at)
+
+
+def looked_for_inactives(
+    history: SqliteHistory, at: datetime = READ_AT, outcome: Outcome = "not_due"
+) -> None:
+    """An attempt that read no lists."""
+    history.record_attempt(
+        source=INACTIVES,
+        started_at=at.timestamp() - 1,
+        finished_at=at.timestamp(),
+        outcome=outcome,
+    )
+
+
 BESIDE_THE_LEAGUE: dict[tuple[str, ...], Callable[[SqliteHistory, datetime], None]] = {
     ("league activity feed",): lambda history, at: read_activity(history, {}, at),
     ("fantasy schedule",): read_matchups,
     ("NFL schedule", "player figures"): read_template,
+    ("official inactives",): looked_for_inactives,
 }
-"""How the datasets the league's own read does not give are read."""
+"""How each dataset read every poll, but not by the league's own read, is read."""
+
+LESS_OFTEN: dict[str, tuple[Callable[[SqliteHistory, datetime], None], int]] = {
+    "NFL headlines": (read_headlines, HEADLINES_EVERY),
+    "NFL transactions": (read_moves, NFL_TRANSACTIONS_EVERY),
+}
+"""How each dataset read less often than every poll is read, and how often."""
 
 
-def read_beside_the_league(history: SqliteHistory) -> None:
-    for again in BESIDE_THE_LEAGUE.values():
-        again(history, READ_AT)
+def read_beside_the_league(
+    history: SqliteHistory,
+    at: datetime = READ_AT,
+    *,
+    but: tuple[str, ...] = (),
+) -> None:
+    for datasets, again in BESIDE_THE_LEAGUE.items():
+        if datasets != but:
+            again(history, at)
+    for again, _ in LESS_OFTEN.values():
+        again(history, at)
 
 
 @pytest.fixture
@@ -384,7 +465,7 @@ def test_what_is_pending_and_the_moves_the_window_reaches_are_what_was_kept(
 def test_a_part_of_the_league_s_read_that_keeps_failing_is_dated_by_its_own(
     history: SqliteHistory,
 ) -> None:
-    later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
+    later = READ_AT + timedelta(seconds=2 * POLL_INTERVAL + 1)
     failed = {"waivers": "transport", "rosters": "transport"}
     scope = {"league_id": LEAGUE_ID, "scoring_period": 2, "failed": failed}
     read(history, LEAGUE, scope, [], later, failed=True)
@@ -419,7 +500,7 @@ def test_a_league_the_recorder_has_not_read_lately_says_when_it_was_read(
     history: SqliteHistory,
 ) -> None:
     notes: list[SourceNote] = []
-    later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
+    later = READ_AT + timedelta(seconds=2 * POLL_INTERVAL + 1)
 
     assert _recorded(notes, history, INSTALLATION, now=later).league is not None
     assert notes == [
@@ -429,6 +510,7 @@ def test_a_league_the_recorder_has_not_read_lately_says_when_it_was_read(
             retrieved_at=READ_AT,
         )
         for dataset in ALL
+        if dataset not in LESS_OFTEN
     ]
 
 
@@ -538,8 +620,7 @@ def test_another_teams_trade_and_a_settings_change_are_told_from_the_kept_feed(
 def test_a_feed_not_read_yet_costs_the_turn_only_the_feed(tmp_path: Path) -> None:
     history = open_history_store(tmp_path / "history.sqlite3")
     read(history, LEAGUE, {"league_id": LEAGUE_ID, "scoring_period": 2}, LEAGUE_FACTS)
-    read_matchups(history)
-    read_template(history)
+    read_beside_the_league(history, but=("league activity feed",))
     notes: list[SourceNote] = []
 
     kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
@@ -557,12 +638,10 @@ def test_a_feed_not_read_yet_costs_the_turn_only_the_feed(tmp_path: Path) -> Non
 def test_a_dataset_the_recorder_stopped_reading_is_dated_by_its_own_read(
     history: SqliteHistory, stopped: tuple[str, ...]
 ) -> None:
-    later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
+    later = READ_AT + timedelta(seconds=2 * POLL_INTERVAL + 1)
     scope = {"league_id": LEAGUE_ID, "scoring_period": 2}
     read(history, LEAGUE, scope, LEAGUE_FACTS, later)
-    for datasets, again in BESIDE_THE_LEAGUE.items():
-        if datasets != stopped:
-            again(history, later)
+    read_beside_the_league(history, later, but=stopped)
     notes: list[SourceNote] = []
 
     _recorded(notes, history, INSTALLATION, now=later)
@@ -576,8 +655,7 @@ def test_a_feed_last_read_over_a_day_ago_is_not_shown(history: SqliteHistory) ->
     later = READ_AT + timedelta(seconds=RECORDED_LIMIT + 1)
     scope = {"league_id": LEAGUE_ID, "scoring_period": 2}
     read(history, LEAGUE, scope, LEAGUE_FACTS, later)
-    read_matchups(history, later)
-    read_template(history, later)
+    read_beside_the_league(history, later, but=("league activity feed",))
     notes: list[SourceNote] = []
 
     kept_now = _recorded(notes, history, INSTALLATION, now=later)
@@ -586,6 +664,89 @@ def test_a_feed_last_read_over_a_day_ago_is_not_shown(history: SqliteHistory) ->
     assert [(note.dataset, note.retrieved_at) for note in notes] == [
         ("league activity feed", None)
     ]
+
+
+@pytest.mark.parametrize("dataset", LESS_OFTEN)
+def test_news_is_current_for_as_long_as_the_recorder_reads_it_that_seldom(
+    history: SqliteHistory, dataset: str
+) -> None:
+    _, every = LESS_OFTEN[dataset]
+
+    def noted(after: float) -> list[datetime | None]:
+        notes: list[SourceNote] = []
+        now = READ_AT + timedelta(seconds=after)
+        _recorded(notes, history, INSTALLATION, now=now)
+        return [note.retrieved_at for note in notes if note.dataset == dataset]
+
+    assert noted(2 * every) == []
+    assert noted(2 * every + 1) == [READ_AT]
+
+
+def test_the_headlines_and_moves_are_what_the_recorder_kept(
+    history: SqliteHistory,
+) -> None:
+    read(history, HEADLINES, {}, ranked(4, 9, 7))
+    read(
+        history,
+        NFL_TRANSACTIONS,
+        {},
+        [
+            filed("2026-12-18", 1, "Signed QB A Man."),
+            filed("2026-12-18", 2, "Waived a man.", "Signed WR A Man."),
+            filed("2026-12-12", 2, "Released K A Man."),
+            filed("2026-12-11", 2, "Released a man eight days ago."),
+        ],
+    )
+    no_league = Installation(season=SEASON, league_id=LEAGUE_ID + 1, team_id=1)
+
+    for installation in (INSTALLATION, no_league):
+        kept_now = _recorded([], history, installation, now=READ_AT)
+
+        assert kept_now.headlines is not None and kept_now.nfl_moves is not None
+        assert [one.headline for one in kept_now.headlines] == [
+            "Story 4",
+            "Story 9",
+            "Story 7",
+        ]
+        assert [
+            (one.day.isoformat(), one.club, one.moves) for one in kept_now.nfl_moves
+        ] == [
+            ("2026-12-18", "C1", ("Signed QB A Man.",)),
+            ("2026-12-18", "C2", ("Waived a man.", "Signed WR A Man.")),
+            ("2026-12-12", "C2", ("Released K A Man.",)),
+        ]
+
+
+@pytest.mark.parametrize("outcome", ["not_due", "failed"])
+def test_a_week_s_inactive_lists_stand_whatever_came_of_the_latest_look(
+    history: SqliteHistory, outcome: Outcome
+) -> None:
+    """The lists of a week's first game are days old when its last kicks off."""
+    thursday = READ_AT - timedelta(days=3)
+    first, corrected = ["A Man", "WR"], ["Another Man", "RB"]
+    read(history, INACTIVES, {"weeks": [2]}, [out(2, "C1", first)], thursday)
+    lists = [out(2, "C1", first, corrected), out(1, "C2", first)]
+    read(history, INACTIVES, {"weeks": [2]}, lists, thursday)
+    looked_for_inactives(history, outcome=outcome)
+    notes: list[SourceNote] = []
+
+    kept_now = _recorded(notes, history, INSTALLATION, now=READ_AT)
+
+    assert notes == []
+    assert kept_now.inactives == Inactives(
+        {"C1": [first, corrected]}, unreadable=outcome == "failed"
+    )
+
+
+def test_an_inactive_list_that_could_not_be_read_is_told_from_none_published(
+    history: SqliteHistory,
+) -> None:
+    scope = {"weeks": [2], "failed": {"article published today": "unreadable"}}
+    read(history, INACTIVES, scope, [out(2, "C1", ["A Man", "WR"])], failed=True)
+
+    kept_now = _recorded([], history, INSTALLATION, now=READ_AT)
+
+    assert kept_now.inactives == Inactives({"C1": [["A Man", "WR"]]}, unreadable=True)
 
 
 def test_the_schedules_are_what_the_recorder_kept(history: SqliteHistory) -> None:
@@ -606,7 +767,7 @@ def test_the_schedules_are_what_the_recorder_kept(history: SqliteHistory) -> Non
 def test_an_nfl_schedule_that_keeps_failing_is_dated_by_the_last_one_read(
     history: SqliteHistory,
 ) -> None:
-    later = READ_AT + timedelta(seconds=RECORDED_CURRENT + 1)
+    later = READ_AT + timedelta(seconds=2 * POLL_INTERVAL + 1)
     scope = {"scoring_period": 2, "failed": {"NFL schedule": "transport"}}
     read(history, TEMPLATE, scope, [], later, failed=True)
     notes: list[SourceNote] = []
@@ -664,6 +825,8 @@ def test_last_season_s_matchups_and_feed_are_not_taken_for_this_season_s(
         "NFL schedule",
         "player figures",
         "rosters",
+        "NFL headlines",
+        "NFL transactions",
     }
 
 
@@ -780,7 +943,7 @@ def test_the_win_chance_waits_on_a_recorder_that_is_still_reading(
     tmp_path: Path, stopped: bool
 ) -> None:
     now = datetime.now(UTC)
-    read_at = now - timedelta(seconds=RECORDED_CURRENT + 60) if stopped else now
+    read_at = now - timedelta(seconds=2 * POLL_INTERVAL + 60) if stopped else now
     history = open_history_store(tmp_path / "history.sqlite3")
     scope = {"league_id": LEAGUE_ID, "scoring_period": 2}
     read(history, LEAGUE, scope, LEAGUE_FACTS, read_at)
