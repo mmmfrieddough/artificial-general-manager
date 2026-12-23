@@ -254,6 +254,22 @@ and the polynomial, so here the floor counters' row reads 100.0 in 2020 and
 2024 where the analysis's reads 99.9, and stat 37's within-1e-6 row reads 25.9
 in 2020 where it reads 25.8.
 
+## same_game.py
+
+Reproduce the correlation and accounting tables in [Same-game projection errors](../../docs/research/same-game-errors.md) with Python 3.12 or later. Run from this directory with a fresh data directory outside the checkout.
+
+```bash
+data=$(mktemp -d)
+for season in {2018..2026}; do
+    python3 fetch.py "$season" "$data/$season.json.gz"
+done
+python3 same_game.py "$data"/{2018..2021}.json.gz
+python3 same_game.py "$data"/{2022..2025}.json.gz
+python3 same_game.py "$data/2026.json.gz"
+```
+
+Each invocation pools its input seasons. The first block counts offenses and absolute discrepancies, including a sensitivity check restricted to weeks with every projection placed. Each following row gives the side and position pair, number of observations, correlation, standard error from dropping a week at a time, and contributions of magnitude at least 0.015. The two names separated by a slash are the scoring components of the two players in order. The share rows use opportunity counts. The 2026 window ends at week 14 to match the observation. Later ESPN reads can revise past weeks.
+
 ## games.py
 
 Reproduce [the within-game error study](../../docs/research/nfl-game-errors.md)

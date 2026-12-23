@@ -1090,6 +1090,22 @@ sources:
       the latest, so the coin flip and the sequence's later steps were never
       reached.
 
+  - id: SRC-OBS-PLAYOFFTIE-20261222
+    title: "Two tied playoff semifinals, in the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-22
+    revalidate: RM-01
+    retrieval: >-
+      Every starter of a four-team test league benched before the semifinals,
+      and the league's schedule read before and after ESPN settled the week,
+      for each playoff matchup's points and `winner` and the round drawn next.
+      `docs/research/espn-playoff-seeding.md` §4 transcribes it.
+    limitations: >-
+      Both ties were 0 to 0 under `playoffMatchupTieRule` `NONE`, with the
+      higher seed at home, so the home team and the higher seed are not told
+      apart and no other tie rule was seen.
+
   - id: SRC-OBS-GAMESTART-20261208
     title: "Game start limits over a played week, in the project's private ESPN test leagues"
     type: espn-api-observation

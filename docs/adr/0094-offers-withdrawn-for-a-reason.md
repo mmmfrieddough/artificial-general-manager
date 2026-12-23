@@ -1,6 +1,6 @@
 # ADR 0094: An offer is withdrawn for a reason, not by rule
 
-**Status:** Accepted; amends ADR 0082 on withdrawing trade offers
+**Status:** Accepted; amends ADR 0082 on withdrawing trade offers; amended by ADR 0145
 **Date:** October 13, 2026
 
 ## Context

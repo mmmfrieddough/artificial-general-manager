@@ -17,13 +17,14 @@ from espn_fantasy import (
     TransactionItem,
 )
 from fantasy_engine import Position, TeamScore, Winner, matchup_chance, typical_miss
+from fantasy_engine.playing_chance import Absence, Health
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_state import (
     Overrides,
+    SeasonReads,
     SeasonStages,
     Trade,
     season_stages,
-    season_weeks,
     under_review,
     unsupported,
 )
@@ -165,10 +166,6 @@ def test_a_matchup_from_before_the_league_began_is_no_game() -> None:
 
     assert [result.period for result in season.played] == [2, 3, 4]
     assert season.seeds is not None
-
-
-def test_the_current_week_is_read_from_the_rosters_alone() -> None:
-    assert season_weeks(schedule(), current_week=WEEK) == (4, 5)
 
 
 def test_a_matchup_in_play_is_played_from_pregame_projections() -> None:
@@ -651,3 +648,138 @@ def test_a_matchup_with_no_score_is_refused_rather_than_failing() -> None:
 
     with pytest.raises(ValueError, match="no score for team 1 in period 4"):
         staged(on=unmapped)
+
+
+def standing(starter: Health, on: SeasonReads | None = None) -> SeasonStages:
+    return season_stages(
+        replace(on or reads(), health={STARTER.player_id: starter}), None
+    )
+
+
+def test_a_starter_who_may_sit_is_covered_by_his_backup() -> None:
+    """20 points against a backup's 12, at even odds."""
+    score = standing(Health(Position.QB, 0.5, Absence.QUESTIONABLE)).season.scores[
+        (WEEK, 1)
+    ]
+
+    assert score.mean == pytest.approx(16.0, abs=0.7)
+    assert score.spread > qb(16.0).spread
+
+
+def test_a_healthy_starter_is_discounted_by_little() -> None:
+    score = standing(Health(Position.QB)).season.scores[(WEEK, 1)]
+
+    assert 19.0 < score.mean <= 20.0
+
+
+def test_a_reserve_minimum_leaves_the_backup_starting() -> None:
+    on_reserve = Health(Position.QB, 1.0, Absence.RESERVE, reserve_games=4)
+
+    assert standing(on_reserve).season.scores[(4, 1)] == qb(12.0)
+
+
+def test_only_a_hurt_player_gets_back_a_week_espn_pulled() -> None:
+    pulled = replace(
+        reads(weekly=figures(skipping={(STARTER.player_id, 4)})),
+        if_plays={(STARTER.player_id, 4): {SCORED: 20.0}},
+    )
+    hurt = standing(Health(Position.QB, 0.5, Absence.OUT), pulled)
+    benched = standing(Health(Position.QB), pulled)
+
+    # He misses it 0.5 x 0.62 + 0.5 x 0.10 of the time, and his backup scores 12.
+    assert hurt.season.scores[(4, 1)].mean == pytest.approx(20 - 8 * 0.36, abs=0.8)
+    assert benched.season.scores[(4, 1)].mean == pytest.approx(12.0)
+
+
+def test_a_player_set_to_play_is_in_no_doubt() -> None:
+    doubted = replace(
+        reads(), health={STARTER.player_id: Health(Position.QB, 0.5, Absence.OUT)}
+    )
+    playing = Overrides(plays={(STARTER.player_id, WEEK): True})
+
+    assert season_stages(doubted, playing).season.scores[(WEEK, 1)] == qb(20.0)
+
+
+def test_a_pulled_week_counts_for_nothing_once_its_game_has_begun() -> None:
+    """With no chance of playing left to weigh, ESPN's figure of nothing stands."""
+    pulled = replace(
+        reads(weekly=figures()), if_plays={(STARTER.player_id, WEEK): {SCORED: 20.0}}
+    )
+    rosters = tuple(
+        replace(
+            roster,
+            entries=tuple(
+                replace(entry, projection=None)
+                if entry.player.player_id == STARTER.player_id
+                else entry
+                for entry in roster.entries
+            ),
+        )
+        for roster in pulled.rosters
+    )
+    kicked_off = max(
+        game.kickoff
+        for (_, week), game in pulled.nfl.games.items()
+        if week == WEEK and game.kickoff is not None
+    )
+    stages = standing(
+        Health(Position.QB, 0.76, Absence.QUESTIONABLE),
+        replace(pulled, rosters=rosters, now=kicked_off + timedelta(hours=1)),
+    )
+    (starter,) = (
+        one
+        for one in stages.players
+        if one.week == WEEK and one.player.player_id == STARTER.player_id
+    )
+    assert starter.projection == 0.0
+
+
+def test_a_starter_at_a_position_not_scored_refuses_the_season() -> None:
+    held = reads()
+    rosters = tuple(
+        replace(
+            roster,
+            entries=tuple(
+                replace(entry, player=replace(entry.player, default_position_id=9))
+                if entry.player.player_id == STARTER.player_id
+                else entry
+                for entry in roster.entries
+            ),
+        )
+        for roster in held.rosters
+    )
+    with pytest.raises(ValueError, match="no position the odds can score"):
+        season_stages(
+            replace(
+                held,
+                rosters=rosters,
+                health={BACKUP.player_id: Health(Position.QB, 0.1)},
+            )
+        )
+
+
+@pytest.mark.parametrize(("sits", "planned"), [(0.45, STARTER), (0.55, BACKUP)])
+def test_a_team_plans_on_whoever_is_likely_to_play(
+    sits: float, planned: Player
+) -> None:
+    """20 points against a backup's 12."""
+    stages = standing(Health(Position.QB, sits, Absence.QUESTIONABLE))
+
+    assert planned.player_id in started(stages, WEEK)
+
+
+def test_a_player_likely_to_sit_keeps_a_seat_nobody_else_fills() -> None:
+    doubted = replace(
+        reads(),
+        health={
+            STARTER.player_id: Health(Position.QB, 0.9, Absence.DOUBTFUL),
+            BACKUP.player_id: Health(Position.QB, 1.0, Absence.OUT),
+        },
+    )
+
+    assert STARTER.player_id in started(season_stages(doubted), WEEK)
+
+
+def started(stages: SeasonStages, week: int) -> set[int]:
+    (lineup,) = (one for one in stages.lineups if (one.team_id, one.week) == (1, week))
+    return {player.player.player_id for player in lineup.starters}

@@ -1,6 +1,6 @@
 """The fantasy schedule: who plays whom, in which period, and where it stands."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Literal, cast, get_args
 
@@ -251,17 +251,32 @@ def parse_league_schedule(payload: Any) -> LeagueSchedule:
     status = payload.get("status")
     if schedule is None or settings is None or status is None:
         raise ValueError("no schedule, schedule settings, or status")
+    return recorded_schedule(
+        schedule,
+        matchup_period=status["currentMatchupPeriod"],
+        settings=payload["settings"],
+    )
 
+
+def recorded_schedule(
+    matchups: Iterable[Mapping[str, Any]],
+    *,
+    matchup_period: int,
+    settings: Mapping[str, Any],
+) -> LeagueSchedule:
+    """The fantasy schedule from each matchup's record, the matchup period in
+    progress, and the league's `settings`."""
+    schedule = settings["scheduleSettings"]
     return LeagueSchedule(
-        current_matchup_period=status["currentMatchupPeriod"],
-        regular_season_matchup_periods=settings["matchupPeriodCount"],
+        current_matchup_period=matchup_period,
+        regular_season_matchup_periods=schedule["matchupPeriodCount"],
         scoring_periods={
             int(period): tuple(weeks)
-            for period, weeks in settings["matchupPeriods"].items()
+            for period, weeks in schedule["matchupPeriods"].items()
         },
-        matchups=tuple(_matchup(entry) for entry in schedule),
+        matchups=tuple(_matchup(entry) for entry in matchups),
         divisions={
-            division["id"]: division["name"] for division in settings["divisions"]
+            division["id"]: division["name"] for division in schedule["divisions"]
         },
     )
 

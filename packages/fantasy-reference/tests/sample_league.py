@@ -1,5 +1,6 @@
 """One small league, written out as the canonical records a turn assembles."""
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -15,7 +16,6 @@ from espn_fantasy import (
     NflGame,
     NflSeasonSchedule,
     Player,
-    PlayerRead,
     ProTeam,
     Roster,
     RosterEntry,
@@ -34,9 +34,8 @@ from espn_fantasy import (
     WinLoss,
 )
 from espn_fantasy.activity import parse_activity
-from fantasy_data import InactiveGame, InactivePlayer, InactiveState
-from fantasy_reference import Inactives, Snapshot
-from fantasy_state import AvailabilityAuthority, Installation, SourceAttribution
+from fantasy_reference import Snapshot
+from fantasy_state import Installation
 
 SEASON = 2026
 SCORING_PERIOD = 3
@@ -149,7 +148,6 @@ def player(
         eligible_slots=eligible_slots,
         pro_team_id=pro_team_id,
         injury_status=injury_status,
-        injured=False,
         pool_status="ONTEAM",
         waiver_clears_at=None,
         on_team_id=1,
@@ -178,19 +176,26 @@ def weekly_line(kind: StatKind, scoring_period: int, points: float | None) -> St
     )
 
 
-def figures(*players: Player, projection: float | None = 18.75) -> PlayerRead:
-    """The same players again, carrying the figures a stat read asked for."""
+def with_figures(player: Player, *, projection: float | None = 18.75) -> Player:
+    """The same player again, carrying his projection and latest results."""
     stats = (
         weekly_line(StatKind.PROJECTION, SCORING_PERIOD, projection),
         weekly_line(StatKind.ACTUAL, SCORING_PERIOD - 1, 21.0),
         # A week ESPN scored nothing in, which is not a week worth nothing.
         weekly_line(StatKind.ACTUAL, SCORING_PERIOD - 2, None),
     )
-    return PlayerRead(
-        players=tuple(replace(one, stats=stats) for one in players),
-        scoring_period=SCORING_PERIOD,
-        age_seconds=0.0,
+    return replace(player, stats=stats)
+
+
+def rostering(turn: Snapshot, change: Callable[[Player], Player]) -> Snapshot:
+    """The turn with every player it holds changed, on the roster and off it."""
+    assert turn.roster is not None and turn.figures is not None
+    figures = {player_id: change(one) for player_id, one in turn.figures.items()}
+    entries = tuple(
+        replace(entry, player=figures[entry.player.player_id])
+        for entry in turn.roster.entries
     )
+    return replace(turn, figures=figures, roster=replace(turn.roster, entries=entries))
 
 
 def nfl() -> NflSeasonSchedule:
@@ -328,7 +333,6 @@ def roster_entry(slot: int, one: Player) -> RosterEntry:
     return RosterEntry(
         lineup_slot_id=slot,
         status="NORMAL",
-        injury_status=None,
         player=one,
         projection=None,
         result=None,
@@ -348,6 +352,9 @@ def snapshot() -> Snapshot:
     # A defence carries a negative id and no injury status at all.
     defence = player(-13, "Bills D/ST", eligible_slots=(DEFENCE,), injury_status=None)
     spare = player(14, "Spare Runner", eligible_slots=(RB, BENCH))
+    starter, benched, defence, spare = map(
+        with_figures, (starter, benched, defence, spare)
+    )
     return Snapshot(
         run_at=RUN_AT,
         installation=installation(),
@@ -363,35 +370,9 @@ def snapshot() -> Snapshot:
                 roster_entry(BENCH, spare),
             ),
         ),
-        figures=figures(starter, benched, defence, spare),
+        figures={one.player_id: one for one in (starter, benched, defence, spare)},
         schedule=schedule(),
         pending=pending(12),
-    )
-
-
-def listed(club: str, *players: tuple[str, str]) -> tuple[InactivePlayer, ...]:
-    source = SourceAttribution(
-        provider="nfl.com",
-        authority=AvailabilityAuthority.OFFICIAL_GAME_DAY,
-        observed_at=RUN_AT,
-    )
-    return tuple(
-        InactivePlayer(club=club, player_name=name, position=position, source=source)
-        for position, name in players
-    )
-
-
-def inactives(*games: InactiveGame) -> Inactives:
-    return Inactives(state=InactiveState.PUBLISHED, games=games)
-
-
-def game_of(away: str, home: str, *listed_players: InactivePlayer) -> InactiveGame:
-    return InactiveGame(
-        season=SEASON,
-        week=SCORING_PERIOD,
-        away=away,
-        home=home,
-        listed=listed_players,
     )
 
 

@@ -1,0 +1,22 @@
+---
+- name: Restore the command button if the chat still opens this host
+  when: agm_telegram_bot_token != '' and agm_owner_telegram_id != ''
+  block:
+    - name: Find the dashboard address before releasing it
+      hetzner.hcloud.server_info:
+        name: "{{ hetzner_host_name }}"
+      register: agm_retiring_host
+      no_log: true
+
+    - name: Retire the dashboard button
+      ansible.builtin.include_tasks: dashboard-menu.yml
+      vars:
+        agm_dashboard_ipv4: "{{ agm_retiring_host.hcloud_server_info[0].ipv4_address }}"
+        agm_retiring_dashboard: true
+      when: agm_retiring_host.hcloud_server_info | length > 0
+  rescue:
+    - name: Warn about a possible stale link
+      ansible.builtin.debug:
+        msg: >-
+          WARNING! Teardown will continue without resetting the Telegram menu.
+          Avoid the old Dashboard button until the next deployment.

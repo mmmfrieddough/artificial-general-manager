@@ -76,8 +76,7 @@ class Team:
     owner_ids: tuple[str, ...]
     """ESPN member ids, in the same braced form as the `SWID` cookie, so the
     installation's own credential names the team it owns. Empty where ESPN
-    reports no owner, and for a team rebuilt from the history, which keeps no
-    member's id."""
+    reports no owner."""
 
     owners: tuple[str, ...]
     """The owners' names as ESPN holds them. ESPN does not check them, so one
@@ -184,8 +183,7 @@ def _team(payload: Mapping[str, Any], owners: tuple[str, ...]) -> Team:
 
 
 def owner_names(payload: Any) -> dict[int, tuple[str, ...]]:
-    """Each team's owners' names from `mTeam`, by team, and nothing of the
-    members' ids."""
+    """Each team's owners' names from `mTeam`, by team."""
     names = _member_names(payload)
     return {
         entry["id"]: tuple(

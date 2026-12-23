@@ -78,11 +78,10 @@ installs.
 `just check` runs the format check, the `ruff` lint over every Python file,
 `mypy` in strict mode over the workspace members and the test suites, the
 workflow lint, the planning-reference check, the documentation cross-reference
-check, the agent capability-surface check, the reference-parity check, the
-compaction-threshold check, the credential scan over the whole history, the
-check that the scan's own rules still match this project's credentials, the
-Python test suite, the context plugin's tests, and the draft harness's
-fidelity suite:
+check, the agent capability-surface check, the compaction-threshold check, the
+credential scan over the whole history, the check that the scan's own rules
+still match this project's credentials, the Python test suite, the context
+plugin's tests, and the draft harness's fidelity suite:
 assertions that the simulator still matches observed ESPN behaviour, each citing
 a section of `docs/research/espn-draft-api.md`.
 
@@ -184,8 +183,10 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   gone reports a lost draft.
 
 - **ESPN's league-applied pregame projection is the sole numerical forecast**
-  (ADR 0011). Do not invent, substitute, blend, or import a replacement. A
-  projection ESPN does not publish is zero (ADR 0113).
+  of what a player scores (ADR 0011). Do not invent, substitute, blend, or
+  import a replacement. A projection ESPN does not publish is zero (ADR 0113).
+  The chance he plays is this system's own, and a week is worth the two
+  multiplied (ADR 0154).
 
 - **What the agent must not do is absent, not refused.** Absence from the
   model-visible catalog is the primary control for anything unsupported

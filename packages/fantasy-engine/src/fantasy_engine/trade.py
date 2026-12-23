@@ -240,8 +240,7 @@ class TradeCheck:
 class WeekGain:
     scoring_period: int
     adjusted: float
-    """On each player's projection discounted by his position's measured rate
-    of games missed."""
+    """On each player's points if he plays times the chance he does."""
 
     raw: float
     """On ESPN's projections as published."""

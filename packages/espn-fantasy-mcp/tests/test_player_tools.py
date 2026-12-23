@@ -325,8 +325,10 @@ def call(
     tool: str,
     arguments: dict[str, Any] | None = None,
     cache: SqliteReadCache | None = None,
+    *,
+    now: datetime = BEFORE_KICKOFF,
 ) -> Any:
-    result = anyio.run(server(handler, cache).call_tool, tool, arguments or {})
+    result = anyio.run(server(handler, cache, now).call_tool, tool, arguments or {})
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content
@@ -612,7 +614,7 @@ def test_a_starter_out_for_weeks_outranks_one_a_point_short_of_the_line() -> Non
         "games": 8,
         "line_gap": 4.0,
         "points_above_line": 32.0,
-        "expected_points_above_line": pytest.approx(32.0 * 0.8012, abs=1e-3),
+        "expected_points_above_line": pytest.approx(27.144),
     }
     assert (figures["Starter"]["games"], figures["Starter"]["points_above_line"]) == (
         12,
@@ -1146,6 +1148,94 @@ def test_a_week_waits_on_its_opponents_game_too(
 
 
 @pytest.mark.usefixtures("configured")
+@pytest.mark.parametrize("taken_in", [False, True])
+def test_a_finished_team_keeps_its_estimate_while_a_future_opponent_plays(
+    monkeypatch: pytest.MonkeyPatch, taken_in: bool
+) -> None:
+    schedule = with_games(
+        in_ppr(serving(*week_players())),
+        (GAME_WEEK, CHICAGO, GREEN_BAY, MONDAY_NIGHT),
+        (6, CHICAGO, DETROIT, KICKOFF + timedelta(days=7)),
+    )
+    own = LANDED if taken_in else TO_COME
+    pending = {DETROIT: own, KANSAS_CITY: own}
+    lines = {
+        (DETROIT_RECEIVER, 6): {53: 7.0, 42: 90.0},
+        (DETROIT_RECEIVER, 7): {53: 6.0, 42: 80.0},
+        (CHICAGO_RECEIVER, 6): {53: 3.0},
+    }
+    for hours in (-1, 0, 4, 5):
+        now = MONDAY_NIGHT + timedelta(hours=hours)
+        read_at(now)
+        live = frozenset({CHICAGO, GREEN_BAY}) if hours == 4 else frozenset()
+        if hours == 5:
+            pending.update({CHICAGO: TO_COME, GREEN_BAY: TO_COME})
+            lines[DETROIT_RECEIVER, 6] = {53: 7.0, 42: 80.0}
+        # Kickoff can fall between the latest projection read and the call.
+        at = now - timedelta(minutes=1)
+        expecting(monkeypatch, Coming(GAME_WEEK, lines, pending, live, at.timestamp()))
+        players = projections(schedule, weeks=[6, 7], now=now)
+        detroit = players[DETROIT_RECEIVER]
+        next_week = 15.0 if hours == 5 else 10.0 if taken_in else 16.0
+        later = 10.0 if taken_in else 14.0
+        assert detroit["estimated"] == {"6": next_week, "7": later}
+        assert detroit["estimated_per_game"] == pytest.approx((next_week + later) / 2)
+        if hours in (0, 4):
+            assert detroit["live_opponents"] == {"6": str(CHICAGO)}
+            assert detroit["freshness"]["6"] == "stale"
+            assert players[CHICAGO_RECEIVER]["estimated"] == {}
+            stats = call(
+                schedule,
+                "espn_get_player_stats",
+                {
+                    "player_ids": [DETROIT_RECEIVER, CHICAGO_RECEIVER],
+                    "weeks": [6],
+                },
+                now=now,
+            )
+            finished, live = [p["weeks"]["6"] for p in stats["players"]]
+            assert finished["live_opponent"] == str(CHICAGO)
+            assert finished["predicted"] == (
+                None if taken_in else {"receptions": 7, "Receiving Yards": 90}
+            )
+            assert live["predicted"] is None and live["live_opponent"] is None
+            subset = projections(schedule, weeks=[7], now=now)[DETROIT_RECEIVER]
+            assert subset["estimated"] == {"7": later}
+            assert subset["estimated_per_game"] == detroit["estimated_per_game"]
+            assert subset["live_opponents"] == {"6": str(CHICAGO)}
+
+            after_gap = projections(schedule, weeks=[6], now=now + timedelta(days=1))
+            assert after_gap[DETROIT_RECEIVER]["live_opponents"] == {}
+            assert after_gap[DETROIT_RECEIVER]["estimated"] == {}
+        else:
+            assert detroit["live_opponents"] == {}
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_missing_opponent_result_is_not_a_live_game(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = MONDAY_NIGHT + timedelta(hours=5)
+    read_at(now)
+    expecting(
+        monkeypatch,
+        Coming(
+            GAME_WEEK,
+            {(DETROIT_RECEIVER, 6): {53: 7.0}},
+            {DETROIT: TO_COME, KANSAS_CITY: TO_COME, CHICAGO: None, GREEN_BAY: None},
+        ),
+    )
+    schedule = with_games(
+        in_ppr(serving(*week_players())),
+        (GAME_WEEK, CHICAGO, GREEN_BAY, MONDAY_NIGHT),
+        (6, CHICAGO, DETROIT, KICKOFF + timedelta(days=7)),
+    )
+    detroit = projections(schedule, weeks=[6], now=now)[DETROIT_RECEIVER]
+    assert detroit["estimated"] == {}
+    assert detroit["live_opponents"] == {}
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_week_already_on_is_fresh_while_the_rest_of_the_season_waits(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1168,8 +1258,19 @@ def test_a_week_already_on_is_fresh_while_the_rest_of_the_season_waits(
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_club_still_playing_is_stale_and_one_yet_to_play_fresh() -> None:
-    # Nothing to read the history for, so its absence changes nothing.
+def test_a_club_still_playing_is_stale_and_one_yet_to_play_fresh(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read_at(KICKOFF + timedelta(hours=1))
+    expecting(
+        monkeypatch,
+        Coming(
+            week=GAME_WEEK,
+            lines={},
+            pending={},
+            in_play=frozenset({DETROIT, KANSAS_CITY}),
+        ),
+    )
     players = projections(
         with_games(
             serving(*week_players()), (GAME_WEEK, CHICAGO, GREEN_BAY, MONDAY_NIGHT)

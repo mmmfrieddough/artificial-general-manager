@@ -1,6 +1,7 @@
 """Headline feed bodies trimmed from ESPN's NFL news feed of October 4, 2026."""
 
 import json
+import zlib
 from typing import Any
 
 
@@ -26,6 +27,7 @@ def item(
     premium: bool = False,
 ) -> dict[str, Any]:
     return {
+        "id": zlib.crc32(headline.encode()),
         "type": kind,
         "headline": headline,
         "description": description,

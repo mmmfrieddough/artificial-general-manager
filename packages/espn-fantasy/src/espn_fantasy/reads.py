@@ -72,6 +72,9 @@ TRANSACTIONS = "transactions"
 DEFAULT_RECENT_RESULTS = 4
 """Recent enough to show a trend without reaching back past a role change."""
 
+RESULTS_READ = DEFAULT_RECENT_RESULTS + 1
+"""The week in progress is one of a player's latest once he has played in it."""
+
 LAST_PROJECTED_WEEK = 18
 """The furthest week ESPN carries a weekly figure for, past the final period a
 league of its own sets. Beyond it a read comes back carrying none, which reads
@@ -362,27 +365,32 @@ async def read_players(
     )
 
 
+RESULTS_BEHIND_AN_ABSENCE = 10
+"""Weeks of results that show how long a player has been out, up to the longest
+an absence is told apart by."""
+
+
 async def read_season_projections(
     http: EspnHttpClient,
     *,
     season: int,
     weeks: Sequence[int],
     player_ids: Iterable[int],
-    max_age: float = WEEK_PROJECTIONS_MAX_AGE,
 ) -> tuple[Player, ...]:
-    """These players' projected stat lines for each of `weeks`, in one read of
-    the league template. Their points are PPR's whatever the league scores, so
-    a caller scores the stats by the league's own rules."""
-    if not weeks:
+    """These players' projected stat lines for each of `weeks`, with their latest
+    results, in one read of the league template. Their points are PPR's whatever
+    the league scores, so a caller scores the stats by the league's own rules."""
+    wanted = sorted(set(player_ids))
+    if not weeks or not wanted:
         return ()
     read = await read_template_players(
         http,
         season=season,
         scoring_period=weeks[0],
         also_projected=weeks[1:],
-        recent_results=1,
-        player_ids=sorted(set(player_ids)),
-        max_age=max_age,
+        recent_results=RESULTS_BEHIND_AN_ABSENCE,
+        player_ids=wanted,
+        max_age=WEEK_PROJECTIONS_MAX_AGE,
     )
     return read.players
 
@@ -490,7 +498,13 @@ class TemplateProjections:
     """
 
     weeks: Mapping[int, Mapping[int, ProjectionLine]]
-    """By week, from the one asked for to `LAST_PROJECTED_WEEK`, then player id."""
+    """By week, from the one before the period asked for to
+    `LAST_PROJECTED_WEEK`, then player id."""
+
+    results: Mapping[tuple[int, int], Mapping[str, Any]]
+    """What each player did in each of his latest `RESULTS_READ` weeks, by
+    player id and week: his stat components as ESPN sent them, empty for
+    a week he did not play in."""
 
     season: Mapping[int, ProjectionLine]
     rest_of_season: Mapping[int, ProjectionLine]
@@ -501,23 +515,25 @@ class TemplateProjections:
 
 
 async def read_template_projections(
-    http: EspnHttpClient, *, season: int, first_week: int
+    http: EspnHttpClient, *, season: int, scoring_period: int
 ) -> TemplateProjections:
-    """Every week's projections from `first_week` on, the season's and the rest
-    of the season's, which the template answers in one read where a league
-    answers only the week asked for. It needs no login."""
+    """Every week's projections from the one before `scoring_period` on, the
+    season's and the rest of the season's, with each player's latest results,
+    which the template answers in one read where a league answers only the week
+    asked for. It needs no login."""
     # Source 1 (projected), then the split and its id: split 1 a week, 0 the
     # season, 2 the rest of it.
     weeks = {
-        week: f"11{season}{week}" for week in range(first_week, LAST_PROJECTED_WEEK + 1)
+        week: f"11{season}{week}"
+        for week in range(max(scoring_period - 1, 1), LAST_PROJECTED_WEEK + 1)
     }
     season_id, rest_id = f"10{season}", f"12{season}"
-    # ESPN refuses a recent-results window of zero, and naming the projections
-    # is what keeps them in a response the window otherwise fills.
+    # Naming the projections is what keeps them in a response the window of
+    # recent results otherwise fills.
     fantasy_filter = {
         "players": {
             "filterStatsForTopScoringPeriodIds": {
-                "value": 1,
+                "value": RESULTS_READ,
                 "additionalValue": [*weeks.values(), season_id, rest_id],
             },
             **_NO_RANKINGS,
@@ -526,7 +542,7 @@ async def read_template_projections(
     answer = await http.get_json(
         operation=TEMPLATE_PROJECTIONS,
         url=f"{READS_BASE}/seasons/{season}/segments/0/leaguedefaults/3",
-        params={"view": "kona_player_info", "scoringPeriodId": first_week},
+        params={"view": "kona_player_info", "scoringPeriodId": scoring_period},
         fantasy_filter=json.dumps(fantasy_filter),
     )
 
@@ -536,6 +552,14 @@ async def read_template_projections(
             weeks={week: _lines(players, stat_id) for week, stat_id in weeks.items()},
             season=_lines(players, season_id),
             rest_of_season=_lines(players, rest_id),
+            results={
+                (player["id"], line["scoringPeriodId"]): line["stats"]
+                for player in players
+                for line in player.get("stats") or ()
+                if line.get("seasonId") == season
+                and line.get("statSourceId") == _SOURCE_IDS[StatKind.ACTUAL]
+                and line.get("statSplitTypeId") == _SPLIT_IDS[StatHorizon.WEEK]
+            },
             players={player["id"]: _template_player(player) for player in players},
         )
 
@@ -786,7 +810,7 @@ async def read_rosters(
     )
 
 
-async def read_recent_activity(
+async def _activity_page(
     http: EspnHttpClient,
     *,
     season: int,
@@ -794,7 +818,8 @@ async def read_recent_activity(
     limit: int = DEFAULT_ACTIVITY_LIMIT,
     offset: int = 0,
     max_age: float = DEFAULT_MAX_AGE,
-) -> tuple[ActivityTopic, ...]:
+    operation: str = ACTIVITY,
+) -> Answer:
     """What the league has done lately, newest first.
 
     Every member sees the same feed, unlike the transaction views, except that
@@ -803,28 +828,8 @@ async def read_recent_activity(
     process writes nothing here for anyone, including the team that filed it,
     and neither does a declined or withdrawn offer.
     """
-    answer = await _activity_page(
-        http,
-        season=season,
-        league_id=league_id,
-        limit=limit,
-        offset=offset,
-        max_age=max_age,
-    )
-    return _parsed(ACTIVITY, answer.payload, parse_activity)
-
-
-async def _activity_page(
-    http: EspnHttpClient,
-    *,
-    season: int,
-    league_id: int,
-    limit: int,
-    offset: int,
-    max_age: float,
-) -> Answer:
     return await http.get_json(
-        operation=ACTIVITY,
+        operation=operation,
         url=f"{_league_url(season, league_id)}/communication/",
         params={"view": "kona_league_communication"},
         fantasy_filter=json.dumps(activity_filter(limit=limit, offset=offset)),
@@ -877,17 +882,16 @@ def _posted(topic: Mapping[str, Any]) -> datetime:
     return _instant(topic.get("date")) or FEED_START
 
 
-async def _held_activity_since(
+async def read_activity_since(
     http: EspnHttpClient,
-    store: ActivityStore,
     *,
     season: int,
     league_id: int,
     since: datetime | None,
-    max_age: float,
+    store: ActivityStore,
 ) -> tuple[ActivityTopic, ...]:
-    """The feed back to `since`, asking ESPN only for what the store does not
-    already hold.
+    """The feed back to `since`, or all of it where that is nothing, asking
+    ESPN only for what the store does not already hold.
 
     The feed runs newest first, so once a page ends on a topic held exactly as
     ESPN sends it now, every topic after it is held too.
@@ -900,12 +904,12 @@ async def _held_activity_since(
         else None
     )
     read: dict[str, Mapping[str, Any]] = {}
+    max_age = DEFAULT_MAX_AGE
     while True:
         answer = await _activity_page(
             http,
             season=season,
             league_id=league_id,
-            limit=DEFAULT_ACTIVITY_LIMIT,
             offset=len(read),
             max_age=max_age,
         )
@@ -942,67 +946,6 @@ async def _held_activity_since(
                 reverse=True,
             )
         }
-    )
-
-
-async def read_activity_until(
-    http: EspnHttpClient,
-    *,
-    season: int,
-    league_id: int,
-    reached: Callable[[Sequence[ActivityTopic]], bool],
-    max_age: float = DEFAULT_MAX_AGE,
-) -> tuple[ActivityTopic, ...]:
-    """The feed newest first, a page at a time, up to the first page `reached`
-    accepts or the feed's end."""
-    topics: dict[str, ActivityTopic] = {}
-    while True:
-        page = await read_recent_activity(
-            http,
-            season=season,
-            league_id=league_id,
-            offset=len(topics),
-            max_age=max_age,
-        )
-        # A topic filed while paging shifts the next page by one, repeating
-        # the last topic of this one.
-        before = len(topics)
-        topics |= {topic.topic_id: topic for topic in page}
-        stalled = len(topics) == before
-        if len(page) < DEFAULT_ACTIVITY_LIMIT or stalled or reached(page):
-            return tuple(topics.values())
-
-
-async def read_activity_since(
-    http: EspnHttpClient,
-    *,
-    season: int,
-    league_id: int,
-    since: datetime | None,
-    max_age: float = DEFAULT_MAX_AGE,
-    store: ActivityStore | None = None,
-) -> tuple[ActivityTopic, ...]:
-    """The feed back to `since`, or all of it where that is nothing.
-
-    With a store, only what it does not hold is read, and nothing posted before
-    `since` is returned. Without one the last page read can reach past `since`.
-    """
-    if store is not None:
-        return await _held_activity_since(
-            http,
-            store,
-            season=season,
-            league_id=league_id,
-            since=since,
-            max_age=max_age,
-        )
-
-    def reached(page: Sequence[ActivityTopic]) -> bool:
-        oldest = page[-1].occurred_at
-        return since is not None and oldest is not None and oldest < since
-
-    return await read_activity_until(
-        http, season=season, league_id=league_id, reached=reached, max_age=max_age
     )
 
 

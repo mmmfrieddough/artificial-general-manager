@@ -30,7 +30,7 @@ from espn_fantasy import (
     TradeRules,
     WinLoss,
 )
-from fantasy_state import SeasonReads, season_weeks
+from fantasy_state import SeasonReads, played_out_weeks
 
 SEASON = 2026
 WEEK = 3
@@ -145,7 +145,6 @@ def player(
         eligible_slots=eligible_slots,
         pro_team_id=pro_team_id,
         injury_status=injury_status,
-        injured=False,
         pool_status="ONTEAM",
         waiver_clears_at=None,
         on_team_id=1,
@@ -252,7 +251,6 @@ def entry(slot: int, one: Player, points: float) -> RosterEntry:
     return RosterEntry(
         lineup_slot_id=slot,
         status="NORMAL",
-        injury_status=None,
         player=one,
         projection=projection(WEEK, points),
         result=None,
@@ -279,7 +277,7 @@ def figures(
 ) -> tuple[Player, ...]:
     """Each player's projection for every week after this one, but for the
     player-weeks in `skipping`."""
-    later = season_weeks(on or schedule(), current_week=WEEK)
+    later = [week for week in played_out_weeks(on or schedule()) if week != WEEK]
     return tuple(
         carrying(
             one,

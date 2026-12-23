@@ -28,6 +28,7 @@
             "espn_get_draft_results",
             "espn_find_players",
             "espn_get_player",
+            "espn_get_player_stats",
             "espn_get_projections",
             "espn_get_projection_history",
             "espn_get_simulation_history",
@@ -144,6 +145,9 @@
   },
   "plugins": {
     "allow": ["openai", "agm-context"],
+    "slots": {
+      "memory": "none"
+    },
     "entries": {
       "agm-context": {
         "hooks": {
@@ -156,13 +160,6 @@
       "openai": {
         "config": {
           "personality": "off"
-        }
-      },
-      "memory-core": {
-        "config": {
-          "dreaming": {
-            "enabled": false
-          }
         }
       }
     }
@@ -181,7 +178,7 @@
       "modelPolicy": {},
       "utilityModel": "",
       "thinkingDefault": "medium",
-      "skills": ["audit_lineup", "draft_prep", "draft_recap", "owner_setup", "scheduled_jobs", "weekly_roster", "week_targets", "bench_review", "acquisition", "waiver_results"],
+      "skills": ["audit_lineup", "draft_prep", "draft_recap", "owner_setup", "scheduled_jobs", "weekly_roster", "week_targets", "bench_review", "acquisition", "waiver_results", "projection_changes"],
       "skipBootstrap": true,
       "bootstrapMaxChars": 20000,
       "bootstrapTotalMaxChars": 60000,
@@ -199,11 +196,6 @@
       "contextPruning": {
         "mode": "cache-ttl"
       }
-    }
-  },
-  "memory": {
-    "search": {
-      "provider": "none"
     }
   },
   "session": {

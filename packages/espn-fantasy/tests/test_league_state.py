@@ -74,22 +74,24 @@ def league(**changes: Any) -> dict[str, Any]:
     }
 
 
-def test_the_state_names_each_team_s_owners_and_keeps_no_login_id() -> None:
+def test_the_state_keeps_who_owns_each_team_and_who_filed_each_move() -> None:
     state = parse_league_state(league())
 
     assert state.scoring_period == 14
-    assert state.teams == {1: {"id": 1, "name": "John's Supreme Team", "waiverRank": 3}}
+    assert state.teams == {
+        1: {
+            "id": 1,
+            "name": "John's Supreme Team",
+            "waiverRank": 3,
+            "owners": [SWID],
+            "primaryOwner": SWID,
+        }
+    }
     assert state.managers == {1: ("John Smith",)}
-    assert state.moves == {"a1": dict(MOVE)}
-    assert state.pending == {"p1": {"id": "p1", "type": "TRADE_PROPOSAL", "teamId": 2}}
-
-
-def test_a_move_espn_s_own_job_filed_keeps_the_job_s_name() -> None:
-    lapse = {**MOVE, "id": "a2", "memberId": "TradeTaskProcessor"}
-
-    state = parse_league_state(league(transactions=[{**MOVE, "memberId": SWID}, lapse]))
-
-    assert state.moves == {"a1": dict(MOVE), "a2": lapse}
+    assert state.moves == {"a1": {**MOVE, "memberId": SWID}}
+    assert state.pending == {
+        "p1": {"id": "p1", "type": "TRADE_PROPOSAL", "teamId": 2, "memberId": SWID}
+    }
 
 
 def test_a_period_with_no_moves_answers_without_them() -> None:
@@ -141,6 +143,9 @@ async def test_the_state_is_one_read_of_five_views() -> None:
     ]
 
 
+UNLOCKED = {"lineupLocked": False, "rosterLocked": False, "tradeLocked": False}
+
+
 def test_a_roster_keeps_each_entry_in_player_order_and_only_what_a_move_changes() -> (
     None
 ):
@@ -157,9 +162,18 @@ def test_a_roster_keeps_each_entry_in_player_order_and_only_what_a_move_changes(
                                 "lineupSlotId": 2,
                                 "injuryStatus": "QUESTIONABLE",
                                 "pendingTransactionIds": ["p1"],
-                                "playerPoolEntry": {"player": {"stats": []}},
+                                "playerPoolEntry": {
+                                    "player": {"stats": []},
+                                    "lineupLocked": True,
+                                    "rosterLocked": True,
+                                    "tradeLocked": False,
+                                },
                             },
-                            {"playerId": 4, "lineupSlotId": 20, "playerPoolEntry": {}},
+                            {
+                                "playerId": 4,
+                                "lineupSlotId": 20,
+                                "playerPoolEntry": UNLOCKED,
+                            },
                         ],
                     },
                 }
@@ -167,8 +181,11 @@ def test_a_roster_keeps_each_entry_in_player_order_and_only_what_a_move_changes(
         }
     )
 
-    assert rosters == {
+    assert rosters.entries == {
         1: [{"playerId": 4, "lineupSlotId": 20}, {"playerId": 9, "lineupSlotId": 2}]
+    }
+    assert rosters.locks == {
+        1: {"lineupLocked": [9], "rosterLocked": [9], "tradeLocked": []}
     }
 
 
@@ -177,14 +194,15 @@ async def test_rosters_are_read_through_the_matchup_view_without_its_schedule() 
 
     def answer(request: httpx.Request) -> httpx.Response:
         asked.append(request)
-        roster = {"roster": {"entries": [{"playerId": 4, "lineupSlotId": 20}]}}
+        entry = {"playerId": 4, "lineupSlotId": 20, "playerPoolEntry": UNLOCKED}
+        roster = {"roster": {"entries": [entry]}}
         return httpx.Response(200, json={"teams": [{"id": 1} | roster]})
 
     rosters = await read_roster_entries(
         build_client(answer, clock=FakeClock()), season=2026, league_id=1
     )
 
-    assert rosters == {1: [{"playerId": 4, "lineupSlotId": 20}]}
+    assert rosters.entries == {1: [{"playerId": 4, "lineupSlotId": 20}]}
     (request,) = asked
     assert request.url.params.get_list("view") == ["mMatchup"]
     assert json.loads(request.headers["X-Fantasy-Filter"]) == {
@@ -218,8 +236,9 @@ def test_a_waiver_pool_as_long_as_the_page_is_unreadable() -> None:
 
 
 def test_a_matchup_leaves_its_sides_rosters_to_the_rosters_read() -> None:
-    matchups = parse_matchup_scores(
+    scores = parse_matchup_scores(
         {
+            "status": {"currentMatchupPeriod": 15},
             "schedule": [
                 {
                     "id": 7,
@@ -232,11 +251,12 @@ def test_a_matchup_leaves_its_sides_rosters_to_the_rosters_read() -> None:
                     "away": {"teamId": 2, "totalPoints": 77.1},
                     "winner": "HOME",
                 }
-            ]
+            ],
         }
     )
 
-    assert matchups == {
+    assert scores.matchup_period == 15
+    assert scores.matchups == {
         7: {
             "id": 7,
             "matchupPeriodId": 14,

@@ -9,7 +9,8 @@ Installed as `<prefix>/bin/agm`, it runs that prefix from the source copied into
 `<prefix>/source`; `--prefix` and `--source`, given first, point it elsewhere.
 Telegram is the only way anyone reaches an installation, so it refuses to start
 without a bot token. `--without-telegram` is for the development installation,
-which is reached through its Gateway instead. `--model` runs the conversation
+which is reached through its Gateway instead. In a development checkout the
+launcher also starts the local dashboard preview. `--model` runs the conversation
 on another model than the configuration names, for that start only.
 Everything that belongs to the installation comes from its prefix, never from
 the environment it was started in, which may belong to another installation.
@@ -246,14 +247,21 @@ def serve(env: dict[str, str], port: int) -> int:
         # The release exits 0 when the Gateway fails to start.
         print("the Gateway stopped before it listened", file=sys.stderr)
         return 1
-    if not os.environ.get("AGM_GATEWAY_ONLY"):
-        processes.append(subprocess.Popen(["fantasy-events"], env=env))
-        processes.append(subprocess.Popen(["fantasy-recorder"], env=env))
-    while all(process.poll() is None for process in processes):
-        time.sleep(1)
-    stop()
-    for process in processes:
-        process.wait()
+    try:
+        if not os.environ.get("AGM_GATEWAY_ONLY"):
+            processes.append(subprocess.Popen(["fantasy-events"], env=env))
+            processes.append(subprocess.Popen(["fantasy-recorder"], env=env))
+            if PREFIX == SOURCE / ".run":
+                # The preview reads history under .run in its working
+                # directory. It needs no installation secrets.
+                preview = SOURCE / ".venv" / "bin" / "fantasy-dashboard-preview"
+                processes.append(subprocess.Popen([preview], cwd=SOURCE, env={}))
+        while all(process.poll() is None for process in processes):
+            time.sleep(1)
+    finally:
+        stop()
+        for process in processes:
+            process.wait()
     return 0 if stopped else 1
 
 

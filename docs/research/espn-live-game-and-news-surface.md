@@ -357,6 +357,19 @@ GET site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event={eventId}
 `againstTheSpread` were populated. Whether `odds` fills before kickoff is
 **untested**.
 
+**Observed December 20, 2026**, on the same endpoint for the 223 regular-season
+games that had started by halftime of Detroit at Minnesota. All 222 completed
+games had `header.competitions[0].status.type.completed` true and ended
+`drives.previous[].plays[]` with a timestamped End of Game. For example,
+event `401873137` returned these fields on its last play:
+
+```json
+{"type":{"id":"66","text":"End of Game","abbreviation":"EG"},"wallclock":"2026-12-21T00:26:13Z"}
+```
+
+Detroit at Minnesota (`401873138`) had `state` equal to `"in"` and `completed`
+false. Its last listed play also had a wall clock, with type `65` at halftime.
+
 ### 3.1 Each game's play list on the core API
 
 **Observed December 11, 2026**, unauthenticated, on the 194 regular-season

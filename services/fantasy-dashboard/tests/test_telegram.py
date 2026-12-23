@@ -1,0 +1,175 @@
+import json
+import subprocess
+import sys
+import time
+from base64 import urlsafe_b64encode
+from collections.abc import AsyncIterator, Iterator
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urlencode
+
+import httpx
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fantasy_dashboard import server, telegram
+from fantasy_state import (
+    LEAGUE,
+    STATE_DIR_VARIABLE,
+    Installation,
+    install_profile,
+    open_history,
+)
+
+_NOW = 1_800_000_000
+
+
+@pytest.fixture
+def signer(monkeypatch: pytest.MonkeyPatch) -> Ed25519PrivateKey:
+    key = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(telegram, "_TELEGRAM", key.public_key())
+    monkeypatch.setattr(telegram, "time", lambda: _NOW)
+    return key
+
+
+def launch(
+    signer: Ed25519PrivateKey, *, bot: int = 123, user: int = 456, at: int = _NOW
+) -> str:
+    profile = json.dumps({"id": user, "first_name": "Lee + Zoë"})
+    message = f"{bot}:WebAppData\nauth_date={at}\nquery_id=ab+/=\nuser={profile}"
+    signature = urlsafe_b64encode(signer.sign(message.encode())).decode().rstrip("=")
+    return "tma " + urlencode(
+        {
+            "user": profile,
+            "auth_date": at,
+            "hash": "unused",
+            "signature": signature,
+            "query_id": "ab+/=",
+        }
+    )
+
+
+@pytest.fixture
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture
+async def client() -> AsyncIterator[httpx.AsyncClient]:
+    app = server.dashboard(
+        owner=telegram.TelegramOwner(bot_id=123, user_id=456), port=8000
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8000"
+    ) as connection:
+        yield connection
+
+
+@pytest.fixture
+def reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    # Unix socket names have a short limit, which a full pytest path can exceed.
+    with TemporaryDirectory(dir="/tmp") as runtime:
+        path = Path(runtime) / "data.sock"
+        monkeypatch.setattr(server, "_SOCKET", str(path))
+        command = Path(sys.executable).with_name("fantasy-dashboard-reader")
+        env = {STATE_DIR_VARIABLE: str(tmp_path), "RUNTIME_DIRECTORY": runtime}
+        with subprocess.Popen([command], env=env) as process:
+            try:
+                for _ in range(100):
+                    if path.exists() or process.poll() is not None:
+                        break
+                    time.sleep(0.05)
+                assert path.exists()
+                yield
+            finally:
+                process.terminate()
+                process.wait(timeout=5)
+
+
+@pytest.mark.anyio
+async def test_launch_and_expiry(
+    reader: None,
+    signer: Ed25519PrivateKey,
+    client: httpx.AsyncClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv(STATE_DIR_VARIABLE, str(tmp_path))
+    install_profile(Installation(season=2026, league_id=12, team_id=2))
+    with closing(open_history()) as history:
+        history.record_attempt(
+            source=LEAGUE, started_at=1, finished_at=2, outcome="read"
+        )
+
+    token = launch(signer)
+    headers = {"Authorization": token}
+    for path in ("/", "/season", "/matchup", "/sources"):
+        assert (await client.get(path)).status_code == 200
+    sources = await client.get("/api/sources", headers=headers)
+    assert sources.json() == [{"source": LEAGUE, "last_read": 2}]
+    snapshot = await client.get("/api/snapshot?league_id=13&team_id=1", headers=headers)
+    assert snapshot.json()["season"] == 2026
+    assert (
+        await client.get("/api/snapshot", headers=headers)
+    ).json() == snapshot.json()
+    assert (await client.get("/leagues/13/season", headers=headers)).status_code == 404
+    for response in (sources, snapshot):
+        assert response.headers["cache-control"] == "no-store"
+        assert token[4:] not in response.text
+        assert token[4:] not in str(response.headers)
+
+    monkeypatch.setattr(telegram, "time", lambda: _NOW + 3600)
+    assert (await client.get("/api/snapshot", headers=headers)).status_code == 401
+    assert (await client.get("/api/sources", headers=headers)).status_code == 401
+    assert token[4:] not in caplog.text
+
+
+@pytest.mark.anyio
+async def test_rejected_before_reading_data(
+    signer: Ed25519PrivateKey,
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_read(path: str) -> None:
+        pytest.fail("An unauthorized request reached a data reader")
+
+    monkeypatch.setattr(server, "_recorded", unexpected_read)
+    valid = launch(signer)
+    for path in ("/api/snapshot", "/api/sources"):
+        assert (await client.get(path)).status_code == 401
+        for token in (
+            launch(signer, user=457),
+            launch(signer, bot=124),
+            launch(signer, at=_NOW - 3601),
+            launch(signer, at=_NOW + 60),
+            valid.replace("456", "457", 1),
+            valid.replace("ab%2B", "cd%2B"),
+            valid + "&auth_date=1",
+            valid.replace("signature=", "signature=!"),
+            "tma auth_date=0",
+            "Bearer " + valid[4:],
+        ):
+            rejected = await client.get(path, headers={"Authorization": token})
+            assert rejected.status_code == 401
+            assert not rejected.content
+
+
+def test_no_deployed_fallback_to_preview(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AGM_TELEGRAM_BOT_ID", raising=False)
+    monkeypatch.setenv("AGM_OWNER_TELEGRAM_ID", "456")
+    with pytest.raises(SystemExit):
+        server.main()
+
+
+@pytest.mark.anyio
+async def test_no_fallback_when_reader_is_down(
+    signer: Ed25519PrivateKey,
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with TemporaryDirectory(dir="/tmp") as runtime:
+        monkeypatch.setattr(server, "_SOCKET", runtime + "/missing")
+        headers = {"Authorization": launch(signer)}
+        for path in ("/api/snapshot", "/api/sources"):
+            assert (await client.get(path, headers=headers)).status_code == 503

@@ -2125,6 +2125,13 @@ for these topics is also their newest message's.
 Twenty-nine requests to this path from one installation, `200` and `304`
 alike, all returned it.
 
+**Observed December 22, 2026: one request returns a season's feed.** A `limit`
+of 5000 with this filter returned every topic in each of seven test leagues, 16
+to 1,280 of them. In the six whose feed was also paged to its end 25 at a time,
+the topics were identical. The 1,280 came to 1.4 MB, about 130 KB compressed.
+Beyond `author`, a topic and each of its messages carry the acting member's SWID
+in `creationInfo.source`, and a topic in `lastUpdateInfo.source`.
+
 ## 9. What was not observed
 
 Named so none of it is mistaken for established.
@@ -3347,3 +3354,20 @@ Every one of them answers `Cache-Control: must-revalidate`. Parsed as one
 team's roster with no week named, the `mMatchup` answer gave the same 16 entries
 as `mRoster` in every field but each player's `draftRanksByRankType` and
 `ownership`, which its player records leave out, as §11.19 found for the league's.
+
+### 11.22 Receptions in a projection and a result
+
+**Observed December 21, 2026** on the PPR template, with this request and
+the following fields of Tony Pollard's two week 14 `stats` maps:
+
+```text
+GET /apis/v3/games/ffl/seasons/2026/segments/0/leaguedefaults/3?view=kona_player_info&scoringPeriodId=14
+X-Fantasy-Filter: {"players": {"filterStatsForTopScoringPeriodIds": {"value": 15, "additionalValue": ["11202614", "11202615", "11202616", "11202617", "102026", "002026"]}, "filterRanksForScoringPeriodIds": {"value": [99]}, "filterIds": {"value": [4429795, 3916148, 3128720, 4426386, 4241479, 4430807]}}}
+
+actual      {"41": 5.0, "53": 5.0, "58": 5.0}
+projection  {"53": 3.067869865, "58": 3.736671957}
+```
+
+The result carries both 41 (Receptions) and 53 (Each reception). The
+projection omits 41. Reading 41 alone would report no catches projected,
+while 53 gives the count on both lines. The two counts do not add.

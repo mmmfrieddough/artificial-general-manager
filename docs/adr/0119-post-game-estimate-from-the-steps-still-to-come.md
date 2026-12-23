@@ -1,6 +1,6 @@
 # ADR 0119: The post-game estimate runs the update steps the history shows still to come
 
-**Status:** Accepted; supersedes ADR 0093 and amends ADR 0091, ADR 0097 and ADR 0106; amended by ADR 0121
+**Status:** Accepted; supersedes ADR 0093 and amends ADR 0091, ADR 0097 and ADR 0106; amended by ADR 0121 and ADR 0143
 **Date:** December 8, 2026
 
 ## Context

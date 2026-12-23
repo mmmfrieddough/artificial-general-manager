@@ -277,9 +277,9 @@ projected lineup this week.
 - A player who carries a designation, or missed his club's last game, gets a
   chance of sitting from his designation and when ESPN set it, whether his
   club's final report is in and his last practice on it, or before it his
-  latest midweek practice, whether he missed last week and had a bye since,
-  whether ESPN still projects him, his position, and on game day his club's
-  inactive list and how near kickoff is. A report counts as in once the
+  latest midweek practice and the injury ESPN lists him with, whether he
+  missed last week and had a bye since, whether ESPN still projects him, his
+  position, and on game day his club's inactive list and how near kickoff is. A report counts as in once the
   recorder has kept it, and its designation then stands over a tag ESPN set
   before it, though not over one set since; a tag dates from when the recorder
   saw it change. One at least as likely to sit as to play is held out of the
@@ -384,6 +384,7 @@ Applicable only where the configured review mode is a league vote.
 - The product must provide ordinary natural-language conversation through the owner's authorized private Telegram surface.
 - Normal chat, scheduled prompts, detected events, button callbacks, and routine workflow results must enter or report to one primary OpenClaw main session.
 - The product must support follow-up questions and conversational approvals in that same conversation.
+- On a dedicated host, the owner's private chat has a Dashboard button that opens the read-only dashboard without starting an agent turn. Typing `/` shows the command menu.
 - The Telegram surface must expose the owner's named-skill commands through a command menu the project writes, rather than through the pinned OpenClaw release's own registration, which admits its whole built-in harness or nothing (ADR 0054). Command names must match the platform's `[a-z0-9_]{1,32}` form; hyphenated skill names fail registration.
 - The Telegram surface should support useful OpenClaw status, model, stop, and queue/steering controls when supported.
 - The product may use isolated sessions for intentionally large background analyses, but user-facing results must return to the main Telegram conversation. A permanent background session lane separate from conversation is rejected.
@@ -429,9 +430,10 @@ Applicable only where the configured review mode is a league vote.
   Short turns are what make single-lane session operation acceptable, since an
   owner message waits for a running injected turn to end. No facility may park a turn
   awaiting human input, and workflows must be bounded with this in mind.
-- The Telegram transport must use outbound long polling. No
-  webhook, inbound port, TLS certificate, or public DNS name is required or
-  configured.
+- Telegram messages must use outbound long polling without a webhook.
+  On a dedicated host, only the dashboard needs public web access. Deployment
+  must serve it over HTTPS on the host's IPv4 address, obtain and renew its
+  certificate automatically, and limit plain HTTP to certificate validation.
 - The deployed bot must carry a deliberate identity: display
   name, avatar, and the descriptions shown before a conversation starts. A
   fresh unconfigured deployment must present a usable first-contact message
@@ -464,6 +466,11 @@ Applicable only where the configured review mode is a league vote.
   league-applied pregame projection, recent actual league-scored results,
   projection surface/horizon/game state, relevant source health, and every
   field needed to distinguish missing, zero, current, and latest-cached values.
+- On demand, read the stats behind ESPN's weekly projections and results,
+  including revisions to a projected stat that leave fantasy points unchanged.
+  While a postgame update is pending, show the predicted stat line behind
+  the estimate alongside ESPN's published line. Distinguish what changed,
+  what is predicted to change, and what might explain either.
 - Read how and when a player's projections and injury status changed this
   season, from the record every installation keeps of ESPN's changes, since
   ESPN keeps only the latest (ADR 0114). Each change is dated by the poll that
@@ -495,6 +502,7 @@ espn_get_box_score
 espn_get_schedule
 espn_find_players
 espn_get_player
+espn_get_player_stats
 espn_get_projections
 espn_get_projection_history
 espn_get_simulation_history
@@ -560,7 +568,8 @@ returns submitted values.
   capability are released.
 - Optional ESPN general NFL enrichments may provide listed
   depth order, available roster/list status, material dated transaction
-  descriptions, game status, and concise attributed availability notes. Each
+  descriptions, game status, a listed player's injury and ESPN's estimate of
+  his return, and concise attributed availability notes. Each
   field is released only with a concrete consumer and fixture-backed authority,
   identity, freshness, coverage, and failure contract.
 - Runtime data must not claim a complete daily practice
@@ -696,14 +705,22 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   number two may not be the player ESPN promotes, with the club-mate who did
   more of the last game's work as a fallback entry. It is rebuilt on ESPN's
   projection arithmetic from the club's lines for its last game and the
-  coming week (`docs/research/espn-projection-model.md`): at the share of the
+  requested week (`docs/research/espn-projection-model.md`): at the share of the
   club's work ESPN hands a promoted running back, receiver or tight end, at
   the volume and rates it gives a promoted quarterback, and, where ESPN had
   already promoted the backup for that game, from that promotion moved by
   how the game went for him. A backup never inherits the starter's
-  projection. The players list can be narrowed to
-  the players next in line behind a starter ESPN designates but still
-  projects, each with the same figure.
+  projection. Each requested week is a separate hypothetical, even after
+  kickoff. It uses the latest completed game before that week and names
+  it. The caller can name the replacement, inspect his rebuilt line beside
+  his ordinary projection, and compare earlier games this season when the
+  same starter sat. For one or more absences on an offense the caller
+  can inspect the whole offense or a teammate, including an existing
+  starter. The read distinguishes changes ESPN has already made from
+  conditional estimates and gives the evidence where a change cannot be
+  estimated (ADR 0147). The players list can show the
+  likely replacements behind all projected starters or only those ESPN
+  currently designates.
 - Pregame, live, season, and rest-of-season projection
   surfaces must be identified by horizon and game state and must not be
   conflated. Until ESPN formally defines the statistic, present its point
@@ -712,12 +729,13 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
 - ESPN's multi-game projection is the total of its weekly projections for the
   weeks still to come, the whole season before it starts, and in season it is
   read week by week against the league's starter line rather than as that
-  total (ADR 0099). It allows nothing for injuries yet to happen. Under ADR 0033
-  it must be converted to expected points
+  total (ADR 0099). In season each week counts for the chance he plays it, this
+  system's own figure (ADR 0154). Before the season it allows nothing for
+  injuries yet to happen, and under ADR 0033 it must be converted to expected points
   using a flat positional games-missed factor before informing any multi-game
   decision. Under ADR 0035 the factor must be source-published or measured over
   public historical fact, flat within a position and tier, applied only to the
-  multi-game surface, and computed by deterministic code, with the raw and
+  preseason total, and computed by deterministic code, with the raw and
   converted values both reported. Varying it by player, age, workload, injury
   history, or archetype is prohibited, and games already missed must not reduce
   the remaining factor. A static
@@ -802,9 +820,10 @@ The deterministic engine must support, progressively:
 - legal lineup enumeration and validation;
 - lineup optimization;
 - legal scenario comparison using ESPN projections;
-- ADR 0033 multi-game availability conversion from the ADR 0035 measured flat
-  positional factor and its deep-quarterback tier, reporting raw value, factor,
-  and converted value;
+- the chance a player misses his club's coming game and each one after it;
+- the preseason conversion of ESPN's season projection from the ADR 0035
+  measured flat positional factor and its deep-quarterback tier, reporting raw
+  value, factor, and converted value;
 - state fingerprints;
 - available-player ranking;
 - positional market survey: available-pool distribution, replacement baseline,
@@ -892,16 +911,13 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
   system first observed a changed ESPN projection value. Do not label a fetch
   time or observed-change time as ESPN's projection-generation time.
 - Cached projection values remain usable and must be
-  marked when the latest refresh failed. The reference's optional local
-  projection state is limited initially to the last full-precision value and
-  its nullable last-observed numerical-change time; a clean startup must work
-  without it.
+  marked when the latest refresh failed. When a projection's value last changed
+  comes from the recorder's history; a clean startup must work without it.
 - Filtering, materiality, and retention must be
   deterministic and observable rather than delegated to an LLM.
 - Reference assembly must run on demand during outer-turn
-  preparation. It reads shared canonical state locally and refreshes only
-  missing or unacceptably stale datasets through the same application
-  operations used by the data MCPs. The initial design must not continuously
+  preparation. It reads only what the recorder has kept in its history and
+  asks no source for anything. The initial design must not continuously
   rewrite a rendered reference file.
 - The reference builder, Fantasy Events, and internal
   services must not call MCP. MCP remains agent-facing; shared libraries,
@@ -909,8 +925,7 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
   internal reuse boundary.
 - Every source fact rendered in the reference must be
   independently retrievable on demand through ESPN Fantasy MCP or Fantasy
-  Data MCP. Parity is enforced over shared semantic operations and canonical
-  records rather than by making the renderer call MCP.
+  Data MCP.
 
 The target current fantasy reference includes:
 
@@ -930,8 +945,8 @@ The target current fantasy reference includes:
 - the league's full regular-season schedule, and the playoff bracket once ESPN
   draws it;
 - every matchup of the current period: each side's live score and live
-  projection, how many starters are in play and still to play, ESPN's win
-  chance, and the calculated win chance beside it with its formula version;
+  projection, how many starters are in play and still to play, and ESPN's win
+  chance;
 - every team's calculated chance of the playoffs, a first-round bye where the
   bracket gives one, and the title, from playing the rest of the season out,
   with the version of the model, run count and seed;
@@ -1210,9 +1225,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   facilities. The whole prompt carries no such guarantee: the pinned release
   assembles sections of its own naming the dated `memory/` path, and the
   suppression that exists is out of reach of the deployed configuration.
-  Initial memory search must be deliberate keyword-only retrieval without a
-  paid embedding dependency, which requires explicit configuration because the
-  default provider is `"openai"`. What this requirement excludes is ambient
+  There is no memory search: no memory plugin loads. What this requirement excludes is ambient
   automatic accretion — facilities that write unprompted and grow without
   bound. It is not a prohibition on a deliberately composed, expiring record
   such as the owner's approvals (§5.6), which sits at the workspace root rather
@@ -1265,6 +1278,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - If a deterministic component reads a value, it is
   installation configuration or state rather than memory. The product must not
   add deterministic enforcement of memory contents.
+- Memory holds only what the owner means to hold after the matter
+  in hand. A request about what to do right now is followed and not stored;
+  the agent asks when it cannot tell.
 - Layer selection is the agent's responsibility. The owner
   states information conversationally; the agent routes it by mood, states
   where it stored the item when the classification is not obvious, and asks
@@ -1426,7 +1442,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 - Reads, analysis, and notifications may occur autonomously.
 - During early live-write integration/testing, all autonomous writes may be disabled.
-- The repository commits the default stance every installation starts from (ADR 0101). The only writes it makes without asking are withdrawing an approved trade offer at the point named when it was approved, and the disclosed deadline default below (ADR 0128). Anything further is granted by the owner, per installation.
+- The repository commits the default stance every installation starts from (ADR 0101). The only write it makes without asking is the disclosed deadline default below (ADR 0128); an approved trade offer that should stop being acceptable at some point is sent with that point as its expiry (ADR 0145). Anything further is granted by the owner, per installation.
 - Every other write requires the owner's approval, given in conversation for the action in front of them or recorded earlier as described below.
 - The agent must describe the proposed action concretely, including affected players/slots or transaction and FAAB amount where applicable.
 - A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.
@@ -1730,8 +1746,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   not required, and no overlay network is used.
 - The ESPN stdio child and Fantasy Recorder may read the same
   protected mutable ESPN credential bundle through the shared library.
-  Current-reference preparation may receive the same narrow access only when
-  it can perform an ESPN refresh. Fantasy Data, Fantasy Tools, and unrelated
+  Current-reference preparation may read it only to tell whether a login
+  exists. Fantasy Data, Fantasy Tools, and unrelated
   services must not receive ESPN credentials. The OpenClaw OS identity
   necessarily can launch the ESPN child and reference builder and access the
   narrowly scoped bundle.
@@ -1852,8 +1868,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   endpoints nor copy MCP schemas one-for-one; MCP adapters translate between
   concise model-facing contracts and the shared application API.
 - The shared ESPN HTTP adapter must own one versioned,
-  centrally configurable request profile for ESPN Fantasy MCP, Events, and
-  reference preparation. The profile holds the required ESPN application
+  centrally configurable request profile for ESPN Fantasy MCP and the
+  recorder. The profile holds the required ESPN application
   headers and leaves the `User-Agent` to the HTTP library's own; it claims no
   browser identity, fabricates no browser fingerprint, and admits no
   independently constructed caller headers. ESPN's Site host is read with no
@@ -1979,12 +1995,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   revalidate an ETag only for the exact normalized request that produced it.
   Eligible reads must also share persistent cache/freshness metadata and a
   short expiring per-key refresh lease or equivalent local coordination
-  across ESPN Fantasy MCP, Events, and reference preparation. A network broker
+  across ESPN Fantasy MCP and the recorder. A network broker
   requires evidence that local coordination is insufficient.
-- Current-reference text must be rendered on demand. Event
-  monitoring keeps only defined event-critical datasets current; reference
-  preparation refreshes only missing or unacceptably stale datasets rather
-  than continuously maintaining a rendered file.
+- Current-reference text must be rendered on demand, from what
+  the recorder has kept, rather than continuously maintained in a file.
 - During active NFL game weeks, the compact NFL.com weekly
   injury page is fetched on demand and at a small fixed set of afternoon
   publication-window checks, initially around 4:15 p.m., 5:30 p.m., and
@@ -2001,7 +2015,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   game-day polling.
 - ESPN general NFL reads are relevant-team/player scoped and
   locally cached; Core responses honor the observed 15-minute cache horizon,
-  and the large league-wide ESPN injury payload is not polled. The recorder
+  and the large league-wide ESPN injury payload is polled by the recorder
+  alone, every fifteen minutes while a game kicks off within seven days
+  (ADR 0148). The recorder
   reads every game's play list from the Core host as well, with no local
   cache, every five minutes while the game is under way and hourly until seven
   days after its kickoff (ADR 0126).

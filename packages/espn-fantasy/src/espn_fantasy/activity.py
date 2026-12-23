@@ -5,12 +5,15 @@ event, and says what an event is only through a numeric message type. The table
 below names them, and an id outside it keeps its number and gets no name.
 """
 
+import logging
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from .teams import Team
+
+_logger = logging.getLogger(__name__)
 
 TRANSACTION_TOPIC = "ACTIVITY_TRANSACTIONS"
 """The topic type carrying adds, drops and trade events."""
@@ -285,6 +288,21 @@ def parse_activity(payload: Any) -> tuple[ActivityTopic, ...]:
     if topics is None:
         raise ValueError("no topics")
     return tuple(_topic(topic) for topic in topics)
+
+
+def recorded_activity(
+    topics: Iterable[Mapping[str, Any]],
+) -> tuple[ActivityTopic, ...]:
+    """Topics as the history keeps them, in no order. One that cannot be read
+    is left out rather than failing the rest: the history never changes what
+    it kept, so it would fail every read after it."""
+    parsed = []
+    for topic in topics:
+        try:
+            parsed.append(_topic(topic))
+        except (KeyError, TypeError, ValueError) as failure:
+            _logger.warning("topic unread", extra={"detail": repr(failure)})
+    return tuple(parsed)
 
 
 def activity_filter(*, limit: int, offset: int) -> dict[str, Any]:

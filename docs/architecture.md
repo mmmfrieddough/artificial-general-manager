@@ -27,7 +27,7 @@ The architecture must preserve these boundaries:
 - Current fantasy facts are rendered as a replaceable, lower-trust reference
   outside conversation history and memory.
 - ESPN's current league-applied pregame projection is the sole numerical
-  player-performance forecast.
+  player-performance forecast. The chance a player plays is this system's own.
 - A curated mechanics handbook supplies stable generic fantasy/ESPN semantics;
   current ESPN state supplies league-selected values and actual feasibility.
 - The deployed agent cannot mutate the repository baseline and has no generic
@@ -122,7 +122,7 @@ Constraints:
 ### 3.2 `espn-fantasy` library
 
 This is the sole custom owner of ESPN Fantasy league-API wire integration used
-by ESPN Fantasy MCP, Fantasy Recorder, and current-reference preparation.
+by ESPN Fantasy MCP, Fantasy Tools MCP, and Fantasy Recorder.
 
 Responsibilities:
 
@@ -145,8 +145,7 @@ Responsibilities:
 Its public application API is semantic and normalized. It must not mirror raw
 ESPN endpoints, but it also must not copy model-facing MCP schemas one-for-one.
 ESPN Fantasy MCP translates concise tool requests and bounded results while
-Fantasy Recorder and reference preparation call the same use-case-oriented
-library surface directly.
+Fantasy Recorder calls the same use-case-oriented library surface directly.
 
 Connection health initially distinguishes `not_configured`, `unknown`, `valid`,
 `suspected_invalid`, `invalid`, and `upstream_unavailable`. Status codes alone
@@ -159,14 +158,13 @@ meaningful current ESPN Fantasy application headers. It does not claim to be a
 browser or reproduce a browser header set or fingerprint. It sends only `SWID`
 and `espn_s2`, leaves transport headers to the HTTP library, and omits
 fabricated navigation, client-hint, fetch-metadata, and priority headers. ESPN
-Fantasy MCP, Events, and reference preparation never construct ESPN headers
-independently. ESPN's Site host is read with no credentials.
+Fantasy MCP and the recorder never construct ESPN headers independently. ESPN's Site host is read with no credentials.
 
 Eligible reads use a short-lived process-local hot cache plus shared
 persistent canonical/cache state and exact-request ETag revalidation.
 Callers supply a maximum acceptable age. A short expiring per-key refresh
 lease or equivalent SQLite coordination prevents avoidable simultaneous
-refreshes by ESPN Fantasy MCP, Events, and reference preparation. The shared
+refreshes by ESPN Fantasy MCP and the recorder. The shared
 cache is injected through an optional repository interface so
 `espn-fantasy` remains independently packageable.
 Valid `Retry-After` and `Polling-Interval` values are honored only where they
@@ -224,9 +222,10 @@ Responsibilities:
 - legal lineup enumeration and validation;
 - lineup optimization and objective modes;
 - legal scenario comparison using ESPN projection values;
-- ADR 0033 multi-game availability conversion on the ADR 0035 measured flat
-  positional factor and its deep-quarterback tier, emitting raw value, factor,
-  and converted value together;
+- the chance a player misses his club's coming game and each one after it;
+- the preseason conversion of ESPN's season projection on the ADR 0035 measured
+  flat positional factor and its deep-quarterback tier, emitting raw value,
+  factor, and converted value together;
 - pre-draft value board: the draft-depth estimate read from ESPN's rank as a
   market ordering, the positional replacement baselines that depth implies,
   player ordering by value over replacement, and refusal of a lineup starting
@@ -251,11 +250,12 @@ Responsibilities:
   signals for the teams that can take a player before a claim executes;
 - the backup estimate: the figure ESPN can be expected to give a starter's
   likely replacement if he is ruled out, rebuilt on ESPN's projection
-  arithmetic from the club's lines for its last game and the coming week,
-  with a range, which the projections tool
-  reports beside the existing estimate of a pending update, and which the
-  players list gives for each backup behind a starter in doubt (ADR 0106,
-  ADR 0115);
+  arithmetic from the requested week's lines and the club's last completed
+  game before it. The projections tool also accepts a named replacement
+  or an absence scenario for the offense, with individual estimates for
+  measured changes in target share (ADR 0147).
+  The players list gives the estimate behind any starter or just those
+  in doubt (ADR 0106, ADR 0115, ADR 0144);
 - claim building for `acquisition`: the ordered claim list for the next
   waiver run, from the week's lineup needs and the bench pickups, drops
   assigned least valuable first;
@@ -431,8 +431,8 @@ Responsibilities:
 - assemble on demand the latest available canonical league, player, game,
   availability, projection, event, and source-health records before every
   outer agent turn;
-- read shared canonical state locally and refresh only missing or
-  unacceptably stale datasets through the shared application libraries;
+- read what the recorder last kept from its history, asking no source for
+  anything;
 - render labelled facts after completed conversation history and before the
   latest user, schedule, event, or callback input;
 - keep the reference outside transcript persistence, memory, and compaction;
@@ -564,7 +564,10 @@ component it is installation configuration or state, not memory — memory is
 what the model reads, and the product adds no deterministic enforcement of
 memory contents.
 
-Routing is the agent's responsibility rather than the owner's. The owner states
+Memory holds only what the owner means to hold after the matter in hand: a
+request about what to do right now is followed and not stored, and the agent
+asks when it cannot tell. Routing what is kept is the
+agent's responsibility rather than the owner's. The owner states
 information conversationally and the agent selects the layer by mood, naming
 its choice when the classification is not obvious and asking when intent is
 unclear. Where ambiguity survives, the item is stored as an observation: a
@@ -587,8 +590,7 @@ knowledge-graph store.
 
 Dated notes, the session-memory hook, dreaming, and `DREAMS.md` are absent
 through configuration and filesystem lockdown rather than prompt instruction,
-and the prompt content this project authors does not enumerate them. Memory search uses deliberate keyword-only mode initially,
-without an embedding API dependency. Budgets are set from measured seed output
+and the prompt content this project authors does not enumerate them. No memory plugin loads, so there is no memory search. Budgets are set from measured seed output
 rather than chosen in advance, governed by attention hygiene rather than token
 cost.
 
@@ -752,9 +754,10 @@ Responsibilities:
 - every five minutes, for the bound league, with the installation's login, read
   its settings, status, teams with ESPN's playoff outlook for each,
   transactions, and what is pending for the owner's team, every roster, the
-  players on its waivers, and every matchup of its season with its score and
-  result, keeping each team's managers' names and no login id (ADR 0127,
-  ADR 0139);
+  players on its waivers, every matchup of its season with its score and
+  result, and its activity feed, keeping each team's managers' names and
+  login ids, and the login id of whoever filed each move or feed entry
+  (ADR 0127, ADR 0139, ADR 0149, ADR 0150);
 - every five minutes, with no login, read NFL.com's weekly injury report for
   each week with a game kicking off in the next seven days, keeping each
   club's filing word for word, and keep the attempt as not due when no week
@@ -762,6 +765,14 @@ Responsibilities:
 - every five minutes, with no login, read NFL.com's game-day inactive lists
   while a game kicks off in the next three hours, keeping each club's list,
   and keep the attempt as not due when none does (ADR 0137);
+- every fifteen minutes, with no login, read ESPN's injury listings while a
+  game kicks off in the next seven days, keeping each listed player's status,
+  injury, estimated return, and notes, and keep the attempt as not due when
+  none does (ADR 0148);
+- with no login, read ESPN's NFL news feed every fifteen minutes, keeping its
+  top ten headlines and the order it ranks them in, and the NFL transactions
+  ESPN files every hour, keeping each club's entry for each day of the last
+  seven (ADR 0155);
 - with no login, read Open-Meteo's forecast for each open-air regular-season
   game kicking off in the next seven days, again each time its model has run,
   keeping each game's hour-by-hour forecast with its site, a game under a roof
@@ -773,8 +784,8 @@ Responsibilities:
   net yards can differ from his, and the attempt as not due when no game is
   due (ADR 0126); and
 - read ESPN's fantasy and site hosts through the shared HTTP adapter, and
-  NFL.com, Open-Meteo, and ESPN's play lists through `fantasy-data`'s page
-  client, so every read asks its source. The bound league's reads but its
+  NFL.com, Open-Meteo, and ESPN's play lists, news, and NFL transactions
+  through `fantasy-data`'s page client, so every read asks its source. The bound league's reads but its
   simulation, the season, and the NFL's schedule go through the shared read
   cache, each sent with the `ETag` of its last answer, and the rest through no
   cache.
@@ -793,13 +804,14 @@ for the agent.
 ### 4.1 Required dependency direction
 
 ```text
-espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-state composition
-                              + fantasy-engine (projection freshness)
+espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-data + fantasy-state
+                              + fantasy-engine
 fantasy-data-mcp ───imports──> fantasy-data + fantasy-state composition
 fantasy-tools-mcp ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-recorder ──imports──> espn-fantasy + fantasy-data + fantasy-state
+fantasy-dashboard ─imports──> espn-fantasy + fantasy-state
 fantasy-state ────imports──> espn-fantasy + fantasy-engine
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine
@@ -875,6 +887,7 @@ packages/
 ├── fantasy-data-mcp/
 └── fantasy-tools-mcp/
 services/
+├── fantasy-dashboard/
 ├── fantasy-events/
 └── fantasy-recorder/
 openclaw/
@@ -955,9 +968,8 @@ enumeration.
 
 ```text
 outer-turn preparation
-  -> read latest normalized canonical records from local state
-  -> identify missing or unacceptably stale datasets
-  -> refresh only those datasets through shared source libraries
+  -> read what the recorder last kept from its history
+  -> note each dataset missing or not read lately
   -> canonical identity/league/player/game joins
   -> deterministic relevance and retention filters
   -> approved deterministic summaries
@@ -966,15 +978,15 @@ outer-turn preparation
   -> insertion at the end of the system prompt, ahead of the history
 ```
 
-The league's settings, status, standings, pending items, and transactions are
-read from the recorder's history rather than refreshed during preparation, and
-are shown with when they were read once the recorder has not read them within
-two polls (ADR 0139). A write the agent makes is read back into the history as
-it lands (ADR 0142).
+The league's settings, status, standings, pending items, transactions, activity
+feed, schedule, and rosters, every player's projections and results, and the
+NFL's schedule, headlines, transactions, and inactive lists are read from the
+recorder's history, and are shown with when they were read once two of their
+source's intervals have passed without a read (ADR 0139, ADR 0149, ADR 0151,
+ADR 0155). Preparation asks no source for anything (ADR 0156). A write the agent makes is read back into the history as it lands (ADR 0142).
 
 The reference is rendered on demand during preparation for each outer agent
-turn; no process continuously rewrites a reference file initially. Local
-state and source-specific freshness contracts avoid unnecessary network work.
+turn; no process continuously rewrites a reference file initially.
 The reference is never appended as a transcript message. One outer turn sees
 one immutable snapshot across all internal model continuations after tool
 calls. Canonical state may keep updating independently. Those updates become
@@ -1316,12 +1328,13 @@ question about a week that has passed are not. The logical model includes:
   eligible shared source reads;
 - the history: every attempt each of Fantasy Recorder's sources made, and
   each value a source gave where it changed: a player's projected stat lines,
-  his details and his ownership, each team's results from ESPN's season
+  his results, his details and his ownership, each team's results from ESPN's season
   simulation, the bound league's settings, teams, rosters, waivers,
-  transactions, pending items, matchups, and results, each club's filing on
-  NFL.com's weekly injury report and its game-day inactive list, the NFL's
-  season schedule, each open-air game's weather forecast, and each play of
-  every game (§3.17).
+  transactions, pending items, activity feed, matchups, and results, each
+  club's filing on NFL.com's weekly injury report and its game-day inactive
+  list, each player on ESPN's injury listings, ESPN's top NFL headlines, each
+  club's NFL transactions, the NFL's season schedule, each
+  open-air game's weather forecast, and each play of every game (§3.17).
   It is a file of its own, written by the recorder and by ESPN Fantasy MCP
   as a write lands (ADR 0142), and read by ESPN Fantasy MCP, the reference
   renderer, Fantasy Events, and the health collector. It belongs with the durable half and is
@@ -1345,11 +1358,8 @@ Required properties:
 
 There is no initial outbox table and no Postgres.
 
-The projection observation is minimal optional state, not a revision log. The
-current projection remains usable if this state is absent, empty, or
-unavailable; the observed-change time is then omitted. The first vertical
-slice establishes shared ESPN cache/state persistence even before the event
-daemon is released.
+The first vertical slice establishes shared ESPN cache/state persistence even
+before the event daemon is released.
 
 ### 6.4 Domain data
 
@@ -1477,10 +1487,19 @@ step `openclaw/config/README.md` carries. Exact pinned
 authorization, private-chat, forwarded-message, and deletion fields must be
 verified against a live bot.
 
-Transport is outbound long polling, which is the platform default. No webhook
-URL is configured, so the deployment needs no inbound port, TLS certificate, or
-public DNS name. This is consistent with the loopback-bound Gateway and the
-key-only administrative access described in §9.
+Telegram messages use outbound long polling. The Gateway stays on loopback
+and Telegram delivers no messages over a webhook.
+
+The read-only dashboard has a separate loopback backend for Telegram Mini
+Apps. Once HTTPS is working, deployment sets the owner's private chat menu
+button to open the dashboard directly, without an agent turn. Typing `/`
+still shows the curated commands. With Telegram credentials, teardown tries to
+restore the command button if the chat still points at that host.
+Each data request must carry a Telegram signature for the configured bot and
+owner less than an hour old. The backend needs the bot and owner ids, and
+never receives the bot token (ADR 0152). On a dedicated host, nginx terminates
+HTTPS at the public IPv4 address. The backend runs as a separate user and
+requests just the recorded views over a private Unix socket (ADR 0153).
 
 #### Delivery and silence
 
@@ -1584,8 +1603,9 @@ in the next seven days, keeping each club's filing where it changed (§3.17).
 Fantasy Events compares each watched player's row in a filing the recorder kept
 with his row in the one it replaced.
 
-The current inactive publication is read when a turn's reference is assembled
-or a tool asks for it, and wakes nothing (ADR 0103). Shared refresh
+The current inactive publication is read by the recorder while a kickoff is
+near, and when a tool asks for it, and wakes nothing (ADR 0103). The reference
+shows the lists the recorder kept (ADR 0155). Shared refresh
 coordination coalesces identical requests. The parser retains all source rows,
 while canonical hard availability requires sufficient identity evidence. A list
 applies only to games in the week it is read for, and a list not found, partial
@@ -1600,7 +1620,8 @@ output.
 The sources do not establish daily practice progression, a publication
 timestamp, or historical inactive coverage. ESPN general reads are scoped to
 relevant teams/players and cached; the observed 15-minute Core API cache horizon
-is honored, and the large league-wide Site API injury payload is not polled.
+is honored, and the large league-wide Site API injury payload is polled by the
+recorder alone (ADR 0148).
 
 #### Current NFL headlines
 
@@ -1627,16 +1648,16 @@ assume is permanent:
   timestamps out of order, so ESPN is applying its own ranking, and the block
   therefore takes the top N in returned order rather than imposing a sort.
 
-The block is rendered from a single call per reference build and no news
-state is retained. It reads the feed's NFL-only address,
+The block is rendered from what the recorder last kept of the feed (ADR 0155).
+The recorder reads the feed's NFL-only address,
 `/v1/sports/football/nfl/news`, because the general one carries every sport:
 on September 25, 2026, 35 of its top 50 were not NFL items. Unasked, the
 NFL-only address serves ten items, so the call asks for the cap of 50, which
-ran to about a megabyte on October 4, 2026, and is reused for fifteen minutes.
+ran to about a megabyte on October 4, 2026, and is read every fifteen minutes.
 That address does page back a week and more, but nothing in it ranks a week's
 items by importance, so ESPN's current order is kept. The week-scale picture is carried
 by each player's designation and injury-report status and by the surprise
-block, so accumulation would buy little for the persistence it costs.
+block, so the block shows the current ten and no earlier ones.
 
 Filtering removes only what is structurally unusable — `type: Media`, which is
 video, and `premium: true`, which is paywalled and has nothing readable behind
@@ -1722,7 +1743,9 @@ in `APPROVALS.md`, adds authority.
   dedicated deploy keypair for automated access and the owner's key for
   break-glass. No overlay network and no source-IP restriction; restricting to
   a CI provider's published runner ranges would be close to no restriction.
-- Network and firewall rules are declarative through Ansible.
+- Ansible opens IPv4 TCP 443 for the dashboard and TCP 80 for certificate
+  validation alone. The backend listens only on loopback. Certificate
+  renewal, like issuance, needs no domain or operator action.
 - Service egress should be limited where practical. Fantasy Tools has no
   network access; Fantasy Data receives only the approved provider egress
   needed by released sources.
@@ -1740,11 +1763,14 @@ they add egress and untrusted-input boundaries but no deployment secret.
 
 - The ESPN stdio child and Fantasy Recorder each require the same protected
   mutable credential bundle because each calls the shared library in its own
-  process. Fantasy Events needs none: it reads only the recorder's history. Reference preparation also requires narrowly
-  scoped access when it performs an ESPN refresh. Fantasy Data, Fantasy Tools,
-  and unrelated services cannot read ESPN credentials.
-- Fantasy Data MCP and reference preparation receive only the provider
-  credentials required by their released non-ESPN-Fantasy sources.
+  process. Fantasy Events needs none: it reads only the recorder's history. Reference preparation
+  reads the bundle only to tell whether a login exists. Fantasy Data, Fantasy Tools,
+  and unrelated services cannot read ESPN credentials. The recorder's history,
+  which several of them read, holds each member's login id, the owner's `SWID`
+  among them, and never `espn_s2`, without which an id signs nobody in
+  (ADR 0150).
+- Fantasy Data MCP receives only the provider credentials required by its
+  released non-ESPN-Fantasy sources.
   ESPN Fantasy MCP and Fantasy Tools cannot read those keys without a concrete
   shared-source need and a reviewed permission change.
 - The OpenClaw OS identity can launch the ESPN child and access the narrowly
@@ -2022,9 +2048,12 @@ test league, bound when it starts. Everything it reaches is throwaway, and it
 has no means of reaching a real league. It keeps its state, its ESPN binding,
 and its logs under the checkout, so checkouts share nothing but the test
 credentials, the pool of test leagues each claims one of, and the Codex login.
+The checkout also runs a read-only dashboard preview on loopback. It can run
+alone against the same recorded history and saved season model runs. Neither
+installed launcher nor dedicated host starts the preview.
 
-Nothing in the runtime requires a host. Telegram transport is outbound long
-polling, so no inbound port, certificate, or public name is involved (§7.2);
+The agent runs locally without the public dashboard. Telegram messages use
+outbound long polling (§7.2);
 the released MCP adapters are stdio children with no listening sockets and the
 Gateway binds loopback (§8.2); state is SQLite; and no GPU or local inference
 is required (§9.1). Each installation supplies its own Telegram bot, since one
@@ -2307,8 +2336,7 @@ no retroactive scrubbing is planned.
 | OpenClaw/model provider unavailable | Preserve custom service state; retry/notify when practical; provider/model remains configurable. |
 | Compaction fails or times out | Preserve the session mapping, surface an actionable operator error, avoid an infinite retry/blocking loop, and retain a documented reset/recovery path. |
 | Compaction occurs too frequently | Inspect fixed context and tool-result growth; reduce context or reconsider the route before adding summary machinery. |
-| Current-reference refresh fails | Render the latest safe cached canonical state with exceptional source health; do not discard a cached ESPN projection or manufacture missing facts. |
-| Optional projection observation state is absent | Use the current ESPN value and omit the last-observed-change time; clean startup remains functional. |
+| The recorder has not read a dataset the reference shows | Render what was last kept with when it was read, and leave it out with a note once it is more than a day old; do not manufacture missing facts. |
 | Source text attempts prompt injection | Preserve only the bounded attributed fact/headline as delimited data and ignore embedded instructions. |
 | Material decision information is unavailable | Name the gap and its effect, then ask the owner or qualify the answer; do not browse or store it in personal memory. No gap-capture artifact exists — the conversation is the record. |
 | Waiver order model unreadable from league settings | Stop the acquisition workflow explicitly rather than assuming a model or asking the owner. This is an ESPN contract change; handle it under the API-shape row and the RM-02 audit. |

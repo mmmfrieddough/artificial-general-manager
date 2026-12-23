@@ -130,12 +130,17 @@ yet, so a statement here says what the model is to do, not what it does now.
   doubtful players). The plays branch uses ESPN's projection, or where ESPN
   withdrew it, ESPN's figure from before it did. The chance he plays comes from
   his designation and the injury report.
+- Each team's week is drawn 200 times over who plays, its manager starting the
+  best lineup from them, and the mean and spread of those draws are the team's
+  score. Weeks are drawn apart, so an absence that would carry from one week
+  into the next is in each week's chance but not in the draws.
 - The output lists every player valued at 0 for lack of a projection and every
   player being branched.
 - Availability is one figure for the whole project: the chance a player plays
-  each week, kept apart from his projection. The simulation draws whether he
-  plays from it, while the managers' rules and the agent's simple method read
-  his expected points, the two multiplied.
+  each week, kept apart from his projection. Wherever a lineup is picked he
+  plays or sits, drawn from that chance, with the bench behind him. The two are
+  multiplied only to value one player over his remaining weeks, for the
+  managers' pickups and the agent's simple method.
 - ADR 0113 records that a projection ESPN does not publish is zero, here and
   everywhere else.
 

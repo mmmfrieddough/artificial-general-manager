@@ -20,10 +20,6 @@ class RosterEntry:
     """ESPN's own token for how the slot is held, which is where an injured
     reserve placement shows."""
 
-    injury_status: str | None
-    """ESPN's roster-level designation, drawn from a different set of tokens
-    than the player-level one beside it."""
-
     player: Player
     projection: StatLine | None
     """The projection ESPN attaches to a roster unasked, for the week the read
@@ -49,7 +45,6 @@ def _entry(
     return RosterEntry(
         lineup_slot_id=payload["lineupSlotId"],
         status=payload["status"],
-        injury_status=payload.get("injuryStatus"),
         player=parse_player(entry, stats=False),
         projection=(
             None

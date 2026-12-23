@@ -1,0 +1,27 @@
+[Unit]
+Description=Telegram dashboard
+Wants=fantasy-dashboard-reader.service
+After=fantasy-dashboard-reader.service
+
+[Service]
+User=agm-dashboard
+Group=agm-dashboard
+EnvironmentFile=/etc/agm-dashboard.env
+ExecStart={{ agm_source_dir }}/.venv/bin/fantasy-dashboard
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths={{ agm_state_dir }} {{ agm_config_dir }} {{ agm_workspace }}
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=192M
+CPUQuota=25%
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

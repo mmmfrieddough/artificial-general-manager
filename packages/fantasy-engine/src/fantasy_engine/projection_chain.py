@@ -25,7 +25,7 @@ from .projection_model import (
     invert,
     linked_groups,
 )
-from .projection_steps import BEFORE, GAP, OVER, SETTLED, Pass, Ratings, ratings_of
+from .projection_steps import BEFORE, GAP, SETTLED, Pass, Ratings, ratings_of
 from .projection_update import Game, _league_drives, _on_grid, _wmean
 
 LATER_WEEKS = 4
@@ -723,9 +723,8 @@ def anchor_at(season: Season) -> float | None:
     """The last moment `LATER_WEEKS` later weeks remain: just before the first
     game of the week that many from the season's end is over."""
     week = season.last_week - LATER_WEEKS + 1
-    if week not in season.kickoffs:
-        return None
-    return season.kickoffs[week][0] + OVER - BEFORE
+    ends = [end for (_, w), end in season.finals.items() if w == week]
+    return min(ends) - BEFORE if ends else None
 
 
 @dataclass
@@ -771,10 +770,11 @@ class Linked:
         self.anchor = anchor_at(season)
         if kept.anchored != self.anchor:
             kept.anchored, kept.links, kept.latest = self.anchor, {}, None
-        # When the first game `games` lacks is over.
+        # A missing summary could change a link after kickoff. Keep nothing
+        # past that point until the finish is known.
         self.whole_until = min(
             (
-                kickoff + OVER
+                season.finals.get((club, week), kickoff)
                 for (club, week), (_, _, kickoff) in season.game.items()
                 if week not in games.get(club, {})
             ),
@@ -786,7 +786,9 @@ class Linked:
 
     def _weeks(self, t: float) -> range:
         """The weeks after the one played at `t`."""
-        played = self.season.week_in_progress(t - OVER)
+        played = max(
+            (w for (_, w), end in self.season.finals.items() if end <= t), default=0
+        )
         return range(played + 1, self.season.last_week + 1)
 
     def _taken_at(self, t: float) -> float | None:

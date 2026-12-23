@@ -1,0 +1,143 @@
+"""The dashboard's loopback backend and local development preview."""
+
+import os
+import socket
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+import httpx
+import uvicorn
+from fantasy_state import STATE_DIR_VARIABLE, history_path, open_history
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+from .snapshot import snapshot
+from .telegram import TelegramOwner
+
+_SOCKET = "/run/agm-dashboard/data.sock"
+_ASSETS = Path(__file__).parent
+_PAGES = {"/", "/matchup", "/season", "/sources"}
+_FILES = {"/dashboard.css": "text/css", "/dashboard.js": "text/javascript"}
+
+
+def sources() -> list[dict[str, object]]:
+    if not history_path().is_file():
+        return []
+    with closing(open_history(readonly=True)) as history:
+        return [
+            {"source": item.source, "last_read": item.last_read}
+            for item in history.sources()
+        ]
+
+
+def _data(path: str) -> Response:
+    if path == "/api/snapshot":
+        return JSONResponse(snapshot())
+    if path == "/api/sources":
+        try:
+            return JSONResponse(sources())
+        except sqlite3.Error:
+            return Response(status_code=503)
+    return Response(status_code=404)
+
+
+def reader() -> None:
+    """Serve recorded views. Socket directory permissions control access."""
+
+    def get(request: Request) -> Response:
+        return _data(request.scope["path"])
+
+    uvicorn.run(
+        Route("/{path:path}", get),
+        uds=str(Path(os.environ["RUNTIME_DIRECTORY"]) / "data.sock"),
+        access_log=False,
+        proxy_headers=False,
+        ws="none",
+        lifespan="off",
+        log_level="warning",
+    )
+
+
+def _recorded(path: str) -> Response:
+    if path not in {"/api/snapshot", "/api/sources"}:
+        return Response(status_code=404)
+    try:
+        with httpx.Client(transport=httpx.HTTPTransport(uds=_SOCKET)) as client:
+            result = client.get("http://localhost" + path)
+    except httpx.HTTPError:
+        return Response(status_code=503)
+    return Response(
+        result.content, status_code=result.status_code, media_type="application/json"
+    )
+
+
+def dashboard(*, owner: TelegramOwner | None, port: int) -> Route:
+    def get(request: Request) -> Response:
+        # This blocks DNS rebinding against the unauthenticated preview.
+        # An HTTPS proxy must send the loopback host and port upstream.
+        if request.headers.get("host") != f"127.0.0.1:{port}":
+            return Response(status_code=403)
+        path = request.scope["path"]
+        if path in _PAGES:
+            html = (_ASSETS / "index.html").read_text()
+            if owner is None:
+                html = html.replace("<html ", "<html data-preview ")
+            response = Response(html, media_type="text/html")
+        elif path in _FILES:
+            response = Response(
+                (_ASSETS / path[1:]).read_bytes(), media_type=_FILES[path]
+            )
+        elif owner is not None and not owner.accepts(
+            request.headers.get("authorization", "")
+        ):
+            response = Response(status_code=401)
+        else:
+            response = _data(path) if owner is None else _recorded(path)
+        ancestors = "'none'" if owner is None else "https://web.telegram.org"
+        response.headers["Content-Security-Policy"] = (
+            f"default-src 'self'; frame-ancestors {ancestors}"
+        )
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    return Route("/{path:path}", get)
+
+
+def _serve(port: int, owner: TelegramOwner | None) -> None:
+    with socket.create_server(("127.0.0.1", port)) as listener:
+        port = listener.getsockname()[1]
+        app = dashboard(owner=owner, port=port)
+        config = uvicorn.Config(
+            app,
+            access_log=False,
+            proxy_headers=False,
+            ws="none",
+            lifespan="off",
+            log_level="warning",
+        )
+        if owner is None:
+            print(f"Dashboard: http://127.0.0.1:{port}/", flush=True)
+        uvicorn.Server(config).run(sockets=[listener])
+
+
+def main() -> None:
+    try:
+        owner = TelegramOwner(
+            bot_id=int(os.environ["AGM_TELEGRAM_BOT_ID"]),
+            user_id=int(os.environ["AGM_OWNER_TELEGRAM_ID"]),
+        )
+    except (KeyError, ValueError):
+        raise SystemExit(
+            "Set AGM_TELEGRAM_BOT_ID and AGM_OWNER_TELEGRAM_ID to positive integers"
+        ) from None
+    _serve(8000, owner)
+
+
+def preview() -> None:
+    # The caller clears the environment because per-file overrides take
+    # precedence over the checkout's state directory.
+    os.environ[STATE_DIR_VARIABLE] = str(Path(".run/state").resolve())
+    _serve(0, None)

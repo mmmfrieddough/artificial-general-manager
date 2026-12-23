@@ -562,13 +562,13 @@ def draft_body() -> dict[str, Any]:
 
 def projected_in(entry: dict[str, Any], *periods: int) -> dict[str, Any]:
     """A pool entry as a read of `periods` carries it: each one's projection,
-    the same in every week."""
+    the same in every week, beside any result of a game played."""
     stats = [
         weekly
         for line in entry["player"]["stats"]
         for weekly in (
             [line]
-            if line["statSplitTypeId"] == 0
+            if line["statSplitTypeId"] == 0 or line["statSourceId"] == 0
             else [
                 stat(split=1, total=line["appliedTotal"], period=period)
                 for period in periods

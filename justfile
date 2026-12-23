@@ -19,7 +19,7 @@ install:
     uv run pre-commit install-hooks
 
 # What CI runs on every change.
-check: fmt-check lint types workflows doc-references doc-links catalog parity compaction secrets secret-rules test plugin verify-harness
+check: fmt-check lint types workflows doc-references doc-links catalog compaction secrets secret-rules test plugin verify-harness
 
 # Format the Python files.
 fmt:
@@ -54,10 +54,6 @@ doc-links:
 # Fail when the agent's configuration widens its capability surface.
 catalog:
     uv run python tools/check-agent-catalog/check.py
-
-# Fail when the reference reads a source the agent has no tool to read.
-parity:
-    uv run python tools/check-reference-parity/check.py
 
 # Fail when the agent's configuration compacts inside the turn rather than after delivery.
 compaction:
@@ -112,6 +108,10 @@ export AGM_OWNER_TELEGRAM_ID="$AGM_TEST_TELEGRAM_USER_ID"
 export AGM_STATE_DIR="''' + agm_state + '''"
 launch=(python3 infra/local/agm.py --prefix "''' + agm_run + '''" --source "''' + justfile_directory() + '''")
 '''
+
+# Preview this checkout's recorded data without starting the agent or using credentials.
+dashboard:
+    @env -i .venv/bin/fantasy-dashboard-preview
 
 # Run the development installation from this checkout, on the configuration's `dev` model, the `configured` one, or any model named.
 [positional-arguments]

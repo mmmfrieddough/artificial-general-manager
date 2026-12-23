@@ -1,6 +1,6 @@
 # ADR 0127: The recorder keeps the bound league's state
 
-**Status:** Accepted; amends ADR 0114; amended by ADR 0132 and ADR 0139  
+**Status:** Accepted; amends ADR 0114; amended by ADR 0132, ADR 0139, ADR 0149, ADR 0150, and ADR 0151  
 **Date:** December 11, 2026
 
 ## Context

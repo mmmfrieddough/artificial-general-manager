@@ -4,7 +4,8 @@
 **Status:** Dated observation. Not a specification, and it authorizes no
 feature. Its figures come from past official NFL reports, except §8, §9, and
 the 2026 rows of §10 and §11, which read ESPN's tags as recorded in 2026; §11
-reads the clubs' midweek reports from the web archive's captures of NFL.com.
+reads the clubs' midweek reports from the web archive's captures of NFL.com,
+and §12 and §13 ESPN's injury listings from its captures of ESPN.
 **Method:** nflverse's official injury reports, weekly rosters, Pro Football
 Reference snap counts, player stats and schedules for the 2016 to 2025 regular
 seasons, retrieved October 17, 2026 (nflverse rebuilds them; the 2025 injuries
@@ -343,7 +344,7 @@ independent rebuild matched every count.
 One week of games, so every interval is wide; week 6's Sunday and Monday games
 add the next.
 
-The roster-and-pool tool behind `week_targets` takes its figures from §3, §9, §10, and §11.
+The roster-and-pool tool behind `week_targets` takes its figures from §3 and §9 to §12.
 
 ## 9. ESPN's tags before the final report, weeks 5 to 14 of 2026
 
@@ -408,14 +409,14 @@ weeks 9 to 14), and most for clubs back from one (19 of 24, weeks 10 to 15).
   8 of 8 with no tag who missed the last game.
 
 The figures `sit_chance` takes from here before the final report, for a player
-ESPN still projects: Out 0.9 and Doubtful 0.75 stand, since their few listed
-cases do not contradict them; Questionable after a missed game 0.33; no tag
-after a missed game 0.04, the rate after the report, which 0/18 cannot tell
-apart; and no extra for a quarterback until the report is out, his midweek
-line aside (§11). §10 reads a Questionable who played his last game by when
-ESPN set his tag rather than by the day, and each report and each tag from
-what the recorder has seen rather than from the clock. The withdrawn column is
-the evidence a withdrawal adds.
+ESPN still projects: Out 0.9 stands, since its few listed cases do not
+contradict it, and Doubtful is §12's; Questionable after a missed game 0.33;
+no tag after a missed game 0.04, the rate after the report, which 0/18 cannot
+tell apart; and no extra for a quarterback until the report is out, his
+midweek line aside (§11). §10 reads a Questionable who played his last game by
+when ESPN set his tag rather than by the day, and each report and each tag
+from what the recorder has seen rather than from the clock. The withdrawn
+column is the evidence a withdrawal adds.
 
 ## 10. Practice lines, byes, ESPN's line, and kickers
 
@@ -520,23 +521,24 @@ it came on that day or later; one who missed the game is 0.2 after a bye
 (10/51 over the Tuesday view and 2026 together), and a kicker who missed it
 0.44; and an Out from the game he missed, with his line listed, reads as a
 Questionable who missed it. Where his club's midweek practice report lists
-him, his latest line there stands over when ESPN set the tag (§11). A line
-ESPN has withdrawn makes a Questionable 0.76, a Doubtful 0.89 before the final
-report, and an Out, or an untagged player who missed the game, 0.98. A report
-counts as in once the recorder has kept its final filing, the one carrying
-game statuses, and a filing without one is told apart by its day (§11). A tag
-dates from when the recorder saw it change, passing over a value the next read
-took back, or from the recorder's last read where ESPN shows a tag it has not
-yet kept. Where nothing says when, because he already carried it when the
-recorder first saw him or nothing is recorded, a Questionable who played his
-last game is 0.2 (48/242 over every age) and an Out on one who missed it 0.42
-(11/26) where no midweek line is known. From four hours before kickoff, the
-odds that a Questionable whose line ESPN lists after the final report sits are
-multiplied by 0.55, the share of those who sat still on the tag with a line by
-then (12/23) against the share of those who played (58/61). Once his game's
-inactive list is out, an inactive player is ruled out whatever his tag, and an
-active one in doubt takes 0.01, a quarterback 0.1, and a kicker 0.02 where his
-figure is higher, except an Out, who keeps his.
+him, his latest line there is read: over when ESPN set the tag after a missed
+game (§11), and by it after a played one (§12). A line ESPN has withdrawn
+makes a Questionable 0.76, and an Out, or an untagged player who missed the
+game, 0.98. A report counts as in once the recorder has kept its final filing,
+the one carrying game statuses, and a filing without one is told apart by its
+day (§11). A tag dates from when the recorder saw it change, passing over a
+value the next read took back, or from the recorder's last read where ESPN
+shows a tag it has not yet kept. Where nothing says when, because he already
+carried it when the recorder first saw him or nothing is recorded, a
+Questionable who played his last game is 0.2 (48/242 over every age) and an
+Out on one who missed it 0.42 (11/26) where no midweek line is known. From
+four hours before kickoff, the odds that a Questionable whose line ESPN lists
+after the final report sits are multiplied by 0.55, the share of those who sat
+still on the tag with a line by then (12/23) against the share of those who
+played (58/61). Once his game's inactive list is out, an inactive player is
+ruled out whatever his tag, and an active one in doubt takes 0.01, a
+quarterback 0.1, and a kicker 0.02 where his figure is higher, except an Out,
+who keeps his.
 
 ## 11. Midweek practice lines, 2019 to 2025
 
@@ -608,17 +610,214 @@ the game he missed, or of an unknown age, which reads as one. Those the final
 report went on to rule Out count at the share of them ESPN showed as
 Questionable with the line listed at Thursday noon in 2026, the rest reading
 as Out, Doubtful, a withdrawn line, or not in doubt: 18 of 37 after playing
-his last game and 12 of 37 after missing it. After playing, an RB/WR/TE is
-0.23 when he did not practice, 0.08 when limited, and 0.02 when full, and a
-quarterback 0.42, 0.25, and 0.02; after missing, 0.94, 0.31, and 0.1, and a
-quarterback 0.82 when he did not practice or was limited, too few to tell
-apart, and 0.25 when full. Not practicing, the worst line there is, never
-takes him below the figure his tag gives on its own, so a Questionable tagged
-from his game who did not practice keeps 0.38. A kicker keeps the figure his
-tag gives, since too few were listed to measure and practice sorted none of
-those who missed at the final report. A Thursday game's reports before its
-final one, which estimate practices not held, are not read. A filing without a
-game status kept on or after the day a club's final report is due, the day
-before a Thursday game and two days before any other, is its final report. How
-a line and the tag's timing combine is not measured, since the archive keeps
-no tags and one installation's recorded filings begin in December 2026.
+his last game and 12 of 37 after missing it. After missing, an RB/WR/TE is
+0.94 when he did not practice, 0.31 when limited, and 0.1 when full. The
+figures after a played game, and a quarterback's after a missed one, are
+§12's, which measures them on ESPN's own Questionables and by when ESPN set
+the tag. A kicker keeps the figure his tag gives, since too few were listed to
+measure and practice sorted none of those who missed at the final report. A
+Thursday game's reports before its final one, which estimate practices not
+held, are not read. A filing without a game status kept on or after the day a
+club's final report is due, the day before a Thursday game and two days before
+any other, is its final report.
+
+## 12. ESPN's injury listings, 2016 to 2024
+
+**Research date:** December 18, 2026. **Method:** The web archive's captures
+of ESPN's NFL injuries page (`espn.com/nfl/injuries`), listed through the
+archive's CDX index: 1,720 distinct captures from September 2016 to 2025, of
+which 1,527 carry rows; only 2025's first weeks do, so the rates are 2016 to
+2024's. Each row gives a player's ESPN id, status, a date, and ESPN's note;
+through December 13, 2023 the date is the note's, and from then on ESPN's
+estimated return. That is 560,870 listings, joined by ESPN id to the table of
+§1 for the player's next game and whether he sat: 143,086 within eight days of
+it, on 20,697 player-weeks. From each note a set of patterns takes the injury,
+the latest practice line and its day, a reason, and what the note expects;
+against 480 notes read by hand they agree on the injury's group in 477, the
+practice line in 479, and its day in 179 of 185, and miss about a quarter of
+the notes saying he will not play. An earlier set read "head coach" as a
+concussion and missed some wordings of a missed practice; it was corrected on
+December 22, 2026, and the counts here are from the corrected one. A line it
+reads for a Friday practice matches the club's final report in 538 of 544.
+Regulars as in §10, the final regular-season week and players on a reserve
+list at the final report left out, each player-week counted once at each point
+of the week, at his latest capture there. Each finding below was recounted
+independently from the listings. The page does not show ESPN's projection, so
+each cell mixes players whose line ESPN had withdrawn, whom `sit_chance` reads
+apart: in weeks 5 to 14 of 2026 that was 2 of 27 Questionables tagged from a
+game they played, and 5 of 72 Questionables who missed their last game.
+
+- **Derived.** When ESPN set a Questionable tag splits a player who played his
+  last game at every practice line, before the final report and after it.
+  Midweek, by the latest line in ESPN's note, an RB/WR/TE tagged from his last
+  game, before his club's first practice report, sat 191/250 after not
+  practicing and 33/164 when limited; one tagged from that report on, 85/283
+  and 33/587; where the captures cannot say, 86/201 and 24/405. Both seasons'
+  halves agree (not practicing, from the game: 53/76 in 2016 to 2019 and
+  138/174 from 2020; from the report: 18/61 and 67/222). A tag carried from
+  before the game reads as one from it. A quarterback who did not practice sat
+  like anyone else, 28/37 tagged from the game and 6/27 otherwise; limited, he
+  sat more often, 29/131. The timing counted is when ESPN first listed him,
+  whatever tags he carried after, in weeks whose game was not on a Thursday.
+- **Derived.** After the final report, by its practice line, an RB/WR/TE
+  Questionable who played and was first listed after that game sat 17/20 after
+  not practicing, 25/94 limited, and 4/20 full; first listed from the practice
+  report on, 25/97, 30/270, and 1/47. A second count on fixed days of the week
+  gives 11/14, 22/74, and 4/15 against 12/56, 15/209, and 2/27. Over every
+  line, 37/103 against 29/292. Quarterbacks show no split (13/35 from the
+  game). The four who sat after a full practice were three of eight with a
+  concussion and one of twelve with another injury, and on the final report's
+  own Questionables, with tags carried from earlier weeks counted, the cell is
+  4/32: 3/12 with a concussion and 1/20 without, against 3/155 first listed
+  from the practice report.
+- **Derived.** After a missed game, when ESPN set the tag adds nothing: an Out
+  reset to Questionable and a Questionable all week sit alike. Midweek an
+  RB/WR/TE sat 234/256 after not practicing and 128/368 limited, as §11 has
+  it. A quarterback who missed sat 21/22 after not practicing and 28/52
+  limited, which §11's ten could not tell apart.
+- **Derived.** ESPN's Doubtful before the final report sat 147/150, 55/57
+  after a missed game and 92/93 after a played one, alike in every season. An
+  Out that is not last week's carried over sat 130/142, as its 0.9 has it.
+- **Derived.** A Questionable after a missed game sat 564/1,114 before the
+  final report, 361/616 where last week's official status was Out and 124/351
+  where it was Questionable. In 2026, with the line listed, the two sat alike
+  (17/45 and 7/22), and 4 of the 5 with a withdrawn line had been Out, so the
+  split is the withdrawn line's and the figure stands.
+- **Derived.** The injury adds to the tag, the line, and the last game in
+  three groups. Midweek, concussion sat 111/195 and hamstring 189/392, against
+  about a third for other injuries in the same cells, and illness 10/96; a
+  concussed player held out of practice after playing sat 53/59, and one who
+  practiced fully 1/37. On the final report's Questionables, concussion sat
+  20/55 where its cells give 16%, in both halves of the seasons, hamstring
+  68/186 against 27%, and illness 7/46 against 41%, nearly all of it the
+  missed practice §10 already reads. The other body parts cannot be told
+  apart, and detail words (sprain, tear, fracture, high ankle) are too rare in
+  a Questionable's note to measure.
+- **Derived.** A midweek absence through illness after playing sat 6/89,
+  against 383/785 for an injury. NFL.com's midweek lines give no reason (§11);
+  ESPN's note does.
+- **Derived.** What the note expects splits the final report's Questionables:
+  a note saying he is expected to play sat 30/240 (RB/WR/TE 20/209, QB 10/28),
+  a game-time decision 22/46, and one saying he will not play 16/21, against
+  255/1,028 with none.
+- **Derived.** Leaving his last game early, under 0.8 of his usual snap share,
+  about doubles the odds a Questionable sits, beside the practice line, the
+  injury, and the tag's timing: after the final report an RB/WR/TE limited in
+  practice sat 30/105 against 56/425, and midweek one who did not practice
+  141/180 against 142/372. It overlaps the tag's timing, since one tagged from
+  the game mostly left it early, and each still adds to the other. No source
+  the project reads gives snap shares.
+- **Derived.** Wednesday's line adds to Thursday's in one place. An RB/WR/TE
+  who played and did not practice Thursday sat 181/286 after also missing
+  Wednesday and 14/52 after a limited Wednesday. Once the final report is in,
+  neither midweek line adds to its own.
+- **Derived.** ESPN's return date says nothing for a Questionable or Doubtful
+  player: 1,667 of 1,674 Questionable listings gave his next game. For an Out
+  it marks which Outs are fresh: more than 72 hours out, one dated past the
+  next game sat 29/29 and one dated to it, last week's carried over, 82/168.
+  For how long he is out it is a floor: of those who came back that season,
+  438/1,022 were back on the dated game and 43 before it. A date past the
+  Super Bowl meant the season was over for all 38 players.
+- **Derived.** How long he stays out follows his status late in the week. An
+  Out misses his next game after this one 704/1,094 and both of the next two
+  427/964; Doubtful 78/138; a Questionable 272/1,563, or 125/337 where he sat
+  this one; injured reserve 1,000/1,114. An Out who has already missed four
+  games misses the next 118/131. Among Outs who sat, concussion runs short
+  (42/94 miss the next) and foot long (34/41); a note of a fracture, surgery,
+  or a sprain 22/25, 40/44, and 32/38; multiple weeks 41/44; day to day 19/42.
+  Of injuries first listed after a game he played, 447/894 cost a game, about
+  a fifth three or more, and about one in twenty eight or more.
+- **Derived.** ESPN follows the official reports and does not run ahead of
+  them. Three days out it shows 224/830 of the eventual Outs as Out and
+  807/830 with some tag; it misses 4 of 1,238 officially designated sits. Its
+  status reads alike across the nine seasons and both page layouts. After the
+  final report an official Questionable ESPN moves to Out sat 67/67. A club's
+  own habit of listing is real midweek and adds about half a percent out of
+  sample, too little to use. Day to day, a coach being quoted, a note's age,
+  and dropping off the page add nothing beyond the status.
+
+The figures `sit_chance` takes from this. Doubtful is 0.98 before the final
+report as after it, whatever ESPN's line. Before the final report, after a
+played game, the latest midweek line reads by when ESPN set the tag: an
+RB/WR/TE tagged from the game is 0.75 when he did not practice and 0.21 when
+limited; tagged from the practice report on, 0.3 and 0.05; where nothing says
+when, 0.5 and 0.08, the rate over every timing; 0.02 after a full practice.
+The 0.75 allows for the few withdrawn lines in its cell. A quarterback reads
+the same, except 0.22 limited at any timing. A quarterback who missed his last
+game is 0.95 when he did not practice, 0.5 limited, and 0.25 full. After the
+final report, an RB/WR/TE who played and was tagged from the game is 0.8 after
+not practicing, 0.27 limited, 0.12 full (the 4/32, since the 4/20 is mostly
+concussions), and 0.36 where no line is known; tagged from the practice report
+on, 0.25, 0.1, 0.03, and 0.1; §10's cells stand where nothing says when, and
+for quarterbacks, kickers, and a missed game. A Questionable is timed from
+when ESPN first listed him in an unbroken run of tags. The timing is not read
+where he has no last game, nor after the final report of a Thursday game,
+whose first report comes the day after his last game, when ESPN tags that
+game's injuries too.
+
+Not taken, each for a source the tools did not read when this was measured:
+the injury before the final report and the reason for a midweek absence, which
+§13 takes; what a note expects, which needs ESPN's note; the return date and the notes' detail words bear on later weeks,
+which this chance does not cover; leaving a game early needs snap shares. The
+injury on the final report is not added alone, because concussion and
+hamstring are twice as common among players tagged from the game and the two
+were measured together only midweek. Wednesday's line beside Thursday's waits
+on reading more than a club's latest filing.
+
+## 13. The injury before the final report, beside the tag and the line
+
+**Measured December 22, 2026**, on §12's captures of ESPN's injury listings,
+2016 to 2024: regulars ESPN lists as Questionable who played their last game,
+kickers apart. The injury is the one ESPN's note names, in three groups
+against every other. The counts by injury and by line were made twice, with
+separate code, before the note patterns were corrected (§12), and once since;
+those by when a player was tagged before any practice line, and before a
+Thursday game, once.
+
+- **Derived.** With a midweek practice line, 516/2,102 sat: concussion 71/120,
+  hamstring 80/217, illness 6/77. In one logistic fit of the line, the tag's
+  timing, and the injury, a concussion has 2.8 times the odds of sitting (95%
+  interval 1.6 to 4.8), a hamstring 3.4 times (2.2 to 5.3), and an illness 0.2
+  times (0.1 to 0.5). Held out by season, the three injuries gain 16 per 1,000
+  in log loss over the line and the timing alone (7 to 24), in eight seasons
+  of nine; 2018 is 1.9 worse.
+- **Derived.** By line, not practicing then limited: concussion 57/68 and
+  13/39, hamstring 51/67 and 29/150, illness 6/63 and 0/14, and every other
+  injury 282/600 and 77/1,084. One factor per injury is enough: it does not
+  differ by practice line, by the tag's timing, or for a quarterback.
+- **Derived.** With other injuries, by line, tagged from the game, from the
+  practice report, and at an unknown time: not practicing 139/196, 72/223, and
+  71/181; limited 25/148, 27/544, and 25/392; full 0/4 over every timing. A
+  limited quarterback sat 29/131 with any injury, 2.9 times the odds of anyone
+  else at the same timing; one who did not practice sat like anyone else.
+- **Derived.** On Monday and Tuesday before a Sunday game, before any practice
+  report, 349/767 sat: concussion 67/103, hamstring 49/74, illness 1/2, other
+  injuries 199/491, and 33/97 where the note names none. A concussion is 2.7
+  times the odds (1.7 to 4.3) and a hamstring 2.9 (1.7 to 5.0), so the factors
+  are those with a practice line. Every tag then dates from the game. Until
+  Wednesday afternoon, with no line in the note, other injuries tagged from
+  the game sat 184/458. On Wednesday, those tagged from the practice report
+  sat 43/301, most with a line already.
+- **Derived.** Before a Thursday game fewer sat, 41/196: concussion 5/6,
+  hamstring 6/14, illness 0/2, and others 29/169. Of the others, 8/24 sat
+  tagged from the game, 7/92 from the practice report, and 14/53 where it
+  cannot be told. ESPN tags the last game's injuries the day the first report
+  comes, so an installation often cannot tell either, and the pooled rate is
+  near the figure for an unknown time.
+- **Derived.** The injury adds nothing after a missed game, nor for a Doubtful
+  or an Out. After the final report a concussion (16/54) and a hamstring
+  (48/154) sat more often than others, and reading them does not beat §12's
+  figures on held-out seasons.
+
+The figures `sit_chance` takes from this, before the final report, for a
+Questionable who played his last game and whose injury ESPN names. With an
+injury other than the three, tagged from the game, from the practice report,
+and at an unknown time: 0.72, 0.31, and 0.41 not practicing; 0.13, 0.045, and
+0.05 limited, or 0.3, 0.12, and 0.13 for a quarterback; 0.02 after a full
+practice; and with no line §12's 0.38, 0.14, and 0.2. The odds are then
+multiplied by 3 for a concussion, 3.5 for a hamstring, and 0.2 for an illness,
+whether or not a line is known. Where ESPN names no injury, §12's figures
+stand. The installed tools read the injury ESPN types on its listings, and an
+illness from its note as well, since the typed injury is not always why he
+missed a practice. Before a Thursday game a Questionable reads as tagged at an
+unknown time.

@@ -41,6 +41,7 @@ from .matchups import (
     Matchup,
     MatchupSide,
     WeekScore,
+    recorded_schedule,
 )
 from .nfl_games import (
     NflGame,
@@ -62,7 +63,6 @@ from .players import (
 from .reads import (
     LAST_PROJECTED_WEEK,
     NFL_SCHEDULE_MAX_AGE,
-    WEEK_PROJECTIONS_MAX_AGE,
     ActivityStore,
     HeldFeed,
     PlayerRead,
@@ -85,7 +85,6 @@ from .reads import (
     read_nfl_season_schedule,
     read_pending_transactions,
     read_players,
-    read_recent_activity,
     read_roster,
     read_rosters,
     read_season_projections,
@@ -169,7 +168,6 @@ __all__ = [
     "POSITION_NAMES",
     "STAT_NAMES",
     "WAIVER_CLAIM",
-    "WEEK_PROJECTIONS_MAX_AGE",
     "AcquisitionRules",
     "AcquisitionWriteRefusal",
     "ActivityMessage",
@@ -268,7 +266,6 @@ __all__ = [
     "read_nfl_season_schedule",
     "read_pending_transactions",
     "read_players",
-    "read_recent_activity",
     "read_roster",
     "read_rosters",
     "read_season_projections",
@@ -281,6 +278,7 @@ __all__ = [
     "read_transactions",
     "recorded_league",
     "recorded_nfl_schedule",
+    "recorded_schedule",
     "recorded_teams",
     "recorded_transactions",
     "replace_json",

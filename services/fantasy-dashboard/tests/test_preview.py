@@ -1,0 +1,267 @@
+import json
+import subprocess
+import sys
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime
+from http.client import HTTPConnection
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+from fantasy_engine import SeasonOdds, TeamOdds
+from fantasy_state import (
+    CURRENT,
+    DRAFT_DAY,
+    LEAGUE,
+    MATCHUPS,
+    SIMULATION,
+    STATE_DIR_VARIABLE,
+    Fact,
+    Installation,
+    install_profile,
+    league_facts,
+    open_history,
+    open_history_store,
+    open_model_runs,
+)
+
+
+@contextmanager
+def preview(checkout: Path) -> Iterator[int]:
+    checkout.mkdir()
+    executable = Path(sys.executable).with_name("fantasy-dashboard-preview")
+    with subprocess.Popen(
+        [executable], cwd=checkout, env={}, stdout=subprocess.PIPE, text=True
+    ) as process:
+        try:
+            assert process.stdout is not None
+            address = urlsplit(process.stdout.readline().split()[-1])
+            assert address.hostname == "127.0.0.1"
+            assert address.port is not None
+            yield address.port
+        finally:
+            process.terminate()
+            process.wait(timeout=5)
+
+
+def request(
+    port: int, path: str, *, method: str = "GET", host: str | None = None
+) -> tuple[int, bytes]:
+    with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as connection:
+        connection.request(method, path, headers={"Host": host} if host else {})
+        response = connection.getresponse()
+        return response.status, response.read()
+
+
+def test_previews_follow_only_their_own_checkout(tmp_path: Path) -> None:
+    first = tmp_path / "one"
+    with preview(first) as one, preview(tmp_path / "two") as two:
+        assert one != two
+        for route in (
+            "/",
+            "/matchup",
+            "/season",
+            "/sources",
+            "/dashboard.js",
+            "/dashboard.css",
+        ):
+            assert request(one, route)[0] == 200
+        assert request(one, "/api/sources") == (200, b"[]")
+        assert request(one, "/api/snapshot") == (200, b"{}")
+        assert not (first / ".run").exists()
+
+        path = first / ".run/state/history.sqlite3"
+        with closing(open_history_store(path)) as history:
+            history.record_attempt(
+                source=LEAGUE, started_at=1, finished_at=2, outcome="read"
+            )
+            status, body = request(one, "/api/sources")
+            assert status == 200
+            assert json.loads(body) == [{"source": LEAGUE, "last_read": 2}]
+            assert request(two, "/api/sources") == (200, b"[]")
+
+    with pytest.raises(ConnectionRefusedError):
+        request(one, "/")
+
+
+def test_preview_exposes_only_its_routes(tmp_path: Path) -> None:
+    checkout = tmp_path / "checkout"
+    with preview(checkout) as port:
+        assert request(port, "/api/sources", host="outside.example")[0] == 403
+        assert request(port, "/api/sources", method="POST")[0] == 405
+        assert request(port, "/../server.py")[0] == 404
+        state = checkout / ".run/state"
+        state.mkdir(parents=True)
+        history = state / "history.sqlite3"
+        history.write_bytes(b"invalid database")
+        assert request(port, "/.run/state/history.sqlite3")[0] == 404
+        assert request(port, "/api/sources")[0] == 503
+        assert history.read_bytes() == b"invalid database"
+
+
+def test_bound_team_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    checkout = tmp_path / "checkout"
+    state = checkout / ".run/state"
+    monkeypatch.setenv(STATE_DIR_VARIABLE, str(state))
+    with preview(checkout) as port:
+        install_profile(Installation(season=2026, league_id=12, team_id=2))
+        assert json.loads(request(port, "/api/snapshot")[1]) == {
+            "season": 2026,
+            "model": None,
+        }
+        assert not list(state.glob("*.sqlite3"))
+        with closing(open_model_runs()) as runs:
+            for league in (12, 13):
+                runs.record(
+                    season=2026,
+                    league_id=league,
+                    as_of=datetime.fromtimestamp(10, UTC),
+                    model=f"model-{league}",
+                    odds=SeasonOdds(
+                        runs=100,
+                        seed=0,
+                        teams=(
+                            TeamOdds(1, 0.9, 0.3, 0.4),
+                            TeamOdds(2, 0.8, 0.1, 0.25),
+                        ),
+                    ),
+                )
+
+        settings = {
+            "name": "League",
+            "scheduleSettings": {
+                "matchupPeriodCount": 14,
+                "matchupPeriods": {"16": [16, 17]},
+                "divisions": [],
+            },
+        }
+        game = {
+            "id": 1,
+            "matchupPeriodId": 16,
+            "winner": "UNDECIDED",
+            "playoffTierType": "WINNERS_BRACKET",
+            "home": {"teamId": 1, "totalPoints": 0},
+            "away": {
+                "teamId": 2,
+                "totalPoints": 0,
+                "totalPointsLive": 12.3,
+                "totalProjectedPointsLive": 86.5,
+            },
+        }
+        scope = {"league_id": 12}
+        with closing(open_history()) as history:
+            history.record_attempt(
+                source=LEAGUE,
+                started_at=11,
+                finished_at=12,
+                outcome="read",
+                scope=scope,
+                season=2026,
+                facts=(
+                    *league_facts(2026, 12, "settings", {0: settings}),
+                    *league_facts(
+                        2026, 12, "status", {0: {"currentMatchupPeriod": 17}}
+                    ),
+                    *league_facts(
+                        2026,
+                        12,
+                        "team",
+                        {
+                            1: {"name": "Home"},
+                            2: {"name": "Away", "owners": ["private"]},
+                        },
+                    ),
+                ),
+            )
+            history.record_attempt(
+                source=MATCHUPS,
+                started_at=13,
+                finished_at=14,
+                outcome="read",
+                scope={**scope, "matchup_period": 16},
+                season=2026,
+                facts=league_facts(
+                    2026,
+                    12,
+                    "matchup",
+                    {
+                        1: game,
+                        2: dict(game, id=2, matchupPeriodId=15),
+                        3: dict(game, id=3, away=None),
+                    },
+                ),
+            )
+            history.record_attempt(
+                source=SIMULATION,
+                started_at=15,
+                finished_at=16,
+                outcome="read",
+                scope=scope,
+                season=2026,
+                facts=tuple(
+                    Fact(
+                        "simulations",
+                        (2026, 12, 2, run),
+                        (
+                            9,
+                            json.dumps(
+                                {
+                                    "championPct": title,
+                                    "playoffByePct": 0,
+                                    "playoffPct": 0.5,
+                                }
+                            ),
+                        ),
+                    )
+                    for run, title in [(CURRENT, 0.2), (DRAFT_DAY, 0.1)]
+                ),
+            )
+            history.record_attempt(
+                source=MATCHUPS,
+                started_at=17,
+                finished_at=18,
+                outcome="failed",
+                failure="transport",
+            )
+
+        before = {path: path.read_bytes() for path in state.glob("*.sqlite3")}
+        status, body = request(port, "/api/snapshot?league_id=13&team_id=1")
+        assert status == 200
+        assert b"private" not in body
+        data = json.loads(body)
+        assert data["name"] == "Away"
+        assert data["period"] == 16
+        assert data["weeks"] == [16, 17]
+        assert data["matchups"] == [
+            {
+                "decision": None,
+                "bracket": "winner's bracket",
+                "home": {"mine": False, "name": "Home", "points": 0, "projected": None},
+                "away": {
+                    "mine": True,
+                    "name": "Away",
+                    "points": 12.3,
+                    "projected": 86.5,
+                },
+            }
+        ]
+        assert data["polls"][MATCHUPS] == {"read": 14, "failed": 18}
+        assert data["model"] == {
+            "at": 10,
+            "version": "model-12",
+            "runs": 100,
+            "title": 0.25,
+            "playoffs": 0.8,
+            "bye": 0.1,
+        }
+        assert data["model"]["at"] < data["polls"][LEAGUE]["read"]
+        assert data["espn"] == {"at": 9, "title": 0.2, "playoffs": 0.5, "bye": 0}
+        assert data["polls"][SIMULATION]["read"] == 16
+        assert request(port, "/api/snapshot") == (status, body)
+        assert before == {path: path.read_bytes() for path in state.glob("*.sqlite3")}
+
+        (state / "history.sqlite3").write_bytes(b"invalid database")
+        partial = json.loads(request(port, "/api/snapshot")[1])
+        assert partial["history_error"]
+        assert partial["model"] == data["model"]

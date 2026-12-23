@@ -50,8 +50,13 @@ class NflTransaction:
     """ESPN's NFL team id, the same one the fantasy league uses."""
     club: str
     """The NFL abbreviation as ESPN spells it."""
-    moves: tuple[str, ...]
-    """Each sentence of the entry, in ESPN's words."""
+    description: str
+    """The entry in ESPN's words."""
+
+    @property
+    def moves(self) -> tuple[str, ...]:
+        """Each sentence of the entry."""
+        return tuple(_NEXT_MOVE.split(self.description.strip()))
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +89,7 @@ def _transaction(entry: Any) -> NflTransaction | None:
         day=when.date(),
         club_id=int(club_id),
         club=club,
-        moves=tuple(_NEXT_MOVE.split(description.strip())),
+        description=description,
     )
 
 
@@ -105,17 +110,24 @@ def parse_nfl_transactions(document: str) -> tuple[NflTransaction, ...]:
     )
 
 
+def transaction_days(now: datetime) -> tuple[date, ...]:
+    """Every filing day still recent at `now`, oldest first."""
+    today = now.astimezone(_FILING_ZONE).date()
+    return tuple(
+        today - timedelta(days=ago) for ago in reversed(range(TRANSACTION_WINDOW.days))
+    )
+
+
 async def read_nfl_transactions(
     client: PageClient, *, now: datetime, max_age: float = TRANSACTIONS_MAX_AGE
 ) -> NflTransactions:
     """The entries ESPN filed in the window ending on the filing day `now`
     falls in."""
-    last = now.astimezone(_FILING_ZONE).date()
-    first = last - TRANSACTION_WINDOW + timedelta(days=1)
+    days = transaction_days(now)
     page = await client.get_page(
         operation="read_nfl_transactions",
         dataset=NFL_TRANSACTIONS,
-        url=f"{SITE}/transactions?dates={first:%Y%m%d}-{last:%Y%m%d}&limit={_PAGE}",
+        url=f"{SITE}/transactions?dates={days[0]:%Y%m%d}-{days[-1]:%Y%m%d}&limit={_PAGE}",
         max_age=max_age,
     )
     return NflTransactions(items=parse_nfl_transactions(page.text), age=page.age)

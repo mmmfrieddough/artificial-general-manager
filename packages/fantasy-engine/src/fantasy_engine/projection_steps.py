@@ -43,9 +43,6 @@ GAP = 600.0
 FULL = 30
 """Kickers, and D/ST lines, a full pass rewrites at least."""
 
-OVER = 3.5 * 3600.0
-"""Seconds after kickoff by which a game is over."""
-
 SETTLED = 90.0
 """Seconds after a pass's last rewrite at which its lines are read."""
 
@@ -455,12 +452,12 @@ def steps(
     themselves, each pass is read from those instead, as `line_verdicts`
     does. Read that way, the lines cannot show a review merged into the pass
     that takes in most of the week's games, so with `lines_at` the typed steps
-    also land at the first full pass after a week's Monday-night game, by
-    which ESPN has reviewed the week."""
+    also land at the first full pass after all games are final in a week
+    ending on Monday. By then ESPN has reviewed the week."""
     over = {
-        club: kickoff + OVER
-        for (club, w), (_, _, kickoff) in season.game.items()
-        if w == week and kickoff + OVER <= now
+        club: end
+        for (club, w), end in season.finals.items()
+        if w == week and end <= now
     }
     done = [p for p in passes if p.end + SETTLED <= now]
     since = [p for p in done if p.start >= min(over.values(), default=math.inf)]
@@ -532,8 +529,13 @@ def steps(
         retyped_afresh = any(v.retyped for _, v in read)
         last = season.kickoffs[week][1]
         monday = datetime.fromtimestamp(last, REVIEW_ZONE).weekday() == 0
-        if lines_at is not None and monday:
-            reviewed = reviewed or any(p.start >= last + OVER for p in since)
+        if (
+            lines_at is not None
+            and monday
+            and all(club in over for club, w in season.game if w == week)
+        ):
+            last_end = max(over.values())
+            reviewed = reviewed or any(p.start >= last_end for p in since)
         for club, first in intake.items():
             if first is None:
                 pending[club] = Pending(

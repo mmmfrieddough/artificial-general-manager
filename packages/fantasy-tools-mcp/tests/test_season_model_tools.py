@@ -100,12 +100,11 @@ def test_stopping_at_the_games_returns_each_matchup_without_playing_the_season()
     ]
     (game,) = report["games"]
     assert (game["home_team_id"], game["away_team_id"]) == (TEAM_ID, OTHER_TEAM_ID)
-    assert game["home_expected"] == pytest.approx(
-        round(weekly(300.0) + weekly(200.0) + weekly(150.0), 1)
-    )
-    assert game["away_expected"] == pytest.approx(
-        round(weekly(290.0) + weekly(195.0) + weekly(185.0), 1)
-    )
+    # Every starter is healthy, and each still misses a game now and then.
+    home = weekly(300.0) + weekly(200.0) + weekly(150.0)
+    away = weekly(290.0) + weekly(195.0) + weekly(185.0)
+    assert 0.95 * home < game["home_expected"] < home
+    assert 0.95 * away < game["away_expected"] < away
     assert 0.0 < game["home_win_chance"] < 0.5
     assert not game["set"]
 
@@ -143,8 +142,11 @@ def test_a_set_projection_reaches_that_week_s_lineup_alone() -> None:
     assert rows[(103, 7)]["projection"] == pytest.approx(weekly(150.0))
     assert rows[(103, 5)]["name"] == "Player 103"
     lineups = {row["week"]: row for row in report["lineups"]}
-    assert lineups[5]["expected"] == pytest.approx(
-        round(weekly(300.0) + weekly(200.0) + 30.0, 1)
+    # The starters less the odd game a healthy player misses.
+    assert (
+        lineups[7]["expected"]
+        < lineups[5]["expected"]
+        < weekly(300.0) + weekly(200.0) + 30.0
     )
     assert set(lineups[5]["starters"]) == {101, 102, 103}
 
@@ -224,9 +226,8 @@ def test_a_set_lineup_starts_whom_it_names_and_says_it_was_set() -> None:
 
     lineups = {row["week"]: row for row in report["lineups"]}
     assert (set(lineups[5]["starters"]), lineups[5]["set"]) == ({101, 104}, True)
-    assert lineups[5]["expected"] == pytest.approx(
-        round(weekly(300.0) + weekly(100.0), 1)
-    )
+    full = weekly(300.0) + weekly(100.0)
+    assert 0.95 * full < lineups[5]["expected"] < full
     assert not lineups[6]["set"]
 
 

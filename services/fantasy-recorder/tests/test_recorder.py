@@ -37,14 +37,18 @@ from fantasy_recorder import (
     serve,
 )
 from fantasy_state import (
+    ACTIVITY,
     CURRENT,
     DRAFT_DAY,
+    HEADLINES,
     HISTORY_PATH_VARIABLE,
     INACTIVES,
+    INJURY_LISTINGS,
     INJURY_REPORT,
     MATCHUPS,
     NFL_CLUB,
     NFL_GAME,
+    NFL_TRANSACTIONS,
     PLAYS,
     POLL_INTERVAL,
     REST_OF_SEASON,
@@ -71,8 +75,11 @@ sys.path.append(
 )
 
 import fixtures
+import headline_fixtures
 import inactive_fixtures
+import listing_fixtures
 import play_fixtures
+import site_fixtures
 
 pytestmark = pytest.mark.anyio
 
@@ -265,7 +272,7 @@ CLEARS = 1797408000000
 
 
 def team(team_id: int) -> dict[str, Any]:
-    """A team as `mTeam` gives it, with the owner fields the record leaves out."""
+    """A team as `mTeam` gives it, with the fields the record leaves out."""
     return {
         "id": team_id,
         "name": f"Team {team_id}",
@@ -285,7 +292,10 @@ def entry(player_id: int, slot: int) -> dict[str, Any]:
         "acquisitionType": "DRAFT",
         "status": "NORMAL",
         "playerPoolEntry": {
-            "player": {"id": player_id, "stats": [{"appliedTotal": 1}]}
+            "player": {"id": player_id, "stats": [{"appliedTotal": 1}]},
+            "lineupLocked": False,
+            "rosterLocked": False,
+            "tradeLocked": False,
         },
     }
 
@@ -324,6 +334,20 @@ def move(
     }
 
 
+def settings_topic(topic_id: str, posted: int) -> dict[str, Any]:
+    """The league's veto votes going from 4 to 3, as the feed files it."""
+    signed = {"author": SWID, "date": posted, "creationInfo": {"source": SWID}}
+    return {
+        **signed,
+        "id": topic_id,
+        "type": "ACTIVITY_SETTINGS",
+        "lastUpdateInfo": {"source": SWID},
+        "messages": [
+            {**signed, "id": f"{topic_id}-m", "messageTypeId": 177, "from": 4, "to": 3}
+        ],
+    }
+
+
 class League:
     """The bound league as ESPN answers its views, read as it stands when
     asked, which a test changes between polls. Each read is noted in `asked`
@@ -354,6 +378,7 @@ class League:
                 "winner": "UNDECIDED",
             }
         ]
+        self.feed = [settings_topic("topic-1", CLEARS)]
         self.failing: dict[str, int] = {}
         self.asked: list[str] = []
         self.confirmed: list[str] = []
@@ -424,7 +449,15 @@ class League:
                 },
             )
         elif views == ["mMatchupScore"]:
-            return httpx.Response(200, json={"schedule": self.matchups})
+            return httpx.Response(
+                200,
+                json={
+                    "status": {"currentMatchupPeriod": 14},
+                    "schedule": self.matchups,
+                },
+            )
+        elif views == ["kona_league_communication"]:
+            return httpx.Response(200, json={"topics": self.feed})
         else:
             return httpx.Response(404)
         if self.transactions.get(period):
@@ -573,14 +606,63 @@ class Core:
         ]
 
 
+class Site:
+    """ESPN's site API: each read of the injury listings takes the next of
+    `feeds`, the last answering every read after. With none, it lists one
+    healthy player."""
+
+    def __init__(self, *feeds: Any) -> None:
+        self.feeds = list(feeds) or [
+            listing_fixtures.feed(listing_fixtures.NOTED, season=YEAR)
+        ]
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        feed = self.feeds.pop(0) if len(self.feeds) > 1 else self.feeds[0]
+        return httpx.Response(200, json=feed)
+
+
+class News:
+    """ESPN's NFL news feed and the transactions it files: each read takes the
+    next of `feeds` or `filings`, a body or a status, the last answering every
+    read after."""
+
+    def __init__(
+        self,
+        feeds: list[str | int] | None = None,
+        filings: list[str | int] | None = None,
+    ) -> None:
+        self.feeds = feeds or [headline_fixtures.feed()]
+        self.filings = filings or [site_fixtures.transactions()]
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        queue = self.feeds if request.url.path.endswith("/news") else self.filings
+        answer = queue.pop(0) if len(queue) > 1 else queue[0]
+        if isinstance(answer, int):
+            return httpx.Response(answer)
+        return httpx.Response(200, text=answer)
+
+
 def pages(
-    nfl: Nfl, meteo: Meteo | None = None, core: Core | None = None
+    nfl: Nfl,
+    meteo: Meteo | None = None,
+    core: Core | None = None,
+    site: Site | None = None,
+    news: News | None = None,
 ) -> Callable[[], PageClient]:
+    site = site or Site()
+    news = news or News()
+
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.open-meteo.com":
             return (meteo or Meteo())(request)
         if request.url.host == "sports.core.api.espn.com":
             return (core or Core())(request)
+        if request.url.path.endswith(("/nfl/news", "/nfl/transactions")):
+            return news(request)
+        if request.url.host == "site.api.espn.com":
+            return site(request)
         return nfl(request)
 
     return lambda: PageClient(httpx.AsyncClient(transport=httpx.MockTransport(answer)))
@@ -593,6 +675,8 @@ async def run(
     nfl: Nfl | None = None,
     meteo: Meteo | None = None,
     core: Core | None = None,
+    site: Site | None = None,
+    news: News | None = None,
     between: Callable[[int], None] = lambda poll: None,
     cache: ReadCache | None = None,
 ) -> list[float]:
@@ -610,7 +694,7 @@ async def run(
         logged_in=connect(espn, read_credentials),
         league=connect(espn, read_credentials, cache),
         public=connect(espn, None, cache),
-        pages=pages(nfl or Nfl(), meteo, core),
+        pages=pages(nfl or Nfl(), meteo, core, site, news),
         polls=polls,
         sleep=sleep,
     )
@@ -681,8 +765,13 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
                         stat(f"11{YEAR}18", {"53": 4.0}),
                         stat(f"10{YEAR}", {"53": 70.0}),
                         stat(f"12{YEAR}", {"53": 8.5}),
-                        # The week's result, which is no projection.
-                        stat(f"01{YEAR}17", {"53": 9.0}),
+                        stat(f"01{YEAR}17", {"53": 9.0})
+                        | {
+                            "seasonId": YEAR,
+                            "scoringPeriodId": 17,
+                            "statSourceId": 0,
+                            "statSplitTypeId": 1,
+                        },
                         status="QUESTIONABLE",
                         owned=OWNED,
                     ),
@@ -694,6 +783,8 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
     await run(espn)
 
     assert rows("projections", "season, player_id, split, week, stats") == [
+        (YEAR, 10, WEEK, 16, None),
+        (YEAR, 11, WEEK, 16, None),
         (YEAR, 10, WEEK, 17, '{"23":1.5,"53":4.5,"58":6.0}'),
         (YEAR, 11, WEEK, 17, None),
         (YEAR, 10, WEEK, 18, '{"53":4.0}'),
@@ -702,6 +793,9 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
         (YEAR, 11, SEASON, None, None),
         (YEAR, 10, REST_OF_SEASON, None, '{"53":8.5}'),
         (YEAR, 11, REST_OF_SEASON, None, None),
+    ]
+    assert rows("results", "season, player_id, week, stats") == [
+        (YEAR, 10, 17, '{"53":9.0}')
     ]
     assert rows(
         "players",
@@ -716,7 +810,7 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
         (YEAR, 11, None),
     ]
     assert rows("pro_teams", "season, pro_team_id, abbrev") == [(YEAR, 6, "Dal")]
-    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"first_week": 17}', 2, 14)]
+    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"scoring_period": 17}', 2, 17)]
     # Every row from one read shares its attempt, which dates them all.
     assert {
         attempt
@@ -737,8 +831,9 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
     assert json.loads(template.headers["x-fantasy-filter"]) == {
         "players": {
             "filterStatsForTopScoringPeriodIds": {
-                "value": 1,
+                "value": 5,
                 "additionalValue": [
+                    f"11{YEAR}16",
                     f"11{YEAR}17",
                     f"11{YEAR}18",
                     f"10{YEAR}",
@@ -766,6 +861,8 @@ async def test_only_what_changed_is_kept_again() -> None:
 
     # A record with no stat components is no projection.
     assert rows("projections", "attempt_id, player_id, split, week, stats") == [
+        (first, 10, WEEK, 17, None),
+        (first, 11, WEEK, 17, None),
         (first, 10, WEEK, 18, '{"53":4.0}'),
         (first, 11, WEEK, 18, None),
         (first, 10, SEASON, None, None),
@@ -784,7 +881,7 @@ async def test_only_what_changed_is_kept_again() -> None:
         (first, 11),
         (third, 10),
     ]
-    assert [changed for *_, changed in attempts(TEMPLATE)] == [12, 0, 3]
+    assert [changed for *_, changed in attempts(TEMPLATE)] == [14, 0, 3]
 
 
 async def test_a_failed_read_is_kept_and_the_loop_goes_on(
@@ -1268,6 +1365,175 @@ async def test_an_article_with_no_game_fails_the_read_and_the_rest_is_kept() -> 
         ("failed", "unreadable")
     ]
     assert rows("inactives", "club") == [("TEN",), ("JAX",)]
+
+
+def listings_kept() -> list[tuple[int, dict[str, Any] | None]]:
+    return [
+        (player_id, None if listing is None else json.loads(listing))
+        for player_id, listing in rows("injury_listings", "player_id, listing")
+    ]
+
+
+async def test_each_player_espn_lists_is_kept_as_it_changes_and_as_dropped() -> None:
+    espn = Espn(week=14, templates=[{"players": []}] * 4, games=schedule((14, DAY)))
+    hurt, noted = listing_fixtures.HAMSTRING, listing_fixtures.NOTED
+    ruled_out = hurt | {"status": "Out"}
+    site = Site(
+        listing_fixtures.feed(hurt, noted, season=YEAR),
+        listing_fixtures.feed(ruled_out, season=YEAR),
+    )
+    await run(espn, polls=4, site=site)
+
+    # The listings are read every third poll: the first and the fourth here.
+    assert len(site.requests) == 2
+    kept = listings_kept()
+    assert [(player, listing and listing["status"]) for player, listing in kept] == [
+        (4040715, "Questionable"),
+        (3915511, "Active"),
+        (4040715, "Out"),
+        (3915511, None),
+    ]
+    assert kept[0][1] == {
+        "entry_id": "4640715",
+        "name": "Hurt Receiver",
+        "club": "CIN",
+        "position": "WR",
+        "status": "Questionable",
+        "fantasy_status": "QUESTIONABLE",
+        "updated_at": "2026-12-17T21:13:00+00:00",
+        "injury": "Hamstring",
+        "location": "Leg",
+        "detail": "Strain",
+        "side": None,
+        "return_date": "2026-12-20",
+        "note": "Receiver (hamstring) was limited in Thursday's practice.",
+        "long_note": (
+            "Receiver (hamstring) was limited in Thursday's practice. More on that."
+        ),
+    }
+    assert [outcome for outcome, *_ in attempts(INJURY_LISTINGS)] == ["read", "read"]
+
+
+async def test_a_feed_read_in_part_keeps_what_it_read_and_drops_nobody() -> None:
+    espn = Espn(week=14, templates=[{"players": []}] * 4, games=schedule((14, DAY)))
+    hurt, noted = listing_fixtures.HAMSTRING, listing_fixtures.NOTED
+    in_part = listing_fixtures.feed(hurt | {"status": "Out"}, season=YEAR)
+    in_part["injuries"].append({"displayName": "A Club Left Unread"})
+    await run(
+        espn,
+        polls=4,
+        site=Site(listing_fixtures.feed(hurt, noted, season=YEAR), in_part),
+    )
+
+    assert [
+        (player, listing and listing["status"]) for player, listing in listings_kept()
+    ] == [(4040715, "Questionable"), (3915511, "Active"), (4040715, "Out")]
+    assert [
+        (outcome, json.loads(scope))
+        for outcome, _, _, scope, *_ in attempts(INJURY_LISTINGS)
+    ] == [("read", {"passed_over": 0}), ("read", {"passed_over": 1})]
+
+
+async def test_listings_for_another_season_are_not_kept() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, DAY)))
+    stale = listing_fixtures.feed(listing_fixtures.HAMSTRING, season=YEAR - 1)
+    await run(espn, site=Site(stale))
+
+    assert [
+        (outcome, failure) for outcome, failure, *_ in attempts(INJURY_LISTINGS)
+    ] == [("failed", "unreadable")]
+    assert rows("injury_listings", "player_id") == []
+
+
+async def test_with_no_kickoff_within_a_week_the_listings_are_not_due() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, 8 * DAY)))
+    site = Site()
+    await run(espn, site=site)
+
+    assert site.requests == []
+    assert [outcome for outcome, *_ in attempts(INJURY_LISTINGS)] == ["not_due"]
+
+
+async def test_an_answer_that_is_not_the_listings_fails_the_read() -> None:
+    espn = Espn(week=14, templates=[{"players": []}], games=schedule((14, DAY)))
+    await run(espn, site=Site({"message": "Access Denied"}))
+
+    assert [
+        (outcome, failure) for outcome, failure, *_ in attempts(INJURY_LISTINGS)
+    ] == [("failed", "unreadable")]
+    assert rows("injury_listings", "player_id") == []
+
+
+def headlines_standing() -> list[list[str]]:
+    """The headlines as each read of them left the history, first to last."""
+    with closing(open_history(readonly=True)) as history:
+        return [
+            [
+                record["headline"]
+                for _, record in history.headlines_at(season=YEAR, at=at)
+            ]
+            for at in attempt_ids(HEADLINES)
+        ]
+
+
+async def test_a_headline_is_kept_once_and_the_order_whenever_it_changes() -> None:
+    espn = Espn(week=14, templates=[{"players": []}] * 10)
+    first, second = headline_fixtures.MARIOTA, headline_fixtures.HARMON
+    news = News(
+        feeds=[
+            headline_fixtures.feed(first, second),
+            headline_fixtures.feed(second, first),
+            headline_fixtures.feed(second),
+        ]
+    )
+    await run(espn, polls=10, news=news)
+
+    one, two = first["headline"], second["headline"]
+    # Read every third poll, the last time with nothing new.
+    assert headlines_standing() == [[one, two], [two, one], [two], [two]]
+    assert [changed for *_, changed in attempts(HEADLINES)] == [3, 1, 1, 0]
+
+
+async def test_a_feed_that_fails_leaves_the_headlines_as_they_were() -> None:
+    espn = Espn(week=14, templates=[{"players": []}] * 4)
+    news = News(feeds=[headline_fixtures.feed(headline_fixtures.MARIOTA), 503])
+    await run(espn, polls=4, news=news)
+
+    assert headlines_standing() == [[headline_fixtures.MARIOTA["headline"]]] * 2
+    assert [(outcome, failure) for outcome, failure, *_ in attempts(HEADLINES)] == [
+        ("read", None),
+        ("failed", "transport"),
+    ]
+
+
+async def test_a_club_s_entry_is_kept_as_it_grows_and_as_withdrawn() -> None:
+    today = datetime.now(UTC).date()
+    recent, gone = str(today - timedelta(days=2)), str(today - timedelta(days=9))
+    entry = site_fixtures.transaction
+    espn = Espn(week=14, templates=[{"players": []}] * 13)
+    news = News(
+        filings=[
+            site_fixtures.transactions(
+                entry(recent, 5, "CLE", "Waived WR A Man."),
+                entry(recent, 6, "DAL", "Signed K A Man."),
+                entry(gone, 6, "DAL", "Released K A Man."),
+            ),
+            site_fixtures.transactions(
+                entry(recent, 5, "CLE", "Waived WR A Man. Signed RB A Man."),
+            ),
+        ]
+    )
+    await run(espn, polls=13, news=news)
+
+    # Read every twelfth poll: the first and the last here.
+    assert [outcome for outcome, *_ in attempts(NFL_TRANSACTIONS)] == ["read", "read"]
+    assert rows("nfl_transactions", "day, pro_team_id, club, description") == [
+        (recent, 5, "CLE", "Waived WR A Man."),
+        (recent, 6, "DAL", "Signed K A Man."),
+        (gone, 6, "DAL", "Released K A Man."),
+        (recent, 5, "CLE", "Waived WR A Man. Signed RB A Man."),
+        (recent, 6, None, None),
+    ]
 
 
 async def test_with_no_kickoff_within_hours_the_inactives_are_not_due() -> None:
@@ -1910,9 +2176,16 @@ def bound(league: League, polls: int) -> Espn:
     )
 
 
-POLL = [SMALL, "mTransactions2", "mMatchup", "kona_player_info", "mMatchupScore"]
-"""What one poll reads of the bound league: the four views, the closed period's
-moves, every roster, the waivers, and the matchups."""
+POLL = [
+    "kona_league_communication",
+    SMALL,
+    "mTransactions2",
+    "mMatchup",
+    "kona_player_info",
+    "mMatchupScore",
+]
+"""What one poll reads of the bound league: the activity feed, the four views,
+the closed period's moves, every roster, the waivers, and the matchups."""
 
 
 async def test_a_league_read_espn_confirms_unchanged_keeps_what_it_held(
@@ -1931,9 +2204,9 @@ async def test_a_league_read_espn_confirms_unchanged_keeps_what_it_held(
     attempts = [
         (outcome, changed)
         for source, outcome, changed in rows("attempts", "source, outcome, changed")
-        if source in (LEAGUE_SOURCE, MATCHUPS)
+        if source in (LEAGUE_SOURCE, MATCHUPS, ACTIVITY)
     ]
-    assert attempts[2:] == [("read", 0), ("read", 0)]
+    assert attempts[3:] == [("read", 0), ("read", 0), ("read", 0)]
 
 
 async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed() -> (
@@ -1948,7 +2221,7 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
     assert [
         (attempt, kind, key)
         for attempt, kind, key in rows("league_state", "attempt_id, kind, id")
-        if kind != "matchup"
+        if kind not in ("matchup", "activity")
     ] == [
         (first, "settings", 0),
         (first, "status", 0),
@@ -1958,15 +2231,19 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
         (first, "managers", 2),
         (first, "roster", 1),
         (first, "roster", 2),
+        (first, "locks", 1),
+        (first, "locks", 2),
         (first, "waiver", 301),
     ]
     teams = [json.loads(record) for _, _, record in league_kept("team")]
-    # Nothing that names a member, and nothing of the owner's own.
+    # Nothing of the owner's own plans, and no logo.
     assert {key for record in teams for key in record} == {
         "id",
         "name",
         "waiverRank",
         "record",
+        "owners",
+        "primaryOwner",
     }
     assert [json.loads(record) for _, _, record in league_kept("managers")] == [
         ["Pat"],
@@ -2000,7 +2277,25 @@ async def test_a_bound_league_is_read_whole_every_poll_and_kept_where_it_changed
     ]
     assert [
         (outcome, changed) for outcome, _, _, _, _, changed in attempts(LEAGUE_SOURCE)
-    ] == [("read", 9), ("read", 0), ("read", 0)]
+    ] == [("read", 11), ("read", 0), ("read", 0)]
+
+
+async def test_the_feed_is_kept_a_topic_at_a_time_as_espn_gives_it() -> None:
+    league = League()
+
+    def another(poll: int) -> None:
+        league.feed.insert(0, settings_topic("topic-2", CLEARS + 1))
+
+    espn = bound(league, polls=2)
+    await run(espn, polls=2, between=another)
+
+    first, second = attempt_ids(ACTIVITY)
+    kept = league_kept("activity")
+    assert [(attempt, key) for attempt, key, _ in kept] == [
+        (first, "topic-1"),
+        (second, "topic-2"),
+    ]
+    assert [json.loads(record) for _, _, record in kept] == league.feed[::-1]
 
 
 async def test_a_lineup_change_is_kept_with_the_roster_it_changed() -> None:
@@ -2021,7 +2316,7 @@ async def test_a_lineup_change_is_kept_with_the_roster_it_changed() -> None:
         if attempt >= third
     ] == [(third, "transaction", "a1"), (third, "roster", 1)]
     (filed,) = [json.loads(record) for _, _, record in league_kept("transaction")]
-    assert "memberId" not in filed
+    assert filed["memberId"] == SWID
 
 
 async def test_a_drop_is_kept_with_the_roster_and_the_waivers_it_changed() -> None:
@@ -2055,7 +2350,7 @@ async def test_a_move_filed_for_the_coming_period_is_kept() -> None:
     espn = bound(league, polls=1)
     await run(espn)
 
-    assert league.asked[:3] == [SMALL, "mTransactions2", "mTransactions2"]
+    assert league.asked[1:4] == [SMALL, "mTransactions2", "mTransactions2"]
     assert [key for _, key, _ in league_kept("transaction")] == ["n1"]
 
 

@@ -83,10 +83,10 @@ def weeks(points: dict[int, float]) -> list[ProjectedWeek]:
 
 def test_weeks_missed_cost_their_points_but_not_his_average() -> None:
     injured = season_value(
-        Position.RB, weeks({w: 14.0 for w in range(10, 18)}), lines=LINES
+        Position.RB, weeks({w: 14.0 for w in range(10, 18)}), lines=LINES, misses={}
     )
     healthy = season_value(
-        Position.RB, weeks({w: 9.0 for w in range(6, 18)}), lines=LINES
+        Position.RB, weeks({w: 9.0 for w in range(6, 18)}), lines=LINES, misses={}
     )
 
     assert (injured.games, injured.per_game, injured.line_gap) == (8, 14.0, 4.0)
@@ -99,7 +99,7 @@ def test_only_the_weeks_above_the_line_add_points_above_it() -> None:
     # A fill-in starts while the starter is out and sits behind him after,
     # which an average of the two would describe as neither.
     fill_in = season_value(
-        Position.RB, weeks({6: 13.0, 7: 12.0, 8: 4.0, 9: 4.0}), lines=LINES
+        Position.RB, weeks({6: 13.0, 7: 12.0, 8: 4.0, 9: 4.0}), lines=LINES, misses={}
     )
 
     assert fill_in.points_above_line == 5.0
@@ -108,7 +108,7 @@ def test_only_the_weeks_above_the_line_add_points_above_it() -> None:
 
 def test_a_token_projection_is_a_week_he_is_not_expected_to_play() -> None:
     value = season_value(
-        Position.WR, weeks({7: 0.04, 9: 11.8, 10: 12.1, 11: 10.0}), lines={}
+        Position.WR, weeks({7: 0.04, 9: 11.8, 10: 12.1, 11: 10.0}), lines={}, misses={}
     )
 
     assert value.games == 3
@@ -116,26 +116,46 @@ def test_a_token_projection_is_a_week_he_is_not_expected_to_play() -> None:
 
 
 def test_a_player_projected_low_every_week_keeps_his_weeks() -> None:
-    value = season_value(Position.RB, weeks({6: 0.01, 7: 0.02, 8: 0.01}), lines={})
+    value = season_value(
+        Position.RB, weeks({6: 0.01, 7: 0.02, 8: 0.01}), lines={}, misses={}
+    )
 
     assert value.games == 3
 
 
-def test_points_above_the_line_are_discounted_at_the_positions_rate() -> None:
-    star = weeks({6: 20.0})
-
-    running_back = season_value(Position.RB, star, lines=LINES)
-    defence = season_value(Position.DST, star, lines={6: {Position.DST: 10.0}})
-
-    assert running_back.expected_points_above_line == pytest.approx(
-        10.0 * 0.8012, abs=1e-3
+def test_each_week_above_the_line_counts_for_the_chance_he_plays_it() -> None:
+    value = season_value(
+        Position.RB,
+        weeks({6: 20.0, 7: 20.0}),
+        lines={6: {Position.RB: 10.0}, 7: {Position.RB: 10.0}},
+        misses={6: 0.5, 7: 0.1},
     )
-    assert defence.expected_points_above_line == 10.0
+
+    assert value.points_above_line == 20.0
+    assert value.expected_points_above_line == pytest.approx(14.0)
+
+
+def test_a_week_espn_pulled_from_a_hurt_player_is_worth_his_chance_of_a_return() -> (
+    None
+):
+    value = season_value(
+        Position.RB,
+        [],
+        lines={9: {Position.RB: 10.0}},
+        misses={9: 0.4},
+        if_plays={9: 20.0},
+    )
+
+    assert (value.games, value.points_above_line) == (0, None)
+    assert value.expected_points_above_line == pytest.approx(6.0)
 
 
 def test_a_week_with_no_line_counts_as_a_game_and_nothing_against_a_line() -> None:
     value = season_value(
-        Position.RB, weeks({17: 14.0, 18: 30.0}), lines={17: {Position.RB: 10.0}}
+        Position.RB,
+        weeks({17: 14.0, 18: 30.0}),
+        lines={17: {Position.RB: 10.0}},
+        misses={},
     )
 
     assert (value.games, value.per_game) == (2, 22.0)
@@ -143,7 +163,7 @@ def test_a_week_with_no_line_counts_as_a_game_and_nothing_against_a_line() -> No
 
 
 def test_no_projected_week_is_unknown_rather_than_worth_nothing() -> None:
-    value = season_value(Position.QB, [], lines=LINES)
+    value = season_value(Position.QB, [], lines=LINES, misses={})
 
     assert value.games == 0
     assert value.per_game is value.line_gap is value.points_above_line is None

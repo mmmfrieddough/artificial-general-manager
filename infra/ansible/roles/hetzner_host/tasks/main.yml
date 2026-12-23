@@ -22,7 +22,7 @@
   loop_control:
     label: "{{ item.name }}"
 
-- name: Allow inbound SSH
+- name: Allow SSH, the certificate challenge, and dashboard HTTPS
   hetzner.hcloud.firewall:
     name: "{{ hetzner_host_name }}"
     rules: "{{ hetzner_host_firewall_rules }}"

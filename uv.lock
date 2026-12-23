@@ -10,6 +10,7 @@ resolution-markers = [
 members = [
     "espn-fantasy",
     "espn-fantasy-mcp",
+    "fantasy-dashboard",
     "fantasy-data",
     "fantasy-data-mcp",
     "fantasy-engine",
@@ -419,6 +420,7 @@ version = "0.1.0"
 source = { editable = "packages/espn-fantasy-mcp" }
 dependencies = [
     { name = "espn-fantasy" },
+    { name = "fantasy-data" },
     { name = "fantasy-engine" },
     { name = "fantasy-mcp" },
     { name = "fantasy-state" },
@@ -430,12 +432,36 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "espn-fantasy", editable = "packages/espn-fantasy" },
+    { name = "fantasy-data", editable = "packages/fantasy-data" },
     { name = "fantasy-engine", editable = "packages/fantasy-engine" },
     { name = "fantasy-mcp", editable = "packages/fantasy-mcp" },
     { name = "fantasy-state", editable = "packages/fantasy-state" },
     { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
     { name = "mcp", specifier = ">=2.3.0" },
     { name = "pydantic", specifier = ">=2" },
+]
+
+[[package]]
+name = "fantasy-dashboard"
+version = "0.1.0"
+source = { editable = "services/fantasy-dashboard" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "espn-fantasy" },
+    { name = "fantasy-state" },
+    { name = "httpx" },
+    { name = "starlette" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cryptography", specifier = ">=50.0.0" },
+    { name = "espn-fantasy", editable = "packages/espn-fantasy" },
+    { name = "fantasy-state", editable = "packages/fantasy-state" },
+    { name = "httpx", specifier = ">=0.29.0" },
+    { name = "starlette", specifier = ">=1.6.0" },
+    { name = "uvicorn", specifier = ">=0.52.3" },
 ]
 
 [[package]]

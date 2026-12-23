@@ -22,6 +22,8 @@ on:
     secrets:
       HCLOUD_TOKEN:
       HEALTHCHECKS_API_KEY:
+      TELEGRAM_BOT_TOKEN:
+      AGM_OWNER_TELEGRAM_ID:
 
 concurrency:
   group: deployment
@@ -46,6 +48,8 @@ jobs:
         env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
           HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          AGM_OWNER_TELEGRAM_ID: ${{ secrets.AGM_OWNER_TELEGRAM_ID }}
           # Checked in the playbook, which is where the name it has to match is
           # resolved.
           AGM_TEARDOWN_CONFIRM: ${{ inputs.confirm }}

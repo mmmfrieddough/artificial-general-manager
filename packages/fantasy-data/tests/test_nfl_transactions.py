@@ -22,11 +22,16 @@ def test_an_entry_keeps_its_club_its_day_and_espn_s_own_words() -> None:
         day=date(2026, 10, 13),
         club_id=5,
         club="CLE",
-        moves=(
-            "Signed RB Audric Estime to the active roster.",
-            "Placed RB Raheim Sanders on injured reserve.",
-            "Signed TE Devin Culp and G Vershon Lee to the practice squad.",
+        description=(
+            "Signed RB Audric Estime to the active roster. Placed RB Raheim Sanders"
+            " on injured reserve. Signed TE Devin Culp and G Vershon Lee to the"
+            " practice squad."
         ),
+    )
+    assert browns.moves == (
+        "Signed RB Audric Estime to the active roster.",
+        "Placed RB Raheim Sanders on injured reserve.",
+        "Signed TE Devin Culp and G Vershon Lee to the practice squad.",
     )
 
 

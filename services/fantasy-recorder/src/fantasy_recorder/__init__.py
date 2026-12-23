@@ -27,7 +27,7 @@ from espn_fantasy import (
     read_template_projections,
 )
 from espn_fantasy.game_summaries import read_scoreboard
-from espn_fantasy.league_state import read_matchup_scores
+from espn_fantasy.league_state import read_feed
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
@@ -45,23 +45,35 @@ from fantasy_data import (
     SourceUnreachableError,
     SourceUnreadableError,
     games_for,
+    headline_record,
     open_client,
     read_current_inactives,
     read_forecast,
+    read_headlines,
+    read_injury_listings,
     read_line,
+    read_nfl_transactions,
     read_plays,
     read_run,
     read_weekly_filings,
+    transaction_days,
 )
 from fantasy_state import (
+    ACTIVITY,
     CURRENT,
     DRAFT_DAY,
+    HEADLINES,
+    HEADLINES_EVERY,
     INACTIVES,
+    INJURY_LISTINGS,
     INJURY_REPORT,
     LEAGUE,
     MATCHUPS,
     NFL_CLUB,
     NFL_GAME,
+    NFL_SCHEDULE,
+    NFL_TRANSACTIONS,
+    NFL_TRANSACTIONS_EVERY,
     PLAYS,
     POLL_INTERVAL,
     REST_OF_SEASON,
@@ -84,6 +96,7 @@ from fantasy_state import (
     open_espn_cache,
     open_history,
     read_bound_league,
+    read_bound_matchups,
     read_credentials,
     read_installation,
     spelled,
@@ -328,7 +341,7 @@ async def _read_template(clients: Clients) -> Reading:
     state = await read_season_state(clients.public)
     season = state.season
     template = await read_template_projections(
-        clients.anonymous, season=season, first_week=state.scoring_period
+        clients.anonymous, season=season, scoring_period=state.scoring_period
     )
     splits: dict[tuple[Split, int | None], Mapping[int, ProjectionLine]] = {
         **{(WEEK, week): lines for week, lines in template.weeks.items()},
@@ -341,7 +354,7 @@ async def _read_template(clients: Clients) -> Reading:
     try:
         schedule = await read_nfl_schedule_records(clients.public, season=season)
     except PART_FAILURES as failure:
-        failed["NFL schedule"] = failure
+        failed[NFL_SCHEDULE] = failure
     else:
         clubs = tuple(
             Fact("pro_teams", (season, team_id), (team["abbrev"],))
@@ -362,7 +375,7 @@ async def _read_template(clients: Clients) -> Reading:
             )
     return Reading(
         season=season,
-        scope={"first_week": state.scoring_period},
+        scope={"scoring_period": state.scoring_period},
         entries=len(template.players),
         failed=failed,
         listed=listed,
@@ -376,6 +389,10 @@ async def _read_template(clients: Clients) -> Reading:
                 )
                 for (split, week), lines in splits.items()
                 for player_id, stats in lines.items()
+            ),
+            *(
+                Fact("results", (season, *played), (spelled(stats),))
+                for played, stats in template.results.items()
             ),
             *(
                 Fact(
@@ -436,17 +453,19 @@ async def _read_league(clients: Clients) -> Reading:
 
 
 async def _read_matchups(clients: Clients) -> Reading:
-    """Every matchup of the bound league's season, with its score and result."""
+    return await read_bound_matchups(clients.league, read_installation())
+
+
+async def _read_activity(clients: Clients) -> Reading:
+    """The bound league's activity feed."""
     installation = read_installation()
     season, league_id = installation.season, installation.league_id
-    matchups = await read_matchup_scores(
-        clients.league, season=season, league_id=league_id
-    )
+    topics = await read_feed(clients.league, season=season, league_id=league_id)
     return Reading(
         season=season,
         scope={"league_id": league_id},
-        entries=len(matchups),
-        facts=league_facts(season, league_id, "matchup", matchups),
+        entries=len(topics),
+        facts=league_facts(season, league_id, "activity", topics),
     )
 
 
@@ -505,6 +524,59 @@ async def _read_injury_report(clients: Clients) -> Reading:
     )
 
 
+LISTINGS_EVERY = 3 * POLL_INTERVAL
+"""Seconds between reads of ESPN's injury listings. A note is news for hours and
+the feed is a third of a megabyte on the wire, so every poll would read much to
+learn little."""
+
+
+async def _read_injury_listings(clients: Clients) -> Reading:
+    """Every player ESPN lists, while a game kicks off within `REPORT_AHEAD`. A
+    player it lists no longer is kept as given nothing, unless part of the feed
+    could not be read, when he may only be in that part."""
+    season, _, _ = await _games(clients, after=0.0, until=REPORT_AHEAD)
+    listings = await read_injury_listings(clients.pages)
+    if listings.season != season:
+        raise Unreadable(f"the listings are for {listings.season}")
+    facts = tuple(
+        Fact(
+            "injury_listings",
+            (season, listing.athlete_id),
+            (
+                spelled(
+                    {
+                        "entry_id": listing.entry_id,
+                        "name": listing.name,
+                        "club": listing.club,
+                        "position": listing.position,
+                        "status": listing.status,
+                        "fantasy_status": listing.fantasy_status,
+                        "updated_at": listing.updated_at
+                        and listing.updated_at.isoformat(),
+                        "injury": listing.injury,
+                        "location": listing.location,
+                        "detail": listing.detail,
+                        "side": listing.side,
+                        "return_date": listing.return_date
+                        and listing.return_date.isoformat(),
+                        "note": listing.note,
+                        "long_note": listing.long_note,
+                    }
+                ),
+            ),
+        )
+        for listing in listings.items
+    )
+    whole = Listing("injury_listings", (season,), frozenset(fact.key for fact in facts))
+    return Reading(
+        season=season,
+        scope={"passed_over": listings.passed_over},
+        entries=len(facts),
+        facts=facts,
+        listed=() if listings.passed_over else (whole,),
+    )
+
+
 INACTIVES_AHEAD = 3 * 3600
 """Seconds before a kickoff its clubs' inactive lists are looked for: they are
 published about ninety minutes before."""
@@ -546,6 +618,57 @@ async def _read_inactives(clients: Clients) -> Reading:
             for (week, club), listed in lists.items()
         ),
         failed=failed,
+    )
+
+
+async def _read_headlines(clients: Clients) -> Reading:
+    """ESPN's top NFL headlines, with their order apart, so that a change of
+    order keeps no headline again."""
+    season = (await read_season_state(clients.public)).season
+    headlines = (await read_headlines(clients.pages)).items
+    ranking = [item.headline_id for item in headlines]
+    return Reading(
+        season=season,
+        scope={},
+        entries=len(headlines),
+        facts=(
+            Fact("headline_rankings", (season,), (spelled(ranking),)),
+            *(
+                Fact(
+                    "headlines",
+                    (season, item.headline_id),
+                    (spelled(headline_record(item)),),
+                )
+                for item in headlines
+            ),
+        ),
+    )
+
+
+async def _read_nfl_transactions(clients: Clients) -> Reading:
+    """Every club's entry for each day of the last week. ESPN adds to a day's
+    entry as the club files more."""
+    season = (await read_season_state(clients.public)).season
+    now = datetime.now(UTC)
+    filed = (await read_nfl_transactions(clients.pages, now=now)).items
+    facts = tuple(
+        Fact(
+            "nfl_transactions",
+            (season, entry.day.isoformat(), entry.club_id),
+            (entry.club, entry.description),
+        )
+        for entry in filed
+    )
+    keys = frozenset(fact.key for fact in facts)
+    days = [day.isoformat() for day in transaction_days(now)]
+    return Reading(
+        season=season,
+        scope={"days": days},
+        entries=len(facts),
+        facts=facts,
+        # By day, so that only an entry missing from a day asked for counts as
+        # withdrawn, and not one whose day has left the window.
+        listed=tuple(Listing("nfl_transactions", (season, day), keys) for day in days),
     )
 
 
@@ -780,10 +903,16 @@ three hours."""
 SOURCES: Mapping[str, Source] = {
     TEMPLATE: Source(_read_template, every=POLL_INTERVAL),
     SIMULATION: Source(_read_simulation, every=SIMULATION_EVERY),
+    # Ahead of the league, whose trade records name no players where two other
+    # teams trade: the feed that names them is then already kept.
+    ACTIVITY: Source(_read_activity, every=POLL_INTERVAL),
     LEAGUE: Source(_read_league, every=POLL_INTERVAL),
     MATCHUPS: Source(_read_matchups, every=POLL_INTERVAL),
     INJURY_REPORT: Source(_read_injury_report, every=POLL_INTERVAL),
     INACTIVES: Source(_read_inactives, every=POLL_INTERVAL),
+    INJURY_LISTINGS: Source(_read_injury_listings, every=LISTINGS_EVERY),
+    HEADLINES: Source(_read_headlines, every=HEADLINES_EVERY),
+    NFL_TRANSACTIONS: Source(_read_nfl_transactions, every=NFL_TRANSACTIONS_EVERY),
     WEATHER: Source(_read_weather, every=POLL_INTERVAL),
     PLAYS: Source(_read_plays, every=POLL_INTERVAL),
 }
