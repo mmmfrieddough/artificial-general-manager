@@ -887,3 +887,15 @@ that offer standing; accepting it withdrew the named offer only when the two
 shared players (TRAD-C42). ESPN's client keeps an offer open one to seven
 days, two by default, and its Decline & Counter sends a decline and opens the
 trade builder for a fresh offer.
+
+---
+
+## O-42: Two tied semifinals
+
+**Related claims:** `SCHD-C19` · **Source:** SRC-OBS-PLAYOFFTIE-20261222
+
+`docs/research/espn-playoff-seeding.md` §4 carries the reads. In a four-team
+test league with no playoff tie rule set, both semifinals ended 0 to 0. The
+nightly run gave each to the higher seed, which was also the home team, writing
+the winner as `HOME`, and drew the final and the third-place game from that
+(SCHD-C19).

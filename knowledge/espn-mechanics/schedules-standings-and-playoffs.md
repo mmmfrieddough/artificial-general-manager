@@ -4,7 +4,7 @@ title: Schedules, standings, tiebreakers, and playoffs
 topics: [schedule, matchups, standings, tiebreakers, playoffs, byes, seeding, consolation]
 applicability: ESPN Fantasy Football; schedule shape is LM-configurable
 season: 2026
-last_verified: 2026-12-17
+last_verified: 2026-12-22
 evidence:
   - SRC-HC-115003850751
   - SRC-HC-115003870091
@@ -27,6 +27,7 @@ evidence:
   - SRC-OBS-DEFAULTS-20260901
   - SRC-OBS-FINISHEDBRACKETS-20261206
   - SRC-OBS-LEAGUE-20260901
+  - SRC-OBS-PLAYOFFTIE-20261222
   - SRC-OBS-SEEDING-20261017
   - SRC-OBS-SEEDING-20261217
   - SRC-OBS-WAIVERS-20261014
@@ -150,7 +151,7 @@ Seeding and standings are computed by the platform. In an LM league the League
 Manager has final say over which teams advance and chooses the first seeding
 tiebreaker [SCHD-C18]. In a tied playoff matchup the **higher seed advances** by
 default in both league types; where an LM league uses a custom rule, the LM
-advances the winner manually [SCHD-C19].
+advances the winner manually [SCHD-C19 · observed].
 
 A league can lock eliminated teams out of transactions for the playoffs. With
 Lock Transactions for Eliminated Teams During Playoffs on, a team that missed
@@ -263,7 +264,7 @@ locked, and it is not yet seen.
 | SCHD-C16 | observed | SRC-HC-360000065991, SRC-HC-115003883552, SRC-OBS-DEFAULTS-20260901 | Playoffs begin the week after the regular season, so neither published week is a constant. Resolves C-07. |
 | SCHD-C17 | documented | SRC-HC-360004507992 | Standard-league four-team championship bracket and pairing. |
 | SCHD-C18 | documented | SRC-HC-360036952471, SRC-HC-47190901074708, SRC-OBS-CLIENTTIEBREAK-20261017 | LM authority over advancement and the first tiebreaker. The articles say the LM may reorder the sequence; the settings page offers one choice, the first criterion. |
-| SCHD-C19 | documented | SRC-HC-115003870091, SRC-HC-360004507992 | Higher seed advances on a playoff tie. |
+| SCHD-C19 | observed | SRC-HC-115003870091, SRC-HC-360004507992, SRC-OBS-PLAYOFFTIE-20261222 | Higher seed advances on a playoff tie. Seen in two semifinals of an LM league with no playoff tie rule set, the higher seed at home in both. The Standard league and the manual advance under a custom rule are unobserved. |
 | SCHD-C20 | documented | SRC-HC-115003883612 | Two-week playoff projection is the sum of both weeks. |
 | SCHD-C21 | documented | SRC-HC-360012409752 | Late playoff-setting changes truncate or add all-bye weeks. |
 | SCHD-C22 | observed | SRC-HC-115003883552, SRC-OBS-BRACKET-20261206, SRC-OBS-FINISHEDBRACKETS-20261206 | Byes assigned from the highest seed number downward. Seeds 1 and 2 had the byes in every six-team field read, projected or finished. |
