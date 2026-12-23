@@ -837,7 +837,7 @@ def test_a_finished_game_counts_as_played_before_results_were_recorded() -> None
     league_fixture.record(EARLIER)
     with closing(open_history()) as history:
         # The first results kept can lack the older weeks a later read brings.
-        for week in (PERIOD - 1, PERIOD - 2):
+        for week in (PERIOD, PERIOD - 1, PERIOD - 2):
             history.record_attempt(
                 source=TEMPLATE,
                 started_at=NOW.timestamp(),
@@ -859,3 +859,5 @@ def test_a_finished_game_counts_as_played_before_results_were_recorded() -> None
     )
     results = player.recent_results(season=SEASON, scoring_period=PERIOD)
     assert [one.surface.scoring_period for one in results] == [PERIOD - 1, PERIOD - 2]
+    # The week in play had not finished, so its result was not known then.
+    assert player.weekly_result(season=SEASON, scoring_period=PERIOD) is None
