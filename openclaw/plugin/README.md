@@ -18,9 +18,11 @@ conversation.
 
 ## Dashboard buttons
 
-When the Gateway has `AGM_DASHBOARD_IPV4` and an owner, the plugin tells the agent which pages it can offer on Telegram. The plugin reads the instructions from `knowledge/dashboard.md` on each of those turns and appends the list of pages. Each entry in `dashboard.mjs` defines a path segment, a button label, and when the page is useful. The host supplies the same address it uses for the persistent menu button.
+When the Gateway has `AGM_DASHBOARD_IPV4` and an owner, the plugin tells the agent which pages it can offer on Telegram. The plugin reads the instructions from `knowledge/dashboard.md` on each of those turns and appends the list of pages. Each entry in `dashboard.mjs` defines a path segment, a page name, and when the page is useful. The host supplies the same address it uses for the persistent menu button.
 
-The agent can end its answer with a line such as `[[dashboard:season]]`. The outbound hook removes the tag and attaches a Telegram Mini App button to the reply in the owner's private chat. A page name selects a known destination. The reply supplies no URL or callback data. Opening the page uses the dashboard's normal launch authentication without sending anything back to the agent.
+The agent can name a single page in the last line of an answer, for example, “The Matchup page shows both lineups.” The plugin remembers the final answer for the owner's private Telegram chat. When OpenClaw reports successful delivery of that text in the same session, the plugin adds a Mini App button to that message with `editMessageReplyMarkup`. The reply supplies no URL or callback data. Opening the page uses the dashboard's normal launch authentication without sending anything back to the agent.
+
+Registering either outbound rewrite hook disables commentary and tool previews even on turns without a button. Editing the keyboard after delivery keeps those previews and leaves the answer readable if the edit fails. The delivery event omits existing keyboards, so the plugin depends on the agent's text answers being separate from interactive prompts.
 
 ## The reference it appends
 

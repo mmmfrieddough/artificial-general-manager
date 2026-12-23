@@ -2,43 +2,59 @@ import { readFileSync } from "node:fs";
 import { isIPv4 } from "node:net";
 import { join } from "node:path";
 
-const pages = new Map([
-  ["matchup", { label: "View matchup", detail: "the current matchup, scores, and projections" }],
-  ["season", { label: "View season odds", detail: "the latest saved title, playoff, and bye chances from AGM and ESPN" }],
-  ["sources", { label: "View recorded sources", detail: "which sources the recorder has read and when" }],
-]);
+const pages = [
+  { path: "matchup", name: "Matchup", detail: "the current matchup, scores, and projections" },
+  { path: "season", name: "Season odds", detail: "the latest saved title, playoff, and bye chances from AGM and ESPN" },
+  { path: "sources", name: "Recorded sources", detail: "which sources the recorder has read and when" },
+];
 
 export function dashboardHooks(hooks, repository, address, owner) {
   if (!isIPv4(address) || !/^[1-9]\d*$/.test(owner)) return;
 
-  const destinations = Array.from(pages, ([page, { detail }]) => `[[dashboard:${page}]] for ${detail}`);
+  const ownerIds = [owner, `telegram:${owner}`];
+  const destinations = pages.map(({ name, detail }) => `"${name} page" for ${detail}`);
   hooks.on("before_prompt_build", "dashboard pages", (_event, ctx) => {
     if (ctx.channel !== "telegram") return;
     const instructions = readFileSync(join(repository, "knowledge", "dashboard.md"), "utf8").trim();
     return { prependSystemContext: [instructions, ...destinations].join("\n") };
   });
 
-  hooks.on("reply_payload_sending", "dashboard button", ({ kind, payload }, ctx) => {
-    // Telegram can deliver the whole answer as a streamed block.
-    if (kind === "tool" || typeof payload.text !== "string") return;
-    const tag = /(?:^|\n)\[\[dashboard:([^\]\n]+)\]\]\s*$/.exec(payload.text);
-    if (!tag) return;
-    const text = payload.text.slice(0, tag.index).trimEnd();
-    const name = tag[1];
-    const page = pages.get(name);
-    const data = payload.channelData;
-    const privateChat = ctx.channelId === "telegram" &&
-      [owner, `telegram:${owner}`].includes(ctx.conversationId);
-    const controls = data?.telegram?.buttons || payload.interactive || payload.presentation;
-    if (!page || !text || !privateChat || controls) return { payload: { ...payload, text } };
+  // Registering either outbound rewrite hook disables Telegram progress for
+  // every reply. The delivery event omits existing keyboards, so we rely on
+  // the agent's final text being sent separately from interactive prompts.
+  let pending;
+  hooks.on("before_agent_finalize", "dashboard selection", ({ lastAssistantMessage, sessionKey }, ctx) => {
+    if (ctx.channel !== "telegram" || !ownerIds.includes(ctx.chatId)) return;
+    pending = undefined;
+    // OpenClaw strips reply directives before reporting Telegram delivery.
+    const text = lastAssistantMessage?.trim().replace(/^\[\[\s*reply_to(?:_current|\s*:\s*\d+)\s*\]\]\s*/i, "");
+    if (!text || !sessionKey) return;
+    const last = text.split("\n").at(-1);
+    const matches = pages.filter(({ name }) => new RegExp(`\\b${name} page\\b`, "i").test(last));
+    if (matches.length === 1) pending = { text, sessionKey, page: matches[0] };
+  });
 
-    const button = { text: page.label, web_app: { url: `https://${address}/${name}` } };
-    return {
-      payload: {
-        ...payload,
-        text,
-        channelData: { ...data, telegram: { ...data?.telegram, buttons: [[button]] } },
-      },
-    };
+  hooks.on("message_sent", "dashboard button", async ({ success, messageId, content, sessionKey }, ctx) => {
+    if (ctx.channelId !== "telegram" || !ownerIds.includes(ctx.conversationId)) return;
+    if (!pending || pending.sessionKey !== sessionKey || pending.text !== content.trim()) return;
+    const { path, name } = pending.page;
+    pending = undefined;
+    if (!success || !/^[1-9]\d*$/.test(messageId)) return;
+
+    const button = { text: `View ${name.toLowerCase()}`, web_app: { url: `https://${address}/${path}` } };
+    const url = `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/editMessageReplyMarkup`;
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: owner, message_id: Number(messageId), reply_markup: { inline_keyboard: [[button]] } }),
+        signal: AbortSignal.timeout(5000),
+        redirect: "error",
+      });
+      if (response.ok && (await response.json()).ok) return;
+    } catch {
+      // Fetch errors can include the bot token in the request URL.
+    }
+    throw new Error("Telegram did not attach the dashboard button");
   });
 }
