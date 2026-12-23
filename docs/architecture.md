@@ -27,7 +27,7 @@ The architecture must preserve these boundaries:
 - Current fantasy facts are rendered as a replaceable, lower-trust reference
   outside conversation history and memory.
 - ESPN's current league-applied pregame projection is the sole numerical
-  player-performance forecast.
+  player-performance forecast. The chance a player plays is this system's own.
 - A curated mechanics handbook supplies stable generic fantasy/ESPN semantics;
   current ESPN state supplies league-selected values and actual feasibility.
 - The deployed agent cannot mutate the repository baseline and has no generic
@@ -224,9 +224,10 @@ Responsibilities:
 - legal lineup enumeration and validation;
 - lineup optimization and objective modes;
 - legal scenario comparison using ESPN projection values;
-- ADR 0033 multi-game availability conversion on the ADR 0035 measured flat
-  positional factor and its deep-quarterback tier, emitting raw value, factor,
-  and converted value together;
+- the chance a player misses his club's coming game and each one after it;
+- the preseason conversion of ESPN's season projection on the ADR 0035 measured
+  flat positional factor and its deep-quarterback tier, emitting raw value,
+  factor, and converted value together;
 - pre-draft value board: the draft-depth estimate read from ESPN's rank as a
   market ordering, the positional replacement baselines that depth implies,
   player ordering by value over replacement, and refusal of a lineup starting
@@ -801,8 +802,8 @@ for the agent.
 ### 4.1 Required dependency direction
 
 ```text
-espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-state composition
-                              + fantasy-engine (projection freshness)
+espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-data + fantasy-state
+                              + fantasy-engine
 fantasy-data-mcp ───imports──> fantasy-data + fantasy-state composition
 fantasy-tools-mcp ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine

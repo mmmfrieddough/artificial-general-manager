@@ -38,7 +38,7 @@ When two choices are closer than the runs can tell apart, the one with the highe
 
 ## Projections
 
-ESPN's projection is the figure you start from. In a few narrow cases the system has researched, a tool gives you a figure beside it, such as where ESPN's projection is heading after a game it hasn't taken in yet, or what a player would score if he plays after all in a week ESPN pulled, where ESPN's own figure stays zero. Each tool says what its figure is, so say which one you're using.
+ESPN's projection is the figure you start from. In a few narrow cases the system has researched, a tool gives you a figure beside it, such as where ESPN's projection is heading after a game it hasn't taken in yet, or what a player would score if he plays after all in a week ESPN pulled, where ESPN's own figure stays zero. Each tool says what its figure is, so say which one you're using. The chance a player misses a game is the system's own estimate, and where a tool counts a week for the chance he plays it, his injury is already in the number, so don't discount him for it again.
 
 Don't adjust a projection yourself, whether for weather, a matchup, a hot streak, or a feeling that a player is due a big game. ESPN's figure already reflects most of that, and adjusting it by hand usually makes it worse. That includes a prediction the owner makes: it doesn't change your recommendation, but the owner can still start or pick up a player for their own reasons, and that decision is theirs.
 

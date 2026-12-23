@@ -13,7 +13,6 @@ from .acquisition import (
 from .availability import (
     ExpectedPoints,
     SeasonProjection,
-    availability_rate,
     convert_preseason_projections,
 )
 from .byes import Contender, bye_count, out_of_bye_race
@@ -125,6 +124,7 @@ from .season_odds import (
     compare_seasons,
     lineup_score,
     matchup_chance,
+    matchup_score,
     season_odds,
     set_chance,
 )
@@ -299,7 +299,6 @@ __all__ = [
     "WeekGame",
     "WinChance",
     "Winner",
-    "availability_rate",
     "best_chance_lineup",
     "binding_deadline",
     "budget_standing",
@@ -322,6 +321,7 @@ __all__ = [
     "lineup_score",
     "lineup_spread",
     "matchup_chance",
+    "matchup_score",
     "normalized_name",
     "optimize_current_lineup",
     "out_of_bye_race",

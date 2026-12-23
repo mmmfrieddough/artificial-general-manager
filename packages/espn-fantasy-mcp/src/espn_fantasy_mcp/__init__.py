@@ -74,6 +74,7 @@ from espn_fantasy import (
     read_players,
     read_roster,
     read_rosters,
+    read_season_projections,
     read_teams,
     read_template_players,
     read_transactions,
@@ -91,6 +92,12 @@ from espn_fantasy.activity import (
 from espn_fantasy.league_activity import Activity, activities
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError, TransportPolicy
 from espn_fantasy.writes import LINEUP_ITEM
+from fantasy_data.playing import (
+    carrying_results,
+    health_by_player,
+    lines_before_pulled,
+    status_of,
+)
 from fantasy_engine import (
     UNPROJECTED,
     LineCandidate,
@@ -129,6 +136,7 @@ from fantasy_state import (
     is_bound,
     keep,
     league_points,
+    miss_chances,
     open_activity_topics,
     open_espn_cache,
     open_history,
@@ -1669,6 +1677,12 @@ def build_server(
         lines: dict[int, Mapping[Position, float]] = {}
         weeks: dict[int, tuple[Position, list[ProjectedWeek]]] = {}
         projections: dict[int, dict[int, float]] = {}
+        # Reversed so that the current week's read, the first, is the one kept.
+        players = {
+            player.player_id: player
+            for read in reversed(reads)
+            for player in read.players
+        }
         for read in reads:
             period = read.scoring_period
             projected = projections.setdefault(period, {})
@@ -1699,11 +1713,74 @@ def build_server(
                         ProjectedWeek(scoring_period=period, points=points)
                     )
             lines[period] = starter_lines(candidates, seats=seats, teams=names.size)
+        current = names.current_scoring_period
+        # The pool is read with one result each, which cannot say how long a
+        # hurt player has been out.
+        absent = await read_season_projections(
+            espn,
+            season=installation.season,
+            weeks=[current],
+            player_ids=[
+                player_id
+                for player_id, player in players.items()
+                if status_of(player.injury_status) != "ACTIVE"
+            ],
+        )
+        health = health_by_player(
+            carrying_results(players.values(), absent),
+            projected=projections.get(current, {}),
+            schedule=names.nfl,
+            season=installation.season,
+            period=current,
+            now=now,
+        )
+        league = await read_league(
+            espn, season=installation.season, league_id=installation.league_id
+        )
+        before: dict[int, dict[int, float]] = {}
+        for (player_id, period), line in lines_before_pulled(
+            players.values(),
+            health=health,
+            season=installation.season,
+            weeks=list(projections),
+            rules=scoring(league.scoring_rules),
+        ).items():
+            if pulled(projections[period].get(player_id), line.points):
+                before.setdefault(player_id, {})[period] = line.points
+
+        def value(player_id: int) -> SeasonValue | None:
+            his = health.get(player_id)
+            if his is None:
+                return None
+            misses = miss_chances(
+                names.nfl,
+                players[player_id],
+                his,
+                list(projections),
+                current=current,
+                now=now,
+            )
+            restored = before.get(player_id, {})
+            return season_value(
+                his.position,
+                [
+                    week
+                    for week in weeks.get(player_id, (his.position, []))[1]
+                    if week.scoring_period not in restored
+                ],
+                lines=lines,
+                misses=misses,
+                if_plays={
+                    week: points for week, points in restored.items() if week in misses
+                },
+            )
+
         pool = _SeasonPool(
             projections=projections,
             values={
-                player_id: season_value(position, played, lines=lines)
-                for player_id, (position, played) in weeks.items()
+                player_id: found
+                for player_id in weeks.keys() | before.keys()
+                if (found := value(player_id)) is not None
             },
             weeks=weeks,
         )
@@ -3082,8 +3159,8 @@ def build_server(
         kicked off, and a week projected under a tenth of his typical one.
         `line_gap` is his average gap to the line per game.
         `points_above_line` sums what each week projects above the line, a week
-        below adding nothing, and `expected_points_above_line` discounts that
-        at his position's measured rate of games missed.
+        below adding nothing. `expected_points_above_line` counts each for the
+        chance he plays, a hurt player's pulled weeks included.
 
         An absent `injury` and a `game` of `not_published` are unknown.
         `percent_owned` is the market's view, not a forecast, and
@@ -3727,7 +3804,7 @@ def build_server(
                 planned.append(
                     ProjectedWeek(scoring_period=week.scoring_period, points=guess)
                 )
-            return season_value(position, planned, lines={}).per_game
+            return season_value(position, planned, lines={}, misses={}).per_game
 
         def row(player: Player) -> PlayerProjections:
             estimates = estimated(player)

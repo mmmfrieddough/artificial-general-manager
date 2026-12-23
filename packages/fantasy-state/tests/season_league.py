@@ -30,7 +30,7 @@ from espn_fantasy import (
     TradeRules,
     WinLoss,
 )
-from fantasy_state import SeasonReads, season_weeks
+from fantasy_state import SeasonReads, played_out_weeks
 
 SEASON = 2026
 WEEK = 3
@@ -277,7 +277,7 @@ def figures(
 ) -> tuple[Player, ...]:
     """Each player's projection for every week after this one, but for the
     player-weeks in `skipping`."""
-    later = season_weeks(on or schedule(), current_week=WEEK)
+    later = [week for week in played_out_weeks(on or schedule()) if week != WEEK]
     return tuple(
         carrying(
             one,

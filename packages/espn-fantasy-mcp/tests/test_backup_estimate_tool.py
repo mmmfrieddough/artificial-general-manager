@@ -955,6 +955,12 @@ def test_a_backup_quarterback_espn_never_projects_is_chosen_undesignated_first()
     )
 
 
+def reads_the_backups_history(request: httpx.Request) -> bool:
+    return template_read(request) and player_filter(request).get("filterIds") == {
+        "value": [UNDESIGNATED]
+    }
+
+
 @pytest.mark.usefixtures("configured")
 def test_a_backup_quarterbacks_last_start_is_read_as_his_history() -> None:
     # ESPN projected him 30 passes in week 2, his own completion rate the
@@ -973,10 +979,7 @@ def test_a_backup_quarterbacks_last_start_is_read_as_his_history() -> None:
         or pytest.fail("no league"),
     )
     assert out["estimate"] == pytest.approx(rebuilt_passer(own))
-    seasons = [
-        one for one in asked if template_read(one) and "filterIds" in player_filter(one)
-    ]
-    assert player_filter(seasons[0])["filterIds"] == {"value": [UNDESIGNATED]}
+    assert any(reads_the_backups_history(one) for one in asked)
     week_two = [
         one
         for one in asked
@@ -1042,7 +1045,7 @@ def test_an_unreadable_history_leaves_the_quarterback_without_one() -> None:
     handler = answering(quarterbacks(), scoring_items=PASSING)
 
     def unreadable_seasons(request: httpx.Request) -> httpx.Response:
-        if template_read(request) and "filterIds" in player_filter(request):
+        if reads_the_backups_history(request):
             return httpx.Response(200, json={"unexpected": True})
         return handler(request)
 

@@ -1,6 +1,6 @@
 """ESPN's records in the terms the engine decides lineups and scores in."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -12,6 +12,7 @@ from espn_fantasy import (
     TeamWeekKind,
 )
 from fantasy_engine import PlayerGame, Position
+from fantasy_engine.playing_chance import Health, miss_chance
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_engine.scoring import score
 
@@ -70,6 +71,38 @@ def player_game(
         kickoff=None if week.game is None else week.game.kickoff,
         reported_locked=locked,
     )
+
+
+def to_come(
+    schedule: NflSeasonSchedule, player: Player, week: int, *, now: datetime
+) -> bool:
+    """Whether his club has a game that week still to kick off."""
+    game = player_game(schedule, player, scoring_period=week, locked=False)
+    return game is not None and (game.kickoff is None or game.kickoff > now)
+
+
+def miss_chances(
+    schedule: NflSeasonSchedule,
+    player: Player,
+    health: Health,
+    weeks: Iterable[int],
+    *,
+    current: int,
+    now: datetime,
+) -> dict[int, float]:
+    """His chance of missing his club's game in each of these weeks, leaving out
+    any with no game still to kick off."""
+    return {
+        week: miss_chance(
+            health,
+            sum(
+                earlier == health.since or to_come(schedule, player, earlier, now=now)
+                for earlier in range(current, week)
+            ),
+        )
+        for week in weeks
+        if to_come(schedule, player, week, now=now)
+    }
 
 
 PER_GAME_YARDS = frozenset({22, 40, 61})

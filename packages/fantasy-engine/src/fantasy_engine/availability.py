@@ -35,12 +35,6 @@ front of them is vacant. A team defence is out of the mean, its slot being the
 one that never opens."""
 
 
-def availability_rate(position: Position) -> float:
-    """The share of his projected games a player at this position is expected
-    to play, leaving out any role a quarterback's depth implies."""
-    return 1 - GAMES_MISSED[position] / BASIS_GAMES
-
-
 DEEP_QUARTERBACK_RANK = 17
 """The projection rank from which a quarterback is no longer a settled starter."""
 
