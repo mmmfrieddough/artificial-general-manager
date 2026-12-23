@@ -296,16 +296,27 @@ def _strength(strength: OpponentStrength | None) -> str | None:
 
 
 def _out_of_bye_race(
-    teams: Sequence[Team], schedule: LeagueSchedule, byes: int
+    teams: Sequence[Team], schedule: LeagueSchedule, league: League, byes: int
 ) -> frozenset[int]:
     # The record is counted off the schedule rather than taken from the teams
     # read, which is cached apart from it: a matchup settled between the two
     # reads would otherwise be in neither the record nor the games left.
     regular = schedule.regular_season()
+    # A league created partway through a season keeps its earlier matchups on
+    # the schedule, and ESPN never scores them.
+    before = {
+        period
+        for period, weeks in schedule.scoring_periods.items()
+        if max(weeks) < league.first_scoring_period
+    }
     left = Counter(
         team_id
         for meeting in _meetings(
-            [matchup for matchup in regular.matchups if not matchup.settled]
+            [
+                matchup
+                for matchup in regular.matchups
+                if not matchup.settled and matchup.matchup_period not in before
+            ]
         )
         for team_id in (meeting.home, meeting.away)
     )
@@ -409,7 +420,7 @@ def _standings_block(
     bye_race: frozenset[int] | None = None
     byes = 0 if league is None else bye_count(league.playoff_team_count)
     if schedule is not None and league is not None and league.ranks_on_record and byes:
-        bye_race = _out_of_bye_race(teams, schedule, byes)
+        bye_race = _out_of_bye_race(teams, schedule, league, byes)
         lines.append(
             "Bye race out: no remaining result earns a first-round bye, with"
             " division winners seeded first, then winning percentage, and a"

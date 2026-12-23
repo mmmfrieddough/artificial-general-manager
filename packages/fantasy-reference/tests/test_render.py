@@ -1288,33 +1288,41 @@ def test_a_team_espn_has_locked_from_transactions_reads_so_in_the_standings() ->
     assert "Transaction lock" not in _section(render(turn), "STANDINGS")
 
 
-def _bye_race(*, playoff_teams: int, scoring_type: str = "H2H_POINTS") -> str:
+def _bye_race(
+    *, playoff_teams: int, scoring_type: str = "H2H_POINTS", unscored_weeks: int = 0
+) -> str:
     """The owner's team has lost all five settled meetings with the other, and
     two are left to play.
 
     The teams read still carries an older record, as a read cached apart from
     the schedule can, so a race judged on it would find nobody out.
+    `unscored_weeks` puts that many matchups on the schedule from before the
+    league was created.
     """
+    first = unscored_weeks + 1
     turn = snapshot()
     assert turn.schedule is not None
     schedule = replace(
         turn.schedule,
-        current_matchup_period=6,
-        scoring_periods={period: (period,) for period in range(1, 8)},
+        current_matchup_period=first + 5,
+        scoring_periods={period: (period,) for period in range(1, first + 7)},
         matchups=tuple(
             Matchup(
                 matchup_id=period,
                 matchup_period=period,
                 home=_side(1, 90.0),
                 away=_side(2, 100.0),
-                winner="AWAY" if period < 6 else "UNDECIDED",
+                winner="AWAY" if first <= period < first + 5 else "UNDECIDED",
                 playoff_tier="NONE",
             )
-            for period in range(1, 8)
+            for period in range(1, first + 7)
         ),
     )
     reviewed = replace(
-        league(), playoff_team_count=playoff_teams, scoring_type=scoring_type
+        league(),
+        playoff_team_count=playoff_teams,
+        scoring_type=scoring_type,
+        first_scoring_period=first,
     )
     return render(replace(turn, schedule=schedule, league=reviewed))
 
@@ -1325,6 +1333,10 @@ def test_a_team_no_remaining_result_can_lift_to_a_bye_is_out_of_the_race() -> No
     assert "Bye race out: no remaining result earns a first-round bye" in text
     assert _yours(text)["Bye race"] == "out"
     assert _theirs(text)["Bye race"] == "in"
+
+
+def test_weeks_from_before_the_league_began_are_not_games_left() -> None:
+    assert _yours(_bye_race(playoff_teams=3, unscored_weeks=4))["Bye race"] == "out"
 
 
 def test_the_league_s_first_round_byes_sit_beside_its_playoff_field() -> None:
