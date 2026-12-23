@@ -45,7 +45,7 @@ export default {
     hooks.on("before_prompt_build", "strategy and mechanics", () => ({
       prependSystemContext: systemContext(repository),
     }));
-    dashboardHooks(hooks, process.env.AGM_DASHBOARD_IPV4, process.env.AGM_OWNER_TELEGRAM_ID);
+    dashboardHooks(hooks, repository, process.env.AGM_DASHBOARD_IPV4, process.env.AGM_OWNER_TELEGRAM_ID);
     // Read every turn so an entry leaves the prompt the moment it expires,
     // whatever the agent remembers to tidy.
     hooks.on("before_prompt_build", "approvals", (_event, ctx) => ({

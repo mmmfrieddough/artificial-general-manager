@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import test from "node:test";
 
 import { dashboardHooks } from "../openclaw/plugin/dashboard.mjs";
@@ -6,7 +7,7 @@ import { dashboardHooks } from "../openclaw/plugin/dashboard.mjs";
 function register(address = "192.0.2.1", owner = "42") {
   const handlers = {};
   const hooks = { on(hook, _name, handler) { handlers[hook] = handler; } };
-  dashboardHooks(hooks, address, owner);
+  dashboardHooks(hooks, join(import.meta.dirname, ".."), address, owner);
   return handlers;
 }
 

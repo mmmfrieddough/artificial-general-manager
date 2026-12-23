@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { isIPv4 } from "node:net";
+import { join } from "node:path";
 
 const pages = new Map([
   ["matchup", { label: "View matchup", detail: "the current matchup, scores, and projections" }],
@@ -6,15 +8,14 @@ const pages = new Map([
   ["sources", { label: "View recorded sources", detail: "which sources the recorder has read and when" }],
 ]);
 
-export function dashboardHooks(hooks, address, owner) {
+export function dashboardHooks(hooks, repository, address, owner) {
   if (!isIPv4(address) || !/^[1-9]\d*$/.test(owner)) return;
 
   const destinations = Array.from(pages, ([page, { detail }]) => `[[dashboard:${page}]] for ${detail}`);
   hooks.on("before_prompt_build", "dashboard pages", (_event, ctx) => {
     if (ctx.channel !== "telegram") return;
-    return {
-      prependSystemContext: `When a dashboard page would help the owner inspect your answer, add one of these tags alone on the last line of your final reply. It becomes a read-only button. Give the full answer in the chat. Only promise what the page shows. Opening it grants no approval.\n${destinations.join("\n")}`,
-    };
+    const instructions = readFileSync(join(repository, "knowledge", "dashboard.md"), "utf8").trim();
+    return { prependSystemContext: [instructions, ...destinations].join("\n") };
   });
 
   hooks.on("reply_payload_sending", "dashboard button", ({ kind, payload }, ctx) => {
