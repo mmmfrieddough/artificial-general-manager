@@ -31,6 +31,9 @@ from game_draw import (
 )
 from games import Season, included, nflverse_clubs, placed_lines, shares, totals
 
+TRAIN = range(2018, 2022)
+TEST = range(2022, 2026)
+
 STATE_FIELDS = (
     "game_seconds_remaining",
     "score_differential",
@@ -132,11 +135,12 @@ def credits(row):
         yield DEFENSE, 99, ((96, 1),)
 
 
-def read_plays(path):
+def read_plays(path, extra=()):
     with gzip.open(path, "rt", newline="") as f:
         reader = csv.reader(f)
         header = next(reader)
-        pick = itemgetter(*(header.index(k) for k in FIELDS))
+        fields = [*FIELDS, *extra]
+        pick = itemgetter(*(header.index(k) for k in fields))
         status = itemgetter(
             *(
                 header.index(k)
@@ -151,7 +155,7 @@ def read_plays(path):
                 and deleted != "1"
                 and team
             ):
-                yield dict(zip(FIELDS, pick(values)))
+                yield dict(zip(fields, pick(values)))
 
 
 def situations(key, sides, rows):
@@ -217,10 +221,10 @@ def usable(lines):
     )
 
 
-def games(directory, season, lines):
+def games(directory, season, lines, extra=()):
     year = season.year
     clubs = nflverse_clubs(season)
-    stream = read_plays(directory / f"pbp-{year}.csv.gz")
+    stream = read_plays(directory / f"pbp-{year}.csv.gz", extra)
     for key, group in groupby(stream, itemgetter("game_id")):
         rows = list(group)
         first = rows[0]
@@ -268,7 +272,7 @@ def results(season):
 def train(directory):
     library = Library()
     fit = defaultdict(Counter)
-    for year in range(2018, 2022):
+    for year in TRAIN:
         season = Season(directory / f"{year}.json.gz")
         lines = prepared(season)
         actual = results(season)
@@ -331,7 +335,7 @@ def evaluate(directory, library, strength):
     counts = Counter()
     player_scores = defaultdict(list)
     errors = defaultdict(list)
-    for year in range(2022, 2026):
+    for year in TEST:
         season = Season(directory / f"{year}.json.gz")
         projected = prepared(season)
         observed = results(season)
