@@ -4468,10 +4468,10 @@ def build_server(
         """Plays the rest of the season out, as the reference's season odds
         do, after anything set in place of what the model would work out, and
         gives every team's chance of the playoffs, a bye and the title. For a
-        hypothetical, now or with `league_as_of` in the past, for why the
-        odds stand where they do, or with `as_of` for what it said before;
+        hypothetical now, or in the past with `league_as_of`, for why the odds
+        stand where they do, or with `as_of` for what it said before.
         `fantasy_calculate_win_chance` answers this week's matchup from the
-        scores so far instead.
+        scores so far.
 
         A set value replaces only what it names, and every later stage follows
         from it: scoring rules decide each player's projection; rosters,
