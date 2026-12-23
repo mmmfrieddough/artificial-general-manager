@@ -90,15 +90,15 @@ task waits for the deletion to finish before the next one starts. The registered
 starts from the keys it already has.
 
 ```console
-TELEGRAM_BOT_TOKEN=... AGM_OWNER_TELEGRAM_ID=... \
-  HCLOUD_TOKEN=... HEALTHCHECKS_API_KEY=... AGM_TEARDOWN_CONFIRM=agm \
+HCLOUD_TOKEN=... HEALTHCHECKS_API_KEY=... AGM_TEARDOWN_CONFIRM=agm \
   uv run ansible-playbook infra/ansible/teardown.yml
 ```
 
-Before deleting a server, the play checks the owner's private chat and
-restores the command button only if Dashboard still points to that server.
-If the Telegram check or update fails, the server keeps its address. Supply
-the same bot token, owner id, and any address override used to deploy.
+Optionally set both `TELEGRAM_BOT_TOKEN` and `AGM_OWNER_TELEGRAM_ID` to
+restore the command button if Dashboard still points to this server. Use
+the same address override as deploy if one was set. Without either value
+the play skips this step. If the lookup or update fails, the play warns
+and continues deleting the server.
 
 It finds the external liveness check matched by the same name before it
 destroys anything, which is what proves the key can retire one, and retires it

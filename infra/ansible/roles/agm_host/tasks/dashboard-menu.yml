@@ -35,6 +35,10 @@
       menu_button: "{{ desired_button }}"
   delegate_to: localhost
   no_log: true
+  register: agm_menu_update
+  failed_when: >-
+    agm_menu_update.status != 200 or
+    agm_menu_update.json.ok is not true or agm_menu_update.json.result is not true
   changed_when: true
   when:
     - agm_menu.json.result != desired_button

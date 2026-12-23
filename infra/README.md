@@ -185,9 +185,10 @@ in the workspace under `/var/lib/agm/`, the activity record, and the recorder's
 history in `/var/lib/openclaw/.local/state/agm/` are the owner's to copy off
 over SSH first; nothing here does it for them.
 
-Before releasing the address, teardown restores the Telegram command button
-if Dashboard still points to this host. Existing private teardown workflows
-need to pass the same bot token and owner id as deploy, as shown above.
+The bot token and owner id are optional for teardown. Passing both lets
+teardown restore the Telegram command button if Dashboard still points to
+this host. A failed reset warns and teardown continues. If cleanup was
+skipped or failed, avoid the old button until the next deployment updates it.
 
 It also retires the external liveness check. A dead man's switch that outlives
 what it watches alerts forever, and an owner trained to dismiss it will dismiss

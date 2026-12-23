@@ -23,20 +23,10 @@
         name: agm_host
         tasks_from: find-check
 
-    - name: Find the dashboard address before releasing it
-      hetzner.hcloud.server_info:
-        name: "{{ hetzner_host_name }}"
-      register: agm_retiring_host
-      no_log: true
-
-    - name: Restore the command button if the chat still opens this host
+    - name: Try to restore the command button before releasing the address
       ansible.builtin.include_role:
         name: agm_host
-        tasks_from: dashboard-menu
-      vars:
-        agm_dashboard_ipv4: "{{ agm_retiring_host.hcloud_server_info[0].ipv4_address }}"
-        agm_retiring_dashboard: true
-      when: agm_retiring_host.hcloud_server_info | length > 0
+        tasks_from: retire-dashboard
 
     - name: Delete the server
       hetzner.hcloud.server:
