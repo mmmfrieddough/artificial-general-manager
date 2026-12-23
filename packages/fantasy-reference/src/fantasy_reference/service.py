@@ -37,14 +37,20 @@ _logger = logging.getLogger(__name__)
 class Renderer:
     def __init__(self, path: Path) -> None:
         self._path = path
+        self._seen: tuple[int | None, ...] | None = None
         self._rendered: tuple[int | None, ...] | None = None
         self._rendered_at = -math.inf
 
     def check(self, now: float) -> None:
-        """Render again if anything the reference is built from has changed, or
-        the last render is old. `now` is in seconds on a clock that only moves
-        forward."""
+        """Render again if anything the reference is built from has changed and
+        settled, or the last render is old. `now` is in seconds on a clock that
+        only moves forward."""
         found = _state()
+        # A poll keeps the league and its matchups one after the other, and
+        # odds played out between the two would mix one week with another.
+        settled, self._seen = found == self._seen, found
+        if not settled:
+            return
         if found == self._rendered and now - self._rendered_at < RENDER_INTERVAL:
             return
         # Before the render, so a change that lands during it is seen as one.
@@ -52,9 +58,10 @@ class Renderer:
         try:
             replace_text(self._path, build())
         except Exception:
-            # The file left in place grows old, and a turn then renders its own
-            # and reports why it could not.
             _logger.exception("reference not rendered")
+            # The one before the change is no longer true, and without it a turn
+            # renders its own or says it could not.
+            self._path.unlink(missing_ok=True)
 
 
 def _state() -> tuple[int | None, ...]:

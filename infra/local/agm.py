@@ -278,6 +278,9 @@ def main() -> None:
         os.execvpe("openclaw", ARGUMENTS, environment(values, port))
     port = gateway_port()
     write_config(values)
+    # One left by an earlier run may be of a league since unbound, and the
+    # Gateway takes messages before the service has rendered another.
+    (STATE / "reference.txt").unlink(missing_ok=True)
     # Reinstalls the shipped half of the workspace on every start, and seeds the
     # agent's own files only once.
     subprocess.run(

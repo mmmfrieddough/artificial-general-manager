@@ -43,39 +43,61 @@ def attempt(history: SqliteHistory, at: float) -> None:
     )
 
 
+def settle(renderer: Renderer, now: float) -> None:
+    """Two looks a second apart, the second finding nothing new."""
+    renderer.check(now)
+    renderer.check(now + 1)
+
+
 def test_a_change_in_the_history_is_rendered_and_no_change_is_not(
     installed: Path, builds: list[str]
 ) -> None:
     path = installed / "reference.txt"
     renderer = Renderer(path)
-    renderer.check(0.0)
-    renderer.check(1.0)
+    settle(renderer, 0)
+    settle(renderer, 2)
     assert len(builds) == 1
 
     history = open_history()
     attempt(history, 0)
-    renderer.check(2.0)
-    renderer.check(3.0)
+    settle(renderer, 4)
+    settle(renderer, 6)
     attempt(history, 1)
-    renderer.check(4.0)
+    settle(renderer, 8)
     history.close()
 
     assert len(builds) == 3
     assert path.read_text() == "reference 3\n"
 
 
+def test_a_poll_still_being_kept_is_rendered_once_it_is_done(
+    installed: Path, builds: list[str]
+) -> None:
+    renderer = Renderer(installed / "reference.txt")
+    settle(renderer, 0)
+    history = open_history()
+    for second in range(2, 6):
+        attempt(history, second)
+        renderer.check(second)
+    assert len(builds) == 1
+    renderer.check(6)
+    history.close()
+
+    assert len(builds) == 2
+
+
 def test_installing_a_league_or_a_login_is_rendered(
     installed: Path, builds: list[str]
 ) -> None:
     renderer = Renderer(installed / "reference.txt")
-    renderer.check(0.0)
+    settle(renderer, 0)
     (installed / "profile.json").write_text("{}")
-    renderer.check(1.0)
+    settle(renderer, 2)
     login = installed / "credentials.json"
     login.write_text("{}")
-    renderer.check(2.0)
+    settle(renderer, 4)
     os.utime(login, ns=(1, 1))
-    renderer.check(3.0)
+    settle(renderer, 6)
 
     assert len(builds) == 4
 
@@ -84,24 +106,28 @@ def test_an_unchanged_league_is_rendered_again_once_the_last_is_old(
     installed: Path, builds: list[str]
 ) -> None:
     renderer = Renderer(installed / "reference.txt")
-    renderer.check(0.0)
-    renderer.check(RENDER_INTERVAL - 1)
+    settle(renderer, 0)
     renderer.check(RENDER_INTERVAL)
+    assert len(builds) == 1
+    renderer.check(RENDER_INTERVAL + 1)
 
     assert len(builds) == 2
 
 
-def test_a_render_that_fails_leaves_the_last_file_and_the_service_running(
+def test_a_render_that_fails_leaves_no_reference_and_the_service_running(
     installed: Path, builds: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = installed / "reference.txt"
     renderer = Renderer(path)
-    renderer.check(0.0)
+    settle(renderer, 0)
 
     def broken() -> str:
         raise ValueError("a row this build cannot render")
 
-    monkeypatch.setattr(service, "build", broken)
-    renderer.check(RENDER_INTERVAL)
+    with monkeypatch.context() as failing:
+        failing.setattr(service, "build", broken)
+        settle(renderer, RENDER_INTERVAL)
+    assert not path.exists()
+    settle(renderer, 2 * RENDER_INTERVAL)
 
-    assert path.read_text() == "reference 1\n"
+    assert path.read_text() == "reference 2\n"

@@ -30,6 +30,11 @@ CHECK_INTERVAL = 15.0
 """Seconds between looks at the history, which costs a query: an event waits
 on the recorder's poll that sees it rather than on this."""
 
+SETTLE_TIME = 10.0
+"""Seconds an attempt is left before it is announced. The turn an event wakes is
+given the latest rendering of the reference, which follows a poll by a few
+seconds and would otherwise still show the league from before the event."""
+
 _logger = logging.getLogger(__name__)
 
 
@@ -84,7 +89,7 @@ async def _check(
     installation = read_installation()
     league = {"season": installation.season, "league_id": installation.league_id}
     latest = history.latest_attempt()
-    if latest is None:
+    if latest is None or 0 <= now.timestamp() - latest.finished_at < SETTLE_TIME:
         return
     reached = Cursor(latest.attempt_id, latest.finished_at)
     cursor = cursors.cursor(**league)

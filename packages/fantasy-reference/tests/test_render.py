@@ -1438,5 +1438,5 @@ def test_season_odds_not_calculated_say_why() -> None:
 
     assert _section(render(turn), "SEASON ODDS").splitlines() == [
         "SEASON ODDS",
-        "Not calculated this turn: the rosters were not read",
+        "Not calculated: the rosters were not read",
     ]

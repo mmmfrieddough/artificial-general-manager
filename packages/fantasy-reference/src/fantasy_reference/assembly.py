@@ -134,7 +134,7 @@ class RecentSurprises:
 class SeasonOutlook:
     odds: SeasonOdds | None
     unavailable: str | None
-    """Why there are no odds this turn, and nothing where there are."""
+    """Why there are no odds, and nothing where there are."""
 
     model: str | None = None
     """The version of the model that computed the odds."""
@@ -164,7 +164,7 @@ class Snapshot:
     nfl_moves: tuple[NflTransaction, ...] | None = None
     surprises: RecentSurprises | None = None
     season: SeasonOutlook | None = None
-    """Every team's season odds, or why there are none this turn. Nothing where
+    """Every team's season odds, or why there are none. Nothing where
     the league itself was not read."""
 
     notes: tuple[SourceNote, ...] = ()
