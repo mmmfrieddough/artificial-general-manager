@@ -509,7 +509,9 @@ class _Simulation:
                 " periods"
             )
         self._order = _bracket_order(size)
-        drawn = sorted(_periods(season) if periods is None else periods)
+        # Last period first, so an earlier one adds its draws after the rest and
+        # moves none of them.
+        drawn = sorted(_periods(season) if periods is None else periods, reverse=True)
         self._period_index = {period: index for index, period in enumerate(drawn)}
         self._draw_count = len(drawn) * team_count
         self.layout = (
@@ -589,11 +591,11 @@ class _Simulation:
     def draws(self, run: int) -> tuple[list[float], list[float]]:
         """Every number one simulated season uses, in an order set by the
         periods and teams alone, so changing one team's score leaves every
-        other draw where it was."""
+        other draw where it was, and so does a period played out."""
         generator = random.Random(f"{self._seed}/{run}")
         uniform, normal = generator.random, _NORMAL.inv_cdf
-        luck = [normal(uniform()) for _ in range(self._draw_count)]
         coins = [generator.random() for _ in self.teams]
+        luck = [normal(uniform()) for _ in range(self._draw_count)]
         return luck, coins
 
     def _team_score(self, period: int, team: int) -> TeamScore:

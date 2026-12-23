@@ -153,9 +153,13 @@ from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
+    LEAGUE,
+    MATCHUPS,
     POSITIONS,
+    ROSTERS,
     SEASON_RUNS,
     SEASON_SEED,
+    TEMPLATE,
     EspnPlayerStatus,
     Installation,
     KeptRun,
@@ -170,6 +174,7 @@ from fantasy_state import (
     espn_availability,
     espn_participation,
     history_path,
+    latest_read,
     league_at,
     miss_chances,
     model_runs_path,
@@ -779,7 +784,8 @@ class SeasonModelReport:
     """With `since`, each kept run in turn."""
 
     league_as_of: datetime | None = None
-    """For a run on the league as it stood, when the recorder read it."""
+    """For a run on the league as it stood, how fresh the recorder's reads of it
+    were: when the oldest was made."""
 
 
 @dataclass(frozen=True)
@@ -1532,6 +1538,11 @@ def _survey_rows(grid: Sequence[PositionCoverage]) -> tuple[SurveyRow, ...]:
     )
 
 
+def _refuse_unplayable(league: League) -> None:
+    if (refused := unsupported(league)) is not None:
+        raise ValueError(f"the season cannot be played out: {refused}")
+
+
 @dataclass(frozen=True)
 class _Standing:
     """Where the league stands when a run of the season model starts."""
@@ -1554,7 +1565,7 @@ class _Recorded:
     """The last attempt any source had made by then."""
 
     read_at: datetime
-    """When the league read in force then was made."""
+    """When the oldest of the reads in force then was made."""
 
     results_at: int
     waivers: Mapping[int, Mapping[str, Any]]
@@ -1590,15 +1601,17 @@ def _recorded_standing(
     at = 0 if latest is None else latest.attempt_id
     if (found := league_at(history, **where, at=at)) is None:
         raise of_league("the league's settings", "settings")
+    _refuse_unplayable(found.league)
     if (schedule := schedule_at(history, **where, at=at)) is None:
         raise of_league("the league's matchups", "matchup")
     if (nfl := nfl_schedule_at(history, season=season, at=at)) is None:
         raise unrecorded("the NFL's games", "nfl_schedule")
-    if not history.league_state(**where, kind="roster", at=at):
+    rosters_read = latest_read(history, source=LEAGUE, **where, at=at, part=ROSTERS)
+    if rosters_read is None or not history.league_state(**where, kind="roster", at=at):
         raise of_league("the league's rosters", "roster")
     waivers = history.league_state(**where, kind="waiver", at=at)
     # The recorder came to keep results later than the rest, and a finished
-    # game's do not depend on when they were read.
+    # week's do not depend on when they were read.
     first_results = history.first_kept("results", season=season)
     results_at = max(at, 0 if first_results is None else first_results.attempt_id)
     players = players_at(
@@ -1610,14 +1623,27 @@ def _recorded_standing(
         results_at=results_at,
     )
     # Without ESPN's own locks, kickoffs alone say who is locked.
-    rosters = rosters_at(
-        history,
-        **where,
-        players=players,
-        week=found.league.current_scoring_period,
-        at=at,
-        locks_unread=True,
-    )
+    try:
+        rosters = rosters_at(
+            history,
+            **where,
+            players=players,
+            week=found.league.current_scoring_period,
+            at=at,
+            locks_unread=True,
+        )
+    except KeyError as unread:
+        raise ValueError(
+            f"the recorder had not kept player {unread} of the league's rosters by"
+            f" {moment.isoformat()}"
+        ) from unread
+    # A source can fail while the others go on being read, so the run is as old
+    # as the oldest of them.
+    reads = [
+        rosters_read,
+        latest_read(history, source=MATCHUPS, **where, at=at),
+        history.last_kept(source=TEMPLATE, season=season, at=at),
+    ]
     return _Standing(
         league=found.league,
         schedule=schedule,
@@ -1628,7 +1654,9 @@ def _recorded_standing(
         recorded=_Recorded(
             moment=moment,
             at=at,
-            read_at=datetime.fromtimestamp(found.read.finished_at, UTC),
+            read_at=datetime.fromtimestamp(
+                min(read.finished_at for read in reads if read is not None), UTC
+            ),
             results_at=results_at,
             waivers=waivers,
         ),
@@ -4021,11 +4049,12 @@ def build_server(
         """The league as it stands, or as it stood at `moment`."""
         if moment is None:
             league = await league_of(installation)
+            _refuse_unplayable(league)
             where: dict[str, Any] = {
                 "season": installation.season,
                 "league_id": installation.league_id,
             }
-            standing = _Standing(
+            return _Standing(
                 league=league,
                 schedule=await read_league_schedule(espn, **where),
                 teams=await read_teams(espn, **where),
@@ -4035,16 +4064,12 @@ def build_server(
                 pending=await read_pending_transactions(espn, **where),
                 nfl=await read_nfl_season_schedule(espn, season=installation.season),
             )
-        else:
-            if moment > datetime.now(UTC):
-                raise ValueError(f"`league_as_of` {moment.isoformat()} is yet to come")
-            if not history_path().exists():
-                raise ValueError("the recorder has kept nothing yet")
-            with closing(open_history(readonly=True)) as history:
-                standing = _recorded_standing(history, installation, moment)
-        if (refused := unsupported(standing.league)) is not None:
-            raise ValueError(f"the season cannot be played out: {refused}")
-        return standing
+        if moment > datetime.now(UTC):
+            raise ValueError(f"`league_as_of` {moment.isoformat()} is yet to come")
+        if not history_path().exists():
+            raise ValueError("the recorder has kept nothing yet")
+        with closing(open_history(readonly=True)) as history:
+            return _recorded_standing(history, installation, moment)
 
     async def season_reads(
         installation: Installation, standing: _Standing, given: Sequence[Overrides]

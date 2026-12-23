@@ -60,8 +60,8 @@ def players_at(
     ranks. Each carries his projections and results for the current week and the
     one before, and one on a roster also carries every later week's projection
     and every earlier week's result, as does each player in `also`. `waivers`
-    is the league's waiver pool, by player. `results_at` reads the results as
-    of an attempt of their own."""
+    is the league's waiver pool, by player. `results_at` reads the results of
+    the weeks before the current one as of an attempt of their own."""
     week = league.current_scoring_period
     where = {"season": season, "league_id": league_id, "at": at}
     rosters = history.league_state(**where, kind="roster")
@@ -87,10 +87,14 @@ def players_at(
         weeks=range(week + 1, LAST_PROJECTED_WEEK + 1),
         at=at,
     )
-    results = history.results_at(
-        season=season, player_ids=details, weeks=(week - 1, week), at=results_at
-    ) | history.results_at(
-        season=season, player_ids=followed, weeks=range(1, week - 1), at=results_at
+    results = (
+        history.results_at(season=season, player_ids=details, weeks=(week,), at=at)
+        | history.results_at(
+            season=season, player_ids=details, weeks=(week - 1,), at=results_at
+        )
+        | history.results_at(
+            season=season, player_ids=followed, weeks=range(1, week - 1), at=results_at
+        )
     )
     rules = scoring(league.scoring_rules)
 

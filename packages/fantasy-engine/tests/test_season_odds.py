@@ -623,6 +623,7 @@ def test_a_season_is_compared_with_itself_a_week_later() -> None:
     assert [(team.playoffs, team.bye, team.title) for team in compared.first] == [
         (team.playoffs, team.bye, team.title) for team in compared.second
     ]
+    assert compared.first == season_odds(later, runs=500, seed=3).teams
 
 
 def test_no_run_starts_after_the_deadline_but_the_first() -> None:
