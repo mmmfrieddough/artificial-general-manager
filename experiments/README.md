@@ -14,24 +14,45 @@ The benchmark uses 2025 weeks 14 through 17, four consecutive weeks with complet
 
 The table compares mean regular season points and title chances against the existing team score simulation. The last line compares two lineups for the last team, swapping its third receiver for the highest projected unclaimed receiver for week 14 only. The standard error measures sampling noise in the difference. Both lineups share every NFL draw.
 
+The timings separate NFL generation, league scoring, lineup selection, and the first season's standings and playoffs. The benchmark also replays a later lineup through the bracket, then refreshes one unchanged snapshot and checks that the original odds are identical. Sizes count the arrays alone. The compressed figure sums each NFL column compressed separately with zlib at level 1. It estimates storage before indexing and metadata.
+
 ## Run a supplied league
 
 From Python in the development environment, use the same model and snapshots as the [standalone example](../tools/espn-projection-model/README.md#draw-a-game). Supply the ordinary season model's `SeasonReads` as `reads`, a lineup change as `Overrides` in `change`, and the full NFL snapshots by scoring week as `snapshots`.
 
 ```python
 from fantasy_state.game_season import game_plan
-from fantasy_engine.game_season import compare_scores, draw_scores, game_odds
+from fantasy_engine.game_season import ScoredBatch, compare_scores, game_odds
+from fantasy_engine.nfl_draws import draw_nfl
 
 games = {
     week: [model.prepare(snapshot) for snapshot in slate]
     for week, slate in snapshots.items()
 }
-base, changed = draw_scores(
-    [game_plan(reads), game_plan(reads, change)], games, runs=1000, seed=3242
-)
+plan = game_plan(reads)
+nfl = draw_nfl(games, runs=1000, seed=3242, sits=plan.availability)
+scored = ScoredBatch(nfl, plan.rules)
+base = scored.replay(plan)
 print(game_odds(base, detail=True))
+
+# A new candidate can include players who were free agents in the first run.
+changed = scored.replay(game_plan(reads, change))
 print(compare_scores(changed, base, detail=True))
 ```
+
+The NFL call also works on its own. Supply sit probabilities as `{week: {player_id: probability}}`, including teammates outside the fantasy rosters. The default is zero. The example gets those inputs from the state adapter. Read a player's stat column as `nfl.weeks[week][key].stats[player_id][stat_id]`. A missing stat counts as zero. To use different league rules, make another `ScoredBatch` on the same NFL batch. For a single comparison, `draw_scores` still combines the stages.
+
+## Refresh a game
+
+With a new snapshot for the same week and game key, redraw on the original seed and run numbers. Passing `previous` reuses player scores for unchanged games under the same rules.
+
+```python
+updated = nfl.replace_game(week, model.prepare(snapshot))
+latest = ScoredBatch(updated, plan.rules, previous=scored)
+print(game_odds(latest.replay(plan)))
+```
+
+By default the game's sit probabilities carry over. To update them, pass the full replacement game's probabilities as `sits={player_id: probability}` and use a plan with matching availability. Rebuild the plan when locks or rosters change. This experiment holds future projections fixed, so replacing one game leaves the others valid.
 
 - Use the same projections for lineup decisions and NFL inputs. The fantasy rosters alone cannot supply the whole NFL roster. Give each NFL game a unique key, include every potential starter, and include players who have no projection with empty counters. Recorded stats count once, including those of a player who has left a game. Use zero regulation seconds with final counters for a finished game in an unsettled period.
 - The state adapter uses league scoring, roster moves, availability, locks, lineup choices, and the league schedule. A simulated absence applies to both the NFL and fantasy rosters. Use another call with the same seed for a different NFL input or availability. A point override or a forced matchup probability cannot be translated into football stats. Neither is supported.

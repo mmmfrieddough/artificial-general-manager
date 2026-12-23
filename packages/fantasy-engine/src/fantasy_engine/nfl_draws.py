@@ -1,0 +1,197 @@
+"""Joint NFL outcomes, indexed by game and run, independent of fantasy leagues."""
+
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Protocol, Self
+
+import numpy as np
+from numpy.typing import NDArray
+
+type Counts = NDArray[np.int32]
+type Lines = Sequence[Mapping[int, Mapping[int, int]]]
+
+
+class Outcome(Protocol):
+    """Stats for the rest of the game, excluding those already recorded."""
+
+    @property
+    def lines(self) -> Lines: ...
+
+
+class Forecast(Protocol):
+    key: str
+
+    @property
+    def positions(self) -> Mapping[int, int]: ...
+    @property
+    def recorded(self) -> Lines: ...
+
+    def without(self, absent: frozenset[int]) -> Self: ...
+    def draw(self, run: int, seed: int) -> Outcome: ...
+
+
+def _absences(
+    week: int, chances: Mapping[int, float], runs: range, seed: int
+) -> dict[int, NDArray[np.bool_]]:
+    out = {}
+    for pid, chance in chances.items():
+        if not 0 <= chance <= 1:
+            raise ValueError(f"invalid sit chance for {pid}")
+        if chance == 1:
+            out[pid] = np.ones(len(runs), dtype=bool)
+        else:
+            # Slices align because each float64 draw takes one PCG64 step.
+            key = f"{seed}/{week}/{pid}".encode()
+            bitgen = np.random.PCG64(int.from_bytes(key, "big")).advance(runs.start)
+            out[pid] = np.random.Generator(bitgen).random(len(runs)) < chance
+    return out
+
+
+type Absences = Mapping[int, NDArray[np.bool_]]
+
+
+def absence_patterns(
+    players: Collection[int], out: Absences, n: int
+) -> Iterator[tuple[frozenset[int], NDArray[np.intp]]]:
+    """Run indices for each distinct set of absences on this roster."""
+    ids = sorted(out.keys() & set(players))
+    if not ids:
+        yield frozenset(), np.arange(n)
+        return
+    patterns, inverse = np.unique(
+        np.column_stack([out[p] for p in ids]), axis=0, return_inverse=True
+    )
+    for i, row in enumerate(patterns):
+        yield (
+            frozenset(p for p, sits in zip(ids, row) if sits),
+            np.flatnonzero(inverse == i),
+        )
+
+
+@dataclass(frozen=True, eq=False)
+class GameDraws:
+    """Full-game totals in batch run order. Missing stat columns count as zero."""
+
+    positions: Mapping[int, int]
+    stats: Mapping[int, Mapping[int, Counts]]
+    chances: Mapping[int, float]
+    absent: Absences
+    drives: Counts | None
+    """Remaining drive counts in home, away order when the forecast supplies them."""
+
+    def arrays(self) -> Iterator[Counts | NDArray[np.bool_]]:
+        for stats in self.stats.values():
+            yield from stats.values()
+        yield from self.absent.values()
+        if self.drives is not None:
+            yield self.drives
+
+
+@dataclass(frozen=True)
+class NFLBatch:
+    runs: range
+    seed: int
+    weeks: Mapping[int, Mapping[str, GameDraws]]
+
+    def replace_game(
+        self, week: int, game: Forecast, *, sits: Mapping[int, float] | None = None
+    ) -> Self:
+        """Redraw one game on the same runs, sharing the others.
+
+        Supplying sits replaces all sit probabilities for this game.
+        """
+        games = self.weeks[week]
+        old = games[game.key]
+        _check_players(
+            game, {p for g in games.values() if g is not old for p in g.positions}
+        )
+        chances = old.chances if sits is None else sits
+        changed = _draw(week, game, chances, self.runs, self.seed)
+        updated = MappingProxyType({**games, game.key: changed})
+        return type(self)(
+            self.runs, self.seed, MappingProxyType({**self.weeks, week: updated})
+        )
+
+
+def _check_players(game: Forecast, seen: set[int]) -> None:
+    if seen.intersection(game.positions):
+        raise ValueError(f"player has multiple games in week including {game.key}")
+
+
+def _draw(
+    week: int, game: Forecast, sits: Mapping[int, float], runs: range, seed: int
+) -> GameDraws:
+    positions = dict(game.positions)
+    chances = {p: sits[p] for p in positions if sits.get(p)}
+    out = _absences(week, chances, runs, seed)
+    # Both recorded and simulated lines can include unassigned team credits.
+    stats: dict[int, dict[int, Counts]] = {p: {} for p in positions}
+    for side in game.recorded:
+        for p, recorded in side.items():
+            if p not in positions:
+                continue
+            for stat, count in recorded.items():
+                stats[p][stat] = np.full(len(runs), count, dtype=np.int32)
+
+    drives = None
+    for absent, indices in absence_patterns(positions.keys(), out, len(runs)):
+        forecast = game.without(absent) if absent else game
+        for index in indices:
+            result = forecast.draw(runs[index], seed)
+            if (counts := getattr(result, "drives", None)) is not None:
+                if drives is None:
+                    drives = np.zeros((len(runs), 2), dtype=np.int32)
+                drives[index] = counts
+            for side in result.lines:
+                for player, credits in side.items():
+                    if player not in stats:
+                        continue
+                    line = stats[player]
+                    for stat, count in credits.items():
+                        if stat not in line:
+                            line[stat] = np.zeros(len(runs), dtype=np.int32)
+                        line[stat][index] += count
+
+    draws = GameDraws(
+        MappingProxyType(positions),
+        MappingProxyType({p: MappingProxyType(v) for p, v in stats.items()}),
+        MappingProxyType(chances),
+        MappingProxyType(out),
+        drives,
+    )
+    # A later league or live refresh must see exactly the same sample.
+    for column in draws.arrays():
+        column.flags.writeable = False
+    return draws
+
+
+def draw_nfl(
+    games: Mapping[int, Sequence[Forecast]],
+    *,
+    runs: int,
+    seed: int,
+    start: int = 0,
+    sits: Mapping[int, Mapping[int, float]] | None = None,
+) -> NFLBatch:
+    """Draw the supplied schedule. Sit probabilities are keyed by week and player.
+    Players with no sit probability supplied are available on every run.
+    """
+    if start < 0 or runs < 1:
+        raise ValueError("need a nonnegative start and at least one run")
+    numbers = range(start, start + runs)
+    weeks: dict[int, Mapping[str, GameDraws]] = {}
+    keys: set[str] = set()
+    for week, slate in games.items():
+        seen: set[int] = set()
+        results = {}
+        chances = sits.get(week, {}) if sits is not None else {}
+        for game in slate:
+            if game.key in keys:
+                raise ValueError(f"duplicate NFL game {game.key}")
+            keys.add(game.key)
+            _check_players(game, seen)
+            seen.update(game.positions)
+            results[game.key] = _draw(week, game, chances, numbers, seed)
+        weeks[week] = MappingProxyType(results)
+    return NFLBatch(numbers, seed, MappingProxyType(weeks))

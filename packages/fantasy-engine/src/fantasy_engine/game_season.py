@@ -1,13 +1,24 @@
 """Experimental season scores from supplied NFL forecasts, batched over runs."""
 
 import random
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Protocol, Self
+from types import MappingProxyType
+from typing import Self
 
 import numpy as np
 from numpy.typing import NDArray
 
+from .nfl_draws import (
+    Absences,
+    Forecast,
+    GameDraws,
+    Lines,
+    NFLBatch,
+    Outcome,
+    absence_patterns,
+    draw_nfl,
+)
 from .scoring import ScoringRule, score
 from .season_odds import (
     Season,
@@ -21,27 +32,20 @@ from .season_odds import (
 )
 from .uncertain_week import Candidate, in_seating_order, seat_best
 
+__all__ = (
+    "Forecast",
+    "GameSeason",
+    "Lines",
+    "Outcome",
+    "ScoredBatch",
+    "Scores",
+    "Week",
+    "compare_scores",
+    "draw_scores",
+    "game_odds",
+)
+
 type Vector = NDArray[np.float64]
-type Lines = Sequence[Mapping[int, Mapping[int, int]]]
-
-
-class Outcome(Protocol):
-    """Stats for the rest of the game, excluding those already recorded."""
-
-    @property
-    def lines(self) -> Lines: ...
-
-
-class Forecast(Protocol):
-    key: str
-
-    @property
-    def positions(self) -> Mapping[int, int]: ...
-    @property
-    def recorded(self) -> Lines: ...
-
-    def without(self, absent: frozenset[int]) -> Self: ...
-    def draw(self, run: int, seed: int) -> Outcome: ...
 
 
 @dataclass(frozen=True)
@@ -60,6 +64,15 @@ class GameSeason:
     weeks: Sequence[Week]
     seats: Mapping[int, int]
     rules: Mapping[int, ScoringRule]
+
+    def __post_init__(self) -> None:
+        if len({week.week for week in self.weeks}) != len(self.weeks):
+            raise ValueError("duplicate scoring week")
+
+    @property
+    def availability(self) -> dict[int, dict[int, float]]:
+        """Sit probabilities by week and player, omitting zeroes."""
+        return {week.week: _chances(week) for week in self.weeks}
 
 
 @dataclass(frozen=True)
@@ -80,67 +93,6 @@ def _chances(week: Week) -> dict[int, float]:
     return {pid: p for pid, p in chances.items() if p}
 
 
-def _absences(
-    week: int, chances: Mapping[int, float], runs: range, seed: int
-) -> dict[int, NDArray[np.bool_]]:
-    out = {}
-    for pid, chance in chances.items():
-        if not 0 <= chance <= 1:
-            raise ValueError(f"invalid sit chance for {pid}")
-        if chance == 1:
-            out[pid] = np.ones(len(runs), dtype=bool)
-        else:
-            # Slices align because each float64 draw takes one PCG64 step.
-            key = f"{seed}/{week}/{pid}".encode()
-            bitgen = np.random.PCG64(int.from_bytes(key, "big")).advance(runs.start)
-            out[pid] = np.random.Generator(bitgen).random(len(runs)) < chance
-    return out
-
-
-type Absences = Mapping[int, NDArray[np.bool_]]
-
-
-def _patterns(
-    players: Collection[int], out: Absences, n: int
-) -> Iterator[tuple[frozenset[int], NDArray[np.intp]]]:
-    """Run indices for each distinct set of absences on this roster."""
-    ids = sorted(out.keys() & set(players))
-    if not ids:
-        yield frozenset(), np.arange(n)
-        return
-    patterns, inverse = np.unique(
-        np.column_stack([out[p] for p in ids]), axis=0, return_inverse=True
-    )
-    for i, row in enumerate(patterns):
-        yield (
-            frozenset(p for p, sits in zip(ids, row) if sits),
-            np.flatnonzero(inverse == i),
-        )
-
-
-def _draw(
-    game: Forecast, out: Absences, runs: range, seed: int, needed: set[int]
-) -> dict[int, dict[int, Vector]]:
-    # An unrostered player's absence can change a starter's workload.
-    stats: dict[int, dict[int, Vector]] = {p: {} for p in needed}
-    for side in game.recorded:
-        for p in needed.intersection(side):
-            for stat, count in side[p].items():
-                stats[p][stat] = np.full(len(runs), count, dtype=float)
-    for absent, indices in _patterns(game.positions.keys(), out, len(runs)):
-        forecast = game.without(absent) if absent else game
-        for index in indices:
-            result = forecast.draw(runs[index], seed)
-            for side in result.lines:
-                for player in needed.intersection(side):
-                    line = stats[player]
-                    for stat, count in side[player].items():
-                        if stat not in line:
-                            line[stat] = np.zeros(len(runs))
-                        line[stat][index] += count
-    return stats
-
-
 def _team_points(
     roster: Sequence[Candidate],
     seats: Mapping[int, int],
@@ -150,13 +102,102 @@ def _team_points(
 ) -> Vector:
     ranked = in_seating_order(roster, seats)
     total = np.zeros(n)
-    for absent, indices in _patterns([p.player_id for p in roster], out, n):
+    for absent, indices in absence_patterns([p.player_id for p in roster], out, n):
         available = [
             pair for pair in ranked if pair[0].locked or pair[0].player_id not in absent
         ]
         for starter in seat_best(available, seats):
             total[indices] += points[starter.player_id][indices]
     return total
+
+
+def _score_game(
+    game: GameDraws, rules: Mapping[int, ScoringRule], n: int
+) -> Mapping[int, Vector]:
+    points = {}
+    for player, stats in game.stats.items():
+        total = np.zeros(n)
+        for stat, counts in sorted(stats.items()):
+            weight = score({stat: 1}, rules, position_ids=(game.positions[player],))
+            if weight:
+                total += counts * weight
+        total.flags.writeable = False
+        points[player] = total
+    return MappingProxyType(points)
+
+
+class ScoredBatch:
+    """Score all NFL players once for any number of plans with these rules."""
+
+    points: Mapping[GameDraws, Mapping[int, Vector]]
+
+    def __init__(
+        self,
+        nfl: NFLBatch,
+        rules: Mapping[int, ScoringRule],
+        *,
+        previous: Self | None = None,
+    ) -> None:
+        self.nfl = nfl
+        self.rules = MappingProxyType(
+            {
+                stat: ScoringRule(rule.points, MappingProxyType(dict(rule.overrides)))
+                for stat, rule in rules.items()
+            }
+        )
+        # A game object survives a single-game update only if its draws did.
+        known = (
+            previous.points
+            if previous is not None and previous.rules == self.rules
+            else {}
+        )
+        points = {}
+        for games in nfl.weeks.values():
+            for game in games.values():
+                points[game] = (
+                    known[game]
+                    if game in known
+                    else _score_game(game, self.rules, len(nfl.runs))
+                )
+        self.points = MappingProxyType(points)
+
+    def replay(self, plan: GameSeason) -> Scores:
+        """Seat each team's players on the same runs that determined NFL usage."""
+        if plan.season.chances:
+            raise ValueError("set matchup chances cannot determine a shared box score")
+        if plan.rules != self.rules:
+            raise ValueError(
+                "different scoring rules require scoring the NFL batch again"
+            )
+        scores = Scores(plan.season, self.nfl.runs, self.nfl.seed, {})
+        n = len(scores.runs)
+        for week in plan.weeks:
+            games = self.nfl.weeks[week.week].values()
+            points = {p: v for game in games for p, v in self.points[game].items()}
+            out = {p: v for game in games for p, v in game.absent.items()}
+            chances = _chances(week)
+            needed = {c.player_id for roster in week.rosters.values() for c in roster}
+            if missing := needed.difference(points):
+                raise ValueError(
+                    f"missing NFL forecast in week {week.week} for {sorted(missing)}"
+                )
+            for game in games:
+                for p in game.positions:
+                    if (p in needed or p in week.sits) and chances.get(
+                        p, 0
+                    ) != game.chances.get(p, 0):
+                        raise ValueError(
+                            f"different NFL availability for {p} in week {week.week}"
+                        )
+            for team, roster in week.rosters.items():
+                key = (week.period, team)
+                if key not in scores.points:
+                    scores.points[key] = np.zeros(n)
+                scores.points[key] += _team_points(roster, plan.seats, out, points, n)
+        # Cancelling fractional yards should not decide ties by roundoff.
+        for values in scores.points.values():
+            values.round(10, out=values)
+        return scores
 
 
 def draw_scores(
@@ -167,62 +208,24 @@ def draw_scores(
     seed: int,
     start: int = 0,
 ) -> tuple[Scores, ...]:
-    """Play each game once per run. Compare any lineups, rosters, or scoring
-    rules on the same stat lines. For a different NFL forecast or availability
-    use another call with the same seed and run numbers."""
-    if start < 0 or runs < 1:
-        raise ValueError("need a nonnegative start and at least one run")
-    if any(plan.season.chances for plan in plans):
-        raise ValueError("set matchup chances cannot determine a shared box score")
-    numbers = range(start, start + runs)
-    scores = tuple(Scores(plan.season, numbers, seed, {}) for plan in plans)
-    keys: set[str] = set()
-    for weeks in zip(
-        *(sorted(plan.weeks, key=lambda w: w.week) for plan in plans), strict=True
-    ):
-        week = weeks[0].week
-        chances = _chances(weeks[0])
-        if any(w.week != week or _chances(w) != chances for w in weeks[1:]):
-            raise ValueError("shared games require the same weeks and availability")
-        out = _absences(week, chances, numbers, seed)
-        needed = {
-            c.player_id for w in weeks for roster in w.rosters.values() for c in roster
-        }
-        points: list[dict[int, Vector]] = [{} for plan in plans]
-        for game in games[week]:
-            if game.key in keys:
-                raise ValueError(f"duplicate NFL game {game.key}")
-            keys.add(game.key)
-            players = needed.intersection(game.positions)
-            if players.intersection(points[0]):
-                raise ValueError(f"player has multiple games in week {week}")
-            if not players:
-                continue
-            lines = _draw(game, out, numbers, seed, players)
-            for plan, values in zip(plans, points, strict=True):
-                for p, stats in lines.items():
-                    total = np.zeros(runs)
-                    for stat, counts in sorted(stats.items()):
-                        total += counts * score(
-                            {stat: 1}, plan.rules, position_ids=(game.positions[p],)
-                        )
-                    values[p] = total
-        missing = needed.difference(points[0])
-        if missing:
-            raise ValueError(
-                f"missing NFL forecast in week {week} for {sorted(missing)}"
-            )
-        for plan, w, values, batch in zip(plans, weeks, points, scores, strict=True):
-            for team, roster in w.rosters.items():
-                key = (w.period, team)
-                if key not in batch.points:
-                    batch.points[key] = np.zeros(runs)
-                batch.points[key] += _team_points(roster, plan.seats, out, values, runs)
-    # Cancelling fractional yards should not decide ties by roundoff.
-    for batch in scores:
-        for v in batch.points.values():
-            v.round(10, out=v)
-    return scores
+    """Compare plans with the same weeks and availability on shared NFL draws."""
+    if not plans:
+        return ()
+    sits = plans[0].availability
+    if any(plan.availability != sits for plan in plans[1:]):
+        raise ValueError("shared games require the same weeks and availability")
+    nfl = draw_nfl(
+        {w: games[w] for w in sits}, runs=runs, seed=seed, start=start, sits=sits
+    )
+    batches: list[ScoredBatch] = []
+    results = []
+    for plan in plans:
+        batch = next((b for b in batches if b.rules == plan.rules), None)
+        if batch is None:
+            batch = ScoredBatch(nfl, plan.rules)
+            batches.append(batch)
+        results.append(batch.replay(plan))
+    return tuple(results)
 
 
 def _play(scores: Scores, simulation: _Simulation) -> Iterator[_Run]:
