@@ -203,6 +203,7 @@ def test_usage_and_gain_mix_change_which_player_receives_a_credit(
     factors = dict.fromkeys(before.rates, 1)
 
     def catches(yards: int, rest: bool = False) -> int:
+        cumulative: dict[object, object] = {}
         return sum(
             before.choose(
                 rng,
@@ -212,6 +213,7 @@ def test_usage_and_gain_mix_change_which_player_receives_a_credit(
                 factors,
                 False,
                 before.resting(0.3 if rest else 0.6),
+                cumulative,
             )
             == 3
             for _ in range(300)
@@ -300,3 +302,49 @@ def test_trailing_kneel_must_set_up_a_kick(game: SimpleNamespace) -> None:
     path = next(p for p in model.bins[0] if p.sample.start == 0)
     assert game.j.compatible_drive(path, state)
     assert not game.j.compatible_drive(path, replace(state, down=4))
+
+
+def test_season_scores_use_the_standalone_draw_and_keep_recorded_stats(
+    game: SimpleNamespace,
+) -> None:
+    from fantasy_engine import Fixture, Position, Season, Starter, TeamScore
+    from fantasy_engine.game_season import GameSeason, Week, draw_scores, game_odds
+    from fantasy_engine.scoring import ScoringRule
+    from fantasy_engine.season_odds import POINTS_FOR
+    from fantasy_engine.uncertain_week import Candidate
+
+    snap = replace(
+        game.snap,
+        state=game.d.State(17, -7, 8, 4, 8, 0, 0),
+        offense=0,
+        score=(0, 7),
+        recorded=({1: Counter({3: 100})}, {11: Counter({3: 104})}),
+    )
+    model = game.build([game.td])
+    forecast = model.prepare(snap)
+    season = Season(
+        {1: 0, 2: 0},
+        [],
+        [Fixture(1, 1, 2)],
+        [],
+        {(1, t): TeamScore(0, 0) for t in (1, 2)},
+        1,
+        POINTS_FOR,
+        False,
+    )
+
+    def starter(pid: int) -> Candidate:
+        return Candidate(pid, frozenset({0}), Starter(Position.QB, 12), 0)
+
+    week = Week(1, 1, {1: [starter(1)], 2: [starter(11)]})
+    p = GameSeason(season, [week], {0: 1}, {3: ScoringRule(0.04)})
+    (batch,) = draw_scores([p], {1: [forecast]}, runs=5, seed=42)
+    assert batch.points[1, 1].tolist() == [
+        (100 + out.lines[0][1][3]) * 0.04 for out in model.predict(snap, 5, 42)
+    ]
+    assert batch.points[1, 2].tolist() == [4.16] * 5
+    assert game_odds(batch).teams[0].title == 1
+    assert forecast.without(frozenset({1})).draw(0, 42) == model.prepare(
+        snap, unavailable={1}
+    ).draw(0, 42)
+    assert forecast.draw(0, 42).lines[0][1][3] == 8

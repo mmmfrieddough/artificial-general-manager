@@ -21,7 +21,7 @@ Every team, yours included, is run the same way.
 
 ## How a matchup is played
 
-- A team's score is drawn on a bell curve around what its lineup is projected for, averaged over who plays. How widely it spreads comes from how far results usually land from ESPN's projections, and grows or shrinks where its starters share an NFL game.
+- For the installed season odds, a team's score is drawn on a bell curve around what its lineup is projected for, averaged over who plays. How widely it spreads comes from how far results usually land from ESPN's projections, and grows or shrinks where its starters share an NFL game.
 - A matchup in the current matchup period is played from pregame projections until ESPN settles it, whatever has been scored in it so far. One from a period already over counts as the score stands.
 
 ## How the season is settled
