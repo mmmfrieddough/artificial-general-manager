@@ -56,6 +56,29 @@ def line(week: int, points: str = "3.14") -> list[dict[str, Any]]:
     ]
 
 
+PAGE = (
+    f'<div data-url="?leagueKey={LEAGUE}"></div>'
+    "<table><tr><td>Lock Benched Players:</td><td><b>No</b></td></tr>"
+    "<tr><td>League Name:</td><td>private</td></tr></table>"
+)
+
+
+def page() -> Mock:
+    return Mock(status=200, getheader={}.get, read=Mock(return_value=PAGE.encode()))
+
+
+def schedule() -> dict[str, Any]:
+    game = {
+        "week": 16,
+        "game_id": "123",
+        "team_game_start_time": "1798153200",
+        "currently_playing": 1,
+        "url": "private",
+    }
+    player = {"player_key": KEY, "player_schedule": {"opponents": [{"opponent": game}]}}
+    return {"league_key": LEAGUE, "current_week": "16", "players": [{"player": player}]}
+
+
 def replies(
     points: str = "3.14", status: str = "Q", key: str = KEY, *, end_week: str = "18"
 ) -> list[Mock]:
@@ -68,8 +91,24 @@ def replies(
     profile = {
         "player_key": KEY,
         "name": {"full": "A Player"},
-        "eligible_positions": [{"position": "QB"}],
+        "primary_position": "DEF",
+        "eligible_positions": [{"position": "DEF"}],
         "status": status,
+        "player_notes": [
+            {
+                "player_note": {
+                    "id": "1",
+                    "provider": "test",
+                    "headline": "Ready",
+                    "text": "private",
+                }
+            }
+        ],
+        "matchup_rating": {"rating": 3, "comment": "private"},
+        "is_keeper": {"kept": True, "cost": 7},
+        "allowed_actions": {
+            "1": {"action": "disabled_add", "reason": "not_in_league", "url": "private"}
+        },
         "percent_owned": {"value": "90"},
         "ranks": [{"rank": 2}],
         "ownership": {"ownership_type": "team", "owner_team_name": "private"},
@@ -78,6 +117,7 @@ def replies(
         response({**base, "settings": {"stat_modifiers": {"stats": []}}}),
         response({**base, "players": [{"player": profile}]}, ETag="v1", Age="45"),
         batch(line(16, points) + line(17), key),
+        response(schedule()),
     ]
 
 
@@ -110,7 +150,7 @@ def test_preserves_original_revisions_and_distinguishes_zero_from_missing(
     for _ in range(5):
         assert recorder.poll(db, reader, PUBLIC, [16, 17])
     assert db.execute("SELECT changes FROM polls ORDER BY id").fetchall() == [
-        (5,),
+        (6,),
         (0,),
         (2,),
         (2,),
@@ -118,7 +158,9 @@ def test_preserves_original_revisions_and_distinguishes_zero_from_missing(
     ]
     versions = [
         json.loads(r[0])
-        for r in db.execute("SELECT value FROM versions WHERE week=16 ORDER BY poll")
+        for r in db.execute(
+            "SELECT value FROM versions WHERE kind='week' AND week=16 ORDER BY poll"
+        )
     ]
     assert [v["player_projected_points"] for v in versions] == [3.14, 0, None, 3.14]
     assert versions[0]["player_points"] == 18.2
@@ -132,8 +174,20 @@ def test_preserves_original_revisions_and_distinguishes_zero_from_missing(
     assert [p["status"] for p in profiles] == ["Q", "O", "Q"]
     assert profiles[0]["percent_owned"]["value"] == "90"
     assert profiles[0]["ranks"] == [{"rank": 2}]
-    assert profiles[0]["eligible_positions"] == [{"position": "QB"}]
-    assert "private" not in str(profiles)
+    assert profiles[0]["eligible_positions"] == [{"position": "DEF"}]
+    assert profiles[0]["is_keeper"]["cost"] == 7
+    assert profiles[0]["allowed_actions"] == [
+        {"action": "disabled_add", "reason": "not_in_league"}
+    ]
+    assert profiles[0]["player_notes"][0]["headline"] == "Ready"
+    game = json.loads(
+        db.execute(
+            "SELECT value FROM versions WHERE kind='schedule' AND week=16"
+        ).fetchone()[0]
+    )
+    assert game["currently_playing"] == 1
+    assert game["team_game_start_time"] == "1798153200"
+    assert "private" not in str((profiles, game))
 
 
 def test_validator_scoped_to_exact_read_and_only_after_complete_body(
@@ -146,14 +200,15 @@ def test_validator_scoped_to_exact_read_and_only_after_complete_body(
     for _ in range(2):
         assert recorder.poll(db, reader, PUBLIC, [16, 17])
     requests = server.request.call_args_list
-    assert len(requests) == 6
+    assert len(requests) == 8
     assert all(call.args[0] == "GET" for call in requests)
     assert "week=16,17;" in requests[2].args[1]
+    assert "extra_stat_ids=" in requests[2].args[1]
     assert [
         i
         for i, c in enumerate(requests)
         if c.kwargs["headers"].get("If-None-Match") == "v1"
-    ] == [4]
+    ] == [5]
     assert reader.reads[1]["wire"] == 0
     assert db.execute("SELECT changes FROM polls WHERE id=2").fetchone() == (0,)
 
@@ -162,7 +217,7 @@ def test_failure_cannot_publish_a_partial_snapshot(
     recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock
 ) -> None:
     server.getresponse.side_effect = (
-        replies() + replies("0", "O", "470.p.2") + replies()
+        replies() + replies("0", "O", "470.p.2")[:-1] + replies()
     )
     reader = recorder.Reader()
     assert recorder.poll(db, reader, PUBLIC, [16, 17])
@@ -171,7 +226,7 @@ def test_failure_cannot_publish_a_partial_snapshot(
     assert recorder.poll(db, reader, PUBLIC, [16, 17])
     assert db.execute(
         "SELECT failure IS NULL, changes FROM polls ORDER BY id"
-    ).fetchall() == [(1, 5), (0, None), (1, 0)]
+    ).fetchall() == [(1, 6), (0, None), (1, 0)]
     assert db.execute("SELECT DISTINCT poll FROM versions").fetchall() == [(1,)]
 
 
@@ -212,11 +267,13 @@ def test_league_specific_records_do_not_include_manager_details(
     team = {
         "team_key": "470.l.1.t.1",
         "waiver_priority": 2,
+        "faab_balance": 37,
         "name": "private",
         "managers": [{"guid": "private"}],
     }
     tx = {
         "transaction_key": "tx",
+        "faab_bid": 3,
         "type": "add",
         "timestamp": "123",
         "players": [
@@ -237,6 +294,21 @@ def test_league_specific_records_do_not_include_manager_details(
             "settings": {},
             "standings": {"teams": [{"team": team}]},
             "transactions": [{"transaction": tx}],
+            "draft_results": [
+                {
+                    "draft_result": {
+                        "team_key": team["team_key"],
+                        "player_key": KEY,
+                        "round": 2,
+                        "team_name": "private",
+                    }
+                }
+            ],
+        }
+    )
+    board = response(
+        {
+            **base,
             "scoreboard": {
                 "matchups": [
                     {"matchup": {"week": score_week, "teams": [{"team": team}]}}
@@ -248,6 +320,10 @@ def test_league_specific_records_do_not_include_manager_details(
         "player_key": KEY,
         "selected_position": {"week": "16", "position": "QB"},
         "is_editable": 0,
+        "player_live_projected_points": {"week": 16, "total": "18.9"},
+        "allowed_actions": {
+            "1": {"action": "cant_cut", "reason": "cant_cut", "url": "private"}
+        },
     }
     roster = response(
         {
@@ -255,7 +331,13 @@ def test_league_specific_records_do_not_include_manager_details(
             "teams": [{"team": {**team, "roster": {"players": [{"player": player}]}}}],
         }
     )
-    server.getresponse.side_effect = [meta, *replies()[1:], roster] + replies()
+    server.getresponse.side_effect = [
+        meta,
+        *replies()[1:3],
+        board,
+        roster,
+        page(),
+    ] + replies()
     reader = recorder.Reader()
     if score_week != 16:
         assert not recorder.poll(db, reader, LEAGUE, [16, 17])
@@ -264,7 +346,13 @@ def test_league_specific_records_do_not_include_manager_details(
     assert recorder.poll(db, reader, LEAGUE, None)
     assert "week=16,17;" in server.request.call_args_list[2].args[1]
     facts = {k: json.loads(v) for k, v in db.execute("SELECT kind,value FROM versions")}
+    assert facts["site_rules"] == {"Lock Benched Players": "No"}
     assert facts["standing"]["waiver_priority"] == 2
+    assert facts["standing"]["faab_balance"] == 37
+    assert facts["transactions"][0]["faab_bid"] == 3
+    assert facts["draft"][0]["round"] == 2
+    assert facts["roster"][KEY]["player_live_projected_points"]["total"] == "18.9"
+    assert facts["roster"][KEY]["allowed_actions"][0]["reason"] == "cant_cut"
     assert facts["roster"][KEY]["is_editable"] == 0
     assert (
         facts["transactions"][0]["players"][KEY][0]["destination_team_key"]
@@ -292,7 +380,7 @@ def test_invalid_data_is_not_logged_or_kept(
             "settings": {"stat_modifiers": {"value": float("inf")}},
         }
     )
-    server.getresponse.side_effect = replies("private value") + broken + replies()
+    server.getresponse.side_effect = replies("private value")[:-1] + broken + replies()
     reader = recorder.Reader()
     for _ in range(2):
         assert not recorder.poll(db, reader, PUBLIC, [16, 17])
@@ -315,6 +403,7 @@ def test_can_recheck_final_week_after_rollover(
     server.getresponse.side_effect = [
         *replies(end_week="15")[:2],
         batch(line(15)),
+        response(schedule()),
     ]
     assert recorder.poll(db, recorder.Reader(), PUBLIC, weeks)
     assert "week=15;" in server.request.call_args_list[2].args[1]
@@ -338,6 +427,7 @@ def test_default_batches_keep_previous_week_for_corrections_and_stop_at_18(
         *replies()[:2],
         batch(line(15) + line(16) + line(17)),
         batch(line(18)),
+        response(schedule()),
     ]
     assert recorder.poll(db, recorder.Reader(), PUBLIC, None)
     assert "week=15,16,17;" in server.request.call_args_list[2].args[1]
@@ -347,3 +437,98 @@ def test_default_batches_keep_previous_week_for_corrections_and_stop_at_18(
     ).fetchone()
     assert due - start == 300
     assert json.loads(weeks) == [15, 16, 17, 18]
+
+
+def test_league_only_keeps_previous_result_and_omits_weekly_pool(
+    recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock
+) -> None:
+    base = {"league_key": LEAGUE, "current_week": 16, "num_teams": 1, "season": "2026"}
+    team = {"team_key": LEAGUE + ".t.1", "roster": {"week": 16, "players": []}}
+    rows = [{"team": team}]
+    games = [
+        {"matchup": {"week": w, "teams": rows, "winner_team_key": team["team_key"]}}
+        for w in (15, 16)
+    ]
+    server.getresponse.side_effect = [
+        response(
+            {
+                **base,
+                "settings": {"uses_lock_eliminated_teams": 1},
+                "standings": {"teams": rows},
+                "transactions": [],
+                "draft_results": [],
+            }
+        ),
+        replies()[1],
+        response({**base, "scoreboard": {"matchups": games}}),
+        response({**base, "teams": rows}),
+        page(),
+    ]
+    assert recorder.poll(db, recorder.Reader(), LEAGUE, [])
+    assert db.execute("SELECT weeks FROM polls").fetchone() == ("[]",)
+    assert db.execute(
+        "SELECT week FROM versions WHERE kind='scoreboard' ORDER BY week"
+    ).fetchall() == [(15,), (16,)]
+    paths = [r.args[1] for r in server.request.call_args_list]
+    assert len(paths) == 5
+    assert "ownership,roster_actions" in paths[1]
+    assert "scoreboard;week=15,16" in paths[2]
+    assert "show_live_projected_points=1" in paths[3]
+    assert not any("stats_collection" in path for path in paths)
+
+
+def test_embedded_error_is_not_a_complete_response(
+    recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock
+) -> None:
+    server.getresponse.return_value = response(
+        {"exceptions": [{"exception": {"message": "private"}}]}
+    )
+    assert not recorder.poll(db, recorder.Reader(), PUBLIC, None)
+    assert db.execute("SELECT failure FROM polls").fetchone() == (
+        "incomplete league response",
+    )
+    assert not db.execute("SELECT * FROM versions").fetchall()
+
+
+def test_settings_are_bound_to_the_exact_league(recorder: SimpleNamespace) -> None:
+    assert not recorder.site_settings(PAGE, "461.l.1")
+    assert not recorder.site_settings(PAGE.replace(LEAGUE, LEAGUE + "2"), LEAGUE)
+
+
+def test_omitted_previous_scoreboard_is_not_a_success(
+    recorder: SimpleNamespace,
+) -> None:
+    with pytest.raises(ValueError, match="missing weekly matchups"):
+        recorder.scoreboards(
+            {"matchups": [{"matchup": {"week": "16", "teams": []}}]}, [15, 16]
+        )
+
+
+def test_schedule_must_cover_the_same_defenses(recorder: SimpleNamespace) -> None:
+    payload = schedule()
+    for keys in ({KEY, "470.p.2"}, {"461.p.1"}):
+        with pytest.raises(ValueError, match="defenses differ"):
+            recorder.schedule(payload, keys)
+
+
+def test_live_and_pregame_projections_are_separate_from_results(
+    recorder: SimpleNamespace,
+) -> None:
+    live = {"week": 16, "coverage_type": "week"}
+    lines = [
+        *line(16),
+        {"player_live_projected_points": {**live, "total": "12.5"}},
+        {"player_live_points": {**live, "total": "3.2"}},
+        {
+            "player_live_stats": {
+                **live,
+                "stats": [{"stat": {"stat_id": 4, "value": "80"}}],
+            }
+        },
+    ]
+    result = recorder.weekly({"player_stats_collection": lines}, [16])[16]
+    assert result["player_live_projected_points"] == 12.5
+    assert result["player_projected_points"] == 3.14
+    assert result["player_live_points"] == 3.2
+    assert result["player_live_stats"] == {"4": 80}
+    assert result["player_points"] == 18.2

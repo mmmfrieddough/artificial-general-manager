@@ -2,7 +2,7 @@
 
 This standalone research tool keeps the changes a final box score cannot explain. It records Yahoo's player forecasts as they were available for each target week, the underlying stat lines, actual scores, injury designations, eligible positions, ownership percentages, and ranks. An optional publicly viewable league adds its standings, scoreboard, transactions, waiver pool, and roster locks. Nothing in the installed agent runs it.
 
-Use only where automated access and retention are permitted. The reader uses the public football site's read-only JSON responses without credentials. Their format and availability can change. Keep the database private and outside the checkout. [Yahoo terms](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html) and [Yahoo Fantasy](https://football.fantasysports.yahoo.com/).
+Use only where automated access and retention are permitted. The reader uses the public football site's read-only JSON responses and league settings page without credentials. Their format and availability can change. Keep the database private and outside the checkout. [Yahoo terms](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html) and [Yahoo Fantasy](https://football.fantasysports.yahoo.com/).
 
 ## Run
 
@@ -13,7 +13,9 @@ python3 tools/yahoo-recorder/recorder.py ~/yahoo.sqlite3 --league 470.l.public -
 python3 tools/yahoo-recorder/recorder.py ~/yahoo.sqlite3 --league 470.l.public
 ```
 
-Every five minutes the recorder reads the scoring settings, the pool, then the weekly lines in groups of up to three target weeks. By default it follows the previous week for corrections, the current week, and upcoming weeks through the league's final week, up to Week 18. Use `--weeks 16 17` to keep checking the same weeks across a rollover. Explicit weeks must fall within the league's season. The optional roster follows the current week within the league's season and the nearest league week outside it, regardless of that selection.
+Use `--league-only` with a numeric league for additional formats. It keeps the whole ownership pool and the rostered players' weekly stats, projections, and locks. It skips full-pool stat batches and ranks. The poll's `weeks` list is then empty. This mode is mutually exclusive with `--weeks`. Stagger the processes and keep each league in a separate database.
+
+Every five minutes the recorder reads the scoring settings, the pool, then the weekly lines in groups of up to three target weeks. By default it follows the previous week for corrections, the current week, and upcoming weeks through the league's final week, up to Week 18. Use `--weeks 16 17` to keep checking the same weeks across a rollover. After the final week, the default keeps following that last week while the NFL regular season continues. Explicit weeks must fall within the league's season. The optional roster follows the current week within the league's season and the nearest league week outside it, regardless of that selection.
 
 Run one process per database. A restart respects the last poll's due time. A single poll exits unsuccessfully on a failure or if it is too early. Normal polling stops the current attempt on the first failure, waits at least an hour on HTTP 401, 403, 429, or 999, and honors a longer Retry-After. Only successful polls ping the optional `PING_URL` health check.
 
@@ -37,7 +39,13 @@ WHERE v.kind = 'week' AND v.subject = '470.p.40030' AND v.week = 16
 ORDER BY v.poll;
 ```
 
+The default pool adds the [extra stat categories](../../docs/research/yahoo-projection-precision.md), player note headlines and publication times, transaction counts, matchup ratings, and opponents. `schedule` stores one observation per defense and NFL week, including kickoff time, game status, and remaining minutes when supplied. Each game can appear from both teams' perspectives. Keep byes separate. Compare the response age and request time with lock observations before inferring when a change occurred.
+
 For a specific league, `standing` and `roster` are keyed by team, `scoreboard` holds the matchups, and `transactions` is the visible feed at that time. A move leaving the feed does not mean it was undone. Pending private claims, manager accounts, and messages are outside this observer's view.
+
+The scoreboard follows the current and preceding league weeks for corrections. `roster_state` holds team-level editability, `draft` keeps pick order, and player rows track keeper flags, costs, waiver dates, and visible action restrictions. A denial for a spectator says nothing about whether a manager could perform the action. Live projection fields are separate from the original projection and actual score. They may be absent before kickoff.
+
+On the first league poll after startup and once a day thereafter, the recorder also checks the settings page for rules such as bench locks, keeper deadlines, and playoff seeding. `site_rules` contains selected labels from the matching league only. Missing labels are unknown. A page that cannot be matched is flagged in `reads`. Existing databases need no migration. The first expanded poll can add versions because additional fields are now observed.
 
 ## Running it as a service
 

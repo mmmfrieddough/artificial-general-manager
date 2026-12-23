@@ -2,6 +2,7 @@
 
 import argparse
 import gzip
+import html
 import http.client
 import json
 import math
@@ -20,6 +21,41 @@ INTERVAL = 300
 POOL_LIMIT = 5000
 # One week can occupy several megabytes after decompression.
 BATCH = 3
+# NFL stat IDs returned by game/stat_categories, including categories the league does not score.
+STAT_IDS = ",".join(map(str, range(108)))
+PLAYER_STATS = (
+    "player_stats",
+    "player_points",
+    "player_projected_stats",
+    "player_projected_points",
+    "player_live_stats",
+    "player_live_points",
+    "player_live_projected_stats",
+    "player_live_projected_points",
+)
+PAGE_FIELDS = {
+    "Lock Benched Players",
+    "Lock Eliminated Teams",
+    "Keeper Settings",
+    "Keeper Deadline Date",
+    "Playoff Tie-Breaker",
+    "Playoff Seeding Options",
+    "Playoff Reseeding",
+    "Playoffs",
+    "Play Against Median Score",
+    "Play Against a Second Opponent",
+    "Weekly Waivers",
+    "Apply Injured Status For Postponed Games",
+    "Fractional Points",
+    "Negative Points",
+    "Allow Draft Pick Trades",
+    "Max Trades for Entire Season",
+    "Max Acquisitions per Week",
+    "Max Acquisitions for Entire Season",
+    "Waiver Type",
+    "Waiver Time",
+    "Auto-renew Enabled",
+}
 Key = tuple[str, int, str]
 Facts = dict[Key, Any]
 
@@ -50,18 +86,25 @@ class Reader:
         self.cache: dict[str, tuple[dict[str, str], bytes]] = {}
         self.reads: list[dict[str, Any]] = []
         self.delay = INTERVAL
+        self.next_settings = 0.0
 
     def read(self, path: str) -> dict:
+        raw = self.download(HOST, "/fantasy/v2/" + path + "?format=json_f")
+        league = json.loads(raw)["fantasy_content"]["league"]
+        if league.get("exceptions"):
+            raise BadRead("incomplete league response")
+        return league
+
+    def download(self, host: str, path: str) -> bytes:
         headers = {"Accept-Encoding": "gzip"}
         if path in self.cache:
             headers.update(self.cache[path][0])
         log: dict[str, Any] = {"start": time.time()}
         self.reads.append(log)
-        connection = http.client.HTTPSConnection(HOST, timeout=40)
+        log["resource"] = path.split("?")[0]
+        connection = http.client.HTTPSConnection(host, timeout=40)
         try:
-            connection.request(
-                "GET", "/fantasy/v2/" + path + "?format=json_f", headers=headers
-            )
+            connection.request("GET", path, headers=headers)
             response = connection.getresponse()
             age = response.getheader("Age", "")
             log.update(
@@ -82,7 +125,7 @@ class Reader:
                 ):
                     if tag := response.getheader(field):
                         validators[condition] = tag
-                if validators:
+                if validators and host == HOST:
                     self.cache[path] = (
                         validators,
                         body if compressed else gzip.compress(raw, 1),
@@ -97,14 +140,31 @@ class Reader:
                 )
                 raise BadRead(f"HTTP {response.status}")
             log["decoded"] = len(raw)
-            return json.loads(raw)["fantasy_content"]["league"]
+            return raw
         finally:
             connection.close()
             log["end"] = time.time()
 
 
-def fields(item: dict, names: str) -> dict:
-    return {name: item[name] for name in names.split() if name in item}
+def site_settings(page: str, league_key: str) -> dict[str, str]:
+    # The settings URL omits the season, so it can match a different year.
+    if not re.search(r"leagueKey=" + re.escape(league_key) + r"(?![0-9])", page):
+        return {}
+    result = {}
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", page, re.IGNORECASE | re.DOTALL):
+        cells = re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.IGNORECASE | re.DOTALL)
+        if len(cells) != 2:
+            continue
+        label = html.unescape(cells[0]).strip().rstrip(":")
+        if label in PAGE_FIELDS:
+            result[label] = " ".join(
+                html.unescape(re.sub(r"<[^>]+>", " ", cells[1])).split()
+            )
+    return result
+
+
+def fields(item: dict, names: str, *extra: str) -> dict:
+    return {name: item[name] for name in (*names.split(), *extra) if name in item}
 
 
 def pool(league: dict) -> dict[str, dict]:
@@ -121,14 +181,41 @@ def pool(league: dict) -> dict[str, dict]:
     return players
 
 
+def restrictions(player: dict) -> dict:
+    data = fields(
+        player, "is_editable is_undroppable eligible_positions_to_add is_eliminated"
+    )
+    if "allowed_actions" in player:
+        actions = player["allowed_actions"]
+        data["allowed_actions"] = (
+            [fields(item, "action reason") for item in actions.values()]
+            if actions
+            else []
+        )
+    if "is_keeper" in player:
+        data["is_keeper"] = fields(player["is_keeper"], "status kept cost")
+    return data
+
+
 def profile(player: dict) -> dict:
     data = fields(
         player,
         "editorial_team_key editorial_team_abbr display_position primary_position "
         "eligible_positions bye_weeks status status_full injury_note player_notes_last_timestamp "
-        "percent_owned percent_started ranks player_ranks is_undroppable",
+        "percent_owned percent_started ranks player_ranks editorial_player_key "
+        "opponent opponent_points_against starting_status has_recent_player_notes",
     )
     data["name"] = player["name"]["full"]
+    data.update(restrictions(player))
+    if "transactions" in player:
+        data["transactions"] = fields(player["transactions"], "adds drops trades total")
+    if "matchup_rating" in player:
+        data["matchup_rating"] = fields(player["matchup_rating"], "week rating")
+    if "player_notes" in player:
+        data["player_notes"] = [
+            fields(row["player_note"], "id provider time date headline")
+            for row in player["player_notes"]
+        ]
     if "ownership" in player:
         data["ownership"] = fields(
             player["ownership"],
@@ -151,12 +238,7 @@ def weekly(player: dict, weeks: list[int]) -> dict[int, dict]:
     lines: dict[int, dict] = {week: {} for week in weeks}
     for group in player["player_stats_collection"]:
         for kind, value in group.items():
-            if kind not in (
-                "player_projected_points",
-                "player_projected_stats",
-                "player_stats",
-                "player_points",
-            ):
+            if kind not in PLAYER_STATS:
                 continue
             week = int(value["week"])
             if (
@@ -179,6 +261,53 @@ def weekly(player: dict, weeks: list[int]) -> dict[int, dict]:
     return lines
 
 
+def schedule(league: dict, defenses: set[str]) -> Facts:
+    facts: Facts = {}
+    rows = pool(league)
+    if rows.keys() != defenses:
+        raise BadRead("schedule and player pool defenses differ")
+    for key, player in rows.items():
+        for row in player["player_schedule"]["opponents"]:
+            game = row["opponent"]
+            week = int(game["week"])
+            slot = ("schedule", week, key)
+            if slot in facts:
+                raise BadRead("duplicate schedule week")
+            facts[slot] = fields(
+                game,
+                "game_id team_key team_abbr team_game_status team_game_start_time "
+                "currently_playing minutes_remaining is_home_game points_against",
+            )
+    if {key for _, _, key in facts} != defenses:
+        raise BadRead("missing schedule")
+    return facts
+
+
+def scoreboards(board: dict, weeks: list[int]) -> Facts:
+    games: dict[int, list] = {week: [] for week in weeks}
+    for entry in board["matchups"]:
+        game = entry["matchup"]
+        week = int(game["week"])
+        if week not in games:
+            raise BadRead("wrong scoreboard week")
+        result = fields(
+            game,
+            "week week_start week_end status is_playoffs is_consolation is_tied winner_team_key",
+        )
+        result["teams"] = [
+            fields(
+                side["team"],
+                "team_key team_points team_projected_points win_probability "
+                "team_live_projected_points team_live_points team_remaining_games team_stats",
+            )
+            for side in game["teams"]
+        ]
+        games[week].append(result)
+    if not all(games.values()):
+        raise BadRead("missing weekly matchups")
+    return {("scoreboard", w, "league"): rows for w, rows in games.items()}
+
+
 def competition(league: dict, rosters: dict, week: int) -> Facts:
     """Keep team keys and playing decisions without manager profiles or messages."""
     facts: Facts = {}
@@ -188,47 +317,51 @@ def competition(league: dict, rosters: dict, week: int) -> Facts:
         key = team["team_key"]
         teams.add(key)
         facts["standing", week, key] = fields(
-            team, "team_standings waiver_priority faab_balance number_of_moves"
+            team,
+            "team_standings waiver_priority faab_balance number_of_moves number_of_trades "
+            "roster_adds clinched_playoffs team_points division_id is_eliminated",
         )
     roster_keys = set()
     for entry in rosters["teams"]:
         team = entry["team"]
         key = team["team_key"]
         roster_keys.add(key)
+        roster = team["roster"]
+        if int(roster.get("week", week)) != week:
+            raise BadRead("wrong roster week")
+        facts["roster_state", week, key] = fields(roster, "is_prescoring is_editable")
         lineup = {}
-        for row in team["roster"]["players"]:
+        for row in roster["players"]:
             player = row["player"]
             if int(player["selected_position"]["week"]) != week:
                 raise BadRead("wrong roster week")
-            lineup[player["player_key"]] = fields(
+            lineup[player["player_key"]] = restrictions(player) | fields(
                 player,
-                "selected_position is_editable player_points "
-                "player_projected_points player_live_projected_points player_stats player_projected_stats",
+                "selected_position opponent opponent_points_against",
+                *PLAYER_STATS,
             )
         facts["roster", week, key] = lineup
     if teams != roster_keys or len(teams) != int(league["num_teams"]):
         raise BadRead("incomplete team list")
-    games = []
-    for entry in league["scoreboard"]["matchups"]:
-        game = entry["matchup"]
-        if int(game["week"]) != week:
-            raise BadRead("wrong scoreboard week")
-        result = fields(
-            game, "week status is_playoffs is_consolation is_tied winner_team_key"
-        )
-        result["teams"] = [
-            fields(
-                side["team"],
-                "team_key team_points team_projected_points win_probability",
-            )
-            for side in game["teams"]
-        ]
-        games.append(result)
-    facts["scoreboard", week, "league"] = games
+    facts["draft", 0, "league"] = [
+        fields(row["draft_result"], "pick round cost team_key player_key")
+        for row in league["draft_results"]
+    ]
     moves = []
     for entry in league["transactions"]:
         tx = entry["transaction"]
-        move = fields(tx, "transaction_key type status timestamp faab_bid")
+        move = fields(
+            tx,
+            "transaction_key type status timestamp faab_bid trader_team_key tradee_team_key",
+        )
+        if "picks" in tx:
+            move["picks"] = [
+                fields(
+                    row["pick"],
+                    "round source_team_key destination_team_key original_team_key",
+                )
+                for row in tx["picks"]
+            ]
         move["players"] = {}
         for row in tx.get("players", []):
             player = row["player"]
@@ -248,7 +381,7 @@ def competition(league: dict, rosters: dict, week: int) -> Facts:
 def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Facts:
     base = "league/" + league_key
     specific = not league_key.endswith(".public")
-    extras = ",standings,scoreboard,transactions" if specific else ""
+    extras = ",standings,transactions,draftresults" if specific else ""
     league = reader.read(base + ";out=settings" + extras)
     resolved = league["league_key"]
     game = league_key.split(".")[0]
@@ -261,19 +394,32 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
     last = min(18, int(league.get("end_week", 18)))
     if not 1 <= current <= 18:
         raise BadRead("outside the NFL regular season")
-    weeks = requested or list(range(max(first, current - 1), last + 1))
-    if not weeks or any(not first <= week <= last for week in weeks):
+    # An empty list selects league-only mode. Only None follows the rolling window.
+    weeks = (
+        list(range(max(first, min(current - 1, last)), last + 1))
+        if requested is None
+        else requested
+    )
+    if first > last or any(not first <= week <= last for week in weeks):
         raise BadRead("requested week outside the fantasy season")
     facts: Facts = {
         ("rules", 0, "league"): {
             "league_key": resolved,
             "season": league["season"],
+            **fields(
+                league,
+                "start_week end_week start_date end_date draft_status edit_key matchup_week "
+                "weekly_deadline allow_add_to_dl_extra_pos renew renewed league_update_timestamp",
+            ),
             "current_week": current,
             "settings": fields(
                 league["settings"],
                 "stat_categories stat_modifiers roster_positions scoring_type "
                 "waiver_rule waiver_type waiver_time uses_faab waiver_process_days trade_end_date "
-                "trade_reject_time playoff_start_week uses_playoff_reseeding uses_median_score",
+                "trade_reject_time playoff_start_week uses_playoff_reseeding uses_median_score "
+                "trade_ratify_type draft_type is_auction_draft draft_time post_draft_players "
+                "uses_playoff num_playoff_teams has_playoff_consolation_games num_playoff_consolation_teams "
+                "has_multiweek_championship uses_lock_eliminated_teams cant_cut_list max_adds max_weekly_adds",
             ),
         }
     }
@@ -285,31 +431,40 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
         return data
 
     players = f"/players;start=0;count={POOL_LIMIT}"
-    extra = "ownership," if specific else ""
-    market = pool(
-        read(
-            players
-            + ";out="
-            + extra
-            + "percent_owned,percent_started,ranks;ranks=season,projected_week,projected_season_remaining,o-rank"
+    if specific:
+        options = ";hide_ownership_team_nesting=1;show_is_editable=1"
+        pool_extras = ["ownership", "roster_actions"]
+    else:
+        options = ";show_starting_status=1"
+        pool_extras = ["opponent", "transactions", "matchup_rating", "player_notes"]
+    if weeks:
+        pool_extras.extend(
+            [
+                "percent_owned",
+                "percent_started",
+                "ranks;ranks=season,projected_week,projected_season_remaining,o-rank",
+            ]
         )
-    )
+    market = pool(read(players + options + ";out=" + ",".join(pool_extras)))
     keys = sorted(market)
     facts["members", 0, "league"] = keys
     for key in keys:
         if not key.startswith(game + ".p."):
             raise BadRead("wrong player season")
         facts["player", 0, key] = profile(market[key])
+    del market
+    extra_stats = "" if specific else f";extra_stat_ids={STAT_IDS}"
     for start in range(0, len(weeks), BATCH):
         batch = weeks[start : start + BATCH]
         selection = ",".join(map(str, batch))
         players_by_key = pool(
             read(
                 players
-                + f"/stats_collection;types=week;week={selection};show_projected_stats=1"
+                + f"/stats_collection;types=week;week={selection};show_projected_stats=1;show_live_projected_points=1"
+                + extra_stats
             )
         )
-        if market.keys() != players_by_key.keys():
+        if keys != sorted(players_by_key):
             raise BadRead("pool and weekly player lists differ")
         for player, info in players_by_key.items():
             for week, line in weekly(info, batch).items():
@@ -323,10 +478,35 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
         # The roster must match the scoreboard even when the NFL week has
         # advanced past the league's final matchup.
         roster_week = min(last, max(first, current))
+        # A correction to the previous matchup can change a playoff result.
+        board_weeks = list(range(max(first, roster_week - 1), roster_week + 1))
+        board = read("/scoreboard;week=" + ",".join(map(str, board_weeks)))
+        facts.update(scoreboards(board["scoreboard"], board_weeks))
         rosters = read(
-            f"/teams/roster;week={roster_week}/players;show_is_editable=1/stats;type=week;week={roster_week};show_projected_stats=1;show_live_projected_points=1"
+            f"/teams/roster;week={roster_week}/players;show_is_editable=1;out=roster_actions,opponent"
+            f"/stats;type=week;week={roster_week};show_projected_stats=1;show_live_projected_points=1"
         )
         facts.update(competition(league, rosters, roster_week))
+        if time.time() >= reader.next_settings:
+            reader.next_settings = time.time() + 86400
+            page = reader.download(
+                "football.fantasysports.yahoo.com",
+                f"/f1/{league_key.split('.')[-1]}/settings",
+            )
+            settings = site_settings(page.decode(), league_key)
+            if settings:
+                facts["site_rules", 0, "league"] = settings
+            else:
+                reader.reads[-1]["failure"] = "no matching settings table"
+    else:
+        defenses = {
+            k for k in keys if facts["player", 0, k].get("primary_position") == "DEF"
+        }
+        facts.update(
+            schedule(
+                read("/players;position=DEF;start=0;count=32;out=schedule"), defenses
+            )
+        )
     return facts
 
 
@@ -439,7 +619,13 @@ def main() -> int:
         required=True,
         help="football league key, e.g. 470.l.public for default scoring",
     )
-    parser.add_argument(
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--league-only",
+        action="store_true",
+        help="follow a league without full-pool weekly projections and ranks",
+    )
+    group.add_argument(
         "--weeks",
         type=int,
         nargs="+",
@@ -453,6 +639,10 @@ def main() -> int:
             "expected a numeric game key followed by .l.public or .l.<league number>"
         )
     weeks = sorted(set(args.weeks)) if args.weeks else None
+    if args.league_only:
+        if args.league.endswith(".public"):
+            parser.error("--league-only requires a numeric league")
+        weeks = []
     os.umask(0o077)
     db = sqlite3.connect(args.database)
     db.executescript(SCHEMA)
