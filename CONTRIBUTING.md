@@ -120,6 +120,8 @@ Telegram messaging is enabled. They share the dashboard application with the
 authenticated backend. Its tests use signed fixtures, so local development
 needs no HTTPS tunnel or Telegram launch.
 
+To test reply buttons, run `just agent configured` with `AGM_LOCAL_TELEGRAM=1` and `AGM_TEST_DASHBOARD_IPV4` set to the public IPv4 address of a disposable dashboard serving the same test league for the test bot. Stop the disposable Gateway first so only this checkout polls the bot. The local preview stays on loopback.
+
 The Gateway needs a token to authenticate operator connections against, and a
 port to listen on. The launcher settles both: the token is minted into
 `.run/state/gateway-token` on the first start and kept afterwards, and the port

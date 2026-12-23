@@ -16,6 +16,12 @@ thing here: the `jobs` tool. It also installs the owner's ESPN cookies from
 the message carrying them and keeps them out of every stored copy of the
 conversation.
 
+## Dashboard buttons
+
+When the Gateway has `AGM_DASHBOARD_IPV4` and an owner, the plugin tells the agent which pages it can offer on Telegram. The plugin reads the instructions from `knowledge/dashboard.md` on each of those turns and appends the list of pages. Each entry in `dashboard.mjs` defines a path segment, a button label, and when the page is useful. The host supplies the same address it uses for the persistent menu button.
+
+The agent can end its answer with a line such as `[[dashboard:season]]`. The outbound hook removes the tag and attaches a Telegram Mini App button to the reply in the owner's private chat. A page name selects a known destination. The reply supplies no URL or callback data. Opening the page uses the dashboard's normal launch authentication without sending anything back to the agent.
+
 ## The reference it appends
 
 A `before_prompt_build` handler runs `fantasy-reference` and returns what it

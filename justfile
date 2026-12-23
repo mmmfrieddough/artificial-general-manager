@@ -181,6 +181,7 @@ agent model="dev":
     (umask 077; printf '%s\n' \
         "TELEGRAM_BOT_TOKEN=$AGM_TEST_TELEGRAM_BOT_TOKEN" \
         "AGM_OWNER_TELEGRAM_ID=$AGM_TEST_TELEGRAM_USER_ID" \
+        "AGM_DASHBOARD_IPV4=${AGM_LOCAL_TELEGRAM:+${AGM_TEST_DASHBOARD_IPV4:-}}" \
         "AGM_ESPN_WRITE_MODE=enabled" >"{{ agm_run }}/secrets.env")
     # Every checkout on a machine shares the one test bot, and Telegram allows one
     # poller per bot, so a checkout takes the channel only when asked.
