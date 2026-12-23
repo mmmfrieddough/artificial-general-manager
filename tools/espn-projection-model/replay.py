@@ -31,6 +31,16 @@ from game_draw import (
 )
 from games import Season, included, nflverse_clubs, placed_lines, shares, totals
 
+STATE_FIELDS = (
+    "game_seconds_remaining",
+    "score_differential",
+    "yardline_100",
+    "down",
+    "ydstogo",
+    "posteam_timeouts_remaining",
+    "defteam_timeouts_remaining",
+)
+
 FIELDS = [
     "qtr",
     "game_id",
@@ -38,13 +48,7 @@ FIELDS = [
     "home_team",
     "away_team",
     "posteam",
-    "game_seconds_remaining",
-    "down",
-    "yardline_100",
-    "ydstogo",
-    "score_differential",
-    "posteam_timeouts_remaining",
-    "defteam_timeouts_remaining",
+    *STATE_FIELDS,
     "fixed_drive",
     "pass_attempt",
     "complete_pass",
@@ -100,6 +104,7 @@ def credits(row):
         )
     elif row["field_goal_result"]:
         distance = int(row["kick_distance"])
+        # Each ESPN distance bracket has consecutive make, attempt, and miss IDs.
         stat = 74 if distance >= 50 else 77 if distance >= 40 else 80
         made = int(row["field_goal_result"] == "made")
         yield (
@@ -150,6 +155,8 @@ def read_plays(path):
 
 
 def situations(key, sides, rows):
+    # Each sample stores its starting offset into the same growing play list.
+    # Yield only once every sample can see the rest of regulation.
     plays = []
     states = []
     seen_drives = set()
@@ -157,21 +164,11 @@ def situations(key, sides, rows):
         if row["qtr"] == "5":
             break
         side = int(row["posteam"] == row["away_team"])
-        fields = (
-            "game_seconds_remaining",
-            "down",
-            "yardline_100",
-            "ydstogo",
-            "score_differential",
-            "posteam_timeouts_remaining",
-            "defteam_timeouts_remaining",
-        )
-        if all(row[k] for k in fields) and row["two_point_attempt"] != "1":
-            seconds, down, yardline, distance, margin, own, other = (
-                int(row[k]) for k in fields
-            )
-            if seconds > 0:
-                state = State(seconds, margin, yardline, down, distance, own, other)
+        if row["two_point_attempt"] != "1" and all(row[k] for k in STATE_FIELDS):
+            state = State(*(int(row[k]) for k in STATE_FIELDS))
+            # An untimed down before halftime shares the third quarter's opening
+            # timestamp. Keep its credits, but never start a second-half replay there.
+            if state.seconds > 0 and not (row["qtr"] == "2" and state.seconds == 1800):
                 states.append(
                     (
                         Game(key, sides[::-1] if side else sides, state),
@@ -238,13 +235,12 @@ def distribution(sample):
     attempts = [0, 0]
     scored = False
     for side, play in sample.remaining():
-        for role, _, items in play.credits:
-            if role in (PASSER, RUNNER):
-                for k, v in items:
-                    if k == 0:
-                        attempts[side] += v
-                    if side == 0 and k in (4, 25) and v:
-                        scored = True
+        for _, _, items in play.credits:
+            for k, v in items:
+                if k == 0:
+                    attempts[side] += v
+                if side == 0 and k in (4, 25) and v:
+                    scored = True
     a, b = attempts
     return a, b, a + b, a - b, int(scored)
 
@@ -308,6 +304,27 @@ def workload(forecast, actual, strength, report):
                     report[stat, name].append(crps(values, actual[pid][stat]))
 
 
+def checkpoint(state):
+    if state is None:
+        return "kickoff"
+    if 1740 < state.seconds <= 1800:
+        return "second half"
+    if 240 < state.seconds <= 300:
+        return "five minutes"
+    if 10 <= state.seconds <= 20 and -8 <= state.margin < 0 and state.yardline <= 20:
+        return "need TD" if state.margin <= -4 else "FG enough"
+    return None
+
+
+def clock_baseline(pool, bucket):
+    # Both red zone groups use the same 10 to 20 seconds of the final minute.
+    first = {}
+    for game_id, seconds, _, sample in pool:
+        if bucket != 0 or 10 <= seconds <= 20:
+            first.setdefault(game_id, sample)
+    return [distribution(s) for s in first.values()]
+
+
 def evaluate(directory, library, strength):
     report = defaultdict(list)
     baselines = {}
@@ -328,24 +345,12 @@ def evaluate(directory, library, strength):
             checked = set()
             for game, continuation in situations(key, sides, rows):
                 state = game.state
-                if not state:
-                    label = "kickoff"
-                elif 1740 < state.seconds <= 1800:
-                    label = "second half"
-                elif 240 < state.seconds <= 300:
-                    label = "five minutes"
-                elif (
-                    10 <= state.seconds <= 20
-                    and -8 <= state.margin < 0
-                    and state.yardline <= 20
-                ):
-                    label = "need TD" if state.margin <= -4 else "FG enough"
-                else:
-                    continue
-                if label in checked:
+                label = checkpoint(state)
+                if label is None or label in checked:
                     continue
                 checked.add(label)
                 forecast = Forecast(library, game)
+                # Weekly player totals include overtime. The draws end at regulation.
                 if not state and rows[-1]["qtr"] != "5":
                     workload(
                         forecast, weeks[int(rows[0]["week"])], strength, player_scores
@@ -362,16 +367,9 @@ def evaluate(directory, library, strength):
                         (mean(s[0] for s in samples) - attempts) ** 2,
                     )
                 )
-                # Same time bin and possession, one first observation per game.
                 bucket = library.bucket(state)
                 if bucket not in baselines:
-                    pool = library.bins[bucket]
-                    first = {
-                        game_id: sample
-                        for game_id, seconds, _, sample in reversed(pool)
-                        if bucket != 0 or 10 <= seconds <= 20
-                    }
-                    baselines[bucket] = [distribution(s) for s in first.values()]
+                    baselines[bucket] = clock_baseline(library.bins[bucket], bucket)
                 report[label, "clock"].append(measure(baselines[bucket], actual))
                 if label in ("need TD", "FG enough"):
                     counts[label, "actual"] += actual[-1]

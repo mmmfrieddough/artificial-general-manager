@@ -223,3 +223,67 @@ def test_individual_sacks_cannot_replace_the_team_defense(replay: ModuleType) ->
     lines = {1: Counter({0: 30, 23: 20, 58: 28, 84: 2, 99: 1})}
     assert not replay.usable(lines)
     assert replay.usable({**lines, -16001: Counter({99: 2})})
+
+
+def test_untimed_down_stays_in_first_half(replay: ModuleType) -> None:
+    fields = {
+        **dict.fromkeys(replay.FIELDS, ""),
+        "away_team": "A",
+        "game_seconds_remaining": "1800",
+        "down": "1",
+        "yardline_100": "26",
+        "ydstogo": "10",
+        "score_differential": "0",
+        "posteam_timeouts_remaining": "0",
+        "defteam_timeouts_remaining": "0",
+    }
+    kick = dict(
+        fields, qtr="2", posteam="H", field_goal_result="made", kick_distance="44"
+    )
+    run = dict(
+        fields,
+        qtr="3",
+        posteam="A",
+        rush_attempt="1",
+        rushing_yards="6",
+        rush_touchdown="0",
+    )
+    home = {1: Counter({84: 1})}
+    away = {2: Counter({23: 10})}
+    start, live = replay.situations("game", (home, away), [kick, run])
+    library = replay.Library()
+    library.add(*start)
+    library.add(*live)
+    pre = replay.Forecast(library, start[0]).draw(0)
+    after = replay.Forecast(library, live[0]).draw(0)
+    assert pre.lines[0][1][77] == 1
+    assert after.lines[1][1][77] == 0
+    assert pre.lines[1][2][24] == after.lines[0][2][24] == 6
+
+
+def test_red_zone_clock_baseline_counts_first_eligible_down_per_game(
+    replay: ModuleType,
+) -> None:
+    def state(seconds: int, margin: int, spot: int) -> object:
+        return replay.State(seconds, margin, spot, 1, 10, 0, 1)
+
+    assert replay.checkpoint(state(10, -4, 20)) == "need TD"
+    assert replay.checkpoint(state(20, -8, 10)) == "need TD"
+    assert replay.checkpoint(state(20, -3, 10)) == "FG enough"
+    assert replay.checkpoint(state(10, -1, 20)) == "FG enough"
+    for clock, gap, spot in [(9, -4, 20), (21, -4, 20), (15, -9, 20), (15, -4, 21)]:
+        assert replay.checkpoint(state(clock, gap, spot)) is None
+
+    touchdown = replay.Sample(
+        [replay.Play(0, False, ((replay.RUNNER, 25, ((25, 1),)),))]
+    )
+    empty = replay.Sample([])
+    pool = [
+        ("A", 21, (), empty),
+        ("A", 20, (), touchdown),
+        ("A", 15, (), empty),
+        ("B", 10, (), empty),
+        ("C", 9, (), touchdown),
+    ]
+    baseline = replay.clock_baseline(pool, 0)
+    assert [row[-1] for row in baseline] == [1, 0]

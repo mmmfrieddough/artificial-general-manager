@@ -2,7 +2,9 @@
 
 **Research date** December 20, 2026
 
-**Status** Dated observations for #837. This record authorizes no feature. The game draw and its comparison with a correlated player baseline belong to #593.
+**Status** Dated observations supporting the [joint draw experiment](nfl-game-draw.md). This record authorizes no feature.
+
+The [same-game error study](same-game-errors.md) reports correlations and splits both players' errors into scoring components. This calculation measures the spread of a pair's sum and difference, then uses the full clubs to measure drives, workloads, and disagreements between inputs to the draw.
 
 **Derived.** A quarterback's link to his own wide receivers held at +0.38 in two four-season samples. His link to the defense facing him was negative in both, with more uncertainty about its size. In the later sample, putting that quarterback and defense on the same fantasy team cut their combined error from an independence estimate of 9.94 points to 6.99. Putting them on opposite teams raised the error in the margin to 12.19. These are standard deviations for the pair alone.
 
@@ -60,6 +62,8 @@ The two defensive tiers together contribute more in the later sample even as the
 ## 3. The two sides of the box score
 
 **Method.** Sum all individual lines, including backups and players outside the weekly cut, keeping each D/ST separate. Assign projections as in the [projection model](espn-projection-model.md#6-nine-stored-seasons), by the result that week or the nearest result in the season, earlier first on ties. Unplaced players cannot enter a club total. Drop the game from this section and §4 if either side lacks projected pass attempts or field goal attempts. That costs four games in the early period and seven in the later one. The remaining 1,036 and 1,064 games contribute both sides. Moves between clubs, stale projections, and missing lines can all affect totals.
+
+The [accounting audit](same-game-errors.md#when-the-totals-cannot-agree) uses the same week's result or projection for club membership and checks one offense at a time against the opposing defense. Here the nearest result can supply a missing club, both offenses must qualify, and the discrepancy threshold in §4 is 0.01. The later sample therefore has 2,128 offenses, compared with 2,138 in the audit. The draw applies an additional balance screen to these inputs.
 
 **Derived.** Each row measures actual less projected except drives, which are counts. Count each nflverse `fixed_drive` once per regular-season game for its first nonempty `posteam`, including possessions beginning with a kickoff. Plays are attempts plus carries plus sacks. The last two columns correlate the home and away values in the same game. The middle 80% runs from the 10th to the 90th percentile.
 

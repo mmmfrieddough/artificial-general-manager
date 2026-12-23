@@ -16,8 +16,8 @@ PASSER, RECEIVER, RUNNER, KICKER, DEFENSE = range(5)
 
 @dataclass(frozen=True)
 class State:
-    seconds: int
-    margin: int
+    seconds: int  # regulation time remaining
+    margin: int  # possession team minus opponent
     yardline: int  # distance to goal
     down: int
     distance: int
@@ -115,7 +115,7 @@ class Sample:
 
 
 class Library:
-    """Index historical continuations by clock. Each neighbor gets one vote."""
+    """Use one match per game so games with more snaps get no extra weight."""
 
     def __init__(self):
         self.bins = defaultdict(list)
@@ -173,8 +173,8 @@ class Allocation:
         self.factors = {}
 
     def vary(self, prefix, concentration):
-        # A multiplier per player and role persists for the whole game, including
-        # both scoring and ordinary touches. Mean one before renormalization.
+        # Share one workload multiplier across scoring and ordinary touches.
+        # Each positive share gets a gamma multiplier with mean one.
         adjusted = copy(self)
         adjusted.weights = {}
         adjusted.factors = {}
@@ -202,8 +202,8 @@ class Allocation:
             if not sum(weights):
                 fallback = (0, 58, 23, 84)[role]
                 weights = [self.lines[p][fallback] for p in self.pids]
-            if not sum(weights):
-                raise ValueError(f"No player for role {role}")
+                if not sum(weights):
+                    raise ValueError(f"No player for role {role}")
             self.weights[key] = list(accumulate(weights))
         return rng.choices(self.pids, cum_weights=self.weights[key])[0]
 

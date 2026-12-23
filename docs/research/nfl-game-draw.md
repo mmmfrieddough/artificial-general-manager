@@ -1,6 +1,6 @@
 # Drawing remaining NFL stats from similar games
 
-**Research date** December 21, 2026
+**Research date** December 21, 2026. Second-half checkpoint corrected and replayed December 22, 2026.
 
 **Status** Dated experiment for #841. No change to season odds. The production draw, its comparison with a correlated player model, and live integration remain open in #593 and #606.
 
@@ -18,12 +18,12 @@ One sample takes both sides' remaining regulation plays from that point. Each co
 
 ## What the state adds
 
-**Derived.** At each checkpoint take the first down-bearing row with complete fields in the window (1,741 to 1,800 seconds or 241 to 300 seconds). At kickoff the first team is home, then it is the team in possession. The first two columns compare the means for that team's pass attempts, using the pregame projection times the fraction of regulation remaining and the mean of the matches. The other columns compare distributions using the continuous ranked probability score (CRPS). The clock distribution uses one first observation per library game in the same window, with the same ordering of the sides. At kickoff it uses every library game. Lower is better throughout.
+**Derived.** At each checkpoint take the first down-bearing row with complete fields in the window (1,741 to 1,800 seconds or 241 to 300 seconds). At halftime, an untimed second-quarter play can have 1,800 seconds remaining, just like the opening snap of the third quarter. Keep its credits in earlier forecasts but exclude it from the second-half window in both the library and the evaluation games. At kickoff the first team is home, then it is the team in possession. The first two columns compare the means for that team's pass attempts, using the pregame projection times the fraction of regulation remaining and the mean of the matches. The other columns compare distributions using the continuous ranked probability score (CRPS). The clock distribution uses one first observation per library game in the same window, with the same ordering of the sides. At kickoff it uses every library game. Lower is better throughout.
 
 | Checkpoint, 982 games each | Scaled RMSE | Match RMSE | First team CRPS, clock / match | Both teams' sum CRPS, clock / match | Difference CRPS, clock / match |
 |---|---:|---:|---:|---:|---:|
 | Kickoff | 7.557 | 7.804 | 4.663 / 4.427 | 6.241 / 5.718 | 6.716 / 6.671 |
-| Second half | 6.171 | 5.675 | 3.606 / 3.197 | 4.209 / 4.112 | 5.772 / 4.856 |
+| Second half | 6.177 | 5.671 | 3.609 / 3.193 | 4.208 / 4.109 | 5.768 / 4.848 |
 | Five minutes | 3.971 | 2.965 | 2.030 / 1.492 | 2.505 / 2.360 | 3.485 / 2.489 |
 
 **Derived.** A separate check takes the first qualifying down with 10 to 20 seconds left, at or inside the opponent's 20. Count any subsequent passing or rushing TD for the team in possession, including the selected down. The clock comparison uses all library games with a down in those seconds. CRPS here is the Brier score for a binary outcome.

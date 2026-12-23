@@ -297,7 +297,7 @@ targets (58) and carries (23), and negative receiving touchdowns.
 
 ## replay.py
 
-Use the files from `games.py` to reproduce [the joint draw experiment](../../docs/research/nfl-game-draw.md). The first command evaluates 2022 through 2025. The next two sample the same game from kickoff and from a fourth down with 17 seconds left. The last times repeated draws after loading the library.
+Use the ESPN and nflverse files downloaded above to reproduce [the joint draw experiment](../../docs/research/nfl-game-draw.md). The first command evaluates 2022 through 2025. The next two sample the same game from kickoff and from a fourth down with 17 seconds left. The last times repeated draws after loading the library.
 
 ```bash
 python3 replay.py "$data"

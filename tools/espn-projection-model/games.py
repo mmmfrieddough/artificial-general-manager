@@ -15,7 +15,6 @@ from model import DST, PA_PTS, QB, RB, TE, WR, YA_PTS, K, Season
 from skeleton import placed_lines
 
 POSITIONS = {QB: "QB", RB: "RB", WR: "WR", TE: "TE", K: "K", DST: "D/ST"}
-ROLES = {QB: 16, RB: 40, WR: 40, TE: 16, K: 16, DST: 16}
 
 
 def nflverse_clubs(season):
@@ -64,7 +63,6 @@ class Player:
 
     @property
     def scale(self):
-        # A positive constant per position cancels in a Pearson correlation.
         return math.sqrt(max(self.projection, 5))
 
     def parts(self):
@@ -100,7 +98,8 @@ class Player:
 def pairs(players, opponents):
     """Rank within position before forming unordered pairs in the same game."""
     selected = []
-    for pos, limit in ROLES.items():
+    for pos in POSITIONS:
+        limit = 40 if pos in (RB, WR) else 16
         pool = (p for p in players if p.position == pos)
         selected.extend(sorted(pool, key=lambda p: (-p.projection, p.pid))[:limit])
     for a, b in combinations(selected, 2):
@@ -170,7 +169,7 @@ def balance(team, defense):
         "INT": team[20] - defense[95],
         "sacks": team[64] - defense[99],
         "lost": team[72] - defense[96],
-        # ESPN projects a loss of 6.5 yards per sack.
+        # Estimate net passing yards by allowing 6.5 yards lost per sack.
         "yards allowed": team[3] + team[24] - 6.5 * team[64] - defense[127],
     }
 
@@ -219,6 +218,7 @@ class Study:
             line = Counter({int(k): v for k, v in raw.items()})
             if season.pos(pid) != DST:
                 actual[club, week][pid] = line
+            # A games-played flag (210) counts even for a scoreless appearance.
             if line.keys() - {155, 156, 157, 210} or line[210]:
                 results[pid, week] = (club, points, line)
 
