@@ -1,6 +1,6 @@
 # ESPN Playoff Seeding and a Tied Playoff Game, Observed
 
-**Research date:** December 17, 2026
+**Research date:** December 17, 2026; §4's result December 22, 2026
 **Status:** Dated observation. Not a specification, and it authorizes no feature.
 **Related:** #614; `SCHD-C03` to `SCHD-C06` and `SCHD-C19` in `knowledge/espn-mechanics/schedules-standings-and-playoffs.md`; `docs/research/espn-playoff-brackets.md` §3, whose sixteen seasons §3 here reads again; `docs/research/espn-read-capability-matrix.md` §4.1.2, the first seeding writes.
 **Method:** Writes of the seeding tiebreaker and the divisions from the commissioner test account in three test leagues whose regular seasons had ended, each read back three seconds later (§1); reads of every test league's seeds (§2); the sixteen finished seasons of `espn-playoff-brackets.md` §3, seeded again by the season model's own seeding (§3); and one playoff round with every starter benched (§4). Each ordering was also put through the season model's seeding and through a rival reading of each rule, so that what an observation would have looked like had the rule been otherwise is on the page.
@@ -94,11 +94,20 @@ No season tests the points against rule, which only decides a tie its own criter
 
 **Set up December 17, 2026, 12:19 AM Eastern,** in League 3: every starter on all four teams moved to the bench for week 15, before any game. Both semifinals, seed 1 against seed 4 and seed 2 against seed 3, the higher seed at home in each, should end 0 to 0. The league's `playoffMatchupTieRule` reads `NONE`, as in every league read, which is the case `SCHD-C19` says still advances the higher seed.
 
-**Untested until ESPN settles week 15** in the nightly run of Tuesday, December 22: the semifinals' `winner`, and who stands in the final.
+**Observed December 22, 2026.** At 1:32 AM Eastern, after the week's last game, both semifinals stood at 0 to 0 and `UNDECIDED`, and the schedule held no later round. At 7:27 PM the league was in matchup period 16, with `status.standingsUpdateDate` at 3:01 AM that morning, and the schedule from period 15 read, sides cut to `teamId`, `totalPoints` and `tiebreak`, with each side's `playoffSeed` after the bar:
+
+```text
+{"home": {"teamId": 3, "totalPoints": 0.0, "tiebreak": 0.0}, "away": {"teamId": 2, "totalPoints": 0.0, "tiebreak": 0.0}, "id": 29, "matchupPeriodId": 15, "playoffTierType": "WINNERS_BRACKET", "winner": "HOME"} | 1 4
+{"home": {"teamId": 4, "totalPoints": 0.0, "tiebreak": 0.0}, "away": {"teamId": 1, "totalPoints": 0.0, "tiebreak": 0.0}, "id": 30, "matchupPeriodId": 15, "playoffTierType": "WINNERS_BRACKET", "winner": "HOME"} | 2 3
+{"home": {"teamId": 3, "totalPoints": 0.0, "tiebreak": 0.0}, "away": {"teamId": 4, "totalPoints": 0.0, "tiebreak": 0.0}, "id": 31, "matchupPeriodId": 16, "playoffTierType": "WINNERS_BRACKET", "winner": "UNDECIDED"} | 1 2
+{"home": {"teamId": 1, "totalPoints": 0.0, "tiebreak": 0.0}, "away": {"teamId": 2, "totalPoints": 0.0, "tiebreak": 0.0}, "id": 32, "matchupPeriodId": 16, "playoffTierType": "WINNERS_CONSOLATION_LADDER", "winner": "UNDECIDED"} | 3 4
+```
+
+**Derived: under `NONE` the higher seed wins a tied playoff game, with nobody acting on it.** Both semifinals went to the higher seed, and ESPN drew the next round from that. The winner is written as `HOME`, never `TIE`, and nothing in the entry says a tie was broken: `tiebreak` stays 0.0 on both sides. Each higher seed was also the home team, so the two readings are not separated.
 
 ## 5. What this did not settle
 
 - **The coin flip,** and anything the sequence reaches after division record or points against. Every tie here was settled by the third criterion at the latest.
-- **A tied playoff game,** until §4 is read, and every playoff tie rule but `NONE`. `HOME_TEAM_WINS` and the higher seed cannot be told apart here: every playoff matchup in the eight test leagues puts the higher seed at home.
-- **A tie in a consolation game.** League 3 has no consolation game in week 15.
+- **Every playoff tie rule but `NONE`,** and whether `NONE` advances the higher seed or the home team: every playoff matchup in the eight test leagues puts the higher seed at home.
+- **A tie in a consolation game.** League 3 had none in week 15.
 - **When the seeding settings lock.** Both were still accepted with the semifinals drawn and unplayed; whether they still are once a playoff game is played is not tried.
