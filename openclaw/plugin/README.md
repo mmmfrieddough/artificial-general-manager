@@ -21,9 +21,8 @@ conversation.
 A `before_prompt_build` handler returns the latest rendering as system
 context, which the release appends after the approvals. It reads it from
 `reference.txt` in the installation's state directory, which
-`fantasy-reference-service` replaces whenever the recorder's history changes,
-and at least every five minutes. It is
-never in a message, so neither the transcript nor compaction sees it. The
+`fantasy-reference-service` replaces after each of the recorder's polls and each
+write the agent makes. It is never in a message, so neither the transcript nor compaction sees it. The
 handler runs once per turn rather than per model call, which is what keeps the
 reference one snapshot across tool calls; the next turn reads the file again.
 

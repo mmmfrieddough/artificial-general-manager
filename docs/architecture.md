@@ -990,8 +990,8 @@ recorder's history, and are shown with when they were read once two of their
 source's intervals have passed without a read (ADR 0139, ADR 0149, ADR 0151,
 ADR 0155). A render asks no source for anything (ADR 0156). A write the agent makes is read back into the history as it lands (ADR 0142).
 
-The reference is rendered when the history changes and at least every five
-minutes, by a service that keeps the latest in a file, and preparing a turn
+The reference is rendered after each of the recorder's polls and each write the
+agent makes, by a service that keeps the latest in a file, and preparing a turn
 reads that file (ADR 0157).
 The reference is never appended as a transcript message. One outer turn sees
 one immutable snapshot across all internal model continuations after tool

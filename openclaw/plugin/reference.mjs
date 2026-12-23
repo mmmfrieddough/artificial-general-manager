@@ -4,18 +4,18 @@ import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-// Twice as long as the service that renders the reference goes without
-// rendering it again, so an older file is one it has stopped replacing.
+// Two of the recorder's polls, each of which has the service render the
+// reference again, so an older file is one that has stopped being replaced.
 const LATEST_FOR_MS = 10 * 60_000;
 
 // The service's file, in the directory the installation's Python processes keep
 // their state in.
-export function latestPath(env = process.env) {
-  return join(env.AGM_STATE_DIR || join(homedir(), ".local", "state", "agm"), "reference.txt");
+function latestPath() {
+  return join(process.env.AGM_STATE_DIR || join(homedir(), ".local", "state", "agm"), "reference.txt");
 }
 
 // The latest rendering, which throws where there is none or it is too old.
-export function latestRendering(path) {
+export function latestRendering(path = latestPath()) {
   const age = Date.now() - statSync(path).mtimeMs;
   if (age > LATEST_FOR_MS) throw new Error(`the latest is ${Math.round(age / 60_000)} minutes old`);
   return readFileSync(path, "utf8");

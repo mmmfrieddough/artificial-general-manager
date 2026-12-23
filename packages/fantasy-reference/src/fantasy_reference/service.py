@@ -5,7 +5,6 @@ changes, so a turn reads one that is ready rather than waiting for a render.
 """
 
 import logging
-import math
 import sqlite3
 import time
 from contextlib import closing
@@ -26,42 +25,33 @@ from . import SERVICE, build
 CHECK_INTERVAL = 1.0
 """Seconds between looks at the history, each one short query."""
 
-RENDER_INTERVAL = 300.0
-"""Seconds before a reference is rendered again with nothing changed, since
-what has started, passed, or gone unread depends on the time. The context
-plugin takes a file twice this old as left by a service that has stopped."""
-
 _logger = logging.getLogger(__name__)
 
 
 class Renderer:
-    def __init__(self, path: Path) -> None:
-        self._path = path
+    def __init__(self) -> None:
         self._seen: tuple[int | None, ...] | None = None
         self._rendered: tuple[int | None, ...] | None = None
-        self._rendered_at = -math.inf
 
-    def check(self, now: float) -> None:
+    def check(self) -> None:
         """Render again if anything the reference is built from has changed and
-        settled, or the last render is old. `now` is in seconds on a clock that
-        only moves forward."""
+        settled. The recorder keeps an attempt of every poll, whatever it read,
+        so what depends on the time is rendered again with each."""
         found = _state()
         # A poll keeps the league and its matchups one after the other, and
         # odds played out between the two would mix one week with another.
         settled, self._seen = found == self._seen, found
-        if not settled:
-            return
-        if found == self._rendered and now - self._rendered_at < RENDER_INTERVAL:
+        if not settled or found == self._rendered:
             return
         # Before the render, so a change that lands during it is seen as one.
-        self._rendered, self._rendered_at = found, now
+        self._rendered = found
         try:
-            replace_text(self._path, build())
+            replace_text(reference_path(), build())
         except Exception:
             _logger.exception("reference not rendered")
             # The one before the change is no longer true, and without it a turn
             # renders its own or says it could not.
-            self._path.unlink(missing_ok=True)
+            reference_path().unlink(missing_ok=True)
 
 
 def _state() -> tuple[int | None, ...]:
@@ -88,7 +78,7 @@ def _written(path: Path) -> int | None:
 
 def main() -> None:
     configure(service=SERVICE, destination=log_file(SERVICE))
-    renderer = Renderer(reference_path())
+    renderer = Renderer()
     while True:
-        renderer.check(time.monotonic())
+        renderer.check()
         time.sleep(CHECK_INTERVAL)

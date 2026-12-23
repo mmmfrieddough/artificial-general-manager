@@ -9,7 +9,7 @@ import { cookieNote, installFromMessage, installPair, maskMessage } from "./cook
 import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
 import { recordedHooks } from "./outcomes.mjs";
-import { REFERENCE_BUDGET_MS, latestPath, latestRendering, referenceContext } from "./reference.mjs";
+import { REFERENCE_BUDGET_MS, latestRendering, referenceContext } from "./reference.mjs";
 
 const SCHEDULER = Symbol.for("agm-context.scheduler");
 
@@ -64,7 +64,7 @@ export default {
       "reference",
       async (_event, ctx) => ({
         appendSystemContext: await referenceContext(
-          () => latestRendering(latestPath()),
+          () => latestRendering(),
           (timeout) => run("fantasy-reference", { timeout }),
           api.logger,
           (build) => hooks.build({ ...build, run: ctx.runId }),
