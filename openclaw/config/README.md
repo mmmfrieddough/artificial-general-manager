@@ -169,6 +169,8 @@ reaches. `tools/telegram-identity/` holds the copy and the run that applies it.
 
 ## The command menu
 
+Type `/` in the private chat to see the commands. On a dedicated host, the button beside the message field opens the read-only Dashboard. Deployment sets that button for the owner through Telegram after checking HTTPS. Opening it sends no command to the Gateway. Teardown restores the command button if it still points to that deployment.
+
 `channels.telegram.commands.native` is `false` and `customCommands` carries the
 menu instead. The release's own registration admits its entire built-in harness
 or nothing, and the harness is most of it: forty-four built-in commands and one

@@ -1489,8 +1489,11 @@ Telegram messages use outbound long polling. The Gateway stays on loopback
 and Telegram delivers no messages over a webhook.
 
 The read-only dashboard has a separate loopback backend for Telegram Mini
-Apps. Both the chat menu and a page button open the same application. Each
-data request must carry a Telegram signature for the configured bot and
+Apps. Once HTTPS is working, deployment sets the owner's private chat menu
+button to open the dashboard directly, without an agent turn. Typing `/`
+still shows the curated commands. Teardown restores the command button if
+the chat still points at that host.
+Each data request must carry a Telegram signature for the configured bot and
 owner less than an hour old. The backend needs the bot and owner ids, and
 never receives the bot token (ADR 0152). On a dedicated host, nginx terminates
 HTTPS at the public IPv4 address. The backend runs as a separate user and

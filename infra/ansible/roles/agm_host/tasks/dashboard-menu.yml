@@ -1,0 +1,45 @@
+---
+# Omitting chat_id would change the bot's default for every chat.
+- name: Require the bot and its owner's private chat
+  ansible.builtin.assert:
+    that:
+      - agm_telegram_bot_token is match('[1-9][0-9]*:[A-Za-z0-9_-]+\Z')
+      - agm_owner_telegram_id is match('[1-9][0-9]*\Z')
+    fail_msg: Supply TELEGRAM_BOT_TOKEN and AGM_OWNER_TELEGRAM_ID to manage the Dashboard button.
+
+- name: Read the owner's Telegram menu button
+  ansible.builtin.uri:
+    url: "https://api.telegram.org/bot{{ agm_telegram_bot_token }}/getChatMenuButton"
+    method: POST
+    body_format: json
+    body:
+      chat_id: "{{ agm_owner_telegram_id | int }}"
+  delegate_to: localhost
+  register: agm_menu
+  no_log: true
+
+- name: Update the owner's Telegram menu button
+  vars:
+    dashboard_button:
+      type: web_app
+      text: Dashboard
+      web_app:
+        url: "https://{{ agm_dashboard_ipv4 }}/"
+    desired_button: "{{ {'type': 'commands'} if agm_retiring_dashboard else dashboard_button }}"
+  ansible.builtin.uri:
+    url: "https://api.telegram.org/bot{{ agm_telegram_bot_token }}/setChatMenuButton"
+    method: POST
+    body_format: json
+    body:
+      chat_id: "{{ agm_owner_telegram_id | int }}"
+      menu_button: "{{ desired_button }}"
+  delegate_to: localhost
+  no_log: true
+  changed_when: true
+  when:
+    - agm_menu.json.result != desired_button
+    # A replacement host may already have claimed this chat.
+    - >-
+      not agm_retiring_dashboard or
+      (agm_menu.json.result.type == 'web_app' and
+       agm_menu.json.result.web_app.url == dashboard_button.web_app.url)
