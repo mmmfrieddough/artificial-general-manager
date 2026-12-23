@@ -1,36 +1,24 @@
 """The canonical state one outer turn is oriented from, and how it answered.
 
 Assembly rebuilds the league, its rosters, every player's figures, and the NFL's
-news from the recorder's history, and reads live only how far each game has
-gone. It calls no MCP.
+news from the recorder's history alone.
 """
 
-import asyncio
 import sqlite3
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, NamedTuple
 
-import httpx
 from espn_fantasy import (
     ActivityTopic,
     League,
     LeagueSchedule,
-    MatchupSide,
-    NflGame,
     NflSeasonSchedule,
     Player,
     Roster,
-    RosterEntry,
-    StatLine,
     Team,
-    TeamWeekKind,
     Transaction,
-)
-from espn_fantasy.games_feed import read_games_played
-from espn_fantasy.transport import (
-    EspnTransportError,
 )
 from fantasy_data import (
     Headline,
@@ -42,13 +30,8 @@ from fantasy_data.playing import lines_before_pulled, roster_health
 from fantasy_engine import (
     PeriodResult,
     SeasonOdds,
-    Starter,
-    WeekGame,
-    WinChance,
     largest_surprises,
     season_odds,
-    starter_in_week,
-    win_chance,
 )
 from fantasy_state import (
     ACTIVITY,
@@ -69,12 +52,9 @@ from fantasy_state import (
     WAIVERS,
     Attempt,
     Installation,
-    Participation,
     SeasonReads,
     SqliteHistory,
     activity_at,
-    espn_availability,
-    espn_participation,
     latest_read,
     league_at,
     model_version,
@@ -100,7 +80,6 @@ PLAYER_FIGURES = "player figures"
 OFFICIAL_INACTIVES = "official inactives"
 NFL_HEADLINES = "NFL headlines"
 NFL_MOVES = "NFL transactions"
-GAMES_PLAYED = "games played"
 
 ACTIVITY_FEED = "league activity feed"
 FANTASY_SCHEDULE = "fantasy schedule"
@@ -112,13 +91,6 @@ longer current: one read running late is not news."""
 RECORDED_LIMIT = 86400.0
 """Seconds past which what the recorder last read is too old to show."""
 
-BUDGET = 10.0
-"""Seconds the sources are given before whatever has not answered is left out.
-The plugin running this stops it at a longer budget of its own, which has to
-leave room for starting it and rendering on top of this."""
-
-OUT_OF_TIME = "not answered within this turn's budget"
-
 
 @dataclass(frozen=True, slots=True)
 class SourceNote:
@@ -129,12 +101,6 @@ class SourceNote:
     retrieved_at: datetime | None = None
     """When what is shown in its place was read, and nothing where nothing is
     shown."""
-
-
-def _stored(notes: Sequence[SourceNote], dataset: str) -> bool:
-    return any(
-        note.dataset == dataset and note.retrieved_at is not None for note in notes
-    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,10 +163,6 @@ class Snapshot:
     headlines: tuple[Headline, ...] | None = None
     nfl_moves: tuple[NflTransaction, ...] | None = None
     surprises: RecentSurprises | None = None
-    win_chance: WinChance | None = None
-    """That this installation's team wins the period in progress, calculated
-    from the spread around ESPN's projections."""
-
     season: SeasonOutlook | None = None
     """Every team's season odds, or why there are none this turn. Nothing where
     the league itself was not read."""
@@ -213,7 +175,10 @@ class Snapshot:
     @property
     def figures_stored(self) -> bool:
         """Whether the figures are older than the recorder's latest polls."""
-        return _stored(self.notes, PLAYER_FIGURES)
+        return any(
+            note.dataset == PLAYER_FIGURES and note.retrieved_at is not None
+            for note in self.notes
+        )
 
 
 class _Recorded(NamedTuple):
@@ -458,26 +423,6 @@ def _recorded(
     )
 
 
-async def _answered[T](
-    notes: list[SourceNote],
-    deadline: float,
-    dataset: str,
-    read: Awaitable[T],
-    refusals: tuple[type[Exception], ...],
-) -> T | None:
-    """What a source with no stored copy answers in time, or a note saying why
-    it did not."""
-    try:
-        async with asyncio.timeout_at(deadline):
-            return await read
-    except TimeoutError:
-        detail = OUT_OF_TIME
-    except refusals as refused:
-        detail = str(refused)
-    notes.append(SourceNote(dataset, detail))
-    return None
-
-
 def _projected(player: Player, *, season: int, scoring_period: int) -> float | None:
     line = player.pregame_projection(season=season, scoring_period=scoring_period)
     return None if line is None else line.points
@@ -525,149 +470,7 @@ def _surprises(
     )
 
 
-def _starting(roster: Roster, starting: Mapping[int, int]) -> list[RosterEntry]:
-    return [entry for entry in roster.entries if entry.lineup_slot_id in starting]
-
-
-def games_in(
-    entries: Iterable[RosterEntry], nfl: NflSeasonSchedule, *, week: int
-) -> list[NflGame]:
-    return [
-        game
-        for entry in entries
-        if (game := nfl.team_week(entry.player.pro_team_id, week).game) is not None
-    ]
-
-
-def _points(line: StatLine | None) -> float | None:
-    return None if line is None else line.points
-
-
-def _starter(
-    entry: RosterEntry,
-    nfl: NflSeasonSchedule,
-    played: Mapping[int, float],
-    *,
-    week: int,
-    now: datetime,
-) -> Starter | None:
-    player = entry.player
-    position = POSITIONS.get(player.default_position_id)
-    team_week = nfl.team_week(player.pro_team_id, week)
-    if position is None or team_week.kind is TeamWeekKind.UNKNOWN:
-        return None
-    game = team_week.game
-    return starter_in_week(
-        position,
-        projection=_points(entry.projection),
-        points=_points(entry.result),
-        ruled_out=espn_participation(espn_availability(player, observed_at=now).status)
-        is Participation.EXCLUDED,
-        game=None
-        if game is None
-        else WeekGame(
-            club=player.pro_team_id,
-            facing=game.opponent_of(player.pro_team_id),
-            share_played=played.get(game.game_id),
-        ),
-    )
-
-
-def _lineup(
-    roster: Roster,
-    starting: Mapping[int, int],
-    nfl: NflSeasonSchedule,
-    played: Mapping[int, float],
-    *,
-    week: int,
-    now: datetime,
-) -> list[Starter] | None:
-    starters = []
-    for entry in _starting(roster, starting):
-        starter = _starter(entry, nfl, played, week=week, now=now)
-        if starter is None:
-            return None
-        starters.append(starter)
-    return starters
-
-
-def _matchup_chance(
-    yours: Roster,
-    theirs: Roster,
-    sides: tuple[MatchupSide, MatchupSide],
-    *,
-    starting: Mapping[int, int],
-    nfl: NflSeasonSchedule,
-    week: int,
-    played: Mapping[int, float],
-    now: datetime,
-) -> WinChance | None:
-    """The chance `yours` wins, centred on ESPN's live projection for each
-    of `sides`, or nothing where either side's figures are incomplete."""
-    side_points, opponent_points = (side.projected_points for side in sides)
-    if side_points is None or opponent_points is None:
-        return None
-    side = _lineup(yours, starting, nfl, played, week=week, now=now)
-    opponent = _lineup(theirs, starting, nfl, played, week=week, now=now)
-    if side is None or opponent is None:
-        return None
-    return win_chance(
-        side, opponent, side_points=side_points, opponent_points=opponent_points
-    )
-
-
-async def _your_win_chance(
-    notes: list[SourceNote],
-    deadline: float,
-    site: httpx.AsyncClient,
-    installation: Installation,
-    *,
-    league: League,
-    schedule: LeagueSchedule,
-    nfl: NflSeasonSchedule,
-    yours: Roster,
-    rosters: Sequence[Roster],
-    now: datetime,
-) -> WinChance | None:
-    """Calculated for a period covering one week, the week the league is on.
-
-    A period covering two would need both weeks' lineups, and nothing says
-    whether ESPN's live projection for one spans them.
-    """
-    week = league.current_scoring_period
-    sides = schedule.meeting(installation.team_id, scoring_period=week)
-    if sides is None:
-        return None
-    theirs = next(
-        (roster for roster in rosters if roster.team_id == sides[1].team_id), None
-    )
-    if theirs is None:
-        return None
-    starting = league.roster.starting_slot_counts
-    entries = [*_starting(yours, starting), *_starting(theirs, starting)]
-    played = await _answered(
-        notes,
-        deadline,
-        GAMES_PLAYED,
-        read_games_played(site, games_in(entries, nfl, week=week), now=now),
-        (EspnTransportError, OSError),
-    )
-    if played is None:
-        return None
-    return _matchup_chance(
-        yours,
-        theirs,
-        sides,
-        starting=starting,
-        nfl=nfl,
-        week=week,
-        played=played,
-        now=now,
-    )
-
-
 def _season(
-    deadline: float,
     *,
     league: League,
     schedule: LeagueSchedule,
@@ -687,10 +490,6 @@ def _season(
     if pending is None:
         return SeasonOutlook(None, "the outstanding transactions were not read")
 
-    # The calculation is a second or two of work nothing can interrupt, so it
-    # starts only while the turn still has the time it was budgeted.
-    if asyncio.get_running_loop().time() > deadline:
-        return SeasonOutlook(None, OUT_OF_TIME)
     held = [entry for roster in rosters for entry in roster.entries]
     players = [entry.player for entry in held]
     health = roster_health(
@@ -729,17 +528,12 @@ def _season(
     return SeasonOutlook(odds, None, model_version())
 
 
-async def assemble(
-    installation: Installation,
-    site: httpx.AsyncClient | None = None,
-    recorded: SqliteHistory | None = None,
-) -> Snapshot:
-    """The league as the recorder last kept it, with what is still read live,
-    without letting one refusal cost the rest."""
+def assemble(installation: Installation, recorded: SqliteHistory | None) -> Snapshot:
+    """The league as the recorder last kept it, without letting one part that
+    cannot be read cost the rest."""
     # One clock for the turn, so the tape's window and the assembled time cannot
     # disagree about when this snapshot is.
     run_at = datetime.now(UTC)
-    deadline = asyncio.get_running_loop().time() + BUDGET
     notes: list[SourceNote] = []
 
     (
@@ -774,35 +568,6 @@ async def assemble(
             period=league.current_scoring_period - 1,
         )
 
-    chance = None
-    # The time left in each game is read live. Beside points and projections from
-    # earlier in the games, it would make an undecided matchup look settled.
-    read_lately = not any(
-        _stored(notes, dataset)
-        for dataset in (FANTASY_SCHEDULE, PLAYER_FIGURES, ROSTERS)
-    )
-    if (
-        league
-        and schedule
-        and read_lately
-        and nfl
-        and roster
-        and rosters
-        and site is not None
-    ):
-        chance = await _your_win_chance(
-            notes,
-            deadline,
-            site,
-            installation,
-            league=league,
-            schedule=schedule,
-            nfl=nfl,
-            yours=roster,
-            rosters=rosters,
-            now=run_at,
-        )
-
     season = None
     if league is not None:
         if teams is None or schedule is None or nfl is None:
@@ -818,7 +583,6 @@ async def assemble(
             season = SeasonOutlook(None, f"the {missing} was not read")
         else:
             season = _season(
-                deadline,
                 league=league,
                 schedule=schedule,
                 teams=teams,
@@ -843,7 +607,6 @@ async def assemble(
         headlines=headlines,
         nfl_moves=nfl_moves,
         surprises=surprises,
-        win_chance=chance,
         season=season,
         notes=tuple(notes),
         projection_changes=changes,

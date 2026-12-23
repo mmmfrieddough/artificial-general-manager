@@ -916,9 +916,8 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
 - Filtering, materiality, and retention must be
   deterministic and observable rather than delegated to an LLM.
 - Reference assembly must run on demand during outer-turn
-  preparation. It reads shared canonical state locally and refreshes only
-  missing or unacceptably stale datasets through the same application
-  operations used by the data MCPs. The initial design must not continuously
+  preparation. It reads only what the recorder has kept in its history and
+  asks no source for anything. The initial design must not continuously
   rewrite a rendered reference file.
 - The reference builder, Fantasy Events, and internal
   services must not call MCP. MCP remains agent-facing; shared libraries,
@@ -926,8 +925,7 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
   internal reuse boundary.
 - Every source fact rendered in the reference must be
   independently retrievable on demand through ESPN Fantasy MCP or Fantasy
-  Data MCP. Parity is enforced over shared semantic operations and canonical
-  records rather than by making the renderer call MCP.
+  Data MCP.
 
 The target current fantasy reference includes:
 
@@ -947,8 +945,8 @@ The target current fantasy reference includes:
 - the league's full regular-season schedule, and the playoff bracket once ESPN
   draws it;
 - every matchup of the current period: each side's live score and live
-  projection, how many starters are in play and still to play, ESPN's win
-  chance, and the calculated win chance beside it with its formula version;
+  projection, how many starters are in play and still to play, and ESPN's win
+  chance;
 - every team's calculated chance of the playoffs, a first-round bye where the
   bracket gives one, and the title, from playing the rest of the season out,
   with the version of the model, run count and seed;
@@ -1748,8 +1746,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   not required, and no overlay network is used.
 - The ESPN stdio child and Fantasy Recorder may read the same
   protected mutable ESPN credential bundle through the shared library.
-  Current-reference preparation may receive the same narrow access only when
-  it can perform an ESPN refresh. Fantasy Data, Fantasy Tools, and unrelated
+  Current-reference preparation may read it only to tell whether a login
+  exists. Fantasy Data, Fantasy Tools, and unrelated
   services must not receive ESPN credentials. The OpenClaw OS identity
   necessarily can launch the ESPN child and reference builder and access the
   narrowly scoped bundle.
@@ -1870,8 +1868,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   endpoints nor copy MCP schemas one-for-one; MCP adapters translate between
   concise model-facing contracts and the shared application API.
 - The shared ESPN HTTP adapter must own one versioned,
-  centrally configurable request profile for ESPN Fantasy MCP, Events, and
-  reference preparation. The profile holds the required ESPN application
+  centrally configurable request profile for ESPN Fantasy MCP and the
+  recorder. The profile holds the required ESPN application
   headers and leaves the `User-Agent` to the HTTP library's own; it claims no
   browser identity, fabricates no browser fingerprint, and admits no
   independently constructed caller headers. ESPN's Site host is read with no
@@ -1997,12 +1995,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   revalidate an ETag only for the exact normalized request that produced it.
   Eligible reads must also share persistent cache/freshness metadata and a
   short expiring per-key refresh lease or equivalent local coordination
-  across ESPN Fantasy MCP, Events, and reference preparation. A network broker
+  across ESPN Fantasy MCP and the recorder. A network broker
   requires evidence that local coordination is insufficient.
-- Current-reference text must be rendered on demand. Event
-  monitoring keeps only defined event-critical datasets current; reference
-  preparation refreshes only missing or unacceptably stale datasets rather
-  than continuously maintaining a rendered file.
+- Current-reference text must be rendered on demand, from what
+  the recorder has kept, rather than continuously maintained in a file.
 - During active NFL game weeks, the compact NFL.com weekly
   injury page is fetched on demand and at a small fixed set of afternoon
   publication-window checks, initially around 4:15 p.m., 5:30 p.m., and

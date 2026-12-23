@@ -2,19 +2,17 @@
 when the recorder had stopped reading it, would orient a turn from the wrong
 league with nothing to say so."""
 
-import asyncio
 import json
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 from espn_fantasy import FREE_AGENCY, ActivityTopic
 from espn_fantasy.league_activity import Activity
 from fantasy_data import Headline, TaggedAthlete, headline_record
-from fantasy_reference import Snapshot, SourceNote, assemble
+from fantasy_reference import SourceNote
 from fantasy_reference.assembly import RECORDED_LIMIT, Inactives, _recorded
 from fantasy_reference.tape import material
 from fantasy_state import (
@@ -936,25 +934,3 @@ def test_a_projection_is_dated_by_the_read_that_replaced_a_different_one(
     assert moved(READ_AT, at=after.attempt_id) == {PASSER: later}
     assert moved(later, at=after.attempt_id) == {}
     assert moved(READ_AT, at=before.attempt_id) == {}
-
-
-@pytest.mark.parametrize("stopped", [False, True])
-def test_the_win_chance_waits_on_a_recorder_that_is_still_reading(
-    tmp_path: Path, stopped: bool
-) -> None:
-    now = datetime.now(UTC)
-    read_at = now - timedelta(seconds=2 * POLL_INTERVAL + 60) if stopped else now
-    history = open_history_store(tmp_path / "history.sqlite3")
-    scope = {"league_id": LEAGUE_ID, "scoring_period": 2}
-    read(history, LEAGUE, scope, LEAGUE_FACTS, read_at)
-    for again in BESIDE_THE_LEAGUE.values():
-        again(history, read_at)
-    upcoming = GAME | {"date": int((now + timedelta(days=1)).timestamp() * 1000)}
-    game = Fact("nfl_schedule", (SEASON, NFL_GAME, GAME["id"]), (json.dumps(upcoming),))
-    read(history, TEMPLATE, {"scoring_period": 2}, [game], read_at)
-
-    async def turn() -> Snapshot:
-        async with httpx.AsyncClient() as site:
-            return await assemble(INSTALLATION, site=site, recorded=history)
-
-    assert (asyncio.run(turn()).win_chance is None) is stopped
