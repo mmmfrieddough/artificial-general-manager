@@ -20,6 +20,13 @@ export function latestRendering(path = latestPath()) {
   return readFileSync(path, "utf8");
 }
 
+// The ready rendering for a turn someone is waiting on. A turn the system starts
+// has nobody waiting, and an event's has to show the league with the event in
+// it, which the ready one may still be a moment behind.
+export function latestFor(ctx) {
+  return ctx.inputProvenance?.kind === "internal_system" ? undefined : () => latestRendering();
+}
+
 // How long the release waits for the handler. Past it, the release drops the
 // handler's whole result and the turn carries nothing in its place. The
 // length is headroom for a slow host rather than a target.
@@ -48,7 +55,7 @@ function awaited(invocation) {
 }
 
 // `latest()` returns the rendering that is ready, and throws where there is none
-// to use, which is when the turn waits for `render`.
+// to use. Then, or without a `latest`, the turn waits for `render`.
 //
 // `render(timeoutMs)` resolves to the renderer's output, and rejects once it
 // fails or runs past `timeoutMs`, setting `killed` in the latter case as
@@ -64,12 +71,14 @@ export async function referenceContext(latest, render, logger, record, invocatio
       limit: limit / 1000,
       outcome,
     });
-  try {
-    const ready = latest();
-    built("built");
-    return ready;
-  } catch (error) {
-    logger.warn(`agm-context: rendering the fantasy reference in the turn: ${error.message}`);
+  if (latest) {
+    try {
+      const ready = latest();
+      built("built");
+      return ready;
+    } catch (error) {
+      logger.warn(`agm-context: rendering the fantasy reference in the turn: ${error.message}`);
+    }
   }
   try {
     const { stdout } = await render(limit);

@@ -422,9 +422,8 @@ verified against a dedicated host.
 ### 3.8 Current fantasy reference renderer
 
 The renderer is a required logical boundary. The repository-shipped context
-plugin gives each outer turn the latest rendering from the runtime's
-prompt-build hook, at the end of the system prompt; it is not an ordinary
-mutable rules file.
+plugin gives each outer turn the reference from the runtime's prompt-build
+hook, at the end of the system prompt; it is not an ordinary mutable rules file.
 
 Responsibilities:
 
@@ -448,8 +447,8 @@ Responsibilities:
 The renderer consumes normalized models and application operations; it does
 not own ESPN or other provider wire behavior and never calls MCP.
 `fantasy-reference.service` keeps its latest rendering in a file, which the
-plugin reads, and the plugin runs the renderer itself where that file is
-missing or old. It must not create another public agent tool merely to make
+plugin reads for an owner's message. The plugin runs the renderer itself for an
+event's or a scheduled job's turn, and where that file is missing or old. It must not create another public agent tool merely to make
 ambient facts available. Every source fact it renders remains independently
 retrievable through ESPN Fantasy MCP or Fantasy Data MCP.
 
@@ -979,7 +978,7 @@ a change in the recorder's history
   -> the latest rendering, kept in a file
 
 outer-turn preparation
-  -> read that file
+  -> read that file, or render again for a turn the system started
   -> insertion at the end of the system prompt, ahead of the history
 ```
 
@@ -991,8 +990,9 @@ source's intervals have passed without a read (ADR 0139, ADR 0149, ADR 0151,
 ADR 0155). A render asks no source for anything (ADR 0156). A write the agent makes is read back into the history as it lands (ADR 0142).
 
 The reference is rendered after each of the recorder's polls and each write the
-agent makes, by a service that keeps the latest in a file, and preparing a turn
-reads that file (ADR 0157).
+agent makes, by a service that keeps the latest in a file. Preparing a turn for
+an owner's message reads that file, and preparing any other renders it again
+(ADR 0157).
 The reference is never appended as a transcript message. One outer turn sees
 one immutable snapshot across all internal model continuations after tool
 calls. Canonical state may keep updating independently. Those updates become

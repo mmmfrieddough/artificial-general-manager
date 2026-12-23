@@ -18,14 +18,19 @@ conversation.
 
 ## The reference it appends
 
-A `before_prompt_build` handler returns the latest rendering as system
-context, which the release appends after the approvals. It reads it from
-`reference.txt` in the installation's state directory, which
-`fantasy-reference-service` replaces after each of the recorder's polls and each
-write the agent makes. It is never in a message, so neither the transcript nor
+A `before_prompt_build` handler returns the reference as system context, which
+the release appends after the approvals. For an owner's message it is the latest
+rendering, read from `reference.txt` in the installation's state directory,
+which `fantasy-reference-service` replaces after each of the recorder's polls
+and each write the agent makes. It is never in a message, so neither the transcript nor
 compaction sees it. The handler runs once per turn rather than per model call,
 which is what keeps the reference one snapshot across tool calls; the next turn
-reads the file again.
+gets another.
+
+An event's turn and a scheduled job's render their own instead. Nobody is
+waiting on either, and an event's has to show the event, which the file may
+still be a moment behind. The release says which turns these are, in the
+provenance the injection carries.
 
 Its place is set by the provider's prompt cache, which is read back only to the
 end of an earlier request the new one begins with whole. A reference that left
@@ -35,16 +40,17 @@ reference leaves every earlier request intact, which is why it names days
 rather than minutes.
 
 It is a handler of its own because the release times handlers out separately
-and drops only the one that overran. Where the file is missing or over ten
-minutes old, the handler runs `fantasy-reference` and the turn waits for what it
-prints, with a Gateway log line saying so. For that the handler asks the release
-for thirty seconds rather than its default fifteen, as headroom for a small
-host, and stops a render a second short of the thirty. A render that is stopped
-or fails leaves a notice in place of the reference, telling the agent to read
-league state with its tools, and a Gateway log line naming why. A render
-past fifteen seconds holds its turn that long, and the release waits only
-fifteen for an aborted run to stop, so an owner's `/compact` sent meanwhile is
-refused and has to be sent again.
+and drops only the one that overran. To render in the turn, the handler runs
+`fantasy-reference` and the turn waits for what it prints. An owner's message
+does the same where the file is missing or over ten minutes old, with a Gateway
+log line saying so. For that the handler asks the release for thirty seconds
+rather than its default fifteen, as headroom for a small host, and stops a
+render a second short of the thirty. A render that is stopped or fails leaves a
+notice in place of the reference, telling the agent to read league state with
+its tools, and a Gateway log line naming why. A render past fifteen seconds
+holds its turn that long, and the release waits only fifteen for an aborted run
+to stop, so an owner's `/compact` sent meanwhile is refused and has to be sent
+again.
 
 The block arrives with system-prompt authority, so the fence the renderer
 writes around it is the only thing marking it as data. The release's own

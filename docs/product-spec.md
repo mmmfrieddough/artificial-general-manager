@@ -916,9 +916,10 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
 - Filtering, materiality, and retention must be
   deterministic and observable rather than delegated to an LLM.
 - The reference must be rendered ahead of the turn, whenever the recorder's
-  history changes, so that a turn does not wait for it. It reads only what the
+  history changes, so that an owner's message does not wait for it. It reads only what the
   recorder has kept in its history and asks no source for anything. A turn
-  renders its own only where none recent is ready.
+  renders its own where no recent one is ready, and where an event or a
+  scheduled job started it.
 - The reference builder, Fantasy Events, and internal
   services must not call MCP. MCP remains agent-facing; shared libraries,
   canonical records, persistent cache state, and freshness contracts are the

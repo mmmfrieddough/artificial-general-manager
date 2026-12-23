@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import plugin from "../openclaw/plugin/index.mjs";
-import { REFERENCE_BUDGET_MS, latestRendering, referenceContext, unavailable } from "../openclaw/plugin/reference.mjs";
+import { REFERENCE_BUDGET_MS, latestFor, latestRendering, referenceContext, unavailable } from "../openclaw/plugin/reference.mjs";
 
 const quiet = { warn() {} };
 
@@ -37,6 +37,14 @@ test("a rendering that is ready is the reference, and the turn renders nothing",
   const render = () => assert.fail("rendered in the turn");
   assert.equal(await referenceContext(() => "READY\n", render, quiet, (build) => builds.push(build)), "READY\n");
   assert.deepEqual(builds.map((build) => build.outcome), ["built"]);
+});
+
+test("a turn the system starts renders its own, and nothing is logged about it", async () => {
+  const logger = { warn: () => assert.fail("warned") };
+  const event = latestFor({ inputProvenance: { kind: "internal_system", sourceTool: "fantasy-events" } });
+  assert.equal(await referenceContext(event, async () => ({ stdout: "OWN\n" }), logger, () => {}), "OWN\n");
+  assert.equal(typeof latestFor({}), "function");
+  assert.equal(typeof latestFor({ inputProvenance: { kind: "external_user" } }), "function");
 });
 
 test("a rendering the service has stopped replacing is not used", () => {

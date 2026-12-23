@@ -9,13 +9,15 @@ Every turn waited while its reference was rendered. With nothing read live any m
 
 ## Decision
 
-A service of its own renders the reference whenever the recorder's history changes or a league or login is installed, and keeps the latest in a file, replaced whole. A turn reads the file. A change is rendered once the history has been still for a second, since a poll keeps the league and its matchups one after the other and odds played out between the two would be kept for good.
+A service of its own renders the reference whenever the recorder's history changes or a league or login is installed, and keeps the latest in a file, replaced whole. A turn started by the owner's message reads the file. A change is rendered once the history has been still for a second, since a poll keeps the league and its matchups one after the other and odds played out between the two would be kept for good.
 
 Some of what the reference says depends on the time: a deadline passed, a game begun. The history keeps an attempt of every poll, whatever it read, so each poll renders these again, and none is more than about five minutes behind.
 
-A turn that finds no file, or one over ten minutes old, renders its own and waits for it, as every turn did. A render that fails takes the file with it, so a turn is never given one from before a change as though it were current.
+A message that finds no file, or one over ten minutes old, has its turn render its own and wait for it, as every turn did. A render that fails takes the file with it, so a turn is never given one from before a change as though it were current.
 
-An event is announced ten seconds after the poll that found it, so the turn it wakes is given a reference that shows it.
+A turn an event or a scheduled job starts renders its own. Nobody is waiting on it, and an event's turn has to show the league with the event in it. Holding the event until the file shows it was rejected: it slows the agent's reaction, or has two services keep track of each other's progress, to save a second or two that nobody is waiting through.
+
+The events service now looks at the history every second rather than every fifteen, and announces what it finds once the history has been still for two, so that one poll is one message.
 
 Rendering in the recorder was rejected: a slow or failing render would hold up or stop the recording it depends on.
 
