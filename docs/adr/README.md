@@ -25,7 +25,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0009](0009-openclaw-scheduling.md) | OpenClaw cron for assistant work; long-running service for monitoring | Superseded by ADR 0016 |
 | [0010](0010-configurable-flagship-model.md) | Configurable flagship model through OpenClaw | Superseded by ADR 0017 |
 | [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted; amended by ADR 0097, ADR 0106, ADR 0113, ADR 0114, ADR 0125, ADR 0135, ADR 0151, and ADR 0154 |
-| [0012](0012-replaceable-current-fantasy-reference.md) | Replaceable lower-trust current fantasy reference on every outer turn | Accepted; amended by ADR 0075, ADR 0110, ADR 0114, ADR 0139, and ADR 0157 |
+| [0012](0012-replaceable-current-fantasy-reference.md) | Replaceable lower-trust current fantasy reference on every outer turn | Accepted; amended by ADR 0075, ADR 0110, ADR 0114, ADR 0139, and ADR 0158 |
 | [0013](0013-curated-mechanics-context.md) | Curated modular mechanics handbook with full-first context inclusion and bounded file fallback | Accepted |
 | [0014](0014-portable-baseline-and-installation-state.md) | Portable repository baseline separated from mutable owner/league installation state | Accepted |
 | [0015](0015-disable-deployed-agent-web-access.md) | No generic web-search or browser capability for the deployed fantasy agent | Accepted |
@@ -151,7 +151,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0135](0135-the-season-model-scores-espns-stat-lines.md) | The season model scores ESPN's projected stat lines by the league's rules, read in one template read | Accepted; amends ADR 0011 |
 | [0136](0136-fantasy-tools-reads-the-recorded-injury-report.md) | Fantasy Tools reads the recorded injury report through Fantasy Data | Accepted; amends ADR 0063 |
 | [0137](0137-the-recorder-keeps-the-game-day-inactive-lists.md) | The recorder keeps the game-day inactive lists | Accepted; amends ADR 0026 and ADR 0114 |
-| [0138](0138-the-season-model-s-runs-are-kept.md) | What the season model said is kept, under a version taken from its code | Accepted; amended by ADR 0157 |
+| [0138](0138-the-season-model-s-runs-are-kept.md) | What the season model said is kept, under a version taken from its code | Accepted; amended by ADR 0158 |
 | [0139](0139-the-reference-is-read-from-the-recorders-history.md) | The reference is read from the recorder's history | Accepted; amends ADR 0012 and ADR 0127; amended by ADR 0142, ADR 0149, ADR 0150, ADR 0151, and ADR 0155 |
 | [0140](0140-the-recorder-keeps-the-nfl-schedule.md) | The recorder keeps the NFL schedule | Accepted; amends ADR 0114 |
 | [0141](0141-a-deploy-stops-the-gateway-only-when-it-must.md) | A deploy stops the gateway, and the liveness timer with it, only for a repair the state still needs | Accepted; amends ADR 0133 |
@@ -170,6 +170,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0154](0154-each-week-counts-for-the-chance-he-plays-it.md) | Each week counts for this system's chance the player plays it | Accepted; amends ADR 0011, ADR 0033, ADR 0035, ADR 0113, and ADR 0122 |
 | [0155](0155-the-reference-shows-the-news-the-recorder-kept.md) | The reference shows the NFL news the recorder kept | Accepted; amends ADR 0114 and ADR 0139; amended by ADR 0156 |
 | [0156](0156-the-reference-shows-espns-win-chance-alone.md) | The reference shows ESPN's win chance alone, and asks no source for anything | Accepted; amends ADR 0155 |
-| [0157](0157-the-reference-is-rendered-ahead-of-the-turn.md) | The reference is rendered ahead of the turn | Accepted; amends ADR 0012 and ADR 0138 |
+| [0157](0157-a-past-run-is-played-from-the-record.md) | A run on a past league is played from the record alone | Accepted |
+| [0158](0158-the-reference-is-rendered-ahead-of-the-turn.md) | The reference is rendered ahead of the turn | Accepted; amends ADR 0012 and ADR 0138 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

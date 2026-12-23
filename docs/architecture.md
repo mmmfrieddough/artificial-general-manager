@@ -429,7 +429,7 @@ Responsibilities:
 
 - assemble the latest available canonical league, player, game,
   availability, projection, event, and source-health records whenever the
-  recorder's history changes, ahead of the turn that reads them (ADR 0157);
+  recorder's history changes, ahead of the turn that reads them (ADR 0158);
 - read what the recorder last kept from its history, asking no source for
   anything;
 - render labelled facts after completed conversation history and before the
@@ -992,7 +992,7 @@ ADR 0155). A render asks no source for anything (ADR 0156). A write the agent ma
 The reference is rendered after each of the recorder's polls and each write the
 agent makes, by a service that keeps the latest in a file. Preparing a turn for
 an owner's message reads that file, and preparing any other renders it again
-(ADR 0157).
+(ADR 0158).
 The reference is never appended as a transcript message. One outer turn sees
 one immutable snapshot across all internal model continuations after tool
 calls. Canonical state may keep updating independently. Those updates become

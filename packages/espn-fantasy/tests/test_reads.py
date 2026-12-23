@@ -123,7 +123,7 @@ async def test_the_template_read_names_every_week_and_both_season_records() -> N
         "filterStatsForTopScoringPeriodIds"
     ]
     assert named == {
-        "value": 5,
+        "value": 17,
         "additionalValue": ["11202616", "11202617", "11202618", "102026", "122026"],
     }
     assert read.weeks == {

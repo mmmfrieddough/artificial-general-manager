@@ -363,8 +363,16 @@ def _recorded(
         rosters = part(
             ROSTERS,
             rostered,
-            lambda: rosters_at(
-                history, players=figures, week=league.current_scoring_period, **where
+            # Shown without its locks, every player would read as unlocked.
+            lambda: (
+                rosters_at(
+                    history,
+                    players=figures,
+                    week=league.current_scoring_period,
+                    **where,
+                )
+                if history.league_state(**where, kind="locks")
+                else None
             ),
         )
     changes: Mapping[int, datetime] = {}

@@ -611,6 +611,21 @@ def test_a_change_and_its_error_cover_what_either_season_reaches() -> None:
     ]
 
 
+def test_a_season_is_compared_with_itself_a_week_later() -> None:
+    """The earlier season is certain to play the last week as the later one has
+    it, so only a playoff drawn differently could set them apart."""
+    results = [won(LAST_WEEK, 1, 2), won(LAST_WEEK, 3, 4)]
+    earlier = four_teams(chances={(LAST_WEEK, 1): 1.0, (LAST_WEEK, 3): 1.0})
+    later = four_teams(played=[*round_robin(), *results], to_play=[])
+
+    compared = compare_seasons(later, earlier, runs=500, seed=3)
+
+    assert [(team.playoffs, team.bye, team.title) for team in compared.first] == [
+        (team.playoffs, team.bye, team.title) for team in compared.second
+    ]
+    assert compared.first == season_odds(later, runs=500, seed=3).teams
+
+
 def test_no_run_starts_after_the_deadline_but_the_first() -> None:
     passed = monotonic() - 1.0
 

@@ -8,6 +8,7 @@ anything derived from them is worked out when they are read.
 """
 
 import json
+import math
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -25,7 +26,7 @@ them."""
 
 TEMPLATE = "template"
 """The source reading ESPN's PPR league template, with no login: every
-player's projections, latest results, details, and ownership, and the NFL's
+player's projections, results so far, details, and ownership, and the NFL's
 clubs."""
 
 SIMULATION = "simulation"
@@ -828,6 +829,18 @@ class SqliteHistory:
             "results", {"season": season}, player_ids=player_ids, weeks=weeks, at=at
         )
 
+    def finished_results(
+        self, *, season: int, player_ids: Iterable[int], weeks: Iterable[int], at: int
+    ) -> dict[tuple[int, int], dict[int, float]]:
+        """What these players did in weeks finished by attempt `at`, as
+        `results_at` gives it, with the first line kept after `at` for a week
+        none was kept for by then: a finished week's is the same whenever it was
+        read."""
+        players, named = tuple(player_ids), tuple(weeks)
+        return self._stats_at(
+            "results", {"season": season}, player_ids=players, weeks=named, at=None
+        ) | self.results_at(season=season, player_ids=players, weeks=named, at=at)
+
     def _stats_at(
         self,
         table: str,
@@ -835,8 +848,10 @@ class SqliteHistory:
         *,
         player_ids: Iterable[int],
         weeks: Iterable[int],
-        at: int,
+        at: int | None,
     ) -> dict[tuple[int, int], dict[int, float]]:
+        """Each line as it stood at attempt `at`, or as first kept without one."""
+        kept = "MIN(attempt_id)" if at is None else "MAX(attempt_id)"
         wanted, named = sorted(set(player_ids)), sorted(set(weeks))
         where = " AND ".join(f"{column} = ?" for column in scope)
         return {
@@ -845,8 +860,8 @@ class SqliteHistory:
             # looked up by the index instead of the whole season being scanned.
             for player_id, week, stats in self._connection.execute(
                 "SELECT s.player_id, s.week, s.stats"
-                " FROM (SELECT player_id, week, MAX(attempt_id) AS kept"
-                f"  FROM {table} WHERE {where} AND attempt_id <= ?"
+                f" FROM (SELECT player_id, week, {kept} AS kept"
+                f"  FROM {table} WHERE {where} AND attempt_id <= COALESCE(?, attempt_id)"
                 f"  AND player_id IN ({', '.join('?' * len(wanted))})"
                 f"  AND week IN ({', '.join('?' * len(named))})"
                 "  GROUP BY player_id, week) latest"
@@ -932,18 +947,20 @@ class SqliteHistory:
             )
         )
 
-    def filing_times(self, *, season: int, week: int) -> dict[str, tuple[float, float]]:
+    def filing_times(
+        self, *, season: int, week: int, at: int
+    ) -> dict[str, tuple[float, float]]:
         """When each club's first injury report filing for a week was kept, and
-        when its filing as it stands was, by NFL.com's abbreviation for the
-        club."""
+        when its filing as it stood at attempt `at` was, by NFL.com's
+        abbreviation for the club."""
         return {
             club: (first, latest)
             for club, first, latest in self._connection.execute(
                 "SELECT r.club, MIN(a.finished_at), MAX(a.finished_at)"
                 " FROM injury_reports r JOIN attempts a ON a.id = r.attempt_id"
-                " WHERE r.season = ? AND r.week = ? AND r.filing IS NOT NULL"
-                " GROUP BY r.club",
-                (season, week),
+                " WHERE r.season = ? AND r.week = ? AND r.attempt_id <= ?"
+                " AND r.filing IS NOT NULL GROUP BY r.club",
+                (season, week, at),
             )
         }
 
@@ -1045,12 +1062,23 @@ class SqliteHistory:
         ).fetchone()
         return None if row is None else _attempt(row)
 
-    def latest_attempt(self) -> Attempt | None:
-        """The latest attempt any source has made."""
+    def latest_attempt(self, *, by: float = math.inf) -> Attempt | None:
+        """The latest attempt any source had made by a time."""
         row = self._connection.execute(
-            f"SELECT {_ATTEMPT} FROM attempts ORDER BY id DESC LIMIT 1"
+            f"SELECT {_ATTEMPT} FROM attempts WHERE finished_at <= ?"
+            " ORDER BY id DESC LIMIT 1",
+            (by,),
         ).fetchone()
         return None if row is None else _attempt(row)
+
+    def first_kept(self, table: str, **scope: Any) -> Attempt | None:
+        """The attempt that first kept anything in a table under these keys."""
+        where = " AND ".join(f"{column} = ?" for column in scope)
+        first = self._connection.execute(
+            f"SELECT MIN(attempt_id) FROM {table} WHERE {where}",
+            tuple(scope.values()),
+        ).fetchone()[0]
+        return None if first is None else self.attempt(first)
 
     # `+source` keeps SQLite off the index by source, which would sort every
     # attempt the source ever made to find these.
@@ -1109,13 +1137,16 @@ class SqliteHistory:
             )
         )
 
-    def read_between(self, *, source: str, season: int) -> tuple[float, float] | None:
-        """The first and the latest successful read this season, and nothing
-        before one."""
+    def read_between(
+        self, *, source: str, season: int, until: int | None = None
+    ) -> tuple[float, float] | None:
+        """The first and the latest successful read this season, up to attempt
+        `until` where one is given, and nothing before one."""
         first, latest = self._connection.execute(
             "SELECT MIN(finished_at), MAX(finished_at) FROM attempts"
-            " WHERE source = ? AND season = ? AND outcome = 'read'",
-            (source, season),
+            " WHERE source = ? AND season = ? AND outcome = 'read'"
+            " AND id <= COALESCE(?, id)",
+            (source, season, until),
         ).fetchone()
         return None if first is None else (first, latest)
 

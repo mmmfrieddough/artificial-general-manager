@@ -126,27 +126,34 @@ class RecordedWeek:
 
 
 def recorded_week(
-    *, season: int, week: int, tagged: Collection[int], now: datetime
+    *,
+    season: int,
+    week: int,
+    tagged: Collection[int],
+    now: datetime,
+    at: int | None = None,
 ) -> RecordedWeek:
+    """The week's injury news as the recorder had it at attempt `at`, its latest
+    where none is given."""
     try:
         with closing(open_history(readonly=True)) as history:
-            latest = history.latest_attempt()
-            if latest is None:
-                return RecordedWeek()
-            filings = history.filings_at(season=season, week=week, at=latest.attempt_id)
-            filed = history.filing_times(season=season, week=week)
+            if at is None:
+                latest = history.latest_attempt()
+                if latest is None:
+                    return RecordedWeek()
+                at = latest.attempt_id
+            filings = history.filings_at(season=season, week=week, at=at)
+            filed = history.filing_times(season=season, week=week, at=at)
             changes = (
-                history.player_changes(season=season, player_ids=tagged)
+                history.player_changes(season=season, player_ids=tagged, until=at)
                 if tagged
                 else ()
             )
-            reads = history.read_between(source=TEMPLATE, season=season)
+            reads = history.read_between(source=TEMPLATE, season=season, until=at)
             listings = history.injury_listings_at(
-                season=season, player_ids=tagged, at=latest.attempt_id
+                season=season, player_ids=tagged, at=at
             )
-            inactive = history.inactive_lists(
-                season=season, week=week, at=latest.attempt_id
-            )
+            inactive = history.inactive_lists(season=season, week=week, at=at)
     except (OSError, UnknownSchema, sqlite3.Error):
         return RecordedWeek()
     report = filed_report(filings, season=season, week=week, observed_at=now)
@@ -623,10 +630,11 @@ def health_by_player(
     season: int,
     period: int,
     now: datetime,
+    at: int | None = None,
 ) -> dict[int, Health]:
     """How each of these players stands before his club's coming game, by player
-    id, from the injury news as recorded. `projected` is ESPN's figure for each
-    in the period in play."""
+    id, from the injury news as recorded, up to attempt `at` where one is given.
+    `projected` is ESPN's figure for each in the period in play."""
     week = recorded_week(
         season=season,
         week=period,
@@ -636,6 +644,7 @@ def health_by_player(
             if status_of(player.injury_status) != "ACTIVE"
         ],
         now=now,
+        at=at,
     )
     found = {}
     for player in players:
@@ -725,6 +734,7 @@ def roster_health(
     season: int,
     period: int,
     now: datetime,
+    at: int | None = None,
 ) -> dict[int, Health]:
     """`health_by_player` for a league's rosters. A roster read carries no
     results, so how long each player has been out is read from `figures`."""
@@ -746,6 +756,7 @@ def roster_health(
         season=season,
         period=period,
         now=now,
+        at=at,
     )
 
 
@@ -757,12 +768,14 @@ def lines_before_pulled(
     season: int,
     weeks: Iterable[int],
     rules: Mapping[int, Rule],
+    at: int | None = None,
 ) -> dict[tuple[int, int], PulledWeek]:
     """What ESPN projected for these players in each week it has since pulled,
-    by player id and week, and nothing where the history cannot be read. The
-    history can trail ESPN, so a fresher figure may show a week restored. Only
-    the hurt and those set to play are looked up: ESPN also pulls the weeks of
-    a healthy player who loses his job."""
+    by player id and week, as of attempt `at` where one is given, and nothing
+    where the history cannot be read. The history can trail ESPN, so a fresher
+    figure may show a week restored. Only the hurt and those set to play are
+    looked up: ESPN also pulls the weeks of a healthy player who loses his
+    job."""
     positions = {
         player.player_id: player.default_position_id
         for player in players
@@ -774,7 +787,12 @@ def lines_before_pulled(
     try:
         with closing(open_history(readonly=True)) as history:
             return pulled_weeks(
-                history, season=season, positions=positions, weeks=weeks, rules=rules
+                history,
+                season=season,
+                positions=positions,
+                weeks=weeks,
+                rules=rules,
+                at=at,
             )
     except (OSError, UnknownSchema, sqlite3.Error):
         return {}
