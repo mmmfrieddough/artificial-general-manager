@@ -54,14 +54,12 @@ def players_at(
     waivers: Mapping[int, Mapping[str, Any]],
     at: int,
     also: Iterable[int] = (),
-    results_at: int | None = None,
 ) -> dict[int, Player]:
     """Every player as he stood at attempt `at`, without his ownership or draft
     ranks. Each carries his projections and results for the current week and the
     one before, and one on a roster also carries every later week's projection
     and every earlier week's result, as does each player in `also`. `waivers`
-    is the league's waiver pool, by player. `results_at` reads the results of
-    the weeks before the current one as of an attempt of their own."""
+    is the league's waiver pool, by player."""
     week = league.current_scoring_period
     where = {"season": season, "league_id": league_id, "at": at}
     rosters = history.league_state(**where, kind="roster")
@@ -77,7 +75,10 @@ def players_at(
         for player_id in player_ids
     }
     followed = {*holders, *also}
-    results_at = at if results_at is None else results_at
+    # Results came to be kept later than the rest, and a finished week's do not
+    # depend on when they were read.
+    first_results = history.first_kept("results", season=season)
+    results_at = max(at, 0 if first_results is None else first_results.attempt_id)
     details = history.players_at(season=season, at=at)
     projected = history.projections_at(
         season=season, player_ids=details, weeks=(week - 1, week), at=at
@@ -159,14 +160,10 @@ def rosters_at(
     players: Mapping[int, Player],
     week: int,
     at: int,
-    locks_unread: bool = False,
-) -> tuple[Roster, ...] | None:
+) -> tuple[Roster, ...]:
     """Every team's roster as it stood at attempt `at`, with each player's
-    projection and result for `week`, and nothing where the recorder had not
-    read which players are locked by then, unless `locks_unread` allows it."""
+    projection and result for `week`."""
     where = {"season": season, "league_id": league_id, "at": at}
-    if not locks_unread and not history.league_state(**where, kind="locks"):
-        return None
     rosters = history.league_state(**where, kind="roster")
     return tuple(
         Roster(

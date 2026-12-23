@@ -2,7 +2,6 @@
 so an override that lands in the wrong stage, or detail that describes a
 different run, misleads it without any sign."""
 
-import json
 import math
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -813,7 +812,6 @@ def test_a_time_before_something_needed_was_recorded_is_refused_with_its_start()
 @pytest.mark.usefixtures("configured")
 def test_a_past_run_is_as_old_as_the_oldest_read_it_was_played_from() -> None:
     league_fixture.record(EARLIER)
-    settings = league_fixture.league_body()["settings"]
     with closing(open_history()) as history:
         history.record_attempt(
             source=LEAGUE,
@@ -826,13 +824,6 @@ def test_a_past_run_is_as_old_as_the_oldest_read_it_was_played_from() -> None:
                 "scoring_period": PERIOD,
                 "failed": {ROSTERS: "transport"},
             },
-            facts=[
-                Fact(
-                    "league_state",
-                    (SEASON, LEAGUE_ID, "settings", 0),
-                    (json.dumps(settings),),
-                )
-            ],
         )
 
     read_at = call(league_as_of=NOW.isoformat())["league_as_of"]

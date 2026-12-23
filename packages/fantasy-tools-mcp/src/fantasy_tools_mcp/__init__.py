@@ -1567,18 +1567,20 @@ class _Recorded:
     read_at: datetime
     """When the oldest of the reads in force then was made."""
 
-    results_at: int
-    waivers: Mapping[int, Mapping[str, Any]]
+    players: Mapping[int, Player]
 
 
 def _recorded_standing(
-    history: SqliteHistory, installation: Installation, moment: datetime
+    history: SqliteHistory,
+    installation: Installation,
+    moment: datetime,
+    joining: Iterable[int] = (),
 ) -> _Standing:
-    """The league as the recorder had it at a moment. A source not yet recorded
+    """The league as the recorder had it at a moment, with the players a run
+    brings in, `joining`, followed as far ahead as its own. A source not yet recorded
     then is refused, since read as empty it would pass for the league having
     nothing there."""
     season = installation.season
-    where: dict[str, Any] = {"season": season, "league_id": installation.league_id}
 
     def unrecorded(what: str, table: str, **scope: Any) -> ValueError:
         first = history.first_kept(table, season=season, **scope)
@@ -1599,28 +1601,24 @@ def _recorded_standing(
 
     latest = history.latest_attempt(by=moment.timestamp())
     at = 0 if latest is None else latest.attempt_id
-    if (found := league_at(history, **where, at=at)) is None:
+    where: dict[str, Any] = {
+        "season": season,
+        "league_id": installation.league_id,
+        "at": at,
+    }
+    if (found := league_at(history, **where)) is None:
         raise of_league("the league's settings", "settings")
     _refuse_unplayable(found.league)
-    if (schedule := schedule_at(history, **where, at=at)) is None:
+    if (schedule := schedule_at(history, **where)) is None:
         raise of_league("the league's matchups", "matchup")
     if (nfl := nfl_schedule_at(history, season=season, at=at)) is None:
         raise unrecorded("the NFL's games", "nfl_schedule")
-    rosters_read = latest_read(history, source=LEAGUE, **where, at=at, part=ROSTERS)
-    if rosters_read is None or not history.league_state(**where, kind="roster", at=at):
+    rosters_read = latest_read(history, source=LEAGUE, **where, part=ROSTERS)
+    if rosters_read is None or not history.league_state(**where, kind="roster"):
         raise of_league("the league's rosters", "roster")
-    waivers = history.league_state(**where, kind="waiver", at=at)
-    # The recorder came to keep results later than the rest, and a finished
-    # week's do not depend on when they were read.
-    first_results = history.first_kept("results", season=season)
-    results_at = max(at, 0 if first_results is None else first_results.attempt_id)
+    # What waivers hold says nothing the model reads.
     players = players_at(
-        history,
-        **where,
-        league=found.league,
-        waivers=waivers,
-        at=at,
-        results_at=results_at,
+        history, **where, league=found.league, waivers={}, also=joining
     )
     # Without ESPN's own locks, kickoffs alone say who is locked.
     try:
@@ -1629,8 +1627,6 @@ def _recorded_standing(
             **where,
             players=players,
             week=found.league.current_scoring_period,
-            at=at,
-            locks_unread=True,
         )
     except KeyError as unread:
         raise ValueError(
@@ -1641,15 +1637,15 @@ def _recorded_standing(
     # as the oldest of them.
     reads = [
         rosters_read,
-        latest_read(history, source=MATCHUPS, **where, at=at),
+        latest_read(history, source=MATCHUPS, **where),
         history.last_kept(source=TEMPLATE, season=season, at=at),
     ]
     return _Standing(
         league=found.league,
         schedule=schedule,
-        teams=teams_at(history, **where, at=at),
-        rosters=rosters or (),
-        pending=pending_at(history, **where, at=at),
+        teams=teams_at(history, **where),
+        rosters=rosters,
+        pending=pending_at(history, **where),
         nfl=nfl,
         recorded=_Recorded(
             moment=moment,
@@ -1657,8 +1653,7 @@ def _recorded_standing(
             read_at=datetime.fromtimestamp(
                 min(read.finished_at for read in reads if read is not None), UTC
             ),
-            results_at=results_at,
-            waivers=waivers,
+            players=players,
         ),
     )
 
@@ -4044,9 +4039,10 @@ def build_server(
         )
 
     async def standing_of(
-        installation: Installation, moment: datetime | None
+        installation: Installation, moment: datetime | None, joining: Iterable[int]
     ) -> _Standing:
-        """The league as it stands, or as it stood at `moment`."""
+        """The league as it stands, or as it stood at `moment` with the players
+        in `joining` followed too."""
         if moment is None:
             league = await league_of(installation)
             _refuse_unplayable(league)
@@ -4069,7 +4065,7 @@ def build_server(
         if not history_path().exists():
             raise ValueError("the recorder has kept nothing yet")
         with closing(open_history(readonly=True)) as history:
-            return _recorded_standing(history, installation, moment)
+            return _recorded_standing(history, installation, moment, joining)
 
     async def season_reads(
         installation: Installation, standing: _Standing, given: Sequence[Overrides]
@@ -4102,20 +4098,9 @@ def build_server(
             now, at = datetime.now(UTC), None
         else:
             now, at = recorded.moment, recorded.at
-            joined = ()
-            if joining:
-                with closing(open_history(readonly=True)) as history:
-                    players = players_at(
-                        history,
-                        season=season,
-                        league_id=installation.league_id,
-                        league=league,
-                        waivers=recorded.waivers,
-                        at=at,
-                        also=joining,
-                        results_at=recorded.results_at,
-                    )
-                joined = tuple(players[one] for one in joining if one in players)
+            joined = tuple(
+                recorded.players[one] for one in joining if one in recorded.players
+            )
             figures = [*held, *joined]
         health = roster_health(
             standing.rosters,
@@ -4559,9 +4544,18 @@ def build_server(
             ),
             *(() if against is None else (against,)),
         ]
-        moments = list(dict.fromkeys(one.league_as_of for one in scenarios))
         by_moment = {
-            moment: await standing_of(installation, moment) for moment in moments
+            moment: await standing_of(
+                installation,
+                moment,
+                {
+                    one.player_id
+                    for scenario in scenarios
+                    if scenario.league_as_of == moment
+                    for one in scenario.rosters or ()
+                },
+            )
+            for moment in dict.fromkeys(one.league_as_of for one in scenarios)
         }
         standings = [by_moment[one.league_as_of] for one in scenarios]
         selected = set(team_ids or (installation.team_id,))
@@ -4669,14 +4663,14 @@ def build_server(
         reads = {
             moment: await season_reads(
                 installation,
-                by_moment[moment],
+                standing,
                 [
                     overrides
                     for overrides, scenario in zip(given, scenarios, strict=True)
                     if scenario.league_as_of == moment
                 ],
             )
-            for moment in moments
+            for moment, standing in by_moment.items()
         }
         staged = [season_stages(reads[league_as_of], given[0])]
         if against is not None:
@@ -4699,7 +4693,6 @@ def build_server(
             change from it. Without one, a team's own figures stand in for
             the other run's, and nothing is shown of them."""
             compared = then is not None
-            nfl = standing.nfl
             shown_weeks = set(weeks or played_out_weeks(standing.schedule)[:1])
             then_by_id = {team.team_id: team for team in then or ()}
             errors_by_id = {team.team_id: team for team in errors or ()}
@@ -4719,7 +4712,7 @@ def build_server(
                 }
                 players = tuple(
                     PlayerWeekRow(
-                        **vars(_named(player.player, nfl)),
+                        **vars(_named(player.player, standing.nfl)),
                         team_id=player.team_id,
                         week=player.week,
                         projection=player.projection,

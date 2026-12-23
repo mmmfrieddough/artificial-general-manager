@@ -7,9 +7,10 @@ deployed adapter makes rather than an instant a caller supplied.
 
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,7 @@ from fantasy_state import (
     TEMPLATE,
     WEEK,
     Fact,
+    league_facts,
     open_history,
     read_credentials,
 )
@@ -739,14 +741,9 @@ def record(at: datetime, *, nfl: bool = True, locks: bool = True) -> None:
     scores = parse_matchup_scores(schedule)
     games = parse_nfl_schedule_records(nfl_body())
 
-    def league(kind: str, records: Mapping[Any, Any]) -> list[Fact]:
-        return [
-            Fact("league_state", (SEASON, LEAGUE_ID, kind, key), (json.dumps(one),))
-            for key, one in records.items()
-        ]
-
+    league = partial(league_facts, SEASON, LEAGUE_ID)
     players = [entry["player"] for entry in EVERY_ENTRY]
-    reads: dict[str, tuple[dict[str, Any], list[Fact]]] = {
+    reads: dict[str, tuple[dict[str, Any], Sequence[Fact]]] = {
         TEMPLATE: (
             {"scoring_period": PERIOD},
             [
