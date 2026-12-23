@@ -1,6 +1,6 @@
-"""Each turn's season odds are kept as what the model said then, which the
-agent reads back later. A turn whose odds are lost, or kept twice, misdates
-when they moved, and a store that cannot be written must not cost the turn."""
+"""Each reference's season odds are kept as what the model said then, which the
+agent reads back later. Odds that are lost, or kept twice, misdate when they
+moved, and a store that cannot be written must not cost the reference."""
 
 from contextlib import closing
 from dataclasses import replace
@@ -43,6 +43,18 @@ def test_a_turn_keeps_its_odds_with_its_time_and_the_model_s_version() -> None:
 def test_a_turn_without_odds_keeps_nothing() -> None:
     turn = replace(
         snapshot(), season=SeasonOutlook(None, "the standings were not read")
+    )
+
+    fantasy_reference._keep_run(installation(), turn)
+
+    assert kept() == ()
+
+
+def test_odds_played_out_between_a_poll_s_two_reads_are_not_kept() -> None:
+    turn = replace(
+        snapshot(),
+        season=SeasonOutlook(ODDS, None, "a1b2c3d4e5f6"),
+        matchups_behind=True,
     )
 
     fantasy_reference._keep_run(installation(), turn)

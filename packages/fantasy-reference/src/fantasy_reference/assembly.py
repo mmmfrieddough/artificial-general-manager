@@ -134,7 +134,7 @@ class RecentSurprises:
 class SeasonOutlook:
     odds: SeasonOdds | None
     unavailable: str | None
-    """Why there are no odds this turn, and nothing where there are."""
+    """Why there are no odds, and nothing where there are."""
 
     model: str | None = None
     """The version of the model that computed the odds."""
@@ -164,13 +164,17 @@ class Snapshot:
     nfl_moves: tuple[NflTransaction, ...] | None = None
     surprises: RecentSurprises | None = None
     season: SeasonOutlook | None = None
-    """Every team's season odds, or why there are none this turn. Nothing where
+    """Every team's season odds, or why there are none. Nothing where
     the league itself was not read."""
 
     notes: tuple[SourceNote, ...] = ()
     projection_changes: Mapping[int, datetime] = field(default_factory=dict)
     """When the projection a player on this team carries now was first read, by
     player id."""
+
+    matchups_behind: bool = False
+    """Whether the league was read again since its matchups were, as it is for
+    the moment between the two reads of a poll."""
 
     @property
     def figures_stored(self) -> bool:
@@ -198,6 +202,7 @@ class _Recorded(NamedTuple):
     headlines: tuple[Headline, ...] | None = None
     nfl_moves: tuple[NflTransaction, ...] | None = None
     inactives: Inactives | None = None
+    matchups_behind: bool = False
 
 
 def _window_periods(league: League) -> range:
@@ -273,6 +278,9 @@ def _recorded(
         # Whatever came of it: most of the week there is no list to read, and
         # those kept stand whether or not the latest look read another.
         looked = history.last_attempt(source=INACTIVES, at=at)
+        # Each read of the league is followed by one of its matchups.
+        of_league = history.last_attempt(source=LEAGUE, at=at)
+        of_matchups = history.last_attempt(source=MATCHUPS, at=at)
     except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
         unshown(datasets, f"what the recorder kept could not be read: {failure!r}")
         return _Recorded()
@@ -428,6 +436,9 @@ def _recorded(
                 unreadable=looked is not None and looked.outcome == "failed",
             ),
         ),
+        matchups_behind=of_league is not None
+        and of_matchups is not None
+        and of_matchups.attempt_id < of_league.attempt_id,
     )
 
 
@@ -558,6 +569,7 @@ def assemble(installation: Installation, recorded: SqliteHistory | None) -> Snap
         headlines,
         nfl_moves,
         inactives,
+        matchups_behind,
     ) = _recorded(notes, recorded, installation, now=run_at)
     roster = next(
         (one for one in rosters or () if one.team_id == installation.team_id), None
@@ -618,4 +630,5 @@ def assemble(installation: Installation, recorded: SqliteHistory | None) -> Snap
         season=season,
         notes=tuple(notes),
         projection_changes=changes,
+        matchups_behind=matchups_behind,
     )

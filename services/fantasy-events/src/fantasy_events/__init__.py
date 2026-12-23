@@ -26,9 +26,12 @@ from fantasy_telemetry import configure, log_file
 from .events import Deliver, Wake, wake_for
 from .gateway import SERVICE, DeliveryFailed, configured_delivery
 
-CHECK_INTERVAL = 15.0
-"""Seconds between looks at the history, which costs a query: an event waits
-on the recorder's poll that sees it rather than on this."""
+CHECK_INTERVAL = 1.0
+"""Seconds between looks at the history, each one short query."""
+
+RETRY_INTERVAL = 15.0
+"""Seconds until the next look after one that could not be made or whose message
+did not land."""
 
 _logger = logging.getLogger(__name__)
 
@@ -47,6 +50,7 @@ async def serve(
     made = 0
     try:
         while True:
+            wait = RETRY_INTERVAL
             try:
                 # Here rather than before the loop, because a file this build
                 # cannot open would otherwise take the process with it.
@@ -54,7 +58,8 @@ async def serve(
                     history = open_history(readonly=True)
                 if cursors is None:
                     cursors = open_cursors()
-                await _check(history, cursors, deliver, now=now())
+                if await _check(history, cursors, deliver, now=now()):
+                    wait = CHECK_INTERVAL
             except NotConfigured as absent:
                 _logger.info(
                     "waiting for an installation", extra={"detail": absent.detail}
@@ -66,7 +71,7 @@ async def serve(
             made += 1
             if checks is not None and made >= checks:
                 return
-            await sleep(CHECK_INTERVAL)
+            await sleep(wait)
     finally:
         if history is not None:
             history.close()
@@ -80,12 +85,14 @@ async def _check(
     deliver: Deliver,
     *,
     now: datetime,
-) -> None:
+) -> bool:
+    """Announce what the history kept since the last look, and say whether
+    nothing is left to retry."""
     installation = read_installation()
     league = {"season": installation.season, "league_id": installation.league_id}
     latest = history.latest_attempt()
     if latest is None:
-        return
+        return True
     reached = Cursor(latest.attempt_id, latest.finished_at)
     cursor = cursors.cursor(**league)
     kept = None if cursor is None else history.attempt(cursor.attempt_id)
@@ -100,9 +107,9 @@ async def _check(
             and (read.scope or {}).get("league_id") == installation.league_id
         ):
             cursors.advance(**league, cursor=reached)
-        return
+        return True
     if reached == cursor:
-        return
+        return True
     wake = wake_for(
         history,
         installation,
@@ -110,8 +117,10 @@ async def _check(
         until=latest.attempt_id,
         seen_at=now,
     )
-    if wake is None or await _delivered(wake, deliver):
-        cursors.advance(**league, cursor=reached)
+    if wake is not None and not await _delivered(wake, deliver):
+        return False
+    cursors.advance(**league, cursor=reached)
+    return True
 
 
 async def _delivered(wake: Wake, deliver: Deliver) -> bool:

@@ -915,10 +915,11 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
   comes from the recorder's history; a clean startup must work without it.
 - Filtering, materiality, and retention must be
   deterministic and observable rather than delegated to an LLM.
-- Reference assembly must run on demand during outer-turn
-  preparation. It reads only what the recorder has kept in its history and
-  asks no source for anything. The initial design must not continuously
-  rewrite a rendered reference file.
+- The reference must be rendered ahead of the turn, whenever the recorder's
+  history changes, so that an owner's message does not wait for it. It reads only what the
+  recorder has kept in its history and asks no source for anything. A turn
+  renders its own where no recent one is ready, and where an event or a
+  scheduled job started it.
 - The reference builder, Fantasy Events, and internal
   services must not call MCP. MCP remains agent-facing; shared libraries,
   canonical records, persistent cache state, and freshness contracts are the
@@ -1997,8 +1998,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   short expiring per-key refresh lease or equivalent local coordination
   across ESPN Fantasy MCP and the recorder. A network broker
   requires evidence that local coordination is insufficient.
-- Current-reference text must be rendered on demand, from what
-  the recorder has kept, rather than continuously maintained in a file.
+- Current-reference text must be rendered from what the recorder has kept,
+  when that changes, and kept in a file for the next turn.
 - During active NFL game weeks, the compact NFL.com weekly
   injury page is fetched on demand and at a small fixed set of afternoon
   publication-window checks, initially around 4:15 p.m., 5:30 p.m., and
@@ -2140,8 +2141,7 @@ The initial system will not:
   subsystem, or live Sleeper/nflverse adapters without a new product decision;
 - use MCP as the default internal service-to-service protocol;
 - convert MCP to HTTP merely so Events or reference preparation can call it;
-- continuously poll and rewrite a rendered reference file solely to keep
-  ambient context warm;
+- poll a source solely to keep the rendered reference warm;
 - use MCP resources/subscriptions for league-event delivery;
 - use a synchronous question facility that parks a turn awaiting human input,
   including for approvals and owner setup;

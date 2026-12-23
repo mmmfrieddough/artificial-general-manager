@@ -4,7 +4,7 @@ losing or repeating what it has to say."""
 from pathlib import Path
 
 import pytest
-from fantasy_events import serve
+from fantasy_events import CHECK_INTERVAL, RETRY_INTERVAL, serve
 from fantasy_events.events import Deliver, Wake
 from fantasy_events.gateway import DeliveryFailed
 from fantasy_state import (
@@ -97,6 +97,24 @@ async def test_a_first_check_starts_after_what_the_history_already_holds(
 
     assert announced == []
     assert cursor() == league.latest()
+
+
+async def test_a_message_that_did_not_land_is_not_retried_at_every_look(
+    league: RecordedLeague,
+) -> None:
+    league.poll()
+    await check(collector([]))
+    pickup(league, "new")
+    league.poll()
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    await serve(deliver=refusing([]), checks=2, sleep=sleep, now=lambda: NOON)
+    await serve(deliver=collector([]), checks=2, sleep=sleep, now=lambda: NOON)
+
+    assert waits == [RETRY_INTERVAL, CHECK_INTERVAL]
 
 
 async def test_a_first_check_waits_for_a_read_of_the_league_in_full(

@@ -40,6 +40,12 @@
     state: restarted
     daemon_reload: true
 
+- name: Restart Fantasy Reference
+  ansible.builtin.systemd_service:
+    name: fantasy-reference.service
+    state: restarted
+    daemon_reload: true
+
 # Only a running timer: one the deploy stopped starts again with the play's last
 # task, once everything it reports on is up.
 - name: Restart the health timer

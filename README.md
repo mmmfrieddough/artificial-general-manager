@@ -42,7 +42,7 @@ flowchart LR
 
 AGM runs on [OpenClaw](https://github.com/openclaw/openclaw), an open-source agent runtime. The gateway polls your Telegram bot over an outbound connection. On a dedicated host, the read-only dashboard uses HTTPS at the server's IPv4 address. Deployment handles the certificate, and no domain or database server is needed. Before every turn the agent receives a fresh briefing on your league (standings, season odds, your roster and matchup, pending moves, and the latest injury news) together with its fantasy strategy and a handbook of ESPN's rules. It then works through three tool servers: ESPN, calculations, and NFL data. Those tools are all it has: no web search, browser, or shell.
 
-Two background services run beside it. The events service watches the league and sends each change into the conversation, where the agent decides whether it matters to you. The recorder keeps a history of ESPN's projections and its simulation of your league's season, the NFL's injury reports, each game's weather forecast, and ESPN's play-by-play. Everything is stored in SQLite files on the machine running AGM.
+Three background services run beside it. The events service watches the league and sends each change into the conversation, where the agent decides whether it matters to you. The recorder keeps a history of ESPN's projections and its simulation of your league's season, the NFL's injury reports, each game's weather forecast, and ESPN's play-by-play. The reference service keeps the briefing ready, rewriting it whenever that history changes. Everything is stored in SQLite files on the machine running AGM.
 
 ## Requirements
 

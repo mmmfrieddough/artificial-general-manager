@@ -422,15 +422,14 @@ verified against a dedicated host.
 ### 3.8 Current fantasy reference renderer
 
 The renderer is a required logical boundary. The repository-shipped context
-plugin runs it from the runtime's prompt-build hook as each outer turn is
-prepared, and prepends what it prints to the latest triggering input; it is not
-an ordinary mutable rules file.
+plugin gives each outer turn the reference from the runtime's prompt-build
+hook, at the end of the system prompt; it is not an ordinary mutable rules file.
 
 Responsibilities:
 
-- assemble on demand the latest available canonical league, player, game,
-  availability, projection, event, and source-health records before every
-  outer agent turn;
+- assemble the latest available canonical league, player, game,
+  availability, projection, event, and source-health records whenever the
+  recorder's history changes, ahead of the turn that reads them (ADR 0158);
 - read what the recorder last kept from its history, asking no source for
   anything;
 - render labelled facts after completed conversation history and before the
@@ -446,13 +445,12 @@ Responsibilities:
 - expose size, omission, freshness, cache, and render telemetry.
 
 The renderer consumes normalized models and application operations; it does
-not own ESPN or other provider wire behavior and never calls MCP. It renders
-an ephemeral snapshot on demand rather than continuously maintaining a
-reference file. The verified OpenClaw integration point may invoke a packaged
-builder or call its application surface directly. It must not create another
-public agent tool merely to make ambient facts available. Every source fact it
-renders remains independently retrievable through ESPN Fantasy MCP or Fantasy
-Data MCP.
+not own ESPN or other provider wire behavior and never calls MCP.
+`fantasy-reference.service` keeps its latest rendering in a file, which the
+plugin reads for an owner's message. The plugin runs the renderer itself for an
+event's or a scheduled job's turn, and where that file is missing or old. It must not create another public agent tool merely to make
+ambient facts available. Every source fact it renders remains independently
+retrievable through ESPN Fantasy MCP or Fantasy Data MCP.
 
 The retained field contract is defined in `docs/product-spec.md` §5.4.1.
 Rejected-candidate rationale remains in `docs/context-plan.md` §5, not in the
@@ -849,6 +847,7 @@ Persistent systemd services:
   openclaw-gateway.service
   fantasy-events.service
   fantasy-recorder.service
+  fantasy-reference.service
 
 OpenClaw-owned stdio children:
   espn-fantasy-mcp
@@ -866,7 +865,8 @@ without a league or credentials. Once it delivers anything, its injections name
 their delivery channel and recipient. `fantasy-recorder.service` is installed
 and starts the same way, but polls from the start, since the template it reads
 needs no league or credentials, and reads ESPN's season simulation once a league
-is bound. Shared server
+is bound. `fantasy-reference.service` is installed and starts the same way, and
+renders what is known before a league is bound too. Shared server
 scaffolding is encouraged so long as the services retain distinct tool
 namespaces and responsibilities.
 
@@ -967,7 +967,7 @@ enumeration.
 ### 5.2 Current-reference assembly
 
 ```text
-outer-turn preparation
+a change in the recorder's history
   -> read what the recorder last kept from its history
   -> note each dataset missing or not read lately
   -> canonical identity/league/player/game joins
@@ -975,6 +975,10 @@ outer-turn preparation
   -> approved deterministic summaries
   -> slow-to-volatile labelled-fact blocks
   -> final freshness and exceptional-health ledger
+  -> the latest rendering, kept in a file
+
+outer-turn preparation
+  -> read that file, or render again for a turn the system started
   -> insertion at the end of the system prompt, ahead of the history
 ```
 
@@ -983,10 +987,12 @@ feed, schedule, and rosters, every player's projections and results, and the
 NFL's schedule, headlines, transactions, and inactive lists are read from the
 recorder's history, and are shown with when they were read once two of their
 source's intervals have passed without a read (ADR 0139, ADR 0149, ADR 0151,
-ADR 0155). Preparation asks no source for anything (ADR 0156). A write the agent makes is read back into the history as it lands (ADR 0142).
+ADR 0155). A render asks no source for anything (ADR 0156). A write the agent makes is read back into the history as it lands (ADR 0142).
 
-The reference is rendered on demand during preparation for each outer agent
-turn; no process continuously rewrites a reference file initially.
+The reference is rendered after each of the recorder's polls and each write the
+agent makes, by a service that keeps the latest in a file. Preparing a turn for
+an owner's message reads that file, and preparing any other renders it again
+(ADR 0158).
 The reference is never appended as a transcript message. One outer turn sees
 one immutable snapshot across all internal model continuations after tool
 calls. Canonical state may keep updating independently. Those updates become
@@ -1936,8 +1942,8 @@ Configuration management owns what is host-level:
   lockfile, with the workspace's console-script entry points reachable on
   `PATH`;
 - service users/groups, installation-state paths, and secret paths;
-- the OpenClaw, Fantasy Events, and Fantasy Recorder systemd services and
-  their dependency/restart behavior;
+- the OpenClaw, Fantasy Events, Fantasy Recorder, and Fantasy Reference
+  systemd services and their dependency/restart behavior;
 - child-process lifecycle expectations for the stdio MCP adapters;
 - journal and log-file retention, which is the §10.5 activity record's second
   half only; the session store's own retention is portable configuration;
@@ -2177,6 +2183,7 @@ openclaw mcp doctor --probe
 systemctl status openclaw-gateway
 systemctl status fantasy-events
 systemctl status fantasy-recorder
+systemctl status fantasy-reference
 journalctl -u <service>
 ```
 

@@ -10,7 +10,7 @@ import { dashboardHooks } from "./dashboard.mjs";
 import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
 import { recordedHooks } from "./outcomes.mjs";
-import { REFERENCE_BUDGET_MS, referenceContext } from "./reference.mjs";
+import { REFERENCE_BUDGET_MS, latestFor, referenceContext } from "./reference.mjs";
 
 const SCHEDULER = Symbol.for("agm-context.scheduler");
 
@@ -65,6 +65,7 @@ export default {
       "reference",
       async (_event, ctx) => ({
         appendSystemContext: await referenceContext(
+          latestFor(ctx),
           (timeout) => run("fantasy-reference", { timeout }),
           api.logger,
           (build) => hooks.build({ ...build, run: ctx.runId }),

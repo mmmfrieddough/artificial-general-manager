@@ -18,7 +18,7 @@ from .credentials import (
     staged_credentials,
 )
 from .draft import AUTO_DRAFT_NAMES, DraftPick, DraftRecord, DraftSchedule
-from .files import replace_json
+from .files import replace_json, replace_text
 from .league import (
     BENCH_SLOT,
     INJURED_RESERVE_SLOT,
@@ -282,6 +282,7 @@ __all__ = [
     "recorded_teams",
     "recorded_transactions",
     "replace_json",
+    "replace_text",
     "resolutions",
     "simulation_odds",
     "slot_name",

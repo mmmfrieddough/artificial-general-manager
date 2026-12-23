@@ -934,3 +934,20 @@ def test_a_projection_is_dated_by_the_read_that_replaced_a_different_one(
     assert moved(READ_AT, at=after.attempt_id) == {PASSER: later}
     assert moved(later, at=after.attempt_id) == {}
     assert moved(READ_AT, at=before.attempt_id) == {}
+
+
+def test_matchups_are_behind_until_the_read_that_follows_the_league_s(
+    history: SqliteHistory,
+) -> None:
+    def behind() -> bool:
+        return _recorded([], history, INSTALLATION, now=READ_AT).matchups_behind
+
+    read_matchups(history)
+    assert not behind()
+    at = READ_AT.timestamp()
+    history.record_attempt(
+        source=LEAGUE, started_at=at, finished_at=at, outcome="failed"
+    )
+    assert behind()
+    read_matchups(history)
+    assert not behind()
