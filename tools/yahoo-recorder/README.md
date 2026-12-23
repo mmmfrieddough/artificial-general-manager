@@ -1,0 +1,60 @@
+# Yahoo Fantasy Football recorder
+
+This standalone research tool keeps the changes a final box score cannot explain. It records Yahoo's player forecasts as they were available for each target week, the underlying stat lines, actual scores, injury designations, eligible positions, ownership percentages, and ranks. An optional publicly viewable league adds its standings, scoreboard, transactions, waiver pool, and roster locks. Nothing in the installed agent runs it.
+
+Use only where automated access and retention are permitted. The reader uses the public football site's read-only JSON responses without credentials. Their format and availability can change. Keep the database private and outside the checkout. [Yahoo terms](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html) and [Yahoo Fantasy](https://football.fantasysports.yahoo.com/).
+
+## Run
+
+Use Python 3.11 or later. Only the standard library is needed. The league key selects the scoring context. The numeric game key changes each season. For 2026 football, `470.l.public` selects the default rules without following a manager's league. Replace `public` with a league number only to follow that publicly viewable league.
+
+```bash
+python3 tools/yahoo-recorder/recorder.py ~/yahoo.sqlite3 --league 470.l.public --once
+python3 tools/yahoo-recorder/recorder.py ~/yahoo.sqlite3 --league 470.l.public
+```
+
+Every five minutes the recorder reads the scoring settings, the pool, then the weekly lines in groups of up to three target weeks. By default it follows the previous week for corrections, the current week, and upcoming weeks through the league's final week, up to Week 18. Use `--weeks 16 17` to keep checking the same weeks across a rollover. Explicit weeks must fall within the league's season. The optional roster follows the current week within the league's season and the nearest league week outside it, regardless of that selection.
+
+Run one process per database. A restart respects the last poll's due time. A single poll exits unsuccessfully on a failure or if it is too early. Normal polling stops the current attempt on the first failure, waits at least an hour on HTTP 401, 403, 429, or 999, and honors a longer Retry-After. Only successful polls ping the optional `PING_URL` health check.
+
+## Read the history
+
+`polls` records every completed attempt. Times are Unix seconds. Use `finished` for what was known by a cutoff. `reads` gives each request's timing, response status, cache age where supplied, and wire and decoded body sizes. A cached response can predate the poll. Response validators apply only to the same request and are kept in memory. No version is published from a failed poll.
+
+`versions` records a value the first time it is seen and again whenever it changes, including a return to an earlier value. Keys are scoped to the requested league. Week zero marks observations without a target NFL week. The `rules` record includes the resolved league and scoring settings. `members` lists the players in scope. Check membership and the poll's target weeks before carrying an older value forward. If a player leaves the pool or a week ages out, its last observation stays in the record.
+
+A `player` row describes the player when observed. A `week` row separates `player_projected_points` from `player_points` and the two stat dictionaries keyed by Yahoo stat ID. Keep the published total alongside the components because the latter can be rounded. A zero is a number, an explicit blank is JSON null, and a field Yahoo omitted is absent. Later readings of past weeks may revise even the projections.
+
+```sql
+SELECT id, datetime(finished, 'unixepoch') AS utc, players, weeks, changes, failure
+FROM polls ORDER BY id DESC LIMIT 10;
+
+SELECT datetime(p.finished, 'unixepoch') AS utc, v.subject, v.week,
+       json_extract(v.value, '$.player_projected_points') AS projected,
+       json_extract(v.value, '$.player_points') AS scored
+FROM versions v JOIN polls p ON p.id = v.poll
+WHERE v.kind = 'week' AND v.subject = '470.p.40030' AND v.week = 16
+ORDER BY v.poll;
+```
+
+For a specific league, `standing` and `roster` are keyed by team, `scoreboard` holds the matchups, and `transactions` is the visible feed at that time. A move leaving the feed does not mean it was undone. Pending private claims, manager accounts, and messages are outside this observer's view.
+
+## Running it as a service
+
+Copy `recorder.py` to `~/yahoo-recorder/` on a Linux host. With lingering enabled, a systemd user unit at `~/.config/systemd/user/yahoo-recorder.service` can run it independently of an installation. An optional private `env` file can supply `PING_URL`.
+
+```ini
+[Unit]
+Description=Yahoo Fantasy Football recorder
+After=network-online.target
+
+[Service]
+EnvironmentFile=-%h/yahoo-recorder/env
+ExecStart=/usr/bin/python3 %h/yahoo-recorder/recorder.py %h/yahoo-recorder/history.sqlite3 --league 470.l.public
+Restart=on-failure
+RestartSec=300
+UMask=0077
+
+[Install]
+WantedBy=default.target
+```
