@@ -69,8 +69,9 @@ function awaited(invocation) {
 //
 // `render(timeoutMs)` resolves to the renderer's output, and rejects once it
 // fails or runs past `timeoutMs`, setting `killed` in the latter case as
-// `execFile` does. `record` is given each build's outcome and how long it took,
-// and `invocation` is the release's handle on this run of the handler.
+// `execFile` does. `record` is given the outcome, `built` for a ready rendering
+// too, and how long the turn waited, and `invocation` is the release's handle on
+// this run of the handler.
 export async function referenceContext(latest, render, logger, record, invocation) {
   const limit = REFERENCE_BUDGET_MS - NOTICE_MARGIN_MS;
   const started = performance.now();

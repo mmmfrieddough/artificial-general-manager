@@ -23,8 +23,8 @@ from fantasy_telemetry import configure, log_file
 from . import SERVICE, build
 
 CHECK_INTERVAL = 1.0
-"""Seconds between looks at the history, each one short query, and so how long
-it has to hold still to count as settled."""
+"""Seconds between looks at the history, and how long it has to hold still to
+count as settled."""
 
 _logger = logging.getLogger(__name__)
 
@@ -44,7 +44,8 @@ class Renderer:
         settled, self._seen = found == self._seen, found
         if not settled or found == self._rendered:
             return
-        # Before the render, so a change that lands during it is seen as one.
+        # Whether or not the render works: one that fails waits for the next
+        # change instead of failing again at every look.
         self._rendered = found
         try:
             replace_text(reference_path(), build())

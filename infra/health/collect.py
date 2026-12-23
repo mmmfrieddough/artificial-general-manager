@@ -171,8 +171,8 @@ class Tick:
 
 @dataclass(frozen=True)
 class Build:
-    """One turn's reference: when it ended, how long it took against the stop the
-    plugin gave it, and whether it was built."""
+    """One turn's reference: when it ended, how long the turn waited for it
+    against the stop the plugin gave it, and whether it was built."""
 
     at: float
     seconds: float

@@ -53,8 +53,7 @@ export default {
     // and drops only its result: a reference that cannot be had costs a turn its
     // reference and not its mechanics. It runs as a turn is prepared rather than
     // before each model call, so every call after a tool result carries the same
-    // snapshot. The command, run where no rendering is ready, resolves from the
-    // Gateway's PATH.
+    // snapshot. The command resolves from the Gateway's PATH.
     //
     // Last in the system context: the provider reads its cache back only to the
     // end of an earlier request the new one begins with whole, so a reference
