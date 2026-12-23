@@ -30,7 +30,7 @@ that layout.
 | last owner or channel turn | the newest `last_prompted_at` among the senders the runtime records against each session, counting only a sender that arrived through a channel the configuration enables. A session's own `lastInteractionAt` will not do: the owner's channel shares its session with the wake, jobs and events, which move that too, while an injection is no sender and the deploy's probe speaks as an operator |
 | the reconciliation wake's last run | `lastRunAtMs` and `lastRunStatus` in the state of the scheduler's job declared as `agm.wake`, which the runtime keeps in the same shared state as the auth profiles, opened read-only. The scheduler records the run itself, so nothing on the agent's path reports it |
 | whether the agent holds a model credential, and when it expires | the `provider` and `expires` of the matching profile in the runtime's shared auth store, which it keeps as one row of its shared state, opened read-only. The token material beside them is never read |
-| what the context plugin's handlers did | the record the plugin keeps under the runtime's state directory: its latest twenty reference builds, each with when it ended, how long it took, the stop it was given, and whether it was built, and how many runs in a row each other handler has failed. Nothing else records either, since the release runs a turn without a handler that failed |
+| what the context plugin's handlers did | the record the plugin keeps under the runtime's state directory: its latest twenty reference builds, one a turn, each with when it ended, how long the turn waited for it, the stop it was given, and whether it was built, and how many runs in a row each other handler has failed. Nothing else records either, since the release runs a turn without a handler that failed |
 | the wake's cadence and the model's provider | `plugins.entries.agm-context.config.wakeEveryHours` and the provider half of `agents.defaults.model`, in the configuration named by `--config`, so neither alarm is measured against a second copy of the value |
 
 ## What it alarms on
@@ -128,11 +128,12 @@ unit agm-workspace.service: active (exited), 0 restarts
 unit openclaw-gateway.service: active (running), 0 restarts
 unit fantasy-events.service: active (running), 0 restarts
 unit fantasy-recorder.service: active (running), 0 restarts
+unit fantasy-reference.service: active (running), 0 restarts
 espn: bound, last read 2m ago; league 2m, teams 2m, transactions 2m
 recorder: template read 3m ago
 model: openai, renews in 8d 3h
 tick: last run 1h 47m ago, ok, cadence 6h 0m
-reference: built 4m ago in 9.8s of 29s, 1 of the last 20 not built
+reference: built 4m ago in 0.0s of 29s, 1 of the last 20 not built
 plugin: no handler failing
 agent: last owner or channel turn 3h 12m ago
 collected: 2026-09-06T14:00:00Z

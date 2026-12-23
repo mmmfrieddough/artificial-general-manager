@@ -9,7 +9,7 @@ import { cookieNote, installFromMessage, installPair, maskMessage } from "./cook
 import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
 import { recordedHooks } from "./outcomes.mjs";
-import { REFERENCE_BUDGET_MS, referenceContext } from "./reference.mjs";
+import { REFERENCE_BUDGET_MS, latestPath, latestRendering, referenceContext } from "./reference.mjs";
 
 const SCHEDULER = Symbol.for("agm-context.scheduler");
 
@@ -53,7 +53,8 @@ export default {
     // and drops only its result: a reference that cannot be had costs a turn its
     // reference and not its mechanics. It runs as a turn is prepared rather than
     // before each model call, so every call after a tool result carries the same
-    // snapshot. The command resolves from the Gateway's PATH.
+    // snapshot. The command, run where no rendering is ready, resolves from the
+    // Gateway's PATH.
     //
     // Last in the system context: the provider reads its cache back only to the
     // end of an earlier request the new one begins with whole, so a reference
@@ -63,6 +64,7 @@ export default {
       "reference",
       async (_event, ctx) => ({
         appendSystemContext: await referenceContext(
+          () => latestRendering(latestPath()),
           (timeout) => run("fantasy-reference", { timeout }),
           api.logger,
           (build) => hooks.build({ ...build, run: ctx.runId }),

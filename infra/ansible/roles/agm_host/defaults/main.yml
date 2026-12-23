@@ -53,6 +53,7 @@ agm_units:
   - agm-workspace.service
   - fantasy-events.service
   - fantasy-recorder.service
+  - fantasy-reference.service
   - "{{ agm_gateway_unit }}"
 agm_workspace: /var/lib/agm/workspace
 agm_artifacts: /var/lib/agm/assembled-context

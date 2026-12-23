@@ -84,6 +84,12 @@ def model_runs_path() -> Path:
     return _state_path(MODEL_RUNS_PATH_VARIABLE, "model-runs.sqlite3")
 
 
+def reference_path() -> Path:
+    """The latest rendering of the current fantasy reference. The context plugin
+    finds it by the same rule, so only the state directory moves it."""
+    return state_dir() / "reference.txt"
+
+
 @dataclass(frozen=True, slots=True)
 class Installation:
     season: int

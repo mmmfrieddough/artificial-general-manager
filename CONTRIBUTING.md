@@ -98,9 +98,9 @@ below describes, and binds it with the test manager's cookies on every start.
 It then runs the launcher an installation on a machine of its own runs
 (`infra/local/README.md`), with `.run/` as its prefix and the checkout as its
 source, holding the terminal until it is stopped. ESPN writes are enabled.
-`AGM_GATEWAY_ONLY=1` leaves the events service, recorder, and dashboard out for a
-faster loop. Without the recorder the reference has no league, which it reads
-from the recorder's history.
+`AGM_GATEWAY_ONLY=1` leaves the events service, recorder, reference service, and
+dashboard out for a faster loop. Without the recorder the reference has no
+league, which it reads from the recorder's history.
 
 The launcher prints a local dashboard URL. Open it to see the current
 matchup, compare saved season odds from AGM and ESPN, and check when the

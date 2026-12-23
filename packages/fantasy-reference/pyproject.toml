@@ -1,7 +1,7 @@
 [project]
 name = "fantasy-reference"
 version = "0.1.0"
-description = "Renderer for the on-demand current fantasy reference."
+description = "Renderer for the current fantasy reference."
 requires-python = ">=3.14"
 license = "MIT"
 dependencies = [
@@ -14,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 fantasy-reference = "fantasy_reference:main"
+fantasy-reference-service = "fantasy_reference.service:main"
 
 [build-system]
 requires = ["hatchling"]

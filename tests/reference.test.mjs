@@ -1,11 +1,16 @@
 // A turn whose reference could not be had says so rather than arriving without it.
 import assert from "node:assert/strict";
+import { mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import plugin from "../openclaw/plugin/index.mjs";
-import { REFERENCE_BUDGET_MS, referenceContext, unavailable } from "../openclaw/plugin/reference.mjs";
+import { REFERENCE_BUDGET_MS, latestRendering, referenceContext, unavailable } from "../openclaw/plugin/reference.mjs";
 
 const quiet = { warn() {} };
+
+const none = () => { throw new Error("ENOENT"); };
 
 test("the release is asked to wait for the reference as long as its budget", () => {
   const registered = [];
@@ -24,12 +29,29 @@ test("the release is asked to wait for the reference as long as its budget", () 
 });
 
 test("the renderer's output is the reference", async () => {
-  assert.equal(await referenceContext(async () => ({ stdout: "LEAGUE\n" }), quiet, () => {}), "LEAGUE\n");
+  assert.equal(await referenceContext(none, async () => ({ stdout: "LEAGUE\n" }), quiet, () => {}), "LEAGUE\n");
+});
+
+test("a rendering that is ready is the reference, and the turn renders nothing", async () => {
+  const builds = [];
+  const render = () => assert.fail("rendered in the turn");
+  assert.equal(await referenceContext(() => "READY\n", render, quiet, (build) => builds.push(build)), "READY\n");
+  assert.deepEqual(builds.map((build) => build.outcome), ["built"]);
+});
+
+test("a rendering the service has stopped replacing is not used", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "reference-")), "reference.txt");
+  assert.throws(() => latestRendering(path), /ENOENT/);
+  writeFileSync(path, "LEAGUE\n");
+  assert.equal(latestRendering(path), "LEAGUE\n");
+  const old = Date.now() / 1000 - 11 * 60;
+  utimesSync(path, old, old);
+  assert.throws(() => latestRendering(path), /11 minutes old/);
 });
 
 test("the render is stopped before the release stops waiting for it", async () => {
   let given;
-  await referenceContext(async (timeout) => {
+  await referenceContext(none, async (timeout) => {
     given = timeout;
     return { stdout: "" };
   }, quiet, () => {});
@@ -42,10 +64,10 @@ test("a render that ran out of time or failed leaves a notice in its place", asy
   const warned = [];
   const logger = { warn: (line) => warned.push(line) };
 
-  assert.equal(await referenceContext(async () => { throw killed; }, logger, () => {}), unavailable("timed out"));
-  assert.equal(await referenceContext(async () => { throw failed; }, logger, () => {}), unavailable("failed"));
-  assert.equal(warned.length, 2);
-  assert.match(warned[1], /ENOENT/);
+  assert.equal(await referenceContext(none, async () => { throw killed; }, logger, () => {}), unavailable("timed out"));
+  assert.equal(await referenceContext(none, async () => { throw failed; }, logger, () => {}), unavailable("failed"));
+  assert.equal(warned.length, 4);
+  assert.match(warned[3], /spawn fantasy-reference ENOENT/);
 });
 
 test("every build is recorded with its outcome, how long it took, and the stop it had", async () => {
@@ -53,9 +75,9 @@ test("every build is recorded with its outcome, how long it took, and the stop i
   const record = (build) => builds.push(build);
   const killed = Object.assign(new Error("Command failed"), { killed: true });
 
-  await referenceContext(async () => ({ stdout: "LEAGUE\n" }), quiet, record);
-  await referenceContext(async () => { throw killed; }, quiet, record);
-  await referenceContext(async () => { throw new Error("exit 1"); }, quiet, record);
+  await referenceContext(none, async () => ({ stdout: "LEAGUE\n" }), quiet, record);
+  await referenceContext(none, async () => { throw killed; }, quiet, record);
+  await referenceContext(none, async () => { throw new Error("exit 1"); }, quiet, record);
 
   assert.deepEqual(builds.map((build) => build.outcome), ["built", "timed out", "failed"]);
   for (const build of builds) {
@@ -68,7 +90,7 @@ test("a render that ends after the release stopped waiting is recorded as timed 
   const builds = [];
   const gone = { assertActive: () => { throw new Error("prompt hook invocation is no longer active"); } };
 
-  await referenceContext(async () => ({ stdout: "LEAGUE\n" }), quiet, (build) => builds.push(build), gone);
+  await referenceContext(none, async () => ({ stdout: "LEAGUE\n" }), quiet, (build) => builds.push(build), gone);
 
   assert.deepEqual(builds.map((build) => build.outcome), ["timed out"]);
 });

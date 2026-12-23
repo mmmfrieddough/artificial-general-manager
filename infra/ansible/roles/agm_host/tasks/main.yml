@@ -195,6 +195,7 @@
     - Reassemble the workspace
     - Restart Fantasy Events
     - Restart Fantasy Recorder
+    - Restart Fantasy Reference
     - Restart the gateway
 
 # The copy above carries the uid of the checkout it came from, which on a
@@ -226,6 +227,7 @@
   notify:
     - Restart Fantasy Events
     - Restart Fantasy Recorder
+    - Restart Fantasy Reference
     - Restart the gateway
 
 - name: Install the portable agent configuration
@@ -351,6 +353,7 @@
     - Reassemble the workspace
     - Restart Fantasy Events
     - Restart Fantasy Recorder
+    - Restart Fantasy Reference
     - Restart the gateway
 
 - name: Install the liveness units
@@ -584,6 +587,13 @@
     - name: Enable Fantasy Recorder
       ansible.builtin.systemd_service:
         name: fantasy-recorder.service
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Enable Fantasy Reference
+      ansible.builtin.systemd_service:
+        name: fantasy-reference.service
         enabled: true
         state: started
         daemon_reload: true

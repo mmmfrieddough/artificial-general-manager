@@ -8,6 +8,11 @@ from typing import Any
 
 
 def replace_json(path: Path, payload: Any) -> None:
+    """Put a document in place as JSON, as `replace_text` does."""
+    replace_text(path, json.dumps(payload))
+
+
+def replace_text(path: Path, text: str) -> None:
     """Put a document in place, or leave the one already there untouched.
 
     A concurrent reader sees one document or the other, never a partial one.
@@ -18,7 +23,7 @@ def replace_json(path: Path, payload: Any) -> None:
     descriptor, staged = mkstemp(dir=path.parent, prefix=path.name, suffix=".staged")
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as file:
-            json.dump(payload, file)
+            file.write(text)
             file.flush()
             # A rename can reach the disk ahead of the bytes it renames, which
             # would leave an empty document where a working one was.

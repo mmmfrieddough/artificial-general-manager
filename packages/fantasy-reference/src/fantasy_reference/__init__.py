@@ -1,7 +1,6 @@
 """The current fantasy reference: the league as one outer turn finds it.
 
-Assembled and rendered when a turn is being prepared, from the recorder's
-history.
+Assembled and rendered from the recorder's history.
 """
 
 import logging
@@ -66,8 +65,8 @@ def _assemble(installation: Installation) -> Snapshot:
 
 
 def _keep_run(installation: Installation, snapshot: Snapshot) -> None:
-    """Keep the turn's season odds as what the model said then. A run that
-    cannot be kept costs the record that run and the turn nothing."""
+    """Keep the reference's season odds as what the model said then. A run that
+    cannot be kept costs the record that run and the reference nothing."""
     outlook = snapshot.season
     if outlook is None or outlook.odds is None or outlook.model is None:
         return

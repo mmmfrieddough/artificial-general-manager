@@ -45,7 +45,7 @@ A Codex CLI that keeps its login in the system keyring writes no `auth.json`. Se
 "<directory>/bin/agm"
 ```
 
-The launcher writes the configuration, reinstalls the agent's instructions, and starts three processes in the foreground: the OpenClaw gateway, which talks to Telegram and the model, the events service, which watches your league, and the recorder, which keeps the history. A first start can take half a minute before the gateway listens. Ctrl-C stops all three, and if any one of them exits, the launcher stops the others.
+The launcher writes the configuration, reinstalls the agent's instructions, and starts four processes in the foreground: the OpenClaw gateway, which talks to Telegram and the model, the events service, which watches your league, the recorder, which keeps the history, and the reference service, which keeps the agent's briefing on your league ready. A first start can take half a minute before the gateway listens. Ctrl-C stops all four, and if any one of them exits, the launcher stops the others.
 
 `"<directory>/bin/agm" openclaw ...` runs an `openclaw` command against this installation, for example `openclaw --version`. A bare `openclaw` command reaches `~/.openclaw` instead, which is not this installation.
 
@@ -55,7 +55,7 @@ Nothing restarts AGM for you. It runs while the launcher runs and the machine is
 
 ## Logs
 
-The gateway prints to the terminal and writes its log to `state/openclaw.log`. The events service, the recorder, and the tool servers write JSON lines to `state/logs/<service>.jsonl`.
+The gateway prints to the terminal and writes its log to `state/openclaw.log`. The events service, the recorder, the reference service, and the tool servers write JSON lines to `state/logs/<service>.jsonl`.
 
 ## Updating
 

@@ -18,11 +18,14 @@ conversation.
 
 ## The reference it appends
 
-A `before_prompt_build` handler runs `fantasy-reference` and returns what it
-prints as system context, which the release appends after the approvals. It is
+A `before_prompt_build` handler returns the latest rendering as system
+context, which the release appends after the approvals. It reads it from
+`reference.txt` in the installation's state directory, which
+`fantasy-reference-service` replaces whenever the recorder's history changes,
+and at least every five minutes. It is
 never in a message, so neither the transcript nor compaction sees it. The
 handler runs once per turn rather than per model call, which is what keeps the
-reference one snapshot across tool calls; the next turn renders a new one.
+reference one snapshot across tool calls; the next turn reads the file again.
 
 Its place is set by the provider's prompt cache, which is read back only to the
 end of an earlier request the new one begins with whole. A reference that left
@@ -32,8 +35,9 @@ reference leaves every earlier request intact, which is why it names days
 rather than minutes.
 
 It is a handler of its own because the release times handlers out separately
-and drops only the one that overran. The renderer asks no source for anything.
-The handler asks the release for thirty seconds rather than its default fifteen,
+and drops only the one that overran. Where the file is missing or over ten
+minutes old, the handler runs `fantasy-reference` and the turn waits for what it
+prints, with a Gateway log line saying so. For that the handler asks the release for thirty seconds rather than its default fifteen,
 as headroom for a small host, and stops a render a second short of the thirty. A render that is
 stopped or fails leaves a notice in place of the reference, telling the agent to
 read league state with its tools, and a Gateway log line naming why. A render

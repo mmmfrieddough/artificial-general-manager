@@ -99,6 +99,7 @@ from .installation import (
     profile_path,
     read_credentials,
     read_installation,
+    reference_path,
     state_path,
 )
 from .model_runs import KeptRun, SqliteModelRuns, open_model_runs_store
@@ -281,6 +282,7 @@ __all__ = [
     "read_bound_matchups",
     "read_credentials",
     "read_installation",
+    "reference_path",
     "resolve_game_participation",
     "rosters_at",
     "schedule_at",
