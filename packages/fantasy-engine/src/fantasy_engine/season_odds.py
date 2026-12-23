@@ -590,10 +590,11 @@ class _Simulation:
 
     def draws(self, run: int) -> tuple[list[float], list[float]]:
         """Every number one simulated season uses, in an order set by the
-        periods and teams alone, so changing one team's score leaves every
-        other draw where it was, and so does a period played out."""
+        periods and teams alone, so neither changing one team's score nor
+        playing a period out moves any other draw."""
         generator = random.Random(f"{self._seed}/{run}")
         uniform, normal = generator.random, _NORMAL.inv_cdf
+        # Coins first: how many luck draws follow depends on the periods left.
         coins = [generator.random() for _ in self.teams]
         luck = [normal(uniform()) for _ in range(self._draw_count)]
         return luck, coins

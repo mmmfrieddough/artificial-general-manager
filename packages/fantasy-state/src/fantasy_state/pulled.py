@@ -42,8 +42,8 @@ def pulled_weeks(
     at: int | None = None,
 ) -> dict[tuple[int, int], PulledWeek]:
     """The weeks ESPN has pulled from these players, by player and week, given
-    each player's position, as of attempt `at` where one is given. A week pulled before the history began has no
-    figure from before and is left out."""
+    each player's position, as of attempt `at` where one is given. A week pulled
+    before the history began has no figure from before and is left out."""
     real: dict[tuple[int, int], tuple[float, Mapping[int, float]]] = {}
     pulled_at: dict[tuple[int, int], float] = {}
     for change in history.weekly_changes(

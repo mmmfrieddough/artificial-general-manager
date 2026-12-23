@@ -7,7 +7,7 @@ deployed adapter makes rather than an instant a caller supplied.
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from functools import partial

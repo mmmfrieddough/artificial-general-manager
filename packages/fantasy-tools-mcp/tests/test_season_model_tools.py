@@ -731,7 +731,8 @@ def test_the_league_as_recorded_plays_out_as_the_same_league_read_live() -> None
     league_fixture.record(EARLIER)
     both = [TEAM_ID, OTHER_TEAM_ID]
 
-    # One of them brings in a player on no roster, for a later week too.
+    # Player 302 is on no roster, so his later weeks are read from the history
+    # only because the run brings him in.
     for asked in ({}, {"rosters": [{"player_id": 302, "team_id": TEAM_ID}]}):
         live = call(detail=STAGES, team_ids=both, **asked)
         recorded = call(

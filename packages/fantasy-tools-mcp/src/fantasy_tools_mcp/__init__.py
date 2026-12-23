@@ -1576,10 +1576,10 @@ def _recorded_standing(
     moment: datetime,
     joining: Iterable[int] = (),
 ) -> _Standing:
-    """The league as the recorder had it at a moment, with the players a run
-    brings in, `joining`, followed as far ahead as its own. A source not yet recorded
-    then is refused, since read as empty it would pass for the league having
-    nothing there."""
+    """The league as the recorder had it at a moment, with every week's figures
+    for the players in `joining` as for those on a roster. A source not yet
+    recorded then is refused, since read as empty it would pass for the league
+    having nothing there."""
     season = installation.season
 
     def unrecorded(what: str, table: str, **scope: Any) -> ValueError:
@@ -1616,11 +1616,12 @@ def _recorded_standing(
     rosters_read = latest_read(history, source=LEAGUE, **where, part=ROSTERS)
     if rosters_read is None or not history.league_state(**where, kind="roster"):
         raise of_league("the league's rosters", "roster")
-    # What waivers hold says nothing the model reads.
+    # The model reads nothing that depends on who is on waivers.
     players = players_at(
         history, **where, league=found.league, waivers={}, also=joining
     )
-    # Without ESPN's own locks, kickoffs alone say who is locked.
+    # ESPN's lock flags may not have been recorded by then. The model also locks
+    # a player at his kickoff, so it plays on without them.
     try:
         rosters = rosters_at(
             history,
@@ -4041,8 +4042,8 @@ def build_server(
     async def standing_of(
         installation: Installation, moment: datetime | None, joining: Iterable[int]
     ) -> _Standing:
-        """The league as it stands, or as it stood at `moment` with the players
-        in `joining` followed too."""
+        """The league as it stands, or as it stood at `moment`, whose recorded
+        players then cover those in `joining` for every week."""
         if moment is None:
             league = await league_of(installation)
             _refuse_unplayable(league)

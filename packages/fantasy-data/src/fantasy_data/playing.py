@@ -772,10 +772,10 @@ def lines_before_pulled(
 ) -> dict[tuple[int, int], PulledWeek]:
     """What ESPN projected for these players in each week it has since pulled,
     by player id and week, as of attempt `at` where one is given, and nothing
-    where the history cannot be read. The
-    history can trail ESPN, so a fresher figure may show a week restored. Only
-    the hurt and those set to play are looked up: ESPN also pulls the weeks of
-    a healthy player who loses his job."""
+    where the history cannot be read. The history can trail ESPN, so a fresher
+    figure may show a week restored. Only the hurt and those set to play are
+    looked up: ESPN also pulls the weeks of a healthy player who loses his
+    job."""
     positions = {
         player.player_id: player.default_position_id
         for player in players

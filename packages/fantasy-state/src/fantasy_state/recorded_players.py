@@ -75,8 +75,8 @@ def players_at(
         for player_id in player_ids
     }
     followed = {*holders, *also}
-    # Results came to be kept later than the rest, and a finished week's do not
-    # depend on when they were read.
+    # A history can hold reads from before it kept results. A finished week's
+    # are the same whenever they were read, so the first kept stand in.
     first_results = history.first_kept("results", season=season)
     results_at = max(at, 0 if first_results is None else first_results.attempt_id)
     details = history.players_at(season=season, at=at)
