@@ -139,11 +139,11 @@ mostly drop the connection anyway.
 
 ## How the conversation reads
 
-Five values decide what the owner actually sees, and each is set because the
-release's own default is something else.
+These settings control when a reply starts and how it appears in Telegram.
 
 | Setting | Why it moves |
 | --- | --- |
+| `messages.inbound.byChannel.telegram` | `0` starts processing ordinary text immediately. The default waits 300 ms to group successive messages. Forwards and near-limit text fragments keep their separate grouping rules. |
 | `channels.telegram.streaming.mode` | `progress` puts a temporary draft above the answer carrying what the agent says it is about to do and the tools it calls, then deletes it and sends the answer as its own message. `partial` instead streams the answer itself and cannot carry the commentary at all, which is a mode check in the release rather than a setting. Approvals, media, and errors deliver normally under either |
 | `channels.telegram.reactionLevel` | the default of `minimal` both permits the agent to react and appends a `## Reactions` section to the system prompt telling it to, which the agent has no tool to act on. `off` clears both |
 | `channels.telegram.linkPreview` | a preview card is larger than most of what the agent says, and turning it off also skips entity detection on every outbound message |

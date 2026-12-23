@@ -230,6 +230,9 @@
       }
     }
   },
+  "messages": {
+    "inbound": { "byChannel": { "telegram": 0 } }
+  },
   "channels": {
     "telegram": {
       "enabled": true,
