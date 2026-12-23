@@ -18,12 +18,14 @@ from fantasy_engine import (
 from fantasy_engine.game_season import (
     GameSeason,
     Lines,
+    ScoredBatch,
     Scores,
     Week,
     compare_scores,
     draw_scores,
     game_odds,
 )
+from fantasy_engine.nfl_draws import draw_nfl
 from fantasy_engine.scoring import ScoringRule
 from fantasy_engine.season_odds import TIEBREAKERS
 from fantasy_engine.uncertain_week import Candidate
@@ -32,6 +34,7 @@ from fantasy_engine.uncertain_week import Candidate
 @dataclass
 class Box:
     lines: Lines
+    drives: tuple[int, int] = (4, 3)
 
 
 @dataclass
@@ -81,15 +84,19 @@ def games() -> dict[int, list[Game]]:
     return {i: [Game(str(i))] for i in (1, 2, 3)}
 
 
-def test_games_are_shared_across_teams_weeks_and_lineup_choices() -> None:
-    original = plan()
-    bench = replace(
+def one_receiver(original: GameSeason, index: int) -> GameSeason:
+    return replace(
         original,
         weeks=[
-            replace(w, rosters={1: w.rosters[1][1:], 2: w.rosters[2]})
+            replace(w, rosters={1: [w.rosters[1][index]], 2: w.rosters[2]})
             for w in original.weeks
         ],
     )
+
+
+def test_games_are_shared_across_teams_weeks_and_lineup_choices() -> None:
+    original = plan()
+    bench = one_receiver(original, 1)
     forecasts = games()
     a, b = draw_scores([original, bench], forecasts, runs=6, seed=0)
     assert all(g.draws == list(range(6)) for (g,) in forecasts.values())
@@ -122,6 +129,8 @@ def test_absences_change_both_workload_and_starters_and_survive_slicing() -> Non
 
 def test_missing_or_duplicate_games_and_unpaired_runs_are_not_silent() -> None:
     p = plan()
+    with pytest.raises(ValueError, match="duplicate scoring week"):
+        replace(p, weeks=[p.weeks[0], *p.weeks])
     with pytest.raises(ValueError, match="missing NFL"):
         draw_scores([p], {**games(), 1: []}, runs=1, seed=5)
     with pytest.raises(ValueError, match="duplicate NFL"):
@@ -191,3 +200,101 @@ def test_equal_points_totals_use_the_next_tiebreaker() -> None:
         Scores(season, range(100), 0, {k: np.full(100, v) for k, v in points.items()})
     )
     assert 0 < result.teams[0].title < 1
+
+
+def test_later_candidate_uses_all_player_lines_without_new_draws() -> None:
+    forecasts = games()
+    nfl = draw_nfl(forecasts, runs=24, seed=3, start=7)
+    game = nfl.weeks[1]["1"]
+    assert game.drives is not None
+    assert game.drives.tolist() == [[4, 3]] * 24
+    assert not game.stats[11][53].flags.writeable
+
+    full = plan()
+    initial = one_receiver(full, 0)
+    scoring = ScoredBatch(nfl, initial.rules)
+    first = scoring.replay(initial)
+    # Player 12 wasn't on either fantasy team at the time of the first run.
+    pickup = one_receiver(full, 1)
+    later = scoring.replay(pickup)
+    assert later.points[1, 1].tolist() == [2] * 24
+    assert not scoring.points[game][12].flags.writeable
+    assert all(g.draws == list(range(7, 31)) for (g,) in forecasts.values())
+
+    b, a = draw_scores([pickup, initial], games(), runs=24, seed=3, start=7)
+    assert compare_scores(first, later, detail=True) == compare_scores(
+        a, b, detail=True
+    )
+
+
+def test_same_nfl_draws_score_under_different_league_rules() -> None:
+    forecasts = games()
+    nfl = draw_nfl(forecasts, runs=3, seed=0)
+    base = plan()
+    other = replace(base, rules={53: ScoringRule(0.5)})
+    original = ScoredBatch(nfl, base.rules)
+    alternate = ScoredBatch(nfl, other.rules, previous=original)
+    assert alternate.replay(other).points[1, 2].tolist() == [1, 2, 3]
+    assert original.replay(base).points[1, 2].tolist() == [4, 8, 12]
+    assert all(len(g.draws) == 3 for (g,) in forecasts.values())
+    with pytest.raises(ValueError, match="scoring rules"):
+        original.replay(other)
+    with pytest.raises(ValueError, match="availability"):
+        original.replay(plan(0.4))
+
+
+class OtherGame(Game):
+    @property
+    def positions(self) -> dict[int, int]:
+        return {31: 3}
+
+    def draw(self, run: int, seed: int) -> Box:
+        self.draws.append(run)
+        return Box(({31: {42: -2}}, {}))
+
+
+def test_refresh_changes_only_one_game_and_matches_a_fresh_run() -> None:
+    other = OtherGame("other", recorded=({}, {}))
+    forecasts = games()
+    forecasts[1].append(other)
+    p = plan(0.4)
+    original = draw_nfl(forecasts, runs=24, seed=3, start=7, sits=p.availability)
+    scoring = ScoredBatch(original, p.rules)
+    before = scoring.replay(p)
+    updated = Game("1", recorded=({11: {53: 6}, 0: {53: 2}}, {99: {53: 1}}))
+    changed = original.replace_game(1, updated)
+    new = ScoredBatch(changed, p.rules, previous=scoring)
+    after = new.replay(p)
+    assert sorted(updated.draws) == list(range(7, 31))
+    assert set(changed.weeks[1]["1"].stats) == {11, 12, 21}
+    assert min(changed.weeks[1]["1"].stats[11][53]) == 6
+    assert all(len(g.draws) == 24 for slate in forecasts.values() for g in slate)
+    retained = original.weeks[1]["other"]
+    assert changed.weeks[1]["other"] is retained
+    assert changed.weeks[2] is original.weeks[2]
+    assert new.points[retained] is scoring.points[retained]
+    assert retained.stats[31][42].tolist() == [-2] * 24
+    assert np.any(after.points[1, 1] != before.points[1, 1])
+    np.testing.assert_array_equal(before.points[1, 1], scoring.replay(p).points[1, 1])
+
+    fresh = games()
+    fresh[1] = [replace(updated, draws=[]), OtherGame("other", recorded=({}, {}))]
+    (expected,) = draw_scores([p], fresh, runs=24, seed=3, start=7)
+    for key, values in expected.points.items():
+        np.testing.assert_array_equal(after.points[key], values)
+    assert game_odds(after, detail=True) == game_odds(expected, detail=True)
+
+
+def test_changed_sit_chance_applies_to_unrostered_teammates_too() -> None:
+    nfl = draw_nfl(games(), runs=2, seed=5)
+    revised = nfl.replace_game(1, Game("1"), sits={11: 1})
+    p = plan()
+    backup = one_receiver(p, 1)
+    scored = ScoredBatch(revised, p.rules)
+    assert scored.replay(backup).points[1, 1].tolist() == [6, 6]
+    with pytest.raises(ValueError, match="availability"):
+        scored.replay(p)
+    with pytest.raises(ValueError, match="multiple games"):
+        draw_nfl({1: [Game("a"), Game("b")]}, runs=1, seed=1)
+    with pytest.raises(KeyError):
+        nfl.replace_game(1, Game("not-in-schedule"))

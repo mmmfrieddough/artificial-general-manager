@@ -2,17 +2,19 @@
 
 import argparse
 import sys
+import zlib
 from dataclasses import replace
 from pathlib import Path
 from time import perf_counter
 
 from fantasy_engine.game_season import (
     GameSeason,
+    ScoredBatch,
     Week,
     compare_scores,
-    draw_scores,
     game_odds,
 )
+from fantasy_engine.nfl_draws import draw_nfl
 from fantasy_engine.position import Position
 from fantasy_engine.scoring import ScoringRule, score
 from fantasy_engine.season_odds import (
@@ -125,6 +127,21 @@ def league(data, model):
     return plan, alternative, games
 
 
+def storage(scored):
+    """Payload size without container or indexing overhead."""
+    raw = compressed = points = 0
+    for game, players in scored.points.items():
+        for column in game.arrays():
+            raw += column.nbytes
+            compressed += len(zlib.compress(column, level=1))
+        points += sum(v.nbytes for v in players.values())
+    mib = 1024**2
+    print(
+        f"NFL arrays {raw / mib:.2f} MiB ({compressed / mib:.2f} MiB compressed), "
+        f"player scores {points / mib:.2f} MiB"
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
@@ -138,16 +155,39 @@ def main():
     prepared = perf_counter()
     original = season_odds(plan.season, runs=args.runs, seed=3242, detail=True)
     start = perf_counter()
-    draws, other = draw_scores([plan, alternative], games, runs=args.runs, seed=3242)
-    scored = perf_counter()
+    nfl = draw_nfl(games, runs=args.runs, seed=3242)
+    drawn = perf_counter()
+    scored = ScoredBatch(nfl, plan.rules)
+    ready = perf_counter()
+    draws = scored.replay(plan)
+    seated = perf_counter()
     joint = game_odds(draws, detail=True)
     end = perf_counter()
+    other = scored.replay(alternative)
+    game_odds(other, detail=True)
+    replayed = perf_counter()
+
+    week = min(games)
+    updated = nfl.replace_game(week, games[week][0])
+    refreshed = perf_counter()
+    again = ScoredBatch(updated, plan.rules, previous=scored).replay(plan)
+    if game_odds(again, detail=True) != joint:
+        raise AssertionError("refreshing the same snapshot changed the odds")
+    checked = perf_counter()
     paired = compare_scores(draws, other)
     swapped = season_odds(alternative.season, runs=args.runs, seed=3242)
     print(f"{args.runs} seasons, {sum(map(len, games.values()))} NFL games per season")
     print(
-        f"Setup {prepared - before:.3f}s, original {start - prepared:.3f}s, NFL and scoring both lineups {scored - start:.3f}s, standings and bracket {end - scored:.3f}s"
+        f"Setup {prepared - before:.3f}s, original {start - prepared:.3f}s, "
+        f"NFL {drawn - start:.3f}s, scoring {ready - drawn:.3f}s, "
+        f"lineups {seated - ready:.3f}s, standings and bracket {end - seated:.3f}s"
     )
+    print(
+        f"Another lineup through the bracket {replayed - end:.3f}s, "
+        f"one game redraw {refreshed - replayed:.3f}s, "
+        f"rescore and replay {checked - refreshed:.3f}s"
+    )
+    storage(scored)
     print("team    old points   joint points   old title   joint title")
     for old, new in zip(original.teams, joint.teams, strict=True):
         print(
