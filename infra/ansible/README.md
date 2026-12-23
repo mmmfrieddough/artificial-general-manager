@@ -94,6 +94,12 @@ HCLOUD_TOKEN=... HEALTHCHECKS_API_KEY=... AGM_TEARDOWN_CONFIRM=agm \
   uv run ansible-playbook infra/ansible/teardown.yml
 ```
 
+Optionally set both `TELEGRAM_BOT_TOKEN` and `AGM_OWNER_TELEGRAM_ID` to
+restore the command button if Dashboard still points to this server. Use
+the same address override as deploy if one was set. Without either value
+the play skips this step. If the lookup or update fails, the play warns
+and continues deleting the server.
+
 It finds the external liveness check matched by the same name before it
 destroys anything, which is what proves the key can retire one, and retires it
 last, after the host is gone, so that a failure there leaves an alerting check

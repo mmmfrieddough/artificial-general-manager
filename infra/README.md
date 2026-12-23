@@ -66,6 +66,8 @@ jobs:
       repository: mmmfrieddough/artificial-general-manager
     secrets:
       HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      AGM_OWNER_TELEGRAM_ID: ${{ secrets.AGM_OWNER_TELEGRAM_ID }}
       HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_API_KEY }}
 ```
 
@@ -89,8 +91,9 @@ The dashboard uses HTTPS at the server's public IPv4 address. Deployment
 opens TCP 443 for the dashboard and TCP 80 for certificate validation, and
 renews the certificate automatically. No DNS name or extra secret is needed.
 A direct browser visit can load the page shell. Reading the league requires
-a launch from the owner's Telegram account. Teardown removes the listener,
-certificate files, and renewal timer with the host and deletes the firewall.
+a launch from the owner's Telegram account. After HTTPS passes its check,
+deployment sets the Dashboard button in that account's private chat.
+Redeploying updates the button if the address changes.
 
 Configuring starts by registering the external liveness check the host will
 ping, by the server's name and before anything on the host changes. Every
@@ -181,6 +184,11 @@ then destroys rather than archives. `USER.md`, `MEMORY.md`, and `APPROVALS.md`
 in the workspace under `/var/lib/agm/`, the activity record, and the recorder's
 history in `/var/lib/openclaw/.local/state/agm/` are the owner's to copy off
 over SSH first; nothing here does it for them.
+
+The bot token and owner id are optional for teardown. Passing both lets
+teardown restore the Telegram command button if Dashboard still points to
+this host. A failed reset warns and teardown continues. If cleanup was
+skipped or failed, avoid the old button until the next deployment updates it.
 
 It also retires the external liveness check. A dead man's switch that outlives
 what it watches alerts forever, and an owner trained to dismiss it will dismiss

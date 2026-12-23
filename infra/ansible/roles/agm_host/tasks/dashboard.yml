@@ -187,3 +187,8 @@
     status_code: 401
   retries: 5
   delay: 2
+
+- name: Offer the verified dashboard in the owner's chat
+  ansible.builtin.import_tasks: dashboard-menu.yml
+  vars:
+    agm_retiring_dashboard: false

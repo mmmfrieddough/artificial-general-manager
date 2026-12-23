@@ -18,7 +18,7 @@ Artificial General Manager (AGM) runs on your own machine or a small server, and
 
 ## What it does
 
-- **Talks to you in Telegram.** One private chat with a bot of your own, which answers only your Telegram account. A command menu runs its main routines, such as `/audit_lineup` and `/weekly_roster`, and anything else is ordinary conversation.
+- **Talks to you in Telegram.** One private chat with a bot of your own, which answers only your Telegram account. Slash commands run its main routines, such as `/audit_lineup` and `/weekly_roster`, and anything else is ordinary conversation.
 - **Sees the whole league.** Settings, standings, matchups and box scores, every roster, the player pool, ESPN's projections, pending claims and trade offers, and the league's activity, plus the NFL's official injury report, game-day inactives, depth charts, headlines, and transactions.
 - **Does the math instead of guessing.** Deterministic tools find the best legal lineup and the lineup most likely to win this week's matchup, price free agents against replacement, compile waiver claims, and evaluate trades over the rest of the season. ESPN's own projections are the only forecast it uses.
 - **Plays out the season.** It simulates the rest of the season for every team's chance of making the playoffs, earning a bye, and winning the title, and reruns it with a hypothetical trade, pickup, or result.
@@ -115,7 +115,7 @@ The two cookies are a full ESPN session for your account. They travel through Te
 
 ## Usage
 
-Most of the time you just talk to it: ask whether to start one player over another, what a trade offer is worth, who to pick up, or where your team stands. The bot's command menu also runs its main routines:
+Most of the time you just talk to it: ask whether to start one player over another, what a trade offer is worth, who to pick up, or where your team stands. On a dedicated host, tap **Dashboard** beside the message field to see recorded league data without sending a message or starting an agent turn. Type `/` to see the bot’s commands, including these routines:
 
 | Command | What it does |
 | --- | --- |

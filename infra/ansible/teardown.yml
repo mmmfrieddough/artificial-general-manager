@@ -23,6 +23,11 @@
         name: agm_host
         tasks_from: find-check
 
+    - name: Try to restore the command button before releasing the address
+      ansible.builtin.include_role:
+        name: agm_host
+        tasks_from: retire-dashboard
+
     - name: Delete the server
       hetzner.hcloud.server:
         name: "{{ hetzner_host_name }}"
