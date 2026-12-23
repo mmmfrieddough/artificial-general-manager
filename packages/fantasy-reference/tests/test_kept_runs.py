@@ -50,6 +50,18 @@ def test_a_turn_without_odds_keeps_nothing() -> None:
     assert kept() == ()
 
 
+def test_odds_played_out_between_a_poll_s_two_reads_are_not_kept() -> None:
+    turn = replace(
+        snapshot(),
+        season=SeasonOutlook(ODDS, None, "a1b2c3d4e5f6"),
+        matchups_behind=True,
+    )
+
+    fantasy_reference._keep_run(installation(), turn)
+
+    assert kept() == ()
+
+
 def test_a_store_that_cannot_be_written_costs_the_turn_nothing(store: Path) -> None:
     store.mkdir()
     turn = replace(snapshot(), season=SeasonOutlook(ODDS, None, "a1b2c3d4e5f6"))

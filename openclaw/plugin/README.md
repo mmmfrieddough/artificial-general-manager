@@ -42,8 +42,8 @@ rather than minutes.
 It is a handler of its own because the release times handlers out separately
 and drops only the one that overran. To render in the turn, the handler runs
 `fantasy-reference` and the turn waits for what it prints. An owner's message
-does the same where the file is missing or over ten minutes old, with a Gateway
-log line saying so. For that the handler asks the release for thirty seconds
+does the same where the file is missing, over ten minutes old, or older than the
+league or login installed, with a Gateway log line saying so. For that the handler asks the release for thirty seconds
 rather than its default fifteen, as headroom for a small host, and stops a
 render a second short of the thirty. A render that is stopped or fails leaves a
 notice in place of the reference, telling the agent to read league state with

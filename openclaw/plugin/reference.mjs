@@ -8,15 +8,25 @@ import { join } from "node:path";
 // reference again, so an older file is one that has stopped being replaced.
 const LATEST_FOR_MS = 10 * 60_000;
 
-// The service's file, in the directory the installation's Python processes keep
-// their state in.
-function latestPath() {
-  return join(process.env.AGM_STATE_DIR || join(homedir(), ".local", "state", "agm"), "reference.txt");
+// Where the installation's Python processes keep their state.
+function stateDir() {
+  return process.env.AGM_STATE_DIR || join(homedir(), ".local", "state", "agm");
 }
 
-export function latestRendering(path = latestPath()) {
-  const age = Date.now() - statSync(path).mtimeMs;
+function writtenAt(path) {
+  return statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+}
+
+export function latestRendering(directory = stateDir()) {
+  const path = join(directory, "reference.txt");
+  const at = statSync(path).mtimeMs;
+  const age = Date.now() - at;
   if (age > LATEST_FOR_MS) throw new Error(`the latest is ${Math.round(age / 60_000)} minutes old`);
+  // The message that installs a login starts its turn at once, before the
+  // service has rendered what the login opened.
+  if (["espn-profile.json", "espn-credentials.json"].some((name) => writtenAt(join(directory, name)) > at)) {
+    throw new Error("the latest is from before the league or login now installed");
+  }
   return readFileSync(path, "utf8");
 }
 

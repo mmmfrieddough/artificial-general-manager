@@ -48,13 +48,28 @@ test("a turn the system starts renders its own, and nothing is logged about it",
 });
 
 test("a rendering the service has stopped replacing is not used", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "reference-")), "reference.txt");
-  assert.throws(() => latestRendering(path), /ENOENT/);
+  const directory = mkdtempSync(join(tmpdir(), "reference-"));
+  const path = join(directory, "reference.txt");
+  assert.throws(() => latestRendering(directory), /ENOENT/);
   writeFileSync(path, "LEAGUE\n");
-  assert.equal(latestRendering(path), "LEAGUE\n");
+  assert.equal(latestRendering(directory), "LEAGUE\n");
   const old = Date.now() / 1000 - 11 * 60;
   utimesSync(path, old, old);
-  assert.throws(() => latestRendering(path), /11 minutes old/);
+  assert.throws(() => latestRendering(directory), /11 minutes old/);
+});
+
+test("a rendering from before the installed login is not used", () => {
+  const directory = mkdtempSync(join(tmpdir(), "reference-"));
+  const path = join(directory, "reference.txt");
+  const login = join(directory, "espn-credentials.json");
+  writeFileSync(path, "NO LOGIN\n");
+  writeFileSync(login, "{}");
+  const now = Date.now() / 1000;
+  utimesSync(path, now - 2, now - 2);
+  utimesSync(login, now - 1, now - 1);
+  assert.throws(() => latestRendering(directory), /before the league or login/);
+  utimesSync(path, now, now);
+  assert.equal(latestRendering(directory), "NO LOGIN\n");
 });
 
 test("the render is stopped before the release stops waiting for it", async () => {

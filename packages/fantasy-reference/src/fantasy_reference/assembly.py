@@ -172,6 +172,10 @@ class Snapshot:
     """When the projection a player on this team carries now was first read, by
     player id."""
 
+    matchups_behind: bool = False
+    """Whether the league was read again since its matchups were, as it is for
+    the moment between the two reads of a poll."""
+
     @property
     def figures_stored(self) -> bool:
         """Whether the figures are older than the recorder's latest polls."""
@@ -198,6 +202,7 @@ class _Recorded(NamedTuple):
     headlines: tuple[Headline, ...] | None = None
     nfl_moves: tuple[NflTransaction, ...] | None = None
     inactives: Inactives | None = None
+    matchups_behind: bool = False
 
 
 def _window_periods(league: League) -> range:
@@ -273,6 +278,9 @@ def _recorded(
         # Whatever came of it: most of the week there is no list to read, and
         # those kept stand whether or not the latest look read another.
         looked = history.last_attempt(source=INACTIVES, at=at)
+        # Each read of the league is followed by one of its matchups.
+        of_league = history.last_attempt(source=LEAGUE, at=at)
+        of_matchups = history.last_attempt(source=MATCHUPS, at=at)
     except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
         unshown(datasets, f"what the recorder kept could not be read: {failure!r}")
         return _Recorded()
@@ -420,6 +428,9 @@ def _recorded(
                 unreadable=looked is not None and looked.outcome == "failed",
             ),
         ),
+        matchups_behind=of_league is not None
+        and of_matchups is not None
+        and of_matchups.attempt_id < of_league.attempt_id,
     )
 
 
@@ -550,6 +561,7 @@ def assemble(installation: Installation, recorded: SqliteHistory | None) -> Snap
         headlines,
         nfl_moves,
         inactives,
+        matchups_behind,
     ) = _recorded(notes, recorded, installation, now=run_at)
     roster = next(
         (one for one in rosters or () if one.team_id == installation.team_id), None
@@ -610,4 +622,5 @@ def assemble(installation: Installation, recorded: SqliteHistory | None) -> Snap
         season=season,
         notes=tuple(notes),
         projection_changes=changes,
+        matchups_behind=matchups_behind,
     )

@@ -39,8 +39,8 @@ class Renderer:
         settled. The recorder keeps an attempt of every poll, whatever it read,
         so what depends on the time is rendered again with each."""
         found = _state()
-        # A poll keeps the league and its matchups one after the other, and
-        # odds played out between the two would mix one week with another.
+        # A poll keeps a dozen reads one after the other, and each would
+        # otherwise be a render of its own.
         settled, self._seen = found == self._seen, found
         if not settled or found == self._rendered:
             return

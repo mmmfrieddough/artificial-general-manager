@@ -70,6 +70,10 @@ def _keep_run(installation: Installation, snapshot: Snapshot) -> None:
     outlook = snapshot.season
     if outlook is None or outlook.odds is None or outlook.model is None:
         return
+    # One week can have been played out on another's matchups, and a kept run is
+    # never replaced.
+    if snapshot.matchups_behind:
+        return
     try:
         with closing(open_model_runs()) as runs:
             runs.record(
