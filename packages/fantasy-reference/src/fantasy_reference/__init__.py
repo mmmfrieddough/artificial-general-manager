@@ -1,16 +1,14 @@
 """The current fantasy reference: the league as one outer turn finds it.
 
 Assembled and rendered when a turn is being prepared, from the recorder's
-history and how far each game has gone, the one thing read live.
+history.
 """
 
-import asyncio
 import logging
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
 
-from espn_fantasy.games_feed import open_site_client
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -56,13 +54,11 @@ def _history() -> SqliteHistory | None:
         return None
 
 
-async def _assemble(installation: Installation) -> Snapshot:
+def _assemble(installation: Installation) -> Snapshot:
     recorded = _history()
-    site = open_site_client()
     try:
-        snapshot = await assemble(installation, site, recorded)
+        snapshot = assemble(installation, recorded)
     finally:
-        await site.aclose()
         if recorded is not None:
             recorded.close()
     _keep_run(installation, snapshot)
@@ -88,7 +84,7 @@ def _keep_run(installation: Installation, snapshot: Snapshot) -> None:
         _logger.warning("season odds not kept", extra={"detail": str(failure)})
 
 
-async def build() -> str:
+def build() -> str:
     """The reference for the bound installation, in whatever state it is in.
 
     An installation with no league, no credentials, or a state file this build
@@ -101,7 +97,7 @@ async def build() -> str:
         # Nothing here uses the login, but without one the recorder reads no
         # league, and its absence says why there is none to show.
         read_credentials()
-        return render(await _assemble(installation))
+        return render(_assemble(installation))
     except NotConfigured as absent:
         note = SourceNote("ESPN installation", absent.detail)
     except (OSError, UnknownSchema, sqlite3.Error) as failure:
@@ -113,4 +109,4 @@ async def build() -> str:
 
 def main() -> None:
     configure(service=SERVICE, destination=log_file(SERVICE))
-    print(asyncio.run(build()), end="")
+    print(build(), end="")

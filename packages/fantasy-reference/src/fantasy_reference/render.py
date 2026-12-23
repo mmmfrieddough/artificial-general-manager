@@ -38,13 +38,11 @@ from espn_fantasy.transactions import TRADE_OFFER
 from fantasy_data import Headline, NflTransaction
 from fantasy_engine import (
     SCHEDULE_FORMULA_VERSION,
-    WIN_CHANCE_FORMULA_VERSION,
     AllPlayRecord,
     Contender,
     Meeting,
     OpponentStrength,
     ScheduleStanding,
-    WinChance,
     bye_count,
     out_of_bye_race,
     schedule_strength,
@@ -62,7 +60,6 @@ from .assembly import (
     Snapshot,
     SourceNote,
     Surprise,
-    games_in,
 )
 from .tape import CAP, Event, Omission, Tape
 
@@ -682,34 +679,11 @@ def _matchup_lines(matchup: Matchup, teams: Sequence[Team] | None) -> list[str]:
     ]
 
 
-_CALCULATED = (
-    "The calculated win chance comes from how far results usually land from"
-    " ESPN's projections. It runs two or three points overconfident for a heavy"
-    " favourite, and late in a week, with only the opponent left to play, it"
-    " underrates a narrow leader."
-)
-
-
-def _chance_lines(
-    matchup: Matchup, team_id: int, calculated: WinChance | None
-) -> list[str]:
+def _chance_lines(matchup: Matchup, team_id: int) -> list[str]:
     side = matchup.home if matchup.home.team_id == team_id else matchup.away
-    espn = None if side is None else side.win_probability
-    if espn is None and calculated is None:
+    if side is None or side.win_probability is None:
         return []
-    own = "not served" if espn is None else f"{espn:.0%}"
-    if calculated is None:
-        ours = "not calculated this turn"
-    else:
-        ours = (
-            f"{calculated.chance:.1%}, projected margin {calculated.margin:+.1f},"
-            f" spread {_points(calculated.spread)}, formula"
-            f" {WIN_CHANCE_FORMULA_VERSION}"
-        )
-    return [
-        f"Your win chance, ESPN's own figure: {own}",
-        f"Your win chance, calculated: {ours}",
-    ]
+    return [f"Your win chance, ESPN's own figure: {side.win_probability:.0%}"]
 
 
 def _plays(matchup: Matchup, team_id: int) -> bool:
@@ -723,7 +697,6 @@ def _matchup_block(
     schedule: LeagueSchedule,
     teams: Sequence[Team] | None,
     installation: Installation,
-    calculated: WinChance | None,
 ) -> list[str]:
     period = schedule.current_matchup_period
     covered = ", ".join(str(week) for week in schedule.scoring_periods.get(period, ()))
@@ -737,15 +710,9 @@ def _matchup_block(
         for matchup in schedule.current()
         if _plays(matchup, installation.team_id)
     ]
-    facts: list[str] = []
-    chances = False
     for matchup in yours:
-        chance = _chance_lines(matchup, installation.team_id, calculated)
-        chances = chances or bool(chance)
-        facts.extend([*_matchup_lines(matchup, teams), *chance])
-    if chances:
-        lines.append(_CALCULATED)
-    lines.extend(facts)
+        lines.extend(_matchup_lines(matchup, teams))
+        lines.extend(_chance_lines(matchup, installation.team_id))
     if not yours:
         lines.append("Your matchup: none this period")
     ahead = [
@@ -867,7 +834,12 @@ def _exposed_games(
     defence is chosen against.
     """
     return sorted(
-        set(games_in(roster.entries, nfl, week=scoring_period)),
+        {
+            game
+            for entry in roster.entries
+            if (game := nfl.team_week(entry.player.pro_team_id, scoring_period).game)
+            is not None
+        },
         key=lambda game: (
             math.inf if game.kickoff is None else game.kickoff.timestamp(),
             game.game_id,
@@ -1308,7 +1280,6 @@ def render(snapshot: Snapshot) -> str:
                 snapshot.schedule,
                 snapshot.teams,
                 snapshot.installation,
-                snapshot.win_chance,
             )
         )
     if snapshot.pending is not None:

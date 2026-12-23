@@ -122,7 +122,7 @@ Constraints:
 ### 3.2 `espn-fantasy` library
 
 This is the sole custom owner of ESPN Fantasy league-API wire integration used
-by ESPN Fantasy MCP, Fantasy Recorder, and current-reference preparation.
+by ESPN Fantasy MCP, Fantasy Tools MCP, and Fantasy Recorder.
 
 Responsibilities:
 
@@ -145,8 +145,7 @@ Responsibilities:
 Its public application API is semantic and normalized. It must not mirror raw
 ESPN endpoints, but it also must not copy model-facing MCP schemas one-for-one.
 ESPN Fantasy MCP translates concise tool requests and bounded results while
-Fantasy Recorder and reference preparation call the same use-case-oriented
-library surface directly.
+Fantasy Recorder calls the same use-case-oriented library surface directly.
 
 Connection health initially distinguishes `not_configured`, `unknown`, `valid`,
 `suspected_invalid`, `invalid`, and `upstream_unavailable`. Status codes alone
@@ -159,14 +158,13 @@ meaningful current ESPN Fantasy application headers. It does not claim to be a
 browser or reproduce a browser header set or fingerprint. It sends only `SWID`
 and `espn_s2`, leaves transport headers to the HTTP library, and omits
 fabricated navigation, client-hint, fetch-metadata, and priority headers. ESPN
-Fantasy MCP, Events, and reference preparation never construct ESPN headers
-independently. ESPN's Site host is read with no credentials.
+Fantasy MCP and the recorder never construct ESPN headers independently. ESPN's Site host is read with no credentials.
 
 Eligible reads use a short-lived process-local hot cache plus shared
 persistent canonical/cache state and exact-request ETag revalidation.
 Callers supply a maximum acceptable age. A short expiring per-key refresh
 lease or equivalent SQLite coordination prevents avoidable simultaneous
-refreshes by ESPN Fantasy MCP, Events, and reference preparation. The shared
+refreshes by ESPN Fantasy MCP and the recorder. The shared
 cache is injected through an optional repository interface so
 `espn-fantasy` remains independently packageable.
 Valid `Retry-After` and `Polling-Interval` values are honored only where they
@@ -433,8 +431,8 @@ Responsibilities:
 - assemble on demand the latest available canonical league, player, game,
   availability, projection, event, and source-health records before every
   outer agent turn;
-- read shared canonical state locally and refresh only missing or
-  unacceptably stale datasets through the shared application libraries;
+- read what the recorder last kept from its history, asking no source for
+  anything;
 - render labelled facts after completed conversation history and before the
   latest user, schedule, event, or callback input;
 - keep the reference outside transcript persistence, memory, and compaction;
@@ -970,9 +968,8 @@ enumeration.
 
 ```text
 outer-turn preparation
-  -> read latest normalized canonical records from local state
-  -> identify missing or unacceptably stale datasets
-  -> refresh only those datasets through shared source libraries
+  -> read what the recorder last kept from its history
+  -> note each dataset missing or not read lately
   -> canonical identity/league/player/game joins
   -> deterministic relevance and retention filters
   -> approved deterministic summaries
@@ -984,13 +981,12 @@ outer-turn preparation
 The league's settings, status, standings, pending items, transactions, activity
 feed, schedule, and rosters, every player's projections and results, and the
 NFL's schedule, headlines, transactions, and inactive lists are read from the
-recorder's history rather than refreshed during preparation, and are shown with
-when they were read once two of their source's intervals have passed without a
-read (ADR 0139, ADR 0149, ADR 0151, ADR 0155). A write the agent makes is read back into the history as it lands (ADR 0142).
+recorder's history, and are shown with when they were read once two of their
+source's intervals have passed without a read (ADR 0139, ADR 0149, ADR 0151,
+ADR 0155). Preparation asks no source for anything (ADR 0156). A write the agent makes is read back into the history as it lands (ADR 0142).
 
 The reference is rendered on demand during preparation for each outer agent
-turn; no process continuously rewrites a reference file initially. Local
-state and source-specific freshness contracts avoid unnecessary network work.
+turn; no process continuously rewrites a reference file initially.
 The reference is never appended as a transcript message. One outer turn sees
 one immutable snapshot across all internal model continuations after tool
 calls. Canonical state may keep updating independently. Those updates become
@@ -1767,14 +1763,14 @@ they add egress and untrusted-input boundaries but no deployment secret.
 
 - The ESPN stdio child and Fantasy Recorder each require the same protected
   mutable credential bundle because each calls the shared library in its own
-  process. Fantasy Events needs none: it reads only the recorder's history. Reference preparation also requires narrowly
-  scoped access when it performs an ESPN refresh. Fantasy Data, Fantasy Tools,
+  process. Fantasy Events needs none: it reads only the recorder's history. Reference preparation
+  reads the bundle only to tell whether a login exists. Fantasy Data, Fantasy Tools,
   and unrelated services cannot read ESPN credentials. The recorder's history,
   which several of them read, holds each member's login id, the owner's `SWID`
   among them, and never `espn_s2`, without which an id signs nobody in
   (ADR 0150).
-- Fantasy Data MCP and reference preparation receive only the provider
-  credentials required by their released non-ESPN-Fantasy sources.
+- Fantasy Data MCP receives only the provider credentials required by its
+  released non-ESPN-Fantasy sources.
   ESPN Fantasy MCP and Fantasy Tools cannot read those keys without a concrete
   shared-source need and a reviewed permission change.
 - The OpenClaw OS identity can launch the ESPN child and access the narrowly
@@ -2340,7 +2336,7 @@ no retroactive scrubbing is planned.
 | OpenClaw/model provider unavailable | Preserve custom service state; retry/notify when practical; provider/model remains configurable. |
 | Compaction fails or times out | Preserve the session mapping, surface an actionable operator error, avoid an infinite retry/blocking loop, and retain a documented reset/recovery path. |
 | Compaction occurs too frequently | Inspect fixed context and tool-result growth; reduce context or reconsider the route before adding summary machinery. |
-| Current-reference refresh fails | Render the latest safe cached canonical state with exceptional source health; do not discard a cached ESPN projection or manufacture missing facts. |
+| The recorder has not read a dataset the reference shows | Render what was last kept with when it was read, and leave it out with a note once it is more than a day old; do not manufacture missing facts. |
 | Source text attempts prompt injection | Preserve only the bounded attributed fact/headline as delimited data and ignore embedded instructions. |
 | Material decision information is unavailable | Name the gap and its effect, then ask the owner or qualify the answer; do not browse or store it in personal memory. No gap-capture artifact exists — the conversation is the record. |
 | Waiver order model unreadable from league settings | Stop the acquisition workflow explicitly rather than assuming a model or asking the owner. This is an ESPN contract change; handle it under the API-shape row and the RM-02 audit. |

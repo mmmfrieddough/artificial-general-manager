@@ -1,6 +1,6 @@
 # ADR 0155: The reference shows the NFL news the recorder kept
 
-**Status:** Accepted; amends ADR 0114 and ADR 0139
+**Status:** Accepted; amends ADR 0114 and ADR 0139; amended by ADR 0156
 **Date:** December 22, 2026
 
 ## Context
@@ -9,7 +9,7 @@ With the league read from the history, the reference still asked ESPN and NFL.co
 
 ## Decision
 
-The recorder reads ESPN's NFL news feed every fifteen minutes and the NFL transactions ESPN files every hour, the ages the reference already accepted from a stored copy, all year and with no login. It keeps the top ten headlines and, apart from them, their order, since ESPN reorders the feed far more often than it writes a story. It keeps each club's transactions for each day in ESPN's words, as the entry grows and where it is withdrawn.
+The recorder reads ESPN's NFL news feed every fifteen minutes and the NFL transactions ESPN files every hour, the ages the reference already accepted from a stored copy, all year and with no login. It keeps the top ten headlines and, apart from them, their order, since one new story moves every story below it. It keeps each club's transactions for each day in ESPN's words, as the entry grows and where it is withdrawn.
 
 The reference shows these as they were last kept, and shows the inactive lists kept for the week beside the game the kept NFL schedule gives each club. A list that was read stays shown for its week, whatever comes of later looks, and a game that kicks off with no list read says so. A source is noted as out of date once two of its own intervals pass without a read.
 

@@ -32,11 +32,9 @@ reference leaves every earlier request intact, which is why it names days
 rather than minutes.
 
 It is a handler of its own because the release times handlers out separately
-and drops only the one that overran. The renderer gives its sources ten seconds
-and shows what has not answered from what was stored. The handler asks the
-release for thirty seconds rather than its default fifteen, since on a small
-host starting the renderer and reading back what was stored add several seconds
-to those ten, and stops a render a second short of the thirty. A render that is
+and drops only the one that overran. The renderer asks no source for anything.
+The handler asks the release for thirty seconds rather than its default fifteen,
+as headroom for a small host, and stops a render a second short of the thirty. A render that is
 stopped or fails leaves a notice in place of the reference, telling the agent to
 read league state with its tools, and a Gateway log line naming why. A render
 past fifteen seconds holds its turn that long, and the release waits only

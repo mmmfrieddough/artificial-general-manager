@@ -18,7 +18,7 @@ from espn_fantasy import (
     WinLoss,
 )
 from fantasy_data import Headline, NflTransaction, TaggedAthlete
-from fantasy_engine import PeriodResult, Position, SeasonOdds, TeamOdds, WinChance
+from fantasy_engine import PeriodResult, Position, SeasonOdds, TeamOdds
 from fantasy_reference import (
     CLOSING,
     OPENING,
@@ -1107,32 +1107,10 @@ def test_standings_without_the_schedule_carry_no_weeks() -> None:
     assert "Weekly scores" not in text
 
 
-def _chance_lines(turn: Snapshot) -> tuple[str, str]:
-    espn, calculated = [
-        one for one in render(turn).splitlines() if one.startswith("Your win chance")
-    ]
-    return espn, calculated
+def test_the_win_chance_shown_is_espn_s_own() -> None:
+    lines = [one for one in render(snapshot()).splitlines() if "win chance" in one]
 
-
-def test_espn_s_win_chance_and_the_calculated_one_are_told_apart() -> None:
-    turn = replace(
-        snapshot(), win_chance=WinChance(chance=0.933, margin=12.4, spread=8.3)
-    )
-
-    espn, calculated = _chance_lines(turn)
-
-    assert espn == "Your win chance, ESPN's own figure: 75%"
-    assert calculated == (
-        "Your win chance, calculated: 93.3%, projected margin +12.4, spread 8.3,"
-        " formula win-chance/1"
-    )
-
-
-def test_a_win_chance_not_calculated_still_shows_espn_s() -> None:
-    espn, calculated = _chance_lines(snapshot())
-
-    assert espn == "Your win chance, ESPN's own figure: 75%"
-    assert calculated == "Your win chance, calculated: not calculated this turn"
+    assert lines == ["Your win chance, ESPN's own figure: 75%"]
 
 
 def test_the_league_s_tiebreakers_sit_in_its_block() -> None:
