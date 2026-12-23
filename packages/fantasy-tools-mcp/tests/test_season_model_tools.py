@@ -836,15 +836,17 @@ def test_a_finished_game_counts_as_played_before_results_were_recorded() -> None
     """Read as missed, it would keep a player in doubt out for longer."""
     league_fixture.record(EARLIER)
     with closing(open_history()) as history:
-        history.record_attempt(
-            source=TEMPLATE,
-            started_at=NOW.timestamp(),
-            finished_at=NOW.timestamp(),
-            outcome="read",
-            season=SEASON,
-            scope={"scoring_period": PERIOD},
-            facts=[Fact("results", (SEASON, 102, PERIOD - 1), ('{"24": 9.0}',))],
-        )
+        # The first results kept can lack the older weeks a later read brings.
+        for week in (PERIOD - 1, PERIOD - 2):
+            history.record_attempt(
+                source=TEMPLATE,
+                started_at=NOW.timestamp(),
+                finished_at=NOW.timestamp(),
+                outcome="read",
+                season=SEASON,
+                scope={"scoring_period": PERIOD},
+                facts=[Fact("results", (SEASON, 102, week), ('{"24": 9.0}',))],
+            )
         standing = fantasy_tools_mcp._recorded_standing(
             history, Installation(SEASON, LEAGUE_ID, TEAM_ID), EARLIER
         )
@@ -855,4 +857,5 @@ def test_a_finished_game_counts_as_played_before_results_were_recorded() -> None
         for entry in roster.entries
         if entry.player.player_id == 102
     )
-    assert player.weekly_result(season=SEASON, scoring_period=PERIOD - 1) is not None
+    results = player.recent_results(season=SEASON, scoring_period=PERIOD)
+    assert [one.surface.scoring_period for one in results] == [PERIOD - 1, PERIOD - 2]

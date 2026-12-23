@@ -75,10 +75,6 @@ def players_at(
         for player_id in player_ids
     }
     followed = {*holders, *also}
-    # A history can hold reads from before it kept results. A finished week's
-    # are the same whenever they were read, so the first kept stand in.
-    first_results = history.first_kept("results", season=season)
-    results_at = max(at, 0 if first_results is None else first_results.attempt_id)
     details = history.players_at(season=season, at=at)
     projected = history.projections_at(
         season=season, player_ids=details, weeks=(week - 1, week), at=at
@@ -90,11 +86,11 @@ def players_at(
     )
     results = (
         history.results_at(season=season, player_ids=details, weeks=(week,), at=at)
-        | history.results_at(
-            season=season, player_ids=details, weeks=(week - 1,), at=results_at
+        | history.finished_results(
+            season=season, player_ids=details, weeks=(week - 1,), at=at
         )
-        | history.results_at(
-            season=season, player_ids=followed, weeks=range(1, week - 1), at=results_at
+        | history.finished_results(
+            season=season, player_ids=followed, weeks=range(1, week - 1), at=at
         )
     )
     rules = scoring(league.scoring_rules)

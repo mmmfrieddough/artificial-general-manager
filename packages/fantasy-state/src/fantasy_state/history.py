@@ -26,7 +26,7 @@ them."""
 
 TEMPLATE = "template"
 """The source reading ESPN's PPR league template, with no login: every
-player's projections, latest results, details, and ownership, and the NFL's
+player's projections, results so far, details, and ownership, and the NFL's
 clubs."""
 
 SIMULATION = "simulation"
@@ -829,6 +829,18 @@ class SqliteHistory:
             "results", {"season": season}, player_ids=player_ids, weeks=weeks, at=at
         )
 
+    def finished_results(
+        self, *, season: int, player_ids: Iterable[int], weeks: Iterable[int], at: int
+    ) -> dict[tuple[int, int], dict[int, float]]:
+        """What these players did in weeks finished by attempt `at`, as
+        `results_at` gives it, with the first line kept after `at` for a week
+        none was kept for by then: a finished week's is the same whenever it was
+        read."""
+        players, named = tuple(player_ids), tuple(weeks)
+        return self._stats_at(
+            "results", {"season": season}, player_ids=players, weeks=named, at=None
+        ) | self.results_at(season=season, player_ids=players, weeks=named, at=at)
+
     def _stats_at(
         self,
         table: str,
@@ -836,8 +848,10 @@ class SqliteHistory:
         *,
         player_ids: Iterable[int],
         weeks: Iterable[int],
-        at: int,
+        at: int | None,
     ) -> dict[tuple[int, int], dict[int, float]]:
+        """Each line as it stood at attempt `at`, or as first kept without one."""
+        kept = "MIN(attempt_id)" if at is None else "MAX(attempt_id)"
         wanted, named = sorted(set(player_ids)), sorted(set(weeks))
         where = " AND ".join(f"{column} = ?" for column in scope)
         return {
@@ -846,8 +860,8 @@ class SqliteHistory:
             # looked up by the index instead of the whole season being scanned.
             for player_id, week, stats in self._connection.execute(
                 "SELECT s.player_id, s.week, s.stats"
-                " FROM (SELECT player_id, week, MAX(attempt_id) AS kept"
-                f"  FROM {table} WHERE {where} AND attempt_id <= ?"
+                f" FROM (SELECT player_id, week, {kept} AS kept"
+                f"  FROM {table} WHERE {where} AND attempt_id <= COALESCE(?, attempt_id)"
                 f"  AND player_id IN ({', '.join('?' * len(wanted))})"
                 f"  AND week IN ({', '.join('?' * len(named))})"
                 "  GROUP BY player_id, week) latest"

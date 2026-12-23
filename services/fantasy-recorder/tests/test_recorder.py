@@ -831,7 +831,7 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
     assert json.loads(template.headers["x-fantasy-filter"]) == {
         "players": {
             "filterStatsForTopScoringPeriodIds": {
-                "value": 5,
+                "value": 17,
                 "additionalValue": [
                     f"11{YEAR}16",
                     f"11{YEAR}17",
