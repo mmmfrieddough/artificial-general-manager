@@ -170,5 +170,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0154](0154-each-week-counts-for-the-chance-he-plays-it.md) | Each week counts for this system's chance the player plays it | Accepted; amends ADR 0011, ADR 0033, ADR 0035, ADR 0113, and ADR 0122 |
 | [0155](0155-the-reference-shows-the-news-the-recorder-kept.md) | The reference shows the NFL news the recorder kept | Accepted; amends ADR 0114 and ADR 0139; amended by ADR 0156 |
 | [0156](0156-the-reference-shows-espns-win-chance-alone.md) | The reference shows ESPN's win chance alone, and asks no source for anything | Accepted; amends ADR 0155 |
+| [0157](0157-a-past-run-is-played-from-the-record.md) | A run on a past league is played from the record alone | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
