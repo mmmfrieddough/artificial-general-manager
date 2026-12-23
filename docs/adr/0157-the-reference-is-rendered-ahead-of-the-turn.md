@@ -17,7 +17,7 @@ A message that finds no file, one over ten minutes old, or one from before the l
 
 A turn an event or a scheduled job starts renders its own. Nobody is waiting on it, and an event's turn has to show the league with the event in it. Holding the event until the file shows it was rejected: it slows the agent's reaction, or has two services keep track of each other's progress, to save a second or two that nobody is waiting through.
 
-The events service now looks at the history every second rather than every fifteen, and announces what it finds once the history has been still for two, so that one poll is one message unless a single read in it takes longer than that.
+The events service now looks at the history every second rather than every fifteen, and announces what it finds at once. Waiting for a poll to finish was rejected: everything one event is told from arrives in one read, and separate events have no window that would hold them all.
 
 Rendering in the recorder was rejected: a slow or failing render would hold up or stop the recording it depends on.
 

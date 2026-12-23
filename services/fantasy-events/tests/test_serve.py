@@ -1,11 +1,10 @@
 """The service failing in a way that stops it checking, starting too loudly, or
 losing or repeating what it has to say."""
 
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from fantasy_events import CHECK_INTERVAL, RETRY_INTERVAL, SETTLE_TIME, serve
+from fantasy_events import CHECK_INTERVAL, RETRY_INTERVAL, serve
 from fantasy_events.events import Deliver, Wake
 from fantasy_events.gateway import DeliveryFailed
 from fantasy_state import (
@@ -74,11 +73,11 @@ def refusing(announced: list[Wake]) -> Deliver:
     return deliver
 
 
-async def check(deliver: Deliver, checks: int = 1, *, now: datetime = NOON) -> None:
+async def check(deliver: Deliver, checks: int = 1) -> None:
     async def sleep(seconds: float) -> None:
         pass
 
-    await serve(deliver=deliver, checks=checks, sleep=sleep, now=lambda: now)
+    await serve(deliver=deliver, checks=checks, sleep=sleep, now=lambda: NOON)
 
 
 def cursor(league_id: int = LEAGUE_ID) -> int | None:
@@ -98,23 +97,6 @@ async def test_a_first_check_starts_after_what_the_history_already_holds(
 
     assert announced == []
     assert cursor() == league.latest()
-
-
-async def test_a_poll_still_being_kept_is_announced_once_it_is_done(
-    league: RecordedLeague,
-) -> None:
-    league.poll()
-    await check(collector([]))
-    pickup(league, "new")
-    league.poll()
-    kept_at = datetime.fromtimestamp(league.clock, UTC)
-    announced: list[Wake] = []
-
-    await check(collector(announced), now=kept_at + timedelta(seconds=SETTLE_TIME - 1))
-    assert announced == []
-    await check(collector(announced), now=kept_at + timedelta(seconds=SETTLE_TIME))
-
-    assert len(announced) == 1
 
 
 async def test_a_message_that_did_not_land_is_not_retried_at_every_look(

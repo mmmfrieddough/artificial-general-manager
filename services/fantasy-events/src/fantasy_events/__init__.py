@@ -33,11 +33,6 @@ RETRY_INTERVAL = 15.0
 """Seconds until the next look after one that could not be made or whose message
 did not land."""
 
-SETTLE_TIME = 2.0
-"""Seconds the history has to hold still before it is announced. A poll keeps
-each of its reads as it lands, and one announced partway would wake the agent
-again for the rest."""
-
 _logger = logging.getLogger(__name__)
 
 
@@ -96,9 +91,7 @@ async def _check(
     installation = read_installation()
     league = {"season": installation.season, "league_id": installation.league_id}
     latest = history.latest_attempt()
-    # An attempt dated ahead of the clock is not waited on, or a clock set back
-    # would hold every event until it caught up.
-    if latest is None or 0 <= now.timestamp() - latest.finished_at < SETTLE_TIME:
+    if latest is None:
         return True
     reached = Cursor(latest.attempt_id, latest.finished_at)
     cursor = cursors.cursor(**league)
