@@ -20,6 +20,7 @@ EXTRA = (
     "rusher_player_id",
     "kicker_player_id",
     "play_id",
+    "qb_kneel",
     "posteam_score",
     "defteam_score",
 )
@@ -54,6 +55,7 @@ class Snapshot:
     offense: int | None
     score: tuple[int, int]
     recorded: tuple[dict, dict]
+    recent_passers: tuple[tuple, tuple] = ((), ())
 
 
 def replay_model(library, concentration):
@@ -148,6 +150,7 @@ def cases(key, sides, positions, rows, history, *, every=False):
 
     seen = set()
     cursor = 0
+    recent = [(), ()]
     for game, sample in states:
         state = game.state
         label = checkpoint(state)
@@ -165,6 +168,9 @@ def cases(key, sides, positions, rows, history, *, every=False):
         seen.add(label)
         while cursor < sample.start:
             play, credits = entries[cursor]
+            for side, pid, stats in credits:
+                if any(k == 0 for k, _ in stats):
+                    recent[side] = (*recent[side][-2:], pid)
             update(past, credits, 1)
             update(future, credits, -1)
             drives[play.side] -= play.starts_drive
@@ -175,7 +181,14 @@ def cases(key, sides, positions, rows, history, *, every=False):
         if sample.first:
             score = score[::-1]
         current = Snapshot(
-            key, sides, positions, state, sample.first, score, copy_lines(past)
+            key,
+            sides,
+            positions,
+            state,
+            sample.first,
+            score,
+            copy_lines(past),
+            tuple(recent),
         )
         remaining = drives.copy()
         # The current snap still counts, but its drive is already underway.

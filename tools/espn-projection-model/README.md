@@ -373,3 +373,57 @@ The target includes the selected play and stops at the end of regulation. A live
 The default `replay` varies player shares. `fixed` holds them constant. To try another model, put a Python module on `PYTHONPATH` and pass its name to `--candidate`. Its `predict(snapshot, runs, seed)` yields exactly one `game_draw.Outcome` per run, in run order. Key independent games by game ID as well as seed and run. Keep the same order across players and both teams.
 
 `game_cases.Snapshot` contains the game key, prepared per-player stat projections, positions, state, possession side, current score, and player stats already recorded. State and possession are absent at kickoff. The state margin and timeouts are relative to the offense. All pairs, including returned lines and future drive counts, are in home, away order. Return **remaining** integer stat counters by ESPN player ID, with a defense on each side. The suite checks counts, passing and receiving identities, opposing defense credits, and kicking brackets before scoring.
+
+## joint.py
+
+The first standalone game model forecasts both teams' remaining regulation stats. Use Python 3.12 or later for `math.sumprod`. It uses the same files and evaluation split as [the comparison suite](#evaluatepy-and-comparepy). It has no live data reads and does not change installed season odds.
+
+### Draw a game
+
+From this directory, fit once and prepare each distinct input once. The example takes the archived pregame projection and a recorded fourth down. Replace those snapshots with any matchup using the same fields.
+
+```bash
+python3 - "$data" <<'PY'
+import sys
+from collections import Counter
+from pathlib import Path
+from game_cases import archive, cases, player_ids
+from game_draw import draw_batch
+from joint import Model
+
+data = Path(sys.argv[1])
+ids = player_ids(data / "players.csv")
+model = Model(data, ids)
+game = next(archive(data, [2024], ids, Counter(), "2024_15_WAS_NO"))
+states = cases(*game, every=True)
+pregame = next(states)[2]
+live = next(s for _, _, s, _ in states if s.state.seconds == 17)
+start = model.prepare(pregame)
+late = model.prepare(live)
+for outcome in draw_batch([(0, start), (1, start), (2, late)], seed=3242):
+    print(outcome.drives, outcome.lines)
+PY
+```
+
+- For a standalone distribution, use `model.predict(snapshot, runs=10000, seed=3242)`. Each result is one shared box. For a season simulation use `forecast.draw(run, seed)` or `draw_batch` with one prepared forecast per request. The same game key, input, seed, and run give the same draw regardless of batch order. Use distinct game keys. The batch interface is scalar.
+- Construct a `game_cases.Snapshot` with the game key, two maps of ESPN player IDs to projected stat counters, a player-to-position map, `state`, `offense`, the current score, and two maps of stats already recorded. Pairs always put home first. At kickoff use `None` for both state and offense, `(0, 0)` for score, and `({}, {})` for recorded lines. Use complete rosters including each defense, with the [same stat coverage as the replay](../../docs/research/nfl-game-draw.md#method). The archive loader handles club placement. Negative receiving TDs are repaired on a copy when allocating catches.
+- Before a live down set offense to 0 for home or 1 for away. Pass `game_draw.State` with regulation seconds, the offense's lead (negative if trailing), yards to goal, down, yards to go, and offense and defense timeouts. Keep the lead consistent with the supplied score. The model uses the lead. If known, pass `recent_passers` as two tuples of the last three pass-attempt player IDs per team, oldest first. Pass `unavailable` player IDs to `prepare` to remove them from future allocations. This leaves the projected team workload intact.
+- Add the returned counters to the recorded stats once for final lines. Missing counters mean zero. ID 0 collects unassigned credits, including replacement work without a named backup. A live drive has already started. Zero seconds ends regulation. Untimed plays, pending tries as standalone inputs, overtime, and stats outside the replay are unsupported.
+
+### Compare with the replay
+
+```bash
+for candidate in replay joint; do
+    python3 evaluate.py "$data" --players "$data/players.csv" --candidate "$candidate" > "$data/$candidate-all.json"
+    python3 evaluate.py "$data" --players "$data/players.csv" --candidate "$candidate" --kickoff-only --runs 128 > "$data/$candidate-pre.json"
+done
+python3 compare.py "$data/replay-all.json" "$data/joint-all.json" > "$data/all.csv"
+python3 compare.py "$data/replay-pre.json" "$data/joint-pre.json" > "$data/pre.csv"
+```
+
+### What a draw uses
+
+1. Fit each team stat's response to its projection on the training seasons, bounding slopes between zero and one. Model both teams together. Weight historical boxes by an approximate ratio of two multivariate normal densities, one conditional on the projections and one unconditional. The quadratic term accounts for the spread already explained by projections. Add 0.12 to the standardized covariance diagonals to stabilize correlated stats like attempts and completions. Only the weights use this approximation. The sampled events themselves carry the integer counts, shared yardage, turnovers, and opposing defensive credits.
+2. Live, take the nearest eligible down per historical game within a clock window in the same half. Match possession, margin, time, down, distance, field position, and timeouts. Apply the projection weights to the remaining stats, centering the quadratic term by the fraction left. Soften concentrated weights toward an effective sample size of 24 games, or half the available games for a smaller pool. Draw one continuation. No fantasy score enters the selection.
+3. Translate the opening drive by the difference in starting field position. Bound gains by the field, give both ends of a touchdown pass the remaining yards, and resample an opening-drive field goal using its translated distance and a logistic fit to makes and misses. Exclude out-of-range attempts and constrain subsequent snaps near expiry. The historical sequence still supplies later possessions. A different kick result does not cause the later strategy to be replayed from scratch.
+4. Share opportunities using projected role weights and one random workload multiplier per player and role. Recorded targets and carries update the corresponding gamma distributions continuously. Allocate ordinary catches and carries by the observed gain mix for that role, separating deeper receivers and mobile passers by projected efficiency. The [allocation evidence](../../docs/research/nfl-game-draw.md#workloads-in-the-joint-model) informs the workload and substitution settings. These are approximate usage rules. Explicit availability takes precedence.

@@ -52,3 +52,22 @@ For each side's projected leader in each stat with a recorded line, excluding ov
 **Observed December 22, 2026.** In the [nflverse play files and player lookup](../../tools/espn-projection-model/README.md#evaluatepy-and-comparepy), play 381 of `2024_01_ARI_BUF` had Arizona in possession. Both `posteam_score` and `defteam_score` were zero. The same row's `total_away_score` already included Arizona's six points. Use the possession and defense scores for a pre-snap replay and restore home and away order.
 
 **Derived.** Joining the passer, receiver, rusher, and kicker IDs to `gsis_id` for the ESPN ID left two of 347,977 player credits unassigned across the 1,758 eligible regulation games from 2018 through 2025. Those credits still count for the team.
+
+## Workloads in the joint model
+
+**Derived December 22, 2026.** Using the same 776 fitting games and 982 later games, count carries and targets against the player's projected share of the team's realized opportunities. For a projected share `p` and team count `n`, the binomial variance is `b = n p (1 - p)`. Estimate concentration as the sum of `(n - 1) b` divided by the sum of squared allocation errors less the sum of `b`, then subtract one. Higher values mean less extra variation between games.
+
+| Projected leader and opportunity | 2018 through 2021 | 2022 through 2025 |
+| --- | ---: | ---: |
+| QB carries | 51.7 | 64.1 |
+| RB carries | 14.2 | 15.0 |
+| RB targets | 70.8 | 87.3 |
+| WR1 targets | 85.6 | 91.9 |
+| WR2 targets | 68.4 | 90.6 |
+| TE targets | 138.6 | 107.1 |
+
+**Derived.** In the fitting games, find the first three consecutive pass attempts by a single player other than the projected leader, with at least one team attempt still to come. The starter attempted another pass in 12 of 112 such team games, taking 162 of the remaining 1,492 attempts. In the later games he returned in 8 of 189, taking 115 of 2,121. Using one attempt as the signal would have included 193 returns in 307 fitting cases.
+
+**Derived.** On fourth-quarter carries with a lead of at least 17, the leading projected RB had 28.3% of 1,752 fitting carries against an expected 54.0% from pregame shares. With a deficit of at least 17 he had 30.4% of 900 against 56.5%. In the later games those shares were 25.6% against 54.6% and 29.3% against 57.5%. These counts include kneels. In the fitting games the top three WRs and TEs by projected targets together received 1,637 targets in those lopsided situations against 1,891 expected.
+
+**Inferred.** The [standalone model](../../tools/espn-projection-model/README.md#jointpy) uses rounded concentrations of 55 for QB carries, 17 for other carries, and 90 for targets. It treats three attempts by a different passer as a change in 90% of draws. In a fourth-quarter blowout it rests the lead RB in 45% of draws, including 15% in which it also rests the three leading WR and TE options. These are approximations to the loss of workload. The play records alone do not establish whether a player was benched, injured, or on the field without a touch.
