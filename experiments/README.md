@@ -16,6 +16,25 @@ The table compares mean regular season points and title chances against the exis
 
 The timings separate NFL generation, league scoring, lineup selection, and the first season's standings and playoffs. The benchmark also replays a later lineup through the bracket, then refreshes one unchanged snapshot and checks that the original odds are identical. Sizes count the arrays alone. The compressed figure sums each NFL column compressed separately with zlib at level 1. It estimates storage before indexing and metadata.
 
+## Replay costs with absences and refreshes
+
+[Background samples and season replay](../docs/research/season-replay.md) measures the full experimental fantasy path on a synthetic league, then checks an optimization for roster and lineup changes. Use the archive and players file above. Choose an empty scratch directory, with at least 1 GiB available. Reduce the worker count on smaller machines.
+
+```bash
+work=$(mktemp -d)
+uv run python experiments/replay_bank.py "$data" --players "$data/players.csv" --output "$work/bank" --workers 8
+uv run python experiments/replay_cost.py "$data" "$work/bank"
+uv run python experiments/replay_news.py "$data" "$work/bank" --players "$data/players.csv"
+```
+
+The first command prints each slice's starting run, draw and write seconds, array and stored bytes, and elapsed seconds since launch. It writes one compressed NumPy file per game per slice. Use these files only with the same inputs and revision. The reader assumes this exact experiment's seed, slice size, and supplied game keys. The second command prints cumulative times, paired title differences and errors in percentage points, and the separate audit results. The third changes one receiver’s availability and verifies the affected scores against fresh draws.
+
+The refresh calculation runs separately on a local recorder history containing the 2026 weekly template changes, player records, and NFL schedule. It opens the database read-only and prints aggregate counts, estimated time without a fresh sample, and queue delays.
+
+```bash
+uv run python experiments/refresh_load.py "$history"
+```
+
 ## Run a supplied league
 
 From Python in the development environment, use the same model and snapshots as the [standalone example](../tools/espn-projection-model/README.md#draw-a-game). Supply the ordinary season model's `SeasonReads` as `reads`, a lineup change as `Overrides` in `change`, and the full NFL snapshots by scoring week as `snapshots`.
