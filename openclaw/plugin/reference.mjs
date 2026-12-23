@@ -14,7 +14,6 @@ function latestPath() {
   return join(process.env.AGM_STATE_DIR || join(homedir(), ".local", "state", "agm"), "reference.txt");
 }
 
-// The latest rendering, which throws where there is none or it is too old.
 export function latestRendering(path = latestPath()) {
   const age = Date.now() - statSync(path).mtimeMs;
   if (age > LATEST_FOR_MS) throw new Error(`the latest is ${Math.round(age / 60_000)} minutes old`);

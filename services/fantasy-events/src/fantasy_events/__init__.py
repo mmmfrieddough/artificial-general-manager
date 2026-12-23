@@ -89,6 +89,8 @@ async def _check(
     installation = read_installation()
     league = {"season": installation.season, "league_id": installation.league_id}
     latest = history.latest_attempt()
+    # An attempt dated ahead of the clock is not waited on, or a clock set back
+    # would hold every event until it caught up.
     if latest is None or 0 <= now.timestamp() - latest.finished_at < SETTLE_TIME:
         return
     reached = Cursor(latest.attempt_id, latest.finished_at)

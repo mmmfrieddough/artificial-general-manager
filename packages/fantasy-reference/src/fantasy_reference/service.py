@@ -1,7 +1,7 @@
 """The Fantasy Reference service.
 
-It keeps the current reference in a file, rendered again whenever the history
-changes, so a turn reads one that is ready rather than waiting for a render.
+It keeps the current reference ready in a file, rendered again as what it is
+built from changes.
 """
 
 import logging
@@ -23,7 +23,8 @@ from fantasy_telemetry import configure, log_file
 from . import SERVICE, build
 
 CHECK_INTERVAL = 1.0
-"""Seconds between looks at the history, each one short query."""
+"""Seconds between looks at the history, each one short query, and so how long
+it has to hold still to count as settled."""
 
 _logger = logging.getLogger(__name__)
 
@@ -49,8 +50,8 @@ class Renderer:
             replace_text(reference_path(), build())
         except Exception:
             _logger.exception("reference not rendered")
-            # The one before the change is no longer true, and without it a turn
-            # renders its own or says it could not.
+            # The one there is from before the change, and none is better than
+            # one no longer true.
             reference_path().unlink(missing_ok=True)
 
 

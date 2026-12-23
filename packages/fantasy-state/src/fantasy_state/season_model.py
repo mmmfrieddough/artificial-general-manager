@@ -65,8 +65,8 @@ from .engine_terms import (
 from .pulled import pulled
 
 SEASON_RUNS = 2_000
-"""Sized so the calculation adds about half a second to a turn on a small
-two-core host while it runs inside the turn."""
+"""Sized so the calculation takes about half a second on a small two-core
+host."""
 
 SEASON_SEED = 0
 """Fixed, so a turn and the next give the same odds when nothing changed."""
