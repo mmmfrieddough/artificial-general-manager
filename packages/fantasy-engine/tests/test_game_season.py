@@ -24,6 +24,7 @@ from fantasy_engine.game_season import (
     compare_scores,
     draw_scores,
     game_odds,
+    tie_share,
 )
 from fantasy_engine.nfl_draws import draw_nfl
 from fantasy_engine.scoring import ScoringRule
@@ -186,6 +187,14 @@ def test_settled_playoffs_are_preserved_even_without_scores() -> None:
     )
     result = game_odds(Scores(season, range(1), 0, {}))
     assert result.teams[1].title == 1
+
+
+def test_a_level_playoff_matchup_goes_to_the_higher_seed() -> None:
+    league = Season({1: 0, 2: 0, 3: 0}, [], [], [5], {}, 2, TIEBREAKERS[0], False)
+    assert tie_share(league, 5, 1, 2) == 0.5
+    seeded = replace(league, seeds=[2, 1, 3])
+    assert (tie_share(seeded, 5, 1, 2), tie_share(seeded, 5, 2, 1)) == (0, 1)
+    assert tie_share(seeded, 4, 1, 2) == 0.5
 
 
 def test_equal_points_totals_use_the_next_tiebreaker() -> None:

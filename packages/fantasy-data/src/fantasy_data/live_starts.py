@@ -140,6 +140,12 @@ class LiveStart:
 
     running: bool = False
     play_clock: int = _PLAY_CLOCK
+    clock: str = field(default="", compare=False)
+    """The quarter and its time left, as a person would write them."""
+
+    last_play: str = field(default="", compare=False)
+    """What ESPN says of the last play counted here."""
+
     heard_at: datetime | None = field(default=None, compare=False)
     """When ESPN's push was last heard, whether or not it changed anything. Two
     starts that differ only here give the same forecast."""
@@ -253,6 +259,10 @@ def _start(
         receives_second,
         running,
         play_clock,
+        clock="Halftime"
+        if break_due or state["type"] == "STATUS_HALFTIME"
+        else f"Q{period} {clock // 60}:{clock % 60:02d}",
+        last_play=moves[-1]["text"],
     )
 
 

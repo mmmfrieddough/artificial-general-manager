@@ -250,7 +250,7 @@ Responsibilities:
   signals for the teams that can take a player before a claim executes;
 - the NFL game models: one shared box score for the rest of an NFL game, from
   kickoff or a live down, drawn from fitted data shipped in the package
-  (ADR 0164). Live matchups will use the play-by-play model, and the engine
+  (ADR 0164). Live matchups use the play-by-play model, and the engine
   keeps the week's draws so that a play redraws one game (ADR 0167);
 - the backup estimate: the figure ESPN can be expected to give a starter's
   likely replacement if he is ruled out, rebuilt on ESPN's projection
@@ -684,8 +684,8 @@ Responsibilities:
   from the same reading.
 - the season model's stages, from the league as read to the season the engine
   plays out, so the reference's season odds and the agent's runs of the model
-  share a queue of resumable calculations (ADR 0161), which can also play out
-  the league's current week during games (ADR 0163);
+  share a queue of resumable calculations (ADR 0161), which also plays out
+  the league's current week, every matchup of it, for the matchup page (ADR 0163, ADR 0169);
 - what the season model said about the league as it stood, run by run, under
   the version of the model, a digest of the code it runs (ADR 0138).
 
@@ -999,7 +999,8 @@ ADR 0155). A render asks no source for anything (ADR 0156). A write the agent ma
 
 The reference service renders after each recorder poll, each write the agent
 makes, and each update to the baseline odds. It keeps the latest in a file.
-A background worker prepares and advances the season model. Rendering reads
+A background worker prepares and advances the season model, and queues the
+live week as the history changes (ADR 0169). Rendering reads
 its stored answer without waiting for a simulation (ADR 0161). Preparing a turn for
 an owner's message reads that file, and preparing any other renders it again
 (ADR 0158).

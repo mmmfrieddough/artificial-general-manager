@@ -61,6 +61,13 @@ function timestamp(seconds) {
   return [date.format(instant), " ", clock];
 }
 
+// The date goes with it only when it is not today's.
+function moment(seconds, timeStyle = "short") {
+  const instant = new Date(seconds * 1000);
+  const today = instant.toDateString() === new Date().toDateString();
+  return instant.toLocaleString(undefined, today ? {timeStyle} : {timeStyle, dateStyle: "medium"});
+}
+
 function showSources(sources) {
   summary.textContent = "Each source the recorder has checked in this checkout.";
   const list = element("dl");
@@ -100,37 +107,97 @@ function poll(data, key, label, late) {
   if (source?.failed != null) note(names[key] + " · Latest poll failed", source.failed, true);
 }
 
+function showForecast({forecast, no_forecast: reason}) {
+  if (!forecast) return note(reason ? "No AGM forecast: " + reason : "The AGM forecast isn’t ready yet.");
+  note(`AGM forecast · ${forecast.runs.toLocaleString()} simulations · Model ${forecast.version}`);
+  for (const [game, held] of Object.entries(forecast.held)) {
+    note(`${game} is simulated from an earlier moment: ${held}.`, null, true);
+  }
+  if (forecast.uncovered.length) note("Not simulated: " + forecast.uncovered.join(", "));
+}
+
+// The owner goes on the left, and otherwise the home team.
+function seated({home, away, odds, ...game}) {
+  const won = game.decision === "HOME" ? home : game.decision === "AWAY" ? away : null;
+  if (!away?.mine) return {...game, left: home, right: away, odds, won};
+  const flipped = odds && {
+    win_chance: 1 - odds.win_chance,
+    margins: odds.margins.map(margin => -margin).reverse(),
+  };
+  return {...game, left: away, right: home, odds: flipped, won};
+}
+
+// What the odds were run from. A play brings nothing newer from the league, so
+// each has its own time, and either can be behind what ESPN shows now.
+function counted({polled_at, at}, games) {
+  const list = element("div", null, "counted");
+  list.append(element("h3", "Counted in these odds"));
+  list.append(element("p", "Rosters, projections, and injuries as of " + moment(polled_at)));
+  if (games.length) list.append(element("p", "Plays through " + moment(at, "medium")));
+  for (const {away, home, score, clock, last_play: play} of games) {
+    const row = element("div");
+    row.append(element("b", `${away} ${score[1]} at ${home} ${score[0]}`), element("span", clock), element("p", play));
+    list.append(row);
+  }
+  return list;
+}
+
+const CHOICE = "agm.matchup";
+
+function showPicker(games, chosen, data) {
+  const panel = card("This week’s matchups");
+  for (const game of games) {
+    const row = element("button", null, "matchup");
+    row.type = "button";
+    row.id = "matchup-" + game.id;
+    row.setAttribute("aria-pressed", game === chosen);
+    const chance = game.odds && Math.round(100 * game.odds.win_chance);
+    row.append(
+      element("span", game.right ? `${game.left.name} vs. ${game.right.name}` : game.left.name),
+      element("span", !game.right ? "No opponent" : chance == null ? "" : `${chance}% / ${100 - chance}%`),
+    );
+    row.addEventListener("click", () => {
+      sessionStorage.setItem(CHOICE, game.id);
+      show(data);
+    });
+    panel.append(row);
+  }
+}
+
 function showMatchup(data) {
   const weeks = data.weeks ?? [];
   const period = weeks.length > 1 ? "Weeks " + weeks.join(" & ")
     : weeks.length ? "Week " + weeks[0] : "Period " + data.period;
+  const games = (data.matchups ?? []).map(seated);
   setText(summary, !data.matchups ? "No matchup recorded yet."
-    : data.matchups.length ? period : period + " · No matchup scheduled for this team.");
-  for (const game of data.matchups ?? []) {
+    : games.length ? period : period + " · No matchups scheduled.");
+  const game = games.find(one => String(one.id) === sessionStorage.getItem(CHOICE))
+    ?? games.find(one => one.left.mine) ?? games[0];
+  if (game) {
+    const {left, right, odds, decision} = game;
     const panel = card(game.bracket ?? "Regular season");
-    const sides = [game.home, game.away].filter(Boolean);
-    const winner = game[game.decision?.toLowerCase()];
-    const mine = sides.find(side => side.mine);
-    const other = sides.find(side => !side.mine);
-    if (!game.decision && other) {
+    if (odds) {
       const dials = element("div", null, "dials");
-      dials.append(...matchupDials(mine, other, game.forecast));
+      dials.append(...matchupDials(left, right, odds));
       panel.append(dials);
+      panel.append(counted(data.forecast, game.games));
     }
-    for (const side of sides) {
+    for (const side of [left, right].filter(Boolean)) {
       const row = element("div", null, "team");
       const name = element("div", side.name);
       if (side.mine) name.append(element("span", "You"));
       const points = element("strong", side.points.toFixed(2));
-      if (!game.decision && side.projected != null) {
+      if (!decision && side.projected != null) {
         points.append(element("small", "Proj. " + side.projected.toFixed(2)));
       }
       row.append(name, points);
       panel.append(row);
     }
-    if (!game.away) panel.append(element("p", "No opponent this period"));
-    else if (winner) panel.append(element("p", winner.name + " won"));
-    else if (game.decision === "TIE") panel.append(element("p", "Tie"));
+    if (!right) panel.append(element("p", "No opponent this period"));
+    else if (game.won) panel.append(element("p", game.won.name + " won"));
+    else if (decision === "TIE") panel.append(element("p", "Tie"));
+    if (games.length > 1) showPicker(games, game, data);
+    if (games.some(one => one.right && !one.decision)) showForecast(data);
   }
   poll(data, "matchups", data.late ? "Scores and projections are out of date" : "ESPN scores and projections", data.late);
 }
@@ -188,6 +255,13 @@ function fail(text) {
 }
 
 function show(data) {
+  // A row being chosen is drawn again, and should keep the keyboard's place.
+  const focused = document.activeElement?.id;
+  draw(data);
+  if (focused) document.getElementById(focused)?.focus({preventScroll: true});
+}
+
+function draw(data) {
   content.replaceChildren();
   if (page === "/sources" ? !data.length : !data.season) {
     summary.textContent = "No history yet. " + (preview ? "Run just agent in this checkout. " : "")

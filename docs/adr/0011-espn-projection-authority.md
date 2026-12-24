@@ -9,8 +9,9 @@ its rule keeping historical projections out of agent context amended by
 ADR 0114, under which the agent may read the installation's recorded history
 when it asks for it; weather made a recorded input by ADR 0125; the season
 model scoring ESPN's projected stat lines itself by ADR 0135, and the
-reference scoring them so by ADR 0151; and each week counted for this
-system's chance the player plays it by ADR 0154  
+reference scoring them so by ADR 0151; each week counted for this
+system's chance the player plays it by ADR 0154; and the matchup page's odds
+drawn from the season model's own simulated stat lines by ADR 0169  
 **Date:** July 25, 2026  
 **Amended:** August 1, 2026 — recorded the counter-evidence on ensembling, the
 affirmative rationale for adherence, and the market boundary that separates a

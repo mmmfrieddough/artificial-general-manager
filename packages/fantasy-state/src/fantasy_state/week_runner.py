@@ -63,8 +63,10 @@ def week_kind(forecast: Forecast) -> runner.Kind:
                 deadline=deadline,
             )
             return runner.Slice(done, json.dumps(saved), json.dumps(answer))
+        except ValueError:
+            raise
         except Exception as error:
-            # Anything but a ValueError would leave the job to be tried again.
+            # Anything else would leave the job to be tried again.
             # A newer state replaces it soon, and other jobs share the queue.
             _logger.exception("week not forecast")
             raise ValueError(f"{type(error).__name__}: {error}") from error
@@ -122,11 +124,14 @@ def submit(
     state_at: datetime,
     runs: int = WEEK_RUNS,
     refined: int = WEEK_REFINED_RUNS,
+    failure: str | None = None,
 ) -> None:
+    """Queue the week as it stands, or with `failure`, record why it cannot be
+    played from there."""
     question = _question(season, league, period)
     with closing(open_work()) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        runner.enqueue(
+        job = runner.enqueue(
             db,
             kind,
             question=question,
@@ -134,8 +139,10 @@ def submit(
             # The season's own seed, so a week and a season draw the same games.
             seed=SEASON_SEED,
             seen=state_at.timestamp(),
-            targets=[(runs, None, None), (refined, None, None)],
+            targets=[] if failure else [(runs, None, None), (refined, None, None)],
         )
+        if failure:
+            db.execute("UPDATE jobs SET failure=? WHERE id=?", (failure, job))
         newest, finished = _current(db, question)
         # A slice still running has yet to commit to the job it claimed.
         replaced = db.execute(

@@ -1,4 +1,5 @@
-"""Read the bound team's matchup, or its two independently saved forecasts."""
+"""Read the week's matchups, or the bound team's two independently saved
+forecasts."""
 
 import sqlite3
 import time
@@ -6,7 +7,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from typing import Any
 
-from espn_fantasy import MatchupSide, simulation_odds
+from espn_fantasy import Matchup, MatchupSide, simulation_odds
 from fantasy_state import (
     CURRENT,
     LEAGUE,
@@ -16,6 +17,7 @@ from fantasy_state import (
     SIMULATION,
     Installation,
     SqliteHistory,
+    UnknownSchema,
     bound_league,
     history_path,
     latest_read,
@@ -23,6 +25,7 @@ from fantasy_state import (
     open_history,
     open_model_runs,
     schedule_at,
+    week_runner,
 )
 
 
@@ -64,6 +67,30 @@ def _espn(history: SqliteHistory, team: Installation) -> dict[str, float] | None
     return None
 
 
+def _forecast(team: Installation, period: int) -> dict[str, Any]:
+    """The week as last played out, or why there are no odds. A trouble with it
+    leaves the scores to be shown."""
+    try:
+        week = week_runner.latest(team.season, team.league_id, period)
+    except (sqlite3.Error, UnknownSchema):
+        week = None
+    if week is None:
+        return {}
+    if week.failure is not None:
+        return {"no_forecast": week.failure}
+    if week.finished is None:
+        return {}
+    answer = week.finished
+    return {
+        "forecast": {
+            **answer.result,
+            "at": answer.state_at.timestamp(),
+            "runs": answer.runs,
+            "version": answer.model,
+        }
+    }
+
+
 def _matchup(
     history: SqliteHistory,
     team: Installation,
@@ -75,31 +102,50 @@ def _matchup(
     if read is None or schedule is None:
         return {}
     period = schedule.current_matchup_period
+    found = _forecast(team, period)
+    # The odds go with each matchup, and what is left speaks to all of them.
+    forecast = found.get("forecast", {})
+    odds = {one.pop("home"): one for one in forecast.pop("matchups", ())}
+    points = forecast.pop("points", {})
+    games = forecast.pop("games", ())
+    # ESPN's own total is the better one when it is newer, and while a game
+    # waits at an earlier moment than it has reached.
+    if forecast.get("held") or forecast.get("at", 0.0) < read.finished_at:
+        points = {}
 
-    def side(row: MatchupSide) -> dict[str, object]:
+    def side(row: MatchupSide, *, settled: bool) -> dict[str, object]:
         return {
             "name": names.get(row.team_id) or f"Team {row.team_id}",
-            "points": row.points,
+            "points": row.points
+            if settled
+            else points.get(str(row.team_id), row.points),
             "projected": row.projected_points,
-            "win_chance": row.win_probability,
             "mine": row.team_id == team.team_id,
         }
 
+    def shown(game: Matchup) -> dict[str, object]:
+        settled = game.settled
+        teams = {side.team_id for side in (game.home, game.away) if side}
+        return {
+            "id": game.matchup_id,
+            "bracket": game.bracket,
+            "decision": game.decision,
+            "home": side(game.home, settled=settled),
+            "away": side(game.away, settled=settled) if game.away else None,
+            "odds": None if settled else odds.get(game.home.team_id),
+            "games": [
+                {key: one[key] for key in one if key != "teams"}
+                for one in games
+                if not settled and teams.intersection(one["teams"])
+            ],
+        }
+
     return {
+        **found,
         "late": time.time() - read.finished_at > MISSED * POLL_INTERVAL,
         "period": period,
         "weeks": schedule.scoring_periods.get(period, ()),
-        "matchups": [
-            {
-                "bracket": game.bracket,
-                "decision": game.decision,
-                "home": side(game.home),
-                "away": side(game.away) if game.away else None,
-            }
-            for game in schedule.current()
-            if game.home.team_id == team.team_id
-            or (game.away and game.away.team_id == team.team_id)
-        ],
+        "matchups": [shown(game) for game in schedule.current()],
     }
 
 

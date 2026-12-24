@@ -18,6 +18,7 @@ from .nfl_draws import (
     Outcome,
     absence_patterns,
     draw_nfl,
+    recorded_counts,
 )
 from .scoring import ScoringRule, score
 from .season_odds import (
@@ -43,6 +44,8 @@ __all__ = (
     "compare_scores",
     "draw_scores",
     "game_odds",
+    "points_so_far",
+    "tie_share",
 )
 
 type Vector = NDArray[np.float64]
@@ -64,6 +67,9 @@ class GameSeason:
     weeks: Sequence[Week]
     seats: Mapping[int, int]
     rules: Mapping[int, ScoringRule]
+    scored: Mapping[tuple[int, int], float] = field(default_factory=dict)
+    """What a team scored in weeks of a matchup period already over, by period
+    and team."""
 
     def __post_init__(self) -> None:
         if len({week.week for week in self.weeks}) != len(self.weeks):
@@ -126,6 +132,18 @@ def _score_game(
     return MappingProxyType(points)
 
 
+def points_so_far(
+    recorded: Sequence[Mapping[int, Mapping[int, float]]],
+    positions: Mapping[int, int],
+    rules: Mapping[int, ScoringRule],
+) -> dict[int, float]:
+    """Each player's points for what a game has on record, as `ScoredBatch` scores
+    it once nothing is left to draw."""
+    stats = recorded_counts(recorded, positions, 1)
+    game = GameDraws(positions, stats, {}, {}, None)
+    return {p: round(float(v[0]), 10) for p, v in _score_game(game, rules, 1).items()}
+
+
 class ScoredBatch:
     """Score all NFL players once for any number of plans with these rules."""
 
@@ -169,8 +187,16 @@ class ScoredBatch:
             raise ValueError(
                 "different scoring rules require scoring the NFL batch again"
             )
-        scores = Scores(plan.season, self.nfl.runs, self.nfl.seed, {})
-        n = len(scores.runs)
+        n = len(self.nfl.runs)
+        scores = Scores(
+            plan.season,
+            self.nfl.runs,
+            self.nfl.seed,
+            {
+                key: np.full(n, points, dtype=float)
+                for key, points in plan.scored.items()
+            },
+        )
         for week in plan.weeks:
             games = self.nfl.weeks[week.week].values()
             points = {p: v for game in games for p, v in self.points[game].items()}
@@ -226,6 +252,14 @@ def draw_scores(
             batches.append(batch)
         results.append(batch.replay(plan))
     return tuple(results)
+
+
+def tie_share(season: Season, period: int, one: int, other: int) -> float:
+    """`one`'s share of the win where the two finish level: half of it in the
+    regular season, and in the playoffs all of it for the higher seed."""
+    if season.seeds is None or period not in season.playoff_periods:
+        return 0.5
+    return float(season.seeds.index(one) < season.seeds.index(other))
 
 
 def _play(scores: Scores, simulation: _Simulation) -> Iterator[_Run]:

@@ -826,6 +826,24 @@ def test_a_drop_cannot_clear_an_nfl_absence_and_a_negative_seat_stays_empty() ->
     assert not negative.weeks[0].rosters[1]
 
 
+def test_game_plan_seats_the_lines_given_and_stops_where_asked() -> None:
+    from fantasy_state.game_season import game_plan
+
+    full = game_plan(reads())
+    assert len(full.weeks) > 1
+    only = game_plan(reads(), through=WEEK)
+    assert only.weeks == full.weeks[:1]
+
+    # The backup's line is now the better one, and a stranger's is passed over.
+    lines = {
+        (STARTER.player_id, WEEK): {SCORED: 1.0},
+        (BACKUP.player_id, WEEK): {SCORED: 30.0},
+        (999, WEEK): {SCORED: 50.0},
+    }
+    (seated,) = game_plan(reads(), lines=lines, through=WEEK).weeks[0].rosters[1]
+    assert seated.player_id == BACKUP.player_id
+
+
 def test_an_unrelated_projection_change_reuses_other_lineup_searches() -> None:
     from fantasy_state.season_model import _starters
 
