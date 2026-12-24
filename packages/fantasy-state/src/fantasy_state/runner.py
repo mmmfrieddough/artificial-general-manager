@@ -151,7 +151,7 @@ def _claim(db: sqlite3.Connection, kinds: Sequence[Kind]) -> sqlite3.Row | None:
               AND j.failure IS NULL AND t.answer IS NULL
               AND (j.claimed IS NULL OR j.claimed<?)
               AND NOT EXISTS(SELECT 1 FROM jobs newer WHERE newer.question=j.question
-                AND (newer.seen>j.seen
+                AND newer.seen>=j.seen AND (newer.seen>j.seen
                   OR j.kind='week' AND newer.seen=j.seen AND newer.rowid>j.rowid))
             GROUP BY j.id
             ORDER BY CASE

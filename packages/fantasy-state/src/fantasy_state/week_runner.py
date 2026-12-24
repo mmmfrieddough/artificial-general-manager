@@ -6,6 +6,7 @@ and the last finished answer stays until a newer one takes its place.
 
 import json
 import logging
+import sqlite3
 import time
 from collections.abc import Mapping
 from contextlib import closing
@@ -92,6 +93,23 @@ def _question(season: int, league: int, period: int) -> str:
     return digest(["week", season, league, period])
 
 
+def _current(db: sqlite3.Connection, question: str) -> tuple[Any, Any]:
+    """The newest state's job, and the newest one that has an answer."""
+    newest = db.execute(
+        "SELECT * FROM jobs WHERE question=? ORDER BY seen DESC, rowid DESC LIMIT 1",
+        (question,),
+    ).fetchone()
+    finished = db.execute(
+        """
+        SELECT * FROM jobs j WHERE question=?
+          AND EXISTS(SELECT 1 FROM targets WHERE job=j.id AND answer IS NOT NULL)
+        ORDER BY seen DESC, rowid DESC LIMIT 1
+    """,
+        (question,),
+    ).fetchone()
+    return newest, finished
+
+
 def submit(
     kind: runner.Kind,
     state: Mapping[str, Any],
@@ -117,25 +135,20 @@ def submit(
             targets=[(runs, None, None), (refined, None, None)],
         )
         # A slice still running commits to the state it started on.
-        replaced = [
-            (row["id"],)
-            for row in db.execute(
-                """
-                SELECT id FROM jobs WHERE question=:question
-                  AND id IS NOT (
-                    SELECT id FROM jobs WHERE question=:question
-                    ORDER BY seen DESC, rowid DESC LIMIT 1)
-                  AND (claimed IS NULL OR claimed<:expired)
-                  AND id IS NOT (
-                    SELECT j.id FROM jobs j JOIN targets t ON t.job=j.id
-                    WHERE j.question=:question AND t.answer IS NOT NULL
-                    ORDER BY j.seen DESC, j.rowid DESC LIMIT 1)
-            """,
-                {"question": question, "expired": time.time() - runner.LEASE_SECONDS},
-            )
-        ]
+        newest, finished = _current(db, question)
+        replaced = db.execute(
+            """
+            DELETE FROM jobs WHERE question=? AND id IS NOT ? AND id IS NOT ?
+              AND (claimed IS NULL OR claimed<?) RETURNING id
+        """,
+            (
+                question,
+                newest["id"],
+                finished and finished["id"],
+                time.time() - runner.LEASE_SECONDS,
+            ),
+        ).fetchall()
         db.executemany("DELETE FROM targets WHERE job=?", replaced)
-        db.executemany("DELETE FROM jobs WHERE id=?", replaced)
 
 
 def latest(season: int, league: int, period: int) -> Week | None:
@@ -143,20 +156,9 @@ def latest(season: int, league: int, period: int) -> Week | None:
     question = _question(season, league, period)
     with closing(open_work(readonly=True)) as db:
         db.execute("BEGIN")
-        newest = db.execute(
-            "SELECT * FROM jobs WHERE question=? ORDER BY seen DESC, rowid DESC LIMIT 1",
-            (question,),
-        ).fetchone()
-        if newest is None:
-            return None
-        finished = db.execute(
-            """
-            SELECT * FROM jobs j WHERE question=?
-              AND EXISTS(SELECT 1 FROM targets WHERE job=j.id AND answer IS NOT NULL)
-            ORDER BY seen DESC, rowid DESC LIMIT 1
-        """,
-            (question,),
-        ).fetchone()
+        newest, finished = _current(db, question)
+    if newest is None:
+        return None
     return Week(
         None
         if finished is None

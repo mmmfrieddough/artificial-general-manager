@@ -175,7 +175,7 @@ def submit(
         [_encode(first)] + ([_encode(second)] if second else []), sort_keys=True
     )
     due = needed.timestamp() if needed else None
-    targets: list[tuple[int, float | None, float | None]] = [(runs, due, waiting)]
+    targets = [(runs, due, waiting)]
     # The first call can be a large manual request. Preserve the exact
     # default prefix for the permanent series before crossing it.
     if (

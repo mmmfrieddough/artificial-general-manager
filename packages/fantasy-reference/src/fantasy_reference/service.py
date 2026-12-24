@@ -7,7 +7,7 @@ built from changes.
 import logging
 import sqlite3
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
 from threading import Thread
 
@@ -93,24 +93,28 @@ def _written(path: Path) -> int | None:
         return None
 
 
+def _prepare() -> None:
+    installation = read_installation()
+    read_credentials()
+    with closing(open_history(readonly=True)) as history:
+        prepare(installation, history)
+
+
 def _work() -> None:
     prepared = None
-    retry = 0.0
+    look = 0.0
     while True:
-        state = _state()
-        if state != prepared and time.monotonic() >= retry:
-            try:
-                if all(part is not None for part in state):
-                    installation = read_installation()
-                    read_credentials()
-                    with closing(open_history(readonly=True)) as history:
-                        prepare(installation, history)
-                prepared = state
-            except NotConfigured:
-                prepared = state
-            except Exception:
-                _logger.exception("season not prepared")
-                retry = time.monotonic() + CHECK_INTERVAL
+        if time.monotonic() >= look:
+            look = time.monotonic() + CHECK_INTERVAL
+            state = _state()
+            if state != prepared:
+                try:
+                    if all(part is not None for part in state):
+                        with suppress(NotConfigured):
+                            _prepare()
+                    prepared = state
+                except Exception:
+                    _logger.exception("season not prepared")
         try:
             if not runner.work(KINDS):
                 time.sleep(IDLE_INTERVAL)
