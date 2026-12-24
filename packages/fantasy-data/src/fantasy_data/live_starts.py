@@ -41,13 +41,18 @@ RUSH = "5"
 SACK = "7"
 PENALTY = "8"
 OWN_FUMBLE = "9"
+BLOCKED_PUNT = "17"
 BLOCKED_FIELD_GOAL = "18"
 SAFETY = "20"
 TIMEOUT = "21"
 CATCH = "24"
 INTERCEPTION = "26"
 LOST_FUMBLE = "29"
+MUFFED_PUNT = "30"
+KICKOFF_TOUCHDOWN = "32"
+PUNT_TOUCHDOWN = "34"
 INTERCEPTION_TOUCHDOWN = "36"
+BLOCKED_PUNT_TOUCHDOWN = "37"
 BLOCKED_FIELD_GOAL_TOUCHDOWN = "38"
 FUMBLE_TOUCHDOWN = "39"
 FIELD_GOAL = "59"
@@ -62,18 +67,8 @@ TWO_MINUTE_WARNING = "75"
 END_OF_REGULATION = "79"
 SACK_LOST_FUMBLE = "80"
 
-_STOPPAGES = frozenset(
-    {
-        END_PERIOD,
-        TIMEOUT,
-        HALFTIME,
-        FINAL,
-        COIN_TOSS,
-        OFFICIAL_TIMEOUT,
-        TWO_MINUTE_WARNING,
-        END_OF_REGULATION,
-    }
-)
+_ENDS = frozenset({END_PERIOD, HALFTIME, FINAL, END_OF_REGULATION})
+_STOPPAGES = _ENDS | {TIMEOUT, COIN_TOSS, OFFICIAL_TIMEOUT, TWO_MINUTE_WARNING}
 """Entries in a game's plays where nobody moves the ball."""
 
 _FIELD_GOALS = frozenset(
@@ -84,6 +79,26 @@ _FIELD_GOALS = frozenset(
         BLOCKED_FIELD_GOAL_TOUCHDOWN,
     }
 )
+_TURNOVERS = frozenset({LOST_FUMBLE, MUFFED_PUNT, FUMBLE_TOUCHDOWN, SACK_LOST_FUMBLE})
+_BLOCKS = frozenset(
+    {
+        BLOCKED_PUNT,
+        BLOCKED_FIELD_GOAL,
+        BLOCKED_PUNT_TOUCHDOWN,
+        BLOCKED_FIELD_GOAL_TOUCHDOWN,
+    }
+)
+_RETURNED = {
+    KICKOFF_TOUCHDOWN: (101, 105),
+    PUNT_TOUCHDOWN: (102, 105),
+    INTERCEPTION_TOUCHDOWN: (103, 94, 105),
+    FUMBLE_TOUCHDOWN: (104, 94, 105),
+    SACK_LOST_FUMBLE: (104, 94, 105),
+    BLOCKED_PUNT_TOUCHDOWN: (93, 105),
+    BLOCKED_FIELD_GOAL_TOUCHDOWN: (93, 105),
+}
+"""What a touchdown on each kind of return counts in."""
+
 _CLOCK_RUNS = frozenset({RUSH, CATCH, SACK, OWN_FUMBLE})
 _TOUCHDOWNS = (4, 25, 43)
 """Those thrown, run in, and caught."""
@@ -104,6 +119,7 @@ _TRIED = re.compile(r"extra point|two-point| kick\)", re.IGNORECASE)
 _FAILED = re.compile(r"no good|blocked|fail", re.IGNORECASE)
 _OUT_OF_BOUNDS = re.compile(r"\bob at\b|out of bounds")
 
+_KICKED = re.compile(r"\bpunts\b|\bkicks\b")
 _GAIN = re.compile(r"for (-?\d+) yards?|for no gain|(\d+) yard field goal")
 
 _PLAY_CLOCK = 40
@@ -183,6 +199,8 @@ def _start(
         raise _Unknown("it should have kicked off, and its live state was never read")
     plays = [play for _, play in sorted(record.plays.items())]
     moves = [play for play in plays if play["type"]["id"] not in _STOPPAGES]
+    if state is not None and state["status"] == "pre" and moves:
+        raise _Unknown("its live state has not been read since it kicked off")
     if state is None or state["status"] == "pre" or (not moves and _opening(state)):
         return LiveStart(_snapshot(game, None, 0, (0, 0), ({}, {})), heard_at=heard_at)
 
@@ -196,17 +214,21 @@ def _start(
         return LiveStart(
             _snapshot(game, over, 0, shown, recorded), Next.NOTHING, heard_at=heard_at
         )
-    if state["period"] > 4:
-        raise _Unknown("it is in overtime")
     if not moves:
         raise _Unknown("none of its plays has been read")
+    period, clock = _clock(state, moves[-1])
+    if period > 4:
+        raise _Unknown("it is in overtime")
 
     lines, touchdowns = _lines(game, moves, record.stats, sides, now)
     moment = _moment(moves, shown, touchdowns, sides)
-    period, clock = _clock(state, moves[-1])
     seconds = 900 * (4 - period) + clock
     receives_second = _receives_second(moves, sides)
-    break_due = period == 2 and clock == 0 and moment.up_next != Next.TRY
+    ran_out = clock == 0 and period in (2, 4) and moment.up_next != Next.TRY
+    if ran_out and moment.up_next == Next.DOWN and not _closed(state, plays[-1]):
+        # The play it ran out on may still be to come, or one untimed.
+        raise _Unknown("its clock ran out, and ESPN has not ended the half")
+    break_due = ran_out and period == 2
     if break_due or (period == 3 and moves[-1]["period"]["number"] < 3):
         if receives_second is None:
             raise _Unknown("who receives the second half's kickoff is not known")
@@ -269,6 +291,13 @@ def _opening(state: Fields) -> bool:
     return bool(state["period"] <= 1 and _seconds(state["clock"]) in (0, 900))
 
 
+def _closed(state: Fields, last: Fields) -> bool:
+    return (
+        state["type"] in ("STATUS_HALFTIME", "STATUS_END_PERIOD")
+        or last["type"]["id"] in _ENDS
+    )
+
+
 def _clock(state: Fields, last: Fields) -> tuple[int, int]:
     """The quarter, and its seconds left. The clock and the last play can each
     be ahead of the other, and time only runs down."""
@@ -312,7 +341,7 @@ def _moment(
     its stat lines that no play has shown."""
     # A penalty on a try, or before the kickoff after it, says nothing of the ball.
     index = len(moves) - 1
-    while index and moves[index]["type"]["id"] == PENALTY and not _down(moves[index]):
+    while index and moves[index]["type"]["id"] == PENALTY and _down(moves[index]) < 1:
         index -= 1
     last = moves[index]
     before = after = _after(last)
@@ -424,6 +453,13 @@ def _yards(play: Fields) -> int:
     return int(found[1] or found[2] or 0)
 
 
+def _intercepted(play: Fields) -> bool:
+    return play["type"]["id"] in (INTERCEPTION, INTERCEPTION_TOUCHDOWN) or (
+        # One fumbled back is filed as the fumble.
+        play["type"]["id"] in _TURNOVERS and "INTERCEPTED" in play["text"]
+    )
+
+
 def _credits(play: Fields) -> Iterator[Credits]:
     """What a play gives the players on offense and the kickers in it. A fumble
     or a lateral can split its yards another way."""
@@ -446,7 +482,7 @@ def _credits(play: Fields) -> Iterator[Credits]:
         thrown = {0: 1}
         if caught:
             thrown |= {1: 1, 3: yards}
-        if kind in (INTERCEPTION, INTERCEPTION_TOUCHDOWN):
+        if _intercepted(play):
             thrown[20] = 1
         if scored:
             thrown |= {4: 1, **dict(touchdown(PASSER, yards))}
@@ -461,6 +497,11 @@ def _credits(play: Fields) -> Iterator[Credits]:
         if kind == RUSH_TOUCHDOWN:
             run |= {25: 1, **dict(touchdown(RUNNER, yards))}
         yield roles["rusher"], 23, run
+    if "fumbler" in roles:
+        yield roles["fumbler"], 68, {68: 1, 72: int(kind in _TURNOVERS)}
+    if kind in (KICKOFF_TOUCHDOWN, PUNT_TOUCHDOWN) and "scorer" in roles:
+        counted = _RETURNED[kind]
+        yield roles["scorer"], counted[0], dict.fromkeys(counted, 1)
     yield from _try_credits(text, roles)
 
 
@@ -480,23 +521,34 @@ def _try_credits(text: str, roles: Mapping[str, int]) -> Iterator[Credits]:
         yield roles["patScorer"], 87, {87: 1, 86: int(good), 88: int(not good)}
 
 
-def _defense_credits(play: Fields, dst: int) -> Iterator[Credits]:
-    """What a play gives the defense, before the points and yards it allows."""
-    kind = play["type"]["id"]
-    if "No Play" in play["text"]:
+def _defense_credits(
+    play: Fields, defenses: Sequence[int | None], sides: Mapping[int, int]
+) -> Iterator[Credits]:
+    """What a play gives each side's defense, but for points and yards allowed."""
+    kind, text = play["type"]["id"], play["text"]
+    began = sides.get(play["start"].get("team"))
+    ended = sides.get(play["end"].get("team"))
+    if kind == PENALTY or "No Play" in text or began is None:
         return
-    if kind in (SACK, SACK_LOST_FUMBLE):
-        yield dst, 99, {99: 1}
-    if kind in (INTERCEPTION, INTERCEPTION_TOUCHDOWN):
-        yield dst, 95, {95: 1}
-    if kind in (LOST_FUMBLE, SACK_LOST_FUMBLE, FUMBLE_TOUCHDOWN):
-        yield dst, 96, {96: 1}
-    if kind == SAFETY:
-        yield dst, 98, {98: 1}
-    if kind == INTERCEPTION_TOUCHDOWN:
-        yield dst, 103, {103: 1, 94: 1, 105: 1}
-    if kind == FUMBLE_TOUCHDOWN:
-        yield dst, 104, {104: 1, 94: 1, 105: 1}
+    other, own = defenses[1 - began], defenses[began]
+    if other is not None:
+        if kind == SACK or "sackedBy" in _roles(play):
+            yield other, 99, {99: 1}
+        if _intercepted(play):
+            yield other, 95, {95: 1}
+        if kind in _BLOCKS:
+            yield other, 97, {97: 1}
+        if kind == SAFETY:
+            yield other, 98, {98: 1}
+    if kind in _TURNOVERS:
+        if ended == 1 - began and other is not None:
+            yield other, 96, {96: 1}
+        elif ended == began and own is not None and _KICKED.search(text):
+            yield own, 96, {96: 1}
+    scorer = None if ended is None else defenses[ended]
+    if kind in _RETURNED and play["scoringPlay"] and scorer is not None:
+        counted = _RETURNED[kind]
+        yield scorer, counted[0], dict.fromkeys(counted, 1)
 
 
 def _line(stats: Mapping[int, float]) -> Counter[int]:
@@ -527,37 +579,50 @@ def _lines(
     given: defaultdict[tuple[int, int], list[tuple[bool, dict[int, int]]]] = (
         defaultdict(list)
     )
+    # How often each side has gone up by a touchdown, whoever it went to.
+    counted = [0, 0]
+    best = 0, 0
     for play in moves:
         # A push leaves the time off the latest play.
         at = play.get("wallclock")
         fresh = at is None or now - datetime.fromisoformat(at) < _LINES_BEHIND
-        credits = [*_credits(play)]
-        offense = sides.get(play["start"].get("team"))
-        if offense is not None and (dst := defenses[1 - offense]) is not None:
-            credits += _defense_credits(play, dst)
-        for player, counted_by, credit in credits:
+        for player, counted_by, credit in (
+            *_credits(play),
+            *_defense_credits(play, defenses, sides),
+        ):
             given[player, counted_by].append((fresh, credit))
+        after = _after(play)
+        for side in (0, 1):
+            counted[side] += after[side] - best[side] >= 6
+        best = max(best[0], after[0]), max(best[1], after[1])
+
     lines = _by_side(game, stats)
     unseen = [0, 0]
     for side, team in enumerate(game.sides):
         found = lines[side]
-        shown = 0
+        # A touchdown is new where its player has a play that none here shows,
+        # which one taken back on review has not.
+        ahead = any(
+            line[stat] > sum(credit.get(stat, 0) for _, credit in shown)
+            and line[counted_by] > len(shown)
+            for player, line in found.items()
+            for counted_by, stat in ((23, 25), (53, 43))
+            for shown in (given.get((player, counted_by), ()),)
+        )
+        held = sum(line[25] + line[43] for line in found.values())
+        unseen[side] = int(ahead and held > counted[side])
         for (player, counted_by), plays in given.items():
             if player not in team:
                 continue
             line = _line(found.get(player, {}))
-            scored = Counter[int]()
-            for _, credit in plays:
-                scored.update({stat: credit.get(stat, 0) for stat in _TOUCHDOWNS})
-            shown += scored[25] + scored[43]
             # The newest plays are the ones a line can be behind by.
             for fresh, credit in plays[max(0, int(line[counted_by])) :]:
                 if fresh:
                     line.update(credit)
             if plays[-1][0]:
-                line |= +scored
+                for stat in _TOUCHDOWNS:
+                    if scored := sum(credit.get(stat, 0) for _, credit in plays):
+                        line[stat] = max(line[stat], scored)
             if line:
                 found[player] = line
-        held = sum(line[25] + line[43] for line in found.values())
-        unseen[side] = max(0, int(held) - shown)
     return lines, (unseen[0], unseen[1])
