@@ -29,8 +29,9 @@ type Kind = str | int | None
 
 PASSER, RECEIVER, RUNNER, KICKER, DEFENSE = range(5)
 
-# One side of each accounting identity. Include the other team's columns
-# in the same covariance matrix, e.g. a lead trades carries for opposing passes.
+# One side of each accounting identity, such as passing but not receiving yards.
+# A box holds these for both teams, since e.g. a lead trades carries for
+# opposing passes.
 STATS = (0, 1, 3, 4, 20, 23, 24, 25, 64, 72, 84, 75)
 
 FORMAT = 1
@@ -53,13 +54,14 @@ class Snapshot:
     """Everything a draw may see. All pairs stay in home, away order."""
 
     key: str
-    sides: tuple[Team, Team]
+    sides: tuple[Team, Team]  # full-game projections
     positions: Mapping[int, int]
     state: State | None
-    offense: int | None
+    offense: int | None  # which side has the ball
     score: tuple[int, int]
     recorded: tuple[Team, Team]
     recent_passers: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
+    """Who threw each side's last three passes, oldest first."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,23 +77,29 @@ class Play:
 class Sample:
     plays: list[Play]
     start: int = 0
-    first: int = 0
+    first: int = 0  # the side with the ball at `start`, or home at kickoff
 
 
 @dataclass
 class Outcome:
+    """Regulation stats still to come, without the recorded ones, and drives still
+    to start. Player 0 holds the credits that went to nobody listed."""
+
     lines: tuple[dict[int, Counter[int]], dict[int, Counter[int]]]
     drives: tuple[int, int]
 
 
 @dataclass(slots=True)
 class History:
+    """One historical game. `spots` and `clock` hold a value for each play.
+    `kneels`, `blowout`, and `changes` hold play indices."""
+
     key: str
     spots: list[int]
     clock: list[int]
     kneels: set[int]
     blowout: set[int]
-    changes: list[int | None]
+    changes: list[int | None]  # where each side first switched passers
 
 
 @dataclass(slots=True)
@@ -100,7 +108,7 @@ class Continuation:
     box: array[int]
     history: History
     state: State | None
-    kick: int | None = None
+    kick: int | None = None  # distance of the field goal try later in this drive
     elapsed: int = 0  # seconds to the last eligible snap of this half
 
 
@@ -145,7 +153,7 @@ def weight(stats: Line, role: int, event: int) -> float:
 
 
 def defense(lines: Team) -> int | None:
-    # Some two-way players also have projected sacks.
+    # Found by id, since some two-way players also have projected sacks.
     return next((p for p in lines if p < DST_BASE), None)
 
 
@@ -539,6 +547,7 @@ class Roster:
         self.weights: dict[tuple[int, int, int | None], list[float]] = {}
 
     def resting(self, u: float) -> set[int | None]:
+        """Who sits during a blowout, given a uniform draw."""
         if u < 0.15:
             return self.receivers | {self.lead}
         return {self.lead} if u < 0.45 else set()
@@ -682,6 +691,8 @@ class Forecast:
         if self.state and self.state.seconds == 0:
             home, away = ({r.dst: Counter[int]()} for r in self.rosters)
             return Outcome((home, away), (0, 0))
+        # Each side and role draws from its own stream, so changing one roster leaves
+        # the sampled plays and the other team's credits as they were.
         prefix = f"{seed}/{self.key}/{run}"
         path = Random(prefix + "/game").choices(self.paths, cum_weights=self.weights)[0]
         sample = path.sample

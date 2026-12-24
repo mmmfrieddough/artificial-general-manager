@@ -8,7 +8,7 @@ from game_draw import Forecast, Game
 from model import DST, QB, RB, TE, WR, K, Season
 from replay import checkpoint, games, prepared, situations, usable
 
-# Indexed by the offensive and kicking role IDs in game_draw.
+# Indexed by the offensive and kicking role IDs in nfl_model.
 ACTORS = (
     "passer_player_id",
     "receiver_player_id",

@@ -178,7 +178,7 @@ def fit(directory, ids):
             for i, row in enumerate(rows[: len(entries)])
             if row["field_goal_result"]
         ]
-        # The kick fit sums floats, so the order of its rows is part of the result.
+        # Reordering these rows changes the last digits of the fitted curve.
         results.extend((yards, made) for _, yards, made in reversed(attempts))
         plays = []
         for play, _ in entries:
