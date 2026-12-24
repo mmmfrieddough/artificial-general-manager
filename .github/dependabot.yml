@@ -25,8 +25,8 @@ updates:
         patterns: ["*"]
   # OpenClaw is pinned to an exact release and moves only by deliberate work: a
   # newer one can reject this configuration, and its state cannot be taken back
-  # to an older one. This entry still updates the packages the lockfile resolves
-  # beneath it.
+  # to an older one. What is left for this entry is security updates to the
+  # packages beneath it that the lockfile can move without moving OpenClaw.
   - package-ecosystem: npm
     directory: /
     schedule:
