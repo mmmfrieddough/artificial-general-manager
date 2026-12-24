@@ -12,11 +12,11 @@ from espn_fantasy import NflGame, Player
 from espn_fantasy.nfl_games import FREE_AGENT_TEAM
 from fantasy_engine.nfl_lines import (
     FIELD_GOAL_ATTEMPTS,
-    Lines,
     leftover,
     recover,
     shortfall,
 )
+from fantasy_engine.nfl_model import Team
 from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, GAMES, TARGETS
 from fantasy_engine.scoring import ScoringRule
 from fantasy_state import (
@@ -52,7 +52,7 @@ class GameInput:
     """The read the lines come from: the latest one, or once the game has
     kicked off, the last before that. Nothing where there was none."""
 
-    sides: tuple[Lines, Lines]
+    sides: tuple[Team, Team]
     """Every player on each club, with an empty line for one ESPN projects
     nothing for."""
 
@@ -79,7 +79,7 @@ class _Read:
     attempt_id: int
     at: datetime
     players: Mapping[int, PlayerDetails]
-    clubs: Mapping[int, Lines]
+    clubs: Mapping[int, Team]
     leftovers: frozenset[int]
 
 

@@ -13,22 +13,21 @@ from statistics import mean
 from time import perf_counter
 
 from fantasy_engine.nfl_lines import recover, shortfall
-from game_draw import (
+from fantasy_engine.nfl_model import (
     DEFENSE,
     KICKER,
     PASSER,
     RECEIVER,
     RUNNER,
-    Forecast,
-    Game,
-    Library,
     Play,
     Sample,
     State,
-    draw_batch,
+    field_goal,
     reconcile,
+    totals,
 )
-from games import Season, included, nflverse_clubs, placed_lines, shares, totals
+from game_draw import Forecast, Game, Library, draw_batch, remaining
+from games import Season, included, nflverse_clubs, placed_lines, shares
 
 TRAIN = range(2018, 2022)
 TEST = range(2022, 2026)
@@ -69,23 +68,6 @@ FIELDS = [
     "extra_point_result",
     "two_point_attempt",
 ]
-
-
-def field_goal(distance, made):
-    # Each ESPN distance bracket has consecutive make, attempt, and miss IDs.
-    stat = 74 if distance >= 50 else 77 if distance >= 40 else 80
-    return (
-        KICKER,
-        84,
-        (
-            (84, 1),
-            (83, made),
-            (85, 1 - made),
-            (stat + 1, 1),
-            (stat, made),
-            (stat + 2, 1 - made),
-        ),
-    )
 
 
 def credits(row):
@@ -233,7 +215,7 @@ def games(directory, season, lines, extra=()):
 def distribution(sample):
     attempts = [0, 0]
     scored = False
-    for side, play in sample.remaining():
+    for side, play in remaining(sample):
         for _, _, items in play.credits:
             for k, v in items:
                 if k == 0:

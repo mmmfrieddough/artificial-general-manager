@@ -16,6 +16,7 @@ from statistics import fmean
 from time import perf_counter
 
 from benchmarks import Reference, matchups
+from fantasy_engine.nfl_model import Model
 from game_cases import archive, cases, leaders, player_ids, replay_model
 from replay import TEST, TRAIN, train
 from scorecard import Distribution, Pair, Wins, correlations, measures, validate
@@ -254,9 +255,9 @@ def main():
             library, strength if args.candidate == "replay" else None
         )
     elif args.candidate == "joint":
-        from joint import Model
+        from joint import fit
 
-        predict = Model(directory, ids).predict
+        predict = Model(fit(directory, ids)).predict
     else:
         predict = importlib.import_module(args.candidate).predict
     setup = perf_counter() - start

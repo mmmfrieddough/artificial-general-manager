@@ -200,3 +200,5 @@ AGM is an independent project. It is not affiliated with or endorsed by ESPN, Th
 ## License
 
 AGM is released under the [MIT License](LICENSE).
+
+The NFL game model's fitted data, `packages/fantasy-engine/src/fantasy_engine/nfl_model.json.xz`, is adapted from the play-by-play data of [nflverse](https://github.com/nflverse/nflverse-data), which is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

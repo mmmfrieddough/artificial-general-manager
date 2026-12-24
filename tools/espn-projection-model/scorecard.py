@@ -5,8 +5,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from statistics import fmean
 
-from game_draw import defense
-from games import totals
+from fantasy_engine.nfl_model import defense, totals
 from replay import crps
 
 PASS = {

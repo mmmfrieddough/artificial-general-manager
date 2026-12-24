@@ -5,7 +5,7 @@ ESPN's ids."""
 from collections import Counter
 from collections.abc import Iterable, Mapping
 
-from .projection_model import DST_BASE
+from .nfl_model import Team, defense, totals
 from .promoted_line import (
     ATTEMPTS,
     CARRIES,
@@ -17,9 +17,6 @@ from .promoted_line import (
     RECEPTIONS,
     TARGETS,
 )
-
-type Lines = Mapping[int, Mapping[int, float]]
-"""Each player's projected stats. One ESPN left out is zero."""
 
 FIELD_GOAL_ATTEMPTS = 84
 _SACKS = 99
@@ -38,31 +35,27 @@ _PASSING = (
 """Each passing stat beside the receiving one it has to equal."""
 
 
-def _total(lines: Lines, stat: int) -> float:
-    return sum(line.get(stat, 0) for line in lines.values())
-
-
-def shortfall(lines: Lines) -> str | None:
+def shortfall(lines: Team) -> str | None:
     """What keeps a club's lines from being a whole team's, and nothing where
     they are one."""
-    # Some two-way players also have projected sacks.
-    dst = next((player for player in lines if player < DST_BASE), None)
+    dst = defense(lines)
     if dst is None or lines[dst].get(_SACKS, 0) <= 0:
         return "no defense is projected"
+    team = totals(lines)
     for stat, who in _NEEDED.items():
-        if _total(lines, stat) <= 0:
+        if team[stat] <= 0:
             return f"no {who} is projected"
-    if any(abs(_total(lines, a) - _total(lines, b)) > 0.01 for a, b in _PASSING):
+    if any(abs(team[a] - team[b]) > 0.01 for a, b in _PASSING):
         return "the receivers' lines do not add up to the passers'"
     return None
 
 
-def recover(clubs: Mapping[int, Lines], missing: Lines) -> dict[int, int]:
+def recover(clubs: Mapping[int, Team], missing: Team) -> dict[int, int]:
     """The club of each player listed under none, by player, where his line
     fills one club's gap and no other line fills that gap."""
+    teams = {club: totals(lines) for club, lines in clubs.items()}
     gaps = {
-        club: [_total(lines, a) - _total(lines, b) for a, b in _PASSING]
-        for club, lines in clubs.items()
+        club: [team[a] - team[b] for a, b in _PASSING] for club, team in teams.items()
     }
     matches = [
         (player, club)
@@ -79,7 +72,7 @@ def recover(clubs: Mapping[int, Lines], missing: Lines) -> dict[int, int]:
     return {p: club for p, club in matches if players[p] == taken[club] == 1}
 
 
-def leftover(lines: Lines, ruled_out: Iterable[int]) -> int | None:
+def leftover(lines: Team, ruled_out: Iterable[int]) -> int | None:
     """The one player ruled out whose line alone keeps a club's from adding up,
     which is ESPN giving his work to teammates and leaving his line in place."""
     if shortfall(lines) is None:

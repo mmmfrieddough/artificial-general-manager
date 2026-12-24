@@ -12,7 +12,8 @@ from pathlib import Path
 from textwrap import dedent
 
 import pytest
-from fantasy_state.model_version import fingerprint
+from fantasy_engine import nfl_model
+from fantasy_state.model_version import fingerprint, game_model_version
 
 type Version = Callable[[str], str]
 
@@ -143,3 +144,16 @@ def test_the_model_s_version_is_the_same_in_every_process(tmp_path: Path) -> Non
     } | {version_in_a_process(PYTHONHASHSEED="3")}
 
     assert len(versions) == 1
+
+
+def test_the_game_model_version_follows_its_code_and_its_fitted_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    versions = {game_model_version()}
+    for name, value in (("fitted", lambda: b"another fit"), ("DST_BASE", -1)):
+        with monkeypatch.context() as patch:
+            patch.setattr(nfl_model, name, value)
+            game_model_version.cache_clear()
+            versions.add(game_model_version())
+    game_model_version.cache_clear()
+    assert len(versions) == 3

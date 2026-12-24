@@ -2,10 +2,11 @@
 that a player was drawn for the wrong team or left out of his own."""
 
 import pytest
-from fantasy_engine.nfl_lines import Lines, leftover, recover, shortfall
+from fantasy_engine.nfl_lines import leftover, recover, shortfall
+from fantasy_engine.nfl_model import Team
 
 QB, BACK, END, KICKER, DEFENSE = 1, 2, 3, 4, -16001
-CLUB: Lines = {
+CLUB: Team = {
     QB: {0: 30, 1: 20, 3: 220, 4: 1.5},
     BACK: {23: 25, 58: 6, 53: 5, 42: 40, 43: 0.25},
     END: {58: 22, 53: 15, 42: 180, 43: 1.25},
@@ -14,7 +15,7 @@ CLUB: Lines = {
 }
 
 
-def without(*players: int) -> Lines:
+def without(*players: int) -> Team:
     return {p: line for p, line in CLUB.items() if p not in players}
 
 

@@ -274,7 +274,7 @@ Each invocation pools its input seasons. The first block counts offenses and abs
 ## games.py
 
 Reproduce [the within-game error study](../../docs/research/nfl-game-errors.md)
-from this directory with Python 3.12 or later and curl. Keep the season files
+from this directory with the environment from `just install` and curl. Keep the season files
 outside the checkout. The two inputs per year are the season file above and
 the regular-season rows of nflverse's compressed play by play.
 
@@ -284,7 +284,7 @@ for year in {2018..2025}; do
     python3 fetch.py "$year" "$data/$year.json.gz"
     curl -fLsS "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_$year.csv.gz" -o "$data/pbp-$year.csv.gz"
 done
-python3 games.py "$data"
+uv run python games.py "$data"
 ```
 
 Each four-season block lists the player sample, the games dropped from club
@@ -371,17 +371,25 @@ The target includes the selected play and stops at the end of regulation. A live
 
 ### Supplying a candidate
 
-The default `replay` varies player shares. `fixed` holds them constant. To try another model, put a Python module on `PYTHONPATH` and pass its name to `--candidate`. Its `predict(snapshot, runs, seed)` yields exactly one `game_draw.Outcome` per run, in run order. Key independent games by game ID as well as seed and run. Keep the same order across players and both teams.
+The default `replay` varies player shares. `fixed` holds them constant. To try another model, put a Python module on `PYTHONPATH` and pass its name to `--candidate`. Its `predict(snapshot, runs, seed)` yields exactly one `fantasy_engine.nfl_model.Outcome` per run, in run order. Key independent games by game ID as well as seed and run. Keep the same order across players and both teams.
 
-`game_cases.Snapshot` contains the game key, prepared per-player stat projections, positions, state, possession side, current score, and player stats already recorded. State and possession are absent at kickoff. The state margin and timeouts are relative to the offense. All pairs, including returned lines and future drive counts, are in home, away order. Return **remaining** integer stat counters by ESPN player ID, with a defense on each side. The suite checks counts, passing and receiving identities, opposing defense credits, and kicking brackets before scoring.
+`fantasy_engine.nfl_model.Snapshot` contains the game key, prepared per-player stat projections, positions, state, possession side, current score, and player stats already recorded. State and possession are absent at kickoff. The state margin and timeouts are relative to the offense. All pairs, including returned lines and future drive counts, are in home, away order. Return **remaining** integer stat counters by ESPN player ID, with a defense on each side. The suite checks counts, passing and receiving identities, opposing defense credits, and kicking brackets before scoring.
 
 ## joint.py
 
-The first standalone game model forecasts both teams' remaining regulation stats. It uses the same files and evaluation split as [the comparison suite](#evaluatepy-and-comparepy). It has no live data reads and does not change installed season odds.
+The joint game model forecasts both teams' remaining regulation stats. `fantasy_engine.nfl_model` draws from it on any installation, and `joint.py` fits it here, on the same files and evaluation split as [the comparison suite](#evaluatepy-and-comparepy). It has no live data reads and does not change installed season odds.
+
+### Build the fitted data
+
+```bash
+uv run python joint.py "$data" --players "$data/players.csv"
+```
+
+This fits 2018 through 2021 and rewrites `nfl_model.json.xz` in the engine package, the file every release ships: the fitted parameters, and each game's plays, clock, field position, and downs. It holds no player ids and no individual projections. The same inputs give the same bytes on the same machine. Raise `FORMAT` in `nfl_model.py` whenever the file's layout or the meaning of its values changes, so that code never draws from a file built for another version. ESPN revises its archived projections, so keep the inputs of a build that has to be repeated.
 
 ### Draw a game
 
-From this directory, fit once and prepare each distinct input once. The example takes the archived pregame projection and a recorded fourth down. Replace those snapshots with any matchup using the same fields.
+From this directory, load the shipped fit once and prepare each distinct input once. `Model(joint.fit(data, ids))` draws from a fresh fit instead. The example takes the archived pregame projection and a recorded fourth down. Replace those snapshots with any matchup using the same fields.
 
 ```bash
 uv run python - "$data" <<'PY'
@@ -390,11 +398,11 @@ from collections import Counter
 from pathlib import Path
 from game_cases import archive, cases, player_ids
 from game_draw import draw_batch
-from joint import Model
+from fantasy_engine.nfl_model import load
 
 data = Path(sys.argv[1])
 ids = player_ids(data / "players.csv")
-model = Model(data, ids)
+model = load()
 game = next(archive(data, [2024], ids, Counter(), "2024_15_WAS_NO"))
 states = cases(*game, every=True)
 pregame = next(states)[2]
@@ -407,8 +415,8 @@ PY
 ```
 
 - For a standalone distribution, use `model.predict(snapshot, runs=10000, seed=3242)`. Each result is one shared box. For a season simulation use `forecast.draw(run, seed)` or `draw_batch` with one prepared forecast per request. The same game key, input, seed, and run give the same draw regardless of batch order. Use distinct game keys. The batch interface is scalar.
-- Construct a `game_cases.Snapshot` with the game key, two maps of ESPN player IDs to projected stat counters, a player-to-position map, `state`, `offense`, the current score, and two maps of stats already recorded. Pairs always put home first. At kickoff use `None` for both state and offense, `(0, 0)` for score, and `({}, {})` for recorded lines. Use complete rosters including each defense, with the [same stat coverage as the replay](../../docs/research/nfl-game-draw.md#method). The archive loader handles club placement. Negative receiving TDs are repaired on a copy when allocating catches.
-- Before a live down set offense to 0 for home or 1 for away. Pass `game_draw.State` with regulation seconds, the offense's lead (negative if trailing), yards to goal, down, yards to go, and offense and defense timeouts. Keep the lead consistent with the supplied score. The model uses the lead. If known, pass `recent_passers` as two tuples of the last three pass-attempt player IDs per team, oldest first. Pass `unavailable` player IDs to `prepare` to remove them from future allocations. This leaves the projected team workload intact.
+- Construct a `Snapshot` with the game key, two maps of ESPN player IDs to projected stat counters, a player-to-position map, `state`, `offense`, the current score, and two maps of stats already recorded. Pairs always put home first. At kickoff use `None` for both state and offense, `(0, 0)` for score, and `({}, {})` for recorded lines. Use complete rosters including each defense, with the [same stat coverage as the replay](../../docs/research/nfl-game-draw.md#method). The archive loader handles club placement. Negative receiving TDs are repaired on a copy when allocating catches.
+- Before a live down set offense to 0 for home or 1 for away. Pass a `State` with regulation seconds, the offense's lead (negative if trailing), yards to goal, down, yards to go, and offense and defense timeouts. Keep the lead consistent with the supplied score. The model uses the lead. If known, pass `recent_passers` as two tuples of the last three pass-attempt player IDs per team, oldest first. Pass `unavailable` player IDs to `prepare` to remove them from future allocations. This leaves the projected team workload intact.
 - Add the returned counters to the recorded stats once for final lines. Missing counters mean zero. ID 0 collects unassigned credits, including replacement work without a named backup. A live drive has already started. Zero seconds ends regulation. Untimed plays, pending tries as standalone inputs, overtime, and stats outside the replay are unsupported.
 
 ### Compare with the replay
