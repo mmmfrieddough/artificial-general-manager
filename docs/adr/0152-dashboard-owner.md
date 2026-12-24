@@ -1,6 +1,6 @@
 # ADR 0152: Telegram authenticates the dashboard owner
 
-**Status:** Accepted
+**Status:** Accepted. Amended by ADR 0166
 **Date:** December 22, 2026
 
 ## Decision

@@ -165,7 +165,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0149](0149-the-recorder-keeps-the-activity-feed.md) | The recorder keeps the league's activity feed | Accepted; amends ADR 0127 and ADR 0139; amended by ADR 0150 |
 | [0150](0150-the-history-keeps-login-ids.md) | The history keeps members' login ids | Accepted; amends ADR 0127, ADR 0132, ADR 0139, and ADR 0149 |
 | [0151](0151-the-reference-scores-kept-stat-lines.md) | The reference scores the stat lines the recorder kept | Accepted; amends ADR 0011, ADR 0114, ADR 0127, and ADR 0139 |
-| [0152](0152-dashboard-owner.md) | Telegram authenticates the dashboard owner | Accepted |
+| [0152](0152-dashboard-owner.md) | Telegram authenticates the dashboard owner | Accepted. Amended by ADR 0166 |
 | [0153](0153-dashboard-https.md) | Public HTTPS for the dashboard on the host address | Accepted |
 | [0154](0154-each-week-counts-for-the-chance-he-plays-it.md) | Each week counts for this system's chance the player plays it | Accepted; amends ADR 0011, ADR 0033, ADR 0035, ADR 0113, and ADR 0122 |
 | [0155](0155-the-reference-shows-the-news-the-recorder-kept.md) | The reference shows the NFL news the recorder kept | Accepted; amends ADR 0114 and ADR 0139; amended by ADR 0156 |
@@ -179,5 +179,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0163](0163-the-live-week-shares-the-queue.md) | The live week shares the season's queue, under one order | Accepted. Amends ADR 0161 |
 | [0164](0164-ship-the-fitted-nfl-game-model.md) | A release ships the NFL game model already fitted | Accepted; amends ADR 0159 |
 | [0165](0165-the-recorder-follows-live-games.md) | The recorder follows live games as ESPN pushes them | Accepted; amends ADR 0114 and ADR 0126 |
+| [0166](0166-the-open-matchup-page-polls.md) | An open matchup page keeps asking, for up to a day | Accepted; amends ADR 0152 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -13,7 +13,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from .snapshot import snapshot
+from .snapshot import matchup, season
 from .telegram import TelegramOwner
 
 _SOCKET = "/run/agm-dashboard/data.sock"
@@ -32,15 +32,21 @@ def sources() -> list[dict[str, object]]:
         ]
 
 
+_VIEWS = {
+    "/api/matchup": matchup,
+    "/api/season": season,
+    "/api/sources": sources,
+}
+
+
 def _data(path: str) -> Response:
-    if path == "/api/snapshot":
-        return JSONResponse(snapshot())
-    if path == "/api/sources":
-        try:
-            return JSONResponse(sources())
-        except sqlite3.Error:
-            return Response(status_code=503)
-    return Response(status_code=404)
+    view = _VIEWS.get(path)
+    if view is None:
+        return Response(status_code=404)
+    try:
+        return JSONResponse(view())
+    except sqlite3.Error:
+        return Response(status_code=503)
 
 
 def reader() -> None:
@@ -61,10 +67,12 @@ def reader() -> None:
 
 
 def _recorded(path: str) -> Response:
-    if path not in {"/api/snapshot", "/api/sources"}:
+    if path not in _VIEWS:
         return Response(status_code=404)
     try:
-        with httpx.Client(transport=httpx.HTTPTransport(uds=_SOCKET)) as client:
+        # The socket carries plain HTTP, so loading certificates would be waste.
+        transport = httpx.HTTPTransport(uds=_SOCKET, verify=False)
+        with httpx.Client(transport=transport) as client:
             result = client.get("http://localhost" + path)
     except httpx.HTTPError:
         return Response(status_code=503)

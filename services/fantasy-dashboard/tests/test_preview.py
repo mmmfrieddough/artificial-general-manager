@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
@@ -68,7 +69,8 @@ def test_previews_follow_only_their_own_checkout(tmp_path: Path) -> None:
         ):
             assert request(one, route)[0] == 200
         assert request(one, "/api/sources") == (200, b"[]")
-        assert request(one, "/api/snapshot") == (200, b"{}")
+        assert request(one, "/api/matchup") == (200, b"{}")
+        assert request(one, "/api/season") == (200, b"{}")
         assert not (first / ".run").exists()
 
         path = first / ".run/state/history.sqlite3"
@@ -100,13 +102,14 @@ def test_preview_exposes_only_its_routes(tmp_path: Path) -> None:
         assert history.read_bytes() == b"invalid database"
 
 
-def test_bound_team_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     checkout = tmp_path / "checkout"
     state = checkout / ".run/state"
     monkeypatch.setenv(STATE_DIR_VARIABLE, str(state))
     with preview(checkout) as port:
         install_profile(Installation(season=2026, league_id=12, team_id=2))
-        assert json.loads(request(port, "/api/snapshot")[1]) == {
+        assert json.loads(request(port, "/api/matchup")[1]) == {"season": 2026}
+        assert json.loads(request(port, "/api/season")[1]) == {
             "season": 2026,
             "model": None,
         }
@@ -226,14 +229,17 @@ def test_bound_team_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
             )
 
         before = {path: path.read_bytes() for path in state.glob("*.sqlite3")}
-        status, body = request(port, "/api/snapshot?league_id=13&team_id=1")
-        assert status == 200
-        assert b"private" not in body
-        data = json.loads(body)
-        assert data["name"] == "Away"
-        assert data["period"] == 16
-        assert data["weeks"] == [16, 17]
-        assert data["matchups"] == [
+        views = {
+            path: request(port, f"{path}?league_id=13&team_id=1")
+            for path in ("/api/matchup", "/api/season")
+        }
+        for status, body in views.values():
+            assert status == 200
+            assert b"private" not in body
+        matchup, season = (json.loads(body) for _, body in views.values())
+        assert matchup["period"] == 16
+        assert matchup["weeks"] == [16, 17]
+        assert matchup["matchups"] == [
             {
                 "decision": None,
                 "bracket": "winner's bracket",
@@ -246,8 +252,10 @@ def test_bound_team_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
                 },
             }
         ]
-        assert data["polls"][MATCHUPS] == {"read": 14, "failed": 18}
-        assert data["model"] == {
+        assert matchup["polls"][MATCHUPS] == {"read": 14, "failed": 18}
+        assert matchup["late"] is True
+        assert season["name"] == "Away"
+        assert season["model"] == {
             "at": 10,
             "version": "model-12",
             "runs": 100,
@@ -255,13 +263,30 @@ def test_bound_team_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
             "playoffs": 0.8,
             "bye": 0.1,
         }
-        assert data["model"]["at"] < data["polls"][LEAGUE]["read"]
-        assert data["espn"] == {"at": 9, "title": 0.2, "playoffs": 0.5, "bye": 0}
-        assert data["polls"][SIMULATION]["read"] == 16
-        assert request(port, "/api/snapshot") == (status, body)
+        assert season["model"]["at"] < season["polls"][LEAGUE]["read"]
+        assert season["espn"] == {"at": 9, "title": 0.2, "playoffs": 0.5, "bye": 0}
+        assert season["polls"][SIMULATION]["read"] == 16
+        for path, view in views.items():
+            assert request(port, path) == view
         assert before == {path: path.read_bytes() for path in state.glob("*.sqlite3")}
 
+        now = time.time()
+        with closing(open_history()) as history:
+            history.record_attempt(
+                source=MATCHUPS,
+                started_at=now,
+                finished_at=now,
+                outcome="read",
+                scope={**scope, "matchup_period": 16},
+                season=2026,
+                facts=league_facts(2026, 12, "matchup", {1: dict(game, winner="AWAY")}),
+            )
+        matchup = json.loads(request(port, "/api/matchup")[1])
+        assert matchup["matchups"][0]["decision"] == "AWAY"
+        assert matchup["late"] is False
+
         (state / "history.sqlite3").write_bytes(b"invalid database")
-        partial = json.loads(request(port, "/api/snapshot")[1])
+        assert request(port, "/api/matchup")[0] == 503
+        partial = json.loads(request(port, "/api/season")[1])
         assert partial["history_error"]
-        assert partial["model"] == data["model"]
+        assert partial["model"] == season["model"]

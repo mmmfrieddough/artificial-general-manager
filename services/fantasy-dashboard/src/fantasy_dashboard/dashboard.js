@@ -31,12 +31,18 @@ const time = new Intl.DateTimeFormat(undefined, {
 });
 const summary = document.querySelector("#summary");
 const content = document.querySelector("#content");
+const stopped = document.querySelector("#stopped");
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
   if (className) node.className = className;
   return node;
+}
+
+// Writing the same text again could have a screen reader repeat it.
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
 }
 
 function card(heading) {
@@ -78,13 +84,17 @@ function age(seconds) {
 
 function note(label, seconds, warning) {
   const line = element("p", label, warning ? "warning" : "note");
-  if (seconds != null) line.append(" · ", age(seconds), " · ", ...timestamp(seconds));
+  if (seconds != null) {
+    const since = element("span", age(seconds));
+    since.dataset.since = seconds;
+    line.append(" · ", since, " · ", ...timestamp(seconds));
+  }
   content.append(line);
 }
 
-function poll(data, key, label) {
+function poll(data, key, label, late) {
   const source = data.polls?.[key];
-  if (source?.read != null) note(label, source.read);
+  if (source?.read != null) note(label, source.read, late);
   if (source?.failed != null) note(names[key] + " · Latest poll failed", source.failed, true);
 }
 
@@ -92,8 +102,8 @@ function showMatchup(data) {
   const weeks = data.weeks ?? [];
   const period = weeks.length > 1 ? "Weeks " + weeks.join(" & ")
     : weeks.length ? "Week " + weeks[0] : "Period " + data.period;
-  summary.textContent = !data.matchups ? "No matchup recorded yet."
-    : data.matchups.length ? period : period + " · No matchup scheduled for this team.";
+  setText(summary, !data.matchups ? "No matchup recorded yet."
+    : data.matchups.length ? period : period + " · No matchup scheduled for this team.");
   for (const game of data.matchups ?? []) {
     const panel = card(game.bracket ?? "Regular season");
     const sides = [game.home, game.away].filter(Boolean);
@@ -113,7 +123,7 @@ function showMatchup(data) {
     else if (winner) panel.append(element("p", winner.name + " won"));
     else if (game.decision === "TIE") panel.append(element("p", "Tie"));
   }
-  poll(data, "matchups", "ESPN scores and projections");
+  poll(data, "matchups", data.late ? "Scores and projections are out of date" : "ESPN scores and projections", data.late);
 }
 
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumFractionDigits: 1});
@@ -159,38 +169,79 @@ function launchData() {
   return sessionStorage.getItem("agm.launch");
 }
 
-async function load() {
-  const sources = page === "/sources";
-  const launch = preview ? null : launchData();
-  const response = await fetch(sources ? "/api/sources" : "/api/snapshot", {
-    headers: launch ? {Authorization: "tma " + launch} : {},
-    redirect: "error",
-  });
-  if (response.status === 401) {
-    sessionStorage.removeItem("agm.launch");
-    summary.textContent = "Open the dashboard from your bot’s private chat in Telegram.";
+const live = page === "/matchup";
+const launch = preview ? null : launchData();
+let shown, answered;
+
+function fail(text) {
+  if (shown) setText(stopped, `Updates stopped at ${time.format(answered)}. ${text}`);
+  else setText(summary, text);
+}
+
+function show(data) {
+  content.replaceChildren();
+  if (page === "/sources" ? !data.length : !data.season) {
+    summary.textContent = "No history yet. " + (preview ? "Run just agent in this checkout. " : "")
+      + (live ? "This page fills in" : "Refresh") + " after the recorder’s first poll.";
     return;
   }
-  if (!response.ok) throw new Error(response.status);
-  if (launch) sessionStorage.setItem("agm.launch", launch);
-  const data = await response.json();
-  if (sources ? !data.length : !data.season) {
-    summary.textContent = preview
-      ? "No history yet. Run just agent in this checkout, then refresh after the recorder’s first poll."
-      : "No history yet. Refresh after the recorder’s first poll.";
-    return;
-  }
-  if (sources) return showSources(data);
+  if (page === "/sources") return showSources(data);
   document.querySelector("#league").textContent = [data.league, data.season].filter(Boolean).join(" · ");
-  const season = page === "/season";
-  if (season) showSeason(data);
-  else showMatchup(data);
+  if (live) showMatchup(data);
+  else showSeason(data);
   if (data.history_error) note("Couldn’t read the recorded history.", null, true);
   else if (!data.polls) note("Waiting for the first recorder poll.");
   poll(data, "league", "ESPN league");
   const next = document.querySelector("#next");
-  next.href = season ? "/matchup" : "/season";
-  next.textContent = season ? "View matchup →" : "View season odds →";
+  next.href = live ? "/season" : "/matchup";
+  next.textContent = live ? "View season odds →" : "View matchup →";
+}
+
+// Returns whether the launch was accepted.
+async function load(signal) {
+  const response = await fetch("/api" + page, {
+    headers: launch ? {Authorization: "tma " + launch} : {},
+    redirect: "error",
+    signal,
+  });
+  if (response.status === 401) {
+    sessionStorage.removeItem("agm.launch");
+    fail("Open the dashboard from your bot’s private chat in Telegram.");
+    return false;
+  }
+  if (!response.ok) throw new Error(response.status);
+  const body = await response.text();
+  if (body === shown) return true;
+  if (launch) sessionStorage.setItem("agm.launch", launch);
+  show(JSON.parse(body));
+  shown = body;
+  return true;
+}
+
+const PAUSE = 1000;
+const PATIENCE = 10_000;
+let visit;
+
+// Each call replaces `visit`, which ends any earlier call's loop.
+async function refresh() {
+  const current = visit = {};
+  let waiting = Date.now();
+  while (current === visit) {
+    try {
+      if (!await load(AbortSignal.timeout(PATIENCE))) return;
+      waiting = answered = Date.now();
+      setText(stopped, "");
+    } catch {
+      if (current !== visit) return;
+      if (!shown || Date.now() - waiting >= PATIENCE) fail("Couldn’t load the dashboard. Trying again…");
+    }
+    await new Promise(done => setTimeout(done, PAUSE));
+  }
+}
+
+function follow() {
+  visit = undefined;
+  if (!document.hidden) refresh();
 }
 
 // A restored page can otherwise show old data without checking the launch again.
@@ -198,6 +249,16 @@ window.addEventListener("pageshow", event => {
   if (event.persisted) location.reload();
 });
 
-load().catch(() => {
-  summary.textContent = "Couldn’t load the dashboard. Refresh to try again.";
-});
+// An unchanged or missing answer redraws nothing, so ages advance here.
+setInterval(() => {
+  for (const node of content.querySelectorAll("[data-since]")) setText(node, age(node.dataset.since));
+}, 1000);
+
+if (live) {
+  document.addEventListener("visibilitychange", follow);
+  follow();
+} else {
+  load().catch(() => {
+    fail("Couldn’t load the dashboard. Refresh to try again.");
+  });
+}

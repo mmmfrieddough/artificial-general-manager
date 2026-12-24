@@ -24,6 +24,10 @@ POLL_INTERVAL = 300
 dated. ESPN's batches land at any hour of any day, so no schedule would catch
 them."""
 
+MISSED = 2
+"""How many of a source's own intervals may pass before its latest read is no
+longer current: one read running late is not news."""
+
 TEMPLATE = "template"
 """The source reading ESPN's PPR league template, with no login: every
 player's projections, results so far, details, and ownership, and the NFL's

@@ -13,7 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 _TELEGRAM = Ed25519PublicKey.from_public_bytes(
     bytes.fromhex("e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d")
 )
-_MAX_AGE = 3600
+_MAX_AGE = 24 * 3600
 
 
 @dataclass(frozen=True)
