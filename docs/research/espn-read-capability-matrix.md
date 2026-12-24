@@ -636,6 +636,25 @@ Format 6 supplies the second `acquisitionType` this record had recorded as
 unobserved. The enum is still not closed: two values are now seen, and the
 "no waivers" configuration named in `OQ-ESPN-01` is not among them.
 
+**Observed December 23, 2026**, without credentials. These were the scoring
+items for made field goals of 50 yards or more in formats 1, 3, and 8.
+
+```
+GET {READS}/seasons/2026/segments/0/leaguedefaults/{formatId}?view=mSettings
+HTTP 200
+settings.scoringSettings.scoringItems (selected entries)
+{"isReverseItem":false,"leagueRanking":0.0,"leagueTotal":0.0,"points":5.0,"pointsOverrides":{},"statId":198}
+{"isReverseItem":false,"leagueRanking":0.0,"leagueTotal":0.0,"points":6.0,"pointsOverrides":{},"statId":201}
+```
+
+Of the 45 items in format 1 and 46 each in formats 3 and 8, none scored
+stat 74.
+
+**Derived.** The category table described in §4.1.1 distinguishes 74 (50
+yards or more), 198 (50 to 59), and 201 (60 or more). A line carrying only
+74 for a long make scores zero under those three sets of rules. Other
+leagues can set their own scoring items.
+
 ### 4.7 Configuration variation
 
 **Observed**, on league `1612301858`, created for this and varied one setting at

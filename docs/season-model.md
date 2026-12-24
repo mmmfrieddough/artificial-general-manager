@@ -173,6 +173,33 @@ yet, so a statement here says what the model is to do, not what it does now.
 
 The [experimental season simulation](../experiments/README.md) draws the supplied NFL schedule independently of the fantasy league. It retains player stat lines and absences, scores them once per set of league rules, and replays later lineup choices on the same outcomes. A changed snapshot can replace one game while other games keep their draws. ADR 0159 and ADR 0160 describe the experiment.
 
+### From the experiment to installed odds
+
+- Start with pregame forecasts through the final whistle, including tries
+  and overtime. Build both NFL rosters from the same recorded cutoff,
+  including unrostered players for every week. A lineup change can then
+  reuse the draws even for a player the search adds later. Keep a player's
+  chance of playing separate from his projected stats if he plays.
+- Fit offline. The release needs both the fitted parameters and the indexed
+  historical plays the draw still samples. Use the same prediction code and
+  versioned data in evaluation and on the host. Changing either changes the
+  model version for stored runs.
+- Count recorded stats once. Keep the individual plays' credits for bonuses
+  such as a long touchdown. Derive game yardage bonuses and defensive bands
+  from final totals. Check every category the league scores, including
+  position overrides. A category the draw cannot produce can look just like
+  a real zero. Check known box scores against independent ESPN results before
+  comparing forecasts.
+- Compare distributions on the same games with inputs frozen before kickoff.
+  Check individual stats, tails, and teammate and opponent dependence first,
+  then league scoring, matchup margins, and win probabilities. Measure how
+  quickly a real comparison can finish on the target hardware. Review that
+  evidence before changing the installed forecast.
+- Keep a comparison on one method. If a required game, scoring rule, or
+  override cannot be represented, use the existing season calculation for
+  the whole comparison where it can answer, and identify why. That includes
+  games in progress until the live continuation is ready.
+
 ## The week and the world
 
 - A simulated week runs on a clock of events: kickoffs and the locks they set,
@@ -286,8 +313,8 @@ across the league as projections move.
   with the as-of time and the model version, kept only where they differ from
   the run before, and never replaced. Recomputing answers what today's model says about
   a past moment; only a stored output answers what the model said then.
-  Everything finer is recomputed on demand. The version is a digest of the code
-  the model runs, so it changes with the model and nothing else.
+  Everything finer is recomputed on demand. The version is a digest of the
+  model code and, for the joint draw, the fitted data it uses.
 - Player data and league data are recorded directly, not rebuilt from
   transactions. Player data (every future week's projected stat lines, season
   and rest-of-season projections, injury status, NFL team, position and
