@@ -70,9 +70,9 @@ just check
 ```
 
 The Python tools under `tools/` use the standard library only, and the draft
-harness, the live capture, and the compaction check run on Node. Each resolves
-its own paths, so it runs from any directory, and carries a README with a worked
-invocation naming anything else it needs.
+harness and the live capture run on Node. Each resolves its own paths, so it
+runs from any directory, and carries a README with a worked invocation naming
+anything else it needs.
 
 `just fmt` formats the repository's Python files.
 

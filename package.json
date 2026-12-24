@@ -1,12 +1,12 @@
 {
   "name": "artificial-general-manager",
   "private": true,
-  "description": "Follows OpenClaw's extended-stable release. package-lock.json pins the build every installation runs.",
+  "description": "Pins the OpenClaw release every installation runs.",
   "dependencies": {
-    "openclaw": "extended-stable"
+    "openclaw": "2026.12.8"
   },
   "allowScripts": {
-    "openclaw@2026.11.33": true,
+    "openclaw@2026.12.8": true,
     "@google/genai": false,
     "esbuild": false,
     "koffi": false,

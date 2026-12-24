@@ -518,9 +518,9 @@ supports conversational continuity only.
 Compaction runs in safeguard mode (ADR 0077), after the reply is delivered,
 with its recent-turn preservation, tool-call pairing, and quality guard. A
 faster model writes the summary and about 30,000 recent tokens stay verbatim
-(ADR 0087). The release compacts at three quarters of the 272,000-token route
+(ADR 0087). The release compacts at 85% of the 272,000-token route
 whatever the reserve, and a turn that crosses that line inside a tool loop
-compacts before its next model request instead (ADR 0133). A post-compaction
+compacts before its next model request instead (ADR 0162). A post-compaction
 baseline is the fixed context plus the kept history and summary, at most about
 a quarter of the route, which leaves room for a meaningful next task without
 compacting after every ordinary exchange.
@@ -908,8 +908,8 @@ tools/                    # standalone; neither imported nor shipped
 docs/
 pyproject.toml            # workspace root only; no [project] table
 uv.lock
-package.json              # follows OpenClaw's extended-stable dist-tag
-package-lock.json         # pins the OpenClaw release every installation runs
+package.json              # pins the OpenClaw release every installation runs
+package-lock.json         # pins what that release resolves to
 justfile
 .pre-commit-config.yaml   # the toolchain that is not Python, each hook pinned by rev
 .envrc                    # test-league credentials from outside the tree; .direnv/ is ignored

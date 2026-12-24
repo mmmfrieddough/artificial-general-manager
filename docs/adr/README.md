@@ -146,7 +146,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0130](0130-only-losing-on-purpose-needs-confirmation.md) | Only losing on purpose needs confirmation, and elimination leaves a result to play for | Accepted; amends ADR 0038 |
 | [0131](0131-the-read-cache-keeps-no-record.md) | The read cache keeps no record of what it returned | Accepted |
 | [0132](0132-events-are-read-from-the-recorders-history.md) | Events are read from the recorder's history | Accepted; amends ADR 0006, ADR 0076, ADR 0114, and ADR 0127; amended by ADR 0150; supersedes ADR 0090 |
-| [0133](0133-follow-extended-stable-openclaw.md) | The pin follows OpenClaw's extended-stable release and moves to 2026.11.33, every deploy runs the release's state repair, and injections follow a running turn to keep their silence | Accepted; amends ADR 0053, ADR 0071, ADR 0072, ADR 0077, ADR 0078, and ADR 0080; amended by ADR 0141 |
+| [0133](0133-follow-extended-stable-openclaw.md) | The pin follows OpenClaw's extended-stable release and moves to 2026.11.33, every deploy runs the release's state repair, and injections follow a running turn to keep their silence | Accepted; amends ADR 0053, ADR 0071, ADR 0072, ADR 0077, ADR 0078, and ADR 0080; amended by ADR 0141 and ADR 0162 |
 | [0134](0134-gpt-6-3-astra.md) | The agent runs on GPT-6.3 Astra | Accepted; amends ADR 0105 |
 | [0135](0135-the-season-model-scores-espns-stat-lines.md) | The season model scores ESPN's projected stat lines by the league's rules, read in one template read | Accepted; amends ADR 0011 |
 | [0136](0136-fantasy-tools-reads-the-recorded-injury-report.md) | Fantasy Tools reads the recorded injury report through Fantasy Data | Accepted; amends ADR 0063 |
@@ -174,5 +174,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0158](0158-the-reference-is-rendered-ahead-of-the-turn.md) | The reference is rendered ahead of the turn | Accepted; amends ADR 0012 and ADR 0138 |
 | [0159](0159-season-comparisons-share-nfl-games.md) | Season comparisons share NFL games | Accepted |
 | [0160](0160-replay-fantasy-leagues.md) | Replay fantasy leagues on independent NFL draws | Accepted. Extends ADR 0159 |
+| [0162](0162-pin-openclaw-2026-12-8.md) | OpenClaw is pinned to 2026.12.8 exactly, its compaction threshold is taken, and the check on that threshold is removed | Accepted; amends ADR 0133 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
