@@ -28,13 +28,24 @@ SELECT path, datetime(finished, 'unixepoch') AS utc, status, age, bytes, failure
 FROM reads ORDER BY id DESC LIMIT 20;
 ```
 
-The database keeps complete JSON, gzip-compressed and shared across identical responses. Conditional requests use the previous valid ETag for that path. A 304 references the same body. A failed read has no hash. To retrieve a snapshot with an open SQLite connection `db` and a Unix timestamp `cutoff`:
+Conditional requests use the previous valid ETag for that path. A failed read has no hash, and equal hashes are identical responses.
+
+Projections and stats are kept in `records`, one row for each line that changed: `path` is the file, `subject` the player, `read` the read that showed it, and `updated` Sleeper's own stamp on the line then, in milliseconds. A line that left the file has a null value. The player described beside each line is the same in every file, so he is kept once, under the path `player`. Stamps that move while a line stands still are dropped. To see a file at a Unix timestamp `cutoff`, with an open SQLite connection `db`:
+
+```sql
+SELECT subject, value FROM records AS r
+WHERE path = :path AND value IS NOT NULL AND read = (
+    SELECT max(read) FROM records JOIN reads ON reads.id = read
+    WHERE records.path = r.path AND subject = r.subject AND finished <= :cutoff);
+```
+
+Everything else is kept whole in `bodies`, gzip-compressed and shared across identical responses. So are projections and stats read before `records` existed:
 
 ```python
 import gzip
 import json
 
-path = "projections/nfl/2026/16?season_type=regular"
+path = "v1/players/nfl/trending/add?lookback_hours=24&limit=100"
 row = db.execute(
     """SELECT data FROM reads JOIN bodies USING(hash)
        WHERE path=? AND finished<=? ORDER BY id DESC LIMIT 1""",

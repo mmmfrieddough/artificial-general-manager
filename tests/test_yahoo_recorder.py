@@ -190,6 +190,32 @@ def test_preserves_original_revisions_and_distinguishes_zero_from_missing(
     assert "private" not in str((profiles, game))
 
 
+def test_a_moving_count_does_not_repeat_the_profile(
+    recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock
+) -> None:
+    def counted(adds: str) -> list[Mock]:
+        polled = replies()
+        body = json.loads(gzip.decompress(polled[1].read.return_value))
+        player = body["fantasy_content"]["league"]["players"][0]["player"]
+        player["transactions"] = {"adds": adds, "drops": "2", "trades": "0"}
+        polled[1].read.return_value = gzip.compress(json.dumps(body).encode())
+        return polled
+
+    server.getresponse.side_effect = counted("10") + counted("11")
+    reader = recorder.Reader()
+    for _ in range(2):
+        assert recorder.poll(db, reader, PUBLIC, [16, 17])
+    kept = db.execute(
+        "SELECT kind,value FROM versions WHERE kind IN ('player','moves') "
+        "ORDER BY kind,poll"
+    ).fetchall()
+    assert [kind for kind, _ in kept] == ["moves", "moves", "player"]
+    assert [json.loads(value) for _, value in kept[:2]] == [
+        ["10", "2", "0"],
+        ["11", "2", "0"],
+    ]
+
+
 def test_validator_scoped_to_exact_read_and_only_after_complete_body(
     recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock
 ) -> None:
@@ -378,9 +404,13 @@ def test_league_specific_records_do_not_include_manager_details(
     assert facts["standing"]["faab_balance"] == 37
     assert facts["transactions"][0]["faab_bid"] == 3
     assert facts["draft"][0]["round"] == 2
-    assert facts["roster"][KEY]["player_live_projected_points"]["total"] == "18.9"
-    assert facts["roster"][KEY]["allowed_actions"][0]["reason"] == "cant_cut"
-    assert facts["roster"][KEY]["is_editable"] == 0
+    assert facts["roster"] == [KEY]
+    assert facts["slot"]["player_live_projected_points"]["total"] == "18.9"
+    assert facts["slot"]["allowed_actions"][0]["reason"] == "cant_cut"
+    assert facts["slot"]["is_editable"] == 0
+    assert db.execute("SELECT subject FROM versions WHERE kind='slot'").fetchone() == (
+        f"{team['team_key']} {KEY}",
+    )
     assert (
         facts["transactions"][0]["players"][KEY][0]["destination_team_key"]
         == team["team_key"]

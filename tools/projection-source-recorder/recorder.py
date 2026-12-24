@@ -72,6 +72,9 @@ NOISE = re.compile(
     | renderedAt[\\":]+[^,}]+
     | "(?:popularity|lastModified)":\s*[0-9.]+
     | "(?:injury_update_date|generatedAt|checked_at|accessed)":\s*"[^"]*
+    | "ownership":\s*\{[^{}]*\}
+    | "(?:NewsSummary|ChatSummary|AvgAdjustments)":\s*\[[^\[\]]*\]
+    | id="tnc_[0-9]+
     | "pick_stats":\s*\{(?:[^{}]|\{[^{}]*\})*\}""",
     re.VERBOSE | re.DOTALL,
 )
@@ -89,9 +92,13 @@ class Page(NamedTuple):
     records: bytes | None = None
 
 
-def when(pattern: bytes, urls: list[str]) -> Callable[[bytes], list[Page]]:
+def when(
+    pattern: bytes, urls: list[str], records: bytes | None = None
+) -> Callable[[bytes], list[Page]]:
     """Lead to these pages only from a page that matches."""
-    return lambda body: [Page(url) for url in urls] if re.search(pattern, body) else []
+    return lambda body: (
+        [Page(url, records=records) for url in urls] if re.search(pattern, body) else []
+    )
 
 
 def always(urls: list[str]) -> Callable[[bytes], list[Page]]:
@@ -177,6 +184,7 @@ def sources(
     propsims = "https://propsims.com"
     fantasytools = "https://fantasytools.ai"
     haber = "https://process.jdhaber.com/api"
+    table = rb"window\.FP\.reportConfig = .*?;\s"
     found = {
         "cbs": [
             # The same address compresses XML and not JSON, a ninth of the size.
@@ -217,8 +225,9 @@ def sources(
                             f"{fantasypros}/{position}.php?week={week}&scoring=PPR"
                             for position in ("rb", "wr", "te", "k", "dst")
                         ],
+                        table,
                     ),
-                    records=rb"window\.FP\.reportConfig = .*?;\s",
+                    records=table,
                 )
                 for week in weeks
             ),

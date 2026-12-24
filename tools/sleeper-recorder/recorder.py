@@ -51,14 +51,20 @@ TEAMS = [
 ]
 
 SCHEMA = """
+PRAGMA page_size = 16384;
 CREATE TABLE IF NOT EXISTS bodies(
     hash TEXT PRIMARY KEY, data BLOB NOT NULL
 );
 CREATE TABLE IF NOT EXISTS reads(
     id INTEGER PRIMARY KEY, path TEXT NOT NULL, started REAL NOT NULL, finished REAL NOT NULL,
     status INTEGER, etag TEXT, age TEXT, server_date TEXT, cache_control TEXT, bytes INTEGER,
-    hash TEXT REFERENCES bodies(hash), failure TEXT, resume REAL NOT NULL
+    hash TEXT, failure TEXT, resume REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS records(
+    path TEXT NOT NULL, subject TEXT NOT NULL, read INTEGER NOT NULL REFERENCES reads(id),
+    updated INTEGER, value TEXT,
+    PRIMARY KEY(path,subject,read)
+) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS by_path ON reads(path,id);
 CREATE INDEX IF NOT EXISTS by_resume ON reads(resume);
 """
@@ -109,6 +115,50 @@ def validate(path: str, value: object) -> None:
         raise ValueError("expected mapping")
 
 
+def save(
+    db: sqlite3.Connection,
+    path: str,
+    read: int,
+    rows: dict[str, tuple[int | None, str]],
+    whole: bool,
+) -> None:
+    """Keep the rows that differ from the last ones held, and any that went away."""
+    held = {
+        subject: value
+        for subject, value, _ in db.execute(
+            "SELECT subject,value,max(read) FROM records WHERE path=? GROUP BY subject",
+            (path,),
+        )
+    }
+    changed = [
+        (path, subject, read, updated, value)
+        for subject, (updated, value) in rows.items()
+        if held.get(subject) != value
+    ]
+    if whole:
+        changed += [
+            (path, subject, read, None, None)
+            for subject, value in held.items()
+            if value is not None and subject not in rows
+        ]
+    db.executemany("INSERT INTO records VALUES (?,?,?,?,?)", changed)
+
+
+def save_series(db: sqlite3.Connection, path: str, read: int, series: list) -> None:
+    lines, players = {}, {}
+    for row in series:
+        subject = row["player_id"]
+        # Every job restamps rows it did not change.
+        updated = row.pop("updated_at", None)
+        row.pop("last_modified", None)
+        # Each week's file repeats the same player beside his line.
+        if player := row.pop("player", None):
+            players[subject] = (None, json.dumps(player, sort_keys=True, separators=(",", ":")))
+        lines[subject] = (updated, json.dumps(row, sort_keys=True, separators=(",", ":")))
+    save(db, path, read, lines, whole=True)
+    save(db, "player", read, players, whole=False)
+
+
 def cooldown(status: int | None, retry: str | None, now: float) -> float:
     delay = 3600 if status in (401, 403, 429) else 0
     if retry:
@@ -140,7 +190,7 @@ def record(db: sqlite3.Connection, path: str, interval: int) -> tuple[bool, bool
             headers["If-None-Match"] = validator
 
     request = urllib.request.Request("https://api.sleeper.app/" + path, headers=headers)
-    status = size = digest = failure = data = None
+    status = size = digest = failure = data = series = None
     response_headers = {}
     try:
         try:
@@ -158,9 +208,13 @@ def record(db: sqlite3.Connection, path: str, interval: int) -> tuple[bool, bool
                 size = len(wire)
                 compressed = response_headers.get("Content-Encoding") == "gzip"
                 raw = gzip.decompress(wire) if compressed else wire
-                validate(path, json.loads(raw))
+                value = json.loads(raw)
+                validate(path, value)
                 digest = hashlib.sha256(raw).hexdigest()
-                data = wire if compressed else gzip.compress(raw, compresslevel=2)
+                if path.startswith(("projections/", "stats/")):
+                    series = value
+                else:
+                    data = wire if compressed else gzip.compress(raw, compresslevel=2)
             else:
                 failure = f"HTTP {status}"
     except (
@@ -187,7 +241,7 @@ def record(db: sqlite3.Connection, path: str, interval: int) -> tuple[bool, bool
     with db:
         if data is not None and digest:
             db.execute("INSERT OR IGNORE INTO bodies VALUES (?,?)", (digest, data))
-        db.execute(
+        read = db.execute(
             """INSERT INTO reads
             (path,started,finished,status,etag,age,server_date,cache_control,bytes,hash,failure,resume)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -205,7 +259,9 @@ def record(db: sqlite3.Connection, path: str, interval: int) -> tuple[bool, bool
                 failure,
                 resume,
             ),
-        )
+        ).lastrowid
+        if series is not None and read:
+            save_series(db, path, read, series)
     if failure:
         print(f"{path}: {failure}", flush=True)
     return failure is None, resume > finished

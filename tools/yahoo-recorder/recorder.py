@@ -248,8 +248,6 @@ def profile(player: dict) -> dict:
     )
     data["name"] = player["name"]["full"]
     data.update(restrictions(player))
-    if "transactions" in player:
-        data["transactions"] = fields(player["transactions"], "adds drops trades total")
     if "matchup_rating" in player:
         data["matchup_rating"] = fields(player["matchup_rating"], "week rating")
     if "player_notes" in player:
@@ -371,17 +369,20 @@ def competition(league: dict, rosters: dict, week: int) -> Facts:
         if int(roster.get("week", week)) != week:
             raise BadRead("wrong roster week")
         facts["roster_state", week, key] = fields(roster, "is_prescoring is_editable")
-        lineup = {}
+        lineup = []
         for row in roster["players"]:
             player = row["player"]
             if int(player["selected_position"]["week"]) != week:
                 raise BadRead("wrong roster week")
-            lineup[player["player_key"]] = restrictions(player) | fields(
+            lineup.append(player["player_key"])
+            facts["slot", week, f"{key} {player['player_key']}"] = restrictions(
+                player
+            ) | fields(
                 player,
                 "selected_position opponent opponent_points_against",
                 *PLAYER_STATS,
             )
-        facts["roster", week, key] = lineup
+        facts["roster", week, key] = sorted(lineup)
     if teams != roster_keys or len(teams) != int(league["num_teams"]):
         raise BadRead("incomplete team list")
     facts["draft", 0, "league"] = [
@@ -493,6 +494,11 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
         if not key.startswith(game + ".p."):
             raise BadRead("wrong player season")
         facts["player", 0, key] = profile(market[key])
+        # These counts move at nearly every poll, which would repeat the profile.
+        if counts := market[key].get("transactions"):
+            facts["moves", 0, key] = [
+                counts.get(name) for name in ("adds", "drops", "trades")
+            ]
     del market
     extra_stats = "" if specific else f";extra_stat_ids={STAT_IDS}"
     for start in range(0, len(weeks), BATCH):
@@ -551,7 +557,10 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
     return facts
 
 
+# A value over about a kilobyte spills out of a 4 KB page and leaves most of
+# another empty.
 SCHEMA = """
+PRAGMA page_size = 16384;
 CREATE TABLE IF NOT EXISTS polls(
     id INTEGER PRIMARY KEY, league TEXT NOT NULL, started REAL NOT NULL, finished REAL NOT NULL,
     reads TEXT NOT NULL, players INTEGER, weeks TEXT, changes INTEGER, failure TEXT, next_poll REAL NOT NULL
