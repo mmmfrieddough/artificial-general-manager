@@ -43,6 +43,9 @@ class KeptWeek[T]:
     ) -> None:
         """Take the week as it now stands, dropping the draws of each game that
         changed or is gone. `sits` is each player's chance of missing his game."""
+        if not games:
+            # With nothing to draw, no slice would ever finish a run.
+            raise ValueError(f"no games to draw in week {self.week}")
         now = {}
         for key, inputs in games.items():
             old = self._games.get(key)
@@ -100,6 +103,6 @@ class KeptWeek[T]:
         if start % BLOCK:
             raise ValueError(f"run {start} is inside a block of {BLOCK}")
         index = start // BLOCK
-        while self._games and self._drawn(index).keys() == self._games.keys():
+        while self._drawn(index).keys() == self._games.keys():
             yield self._blocks[index]
             index += 1

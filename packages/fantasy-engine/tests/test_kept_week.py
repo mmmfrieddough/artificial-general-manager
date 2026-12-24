@@ -142,6 +142,11 @@ def test_a_slice_draws_at_least_one_game_and_blocks_fill_in_order() -> None:
     assert not drawn
 
 
+def test_a_week_without_a_game_is_refused() -> None:
+    with pytest.raises(ValueError, match="no games"):
+        kept().update({}, sits={}, rules=RULES)
+
+
 def test_a_restart_carries_on_from_the_runs_already_counted() -> None:
     games = slate(Game("1"), Game("2"))
     week = kept()
