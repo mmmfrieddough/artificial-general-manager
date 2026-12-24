@@ -222,7 +222,7 @@ const PAUSE = 1000;
 const PATIENCE = 10_000;
 let visit;
 
-// One loop runs for each time the page is visible.
+// Each call replaces `visit`, which ends any earlier call's loop.
 async function refresh() {
   const current = visit = {};
   let waiting = Date.now();
@@ -249,7 +249,7 @@ window.addEventListener("pageshow", event => {
   if (event.persisted) location.reload();
 });
 
-// Ages keep counting when no answer comes.
+// An unchanged or missing answer redraws nothing, so ages advance here.
 setInterval(() => {
   for (const node of content.querySelectorAll("[data-since]")) setText(node, age(node.dataset.since));
 }, 1000);
