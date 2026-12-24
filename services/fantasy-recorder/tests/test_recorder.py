@@ -2223,12 +2223,11 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 def plays_kept() -> list[tuple[Any, ...]]:
     """Each version of a play: what kept it, its id, its yards, and whether it
     has the penalty flag only the list gives."""
-    with closing(sqlite3.connect(history_path())) as connection:
-        return connection.execute(
-            "SELECT source, play_id % 1000, play ->> '$.statYardage',"
-            " play ->> '$.isPenalty' FROM plays JOIN attempts ON id = attempt_id"
-            " ORDER BY plays.rowid"
-        ).fetchall()
+    return rows(
+        "plays",
+        "(SELECT source FROM attempts WHERE id = attempt_id), play_id % 1000,"
+        " play ->> '$.statYardage', play ->> '$.isPenalty'",
+    )
 
 
 async def test_a_pushed_play_is_kept_at_once_and_completed_from_the_list(
@@ -2367,7 +2366,7 @@ async def test_a_game_s_state_and_its_players_lines_are_kept_where_they_change(
     clock: list[float],
 ) -> None:
     def line(yards: int) -> dict[str, Any]:
-        return live_fixtures.stats(GAME, 14880, s3=yards)
+        return live_fixtures.stats(GAME, 14880, {"3": yards})
 
     await run(
         under_way(2),
@@ -2405,7 +2404,7 @@ async def test_a_quiet_connection_is_told_from_a_lost_one(
     await run(
         under_way(5),
         polls=5,
-        pushes=Pushes([None, live(), None], [None, None], [lost], [live()]),
+        pushes=Pushes([live(), None], [None, None], [lost], [live()]),
         between=later,
     )
 

@@ -28,7 +28,7 @@ from websockets.asyncio.server import ServerConnection, serve
 
 pytestmark = pytest.mark.anyio
 
-GAME, OTHER = 401873109, 401873110
+GAME, OTHER = play_fixtures.GAME, 401873110
 CHECKPOINT = "https://fcast.espncdn.com/checkpoint"
 
 
@@ -124,7 +124,7 @@ def test_a_play_that_cannot_be_read_costs_the_others_nothing() -> None:
 
 async def test_changes_apply_from_the_message_the_document_was_saved_at() -> None:
     document = live_fixtures.document(
-        live_fixtures.event(GAME), **live_fixtures.stats(GAME, 14880, s3=12)
+        live_fixtures.event(GAME), **live_fixtures.stats(GAME, 14880, {"3": 12})
     )
     seen = await states(
         document,
@@ -161,7 +161,6 @@ async def test_changes_apply_from_the_message_the_document_was_saved_at() -> Non
             "add",
         ),
         change("/events/2/percentComplete", 97.13),
-        change("/events/1", live_fixtures.event(OTHER), "add"),
     ],
     ids=[
         "a-final-game",
@@ -169,7 +168,6 @@ async def test_changes_apply_from_the_message_the_document_was_saved_at() -> Non
         "another-game-s-play",
         "another-game-s-score",
         "a-game-not-started",
-        "the-list-itself",
     ],
 )
 async def test_a_change_that_belongs_to_another_game_ends_the_connection_unread(

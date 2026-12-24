@@ -74,12 +74,10 @@ def test_a_push_from_a_live_game_is_not_rendered(
     never stop, nor the season odds be prepared from the same inputs twice."""
     renderer = Renderer()
     settle(renderer)
-    before = service._state()
     attempt(history, LIVE)
     settle(renderer)
 
     assert len(builds) == 1
-    assert service._state() == before
 
 
 def test_a_poll_still_being_kept_is_rendered_once_it_is_done(

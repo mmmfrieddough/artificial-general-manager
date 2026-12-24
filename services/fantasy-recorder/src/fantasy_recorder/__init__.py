@@ -758,6 +758,15 @@ async def _read_plays(clients: Clients) -> Reading:
     line_reads = 0
     entries = 0
     down = False
+
+    def ahead(game_id: int) -> set[int]:
+        """The plays pushed too lately for the list just read to be relied on."""
+        return {
+            play_id
+            for play_id, at in clients.pushed.get(game_id, {}).items()
+            if asked[game_id] - at < LIST_BEHIND
+        }
+
     for _, _, game_id in due:
         asked[game_id] = time.time()
         try:
@@ -818,22 +827,15 @@ async def _read_plays(clients: Clients) -> Reading:
         if whole:
             # A closed list is read hourly, which would leave a play passed
             # over below as the push gave it for that long.
-            passed_over = any(
-                asked[game_id] - at < LIST_BEHIND
-                for at in clients.pushed.get(game_id, {}).values()
-            )
             clients.plays_read[game_id] = PlaysRead(
-                now, game.ended and not passed_over, game.stamped
+                now, game.ended and not ahead(game_id), game.stamped
             )
             games.append(game_id)
         if down:
             break
     # Last, since a push can land while the lists are read.
     pushed = {
-        (season, game_id, play_id)
-        for game_id, when in asked.items()
-        for play_id, at in clients.pushed.get(game_id, {}).items()
-        if when - at < LIST_BEHIND
+        (season, game_id, play_id) for game_id in asked for play_id in ahead(game_id)
     }
     return Reading(
         season=season,
@@ -907,29 +909,28 @@ async def _keep_live(
 ) -> None:
     """Keep one connection's states, each with what changed since the last."""
     season = (await read_season_state(clients.public)).season
-    known = False
     kept_at = 0.0
     async with contextlib.aclosing(follow(clients.pages)) as states:
         async for live in states:
             now = time.time()
-            facts = []
-            if live is not None:
-                known = True
-                facts = _live_facts(history, clients, live, season, last)
-            if not known:
-                continue
+            facts = (
+                _live_facts(history, clients, live, season, last)
+                if live is not None
+                else []
+            )
             quiet = HEARD_EVERY if last.under_way else POLL_INTERVAL
             if not facts and now - kept_at < quiet:
                 continue
-            history.record_attempt(
+            keep(
+                history,
                 source=LIVE,
                 started_at=now,
-                finished_at=time.time(),
-                outcome="read",
-                season=season,
-                scope={"sent_at": live.sent_at if live else None},
-                entries=len(facts),
-                facts=facts,
+                reading=Reading(
+                    season=season,
+                    scope={"sent_at": live.sent_at if live else None},
+                    entries=len(facts),
+                    facts=tuple(facts),
+                ),
             )
             kept_at = now
 
@@ -945,6 +946,12 @@ def _live_facts(
     are those of a game under way now or a state ago, since a finished game's
     are its play list's to correct."""
     facts = []
+    # A past week's games are pushed no more.
+    last.values = {
+        (table, ids): value
+        for (table, ids), value in last.values.items()
+        if ids[0] in live.games
+    }
 
     def changed(table: str, key: tuple[int, ...], value: str | None) -> bool:
         if last.values.get((table, key)) == value:
@@ -973,14 +980,16 @@ def _live_facts(
             facts.append(Fact("plays", key, (play, None)))
     last.under_way = {game_id for game_id, game in live.games.items() if game.under_way}
 
-    lines = {ids: spelled(line) for ids, line in live.stats.items()}
+    lines: dict[tuple[int, ...], str | None] = {
+        ids: spelled(line) for ids, line in live.stats.items()
+    }
     # A player's line goes when ESPN gives his only play to another.
-    gone = [
+    lines |= dict.fromkeys(
         ids
         for table, ids in last.values
         if table == "live_stats" and ids[0] in last.under_way and ids not in lines
-    ]
-    for ids, stats in (*lines.items(), *((ids, None) for ids in gone)):
+    )
+    for ids, stats in lines.items():
         if changed("live_stats", ids, stats):
             facts.append(Fact("live_stats", (season, *ids), (stats,)))
     return facts

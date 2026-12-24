@@ -1,12 +1,11 @@
 """The week's games as ESPN pushes them, hand-written from a real document's,
 with a play spelled there from the same play as its game's list gives it."""
 
-import copy
 from typing import Any
 
 import play_fixtures
 
-HOME, AWAY = 16, 17
+HOME, AWAY = play_fixtures.MINNESOTA, 17
 
 
 def pushed(play: dict[str, Any]) -> dict[str, Any]:
@@ -75,18 +74,18 @@ def event(
         "drive": {"id": _linked(plays[0]["drive"]), "teamId": str(HOME), "plays": items}
         if items
         else None,
-        "lastPlay": copy.deepcopy(items[-1]) if items else {},
+        "lastPlay": items[-1] if items else {},
         "scoringPlays": [],
     }
 
 
-def stats(game_id: int, player_id: int, **line: float) -> dict[str, Any]:
+def stats(game_id: int, player_id: int, line: dict[str, float]) -> dict[str, Any]:
     return {
         str(player_id): {
             "id": player_id,
             "gameId": str(game_id),
             "proTeamId": str(HOME),
-            "stats": {stat.removeprefix("s"): value for stat, value in line.items()},
+            "stats": line,
         }
     }
 

@@ -55,7 +55,6 @@ _OPERATION = "follow_games"
 
 _logger = logging.getLogger(__name__)
 
-_PLACE = re.compile(r"/events/[^/]+$")
 _FIELD = re.compile(r"/events/(\d+)/(\w+)")
 _PROGRESS = frozenset({"clock", "period", "percentComplete", "lastPlay", "drive"})
 
@@ -200,12 +199,9 @@ def _apply(document: Any, changes: list[dict[str, Any]]) -> bool:
     events = document["events"]
     before = [(event["status"], event["percentComplete"]) for event in events]
     apply_patch(document, changes, in_place=True)
-    paths = [change["path"] for change in changes]
-    if any(_PLACE.match(path) for path in paths):
-        raise _Reordered
     changed: dict[int, set[str]] = {}
-    for path in paths:
-        if found := _FIELD.match(path):
+    for change in changes:
+        if found := _FIELD.match(change["path"]):
             changed.setdefault(int(found[1]), set()).add(found[2])
     for index, names in changed.items():
         event = events[index]
@@ -260,7 +256,7 @@ async def follow_games(
         async with connect(address) as socket:
             async for games in _follow(client, socket):
                 yield games
-    except (WebSocketException, OSError, TimeoutError) as failure:
+    except (WebSocketException, OSError) as failure:
         raise SourceUnreachableError(_OPERATION, type(failure).__name__) from failure
     except (
         AttributeError,
@@ -299,10 +295,8 @@ async def _follow(
         if operation == "C":
             await socket.send(json.dumps({"op": "S", "sid": frame["sid"], "tc": TOPIC}))
         elif operation == "H":
-            document, message = (
-                json.loads(await _page(client, frame["pl"])),
-                frame["mid"],
-            )
+            document = json.loads(await _page(client, frame["pl"]))
+            message = frame["mid"]
             yield parse_live_games(document)
         # What was pushed between the document and the subscription is sent
         # again as `R`.
@@ -316,5 +310,5 @@ async def _follow(
                 return
             message = frame["mid"]
             yield parse_live_games(document, sent_at=sent_at)
-        else:
+        elif document is not None:
             yield None
