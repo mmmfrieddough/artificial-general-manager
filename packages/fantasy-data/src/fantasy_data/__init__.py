@@ -73,6 +73,13 @@ from .listings import (
     parse_injury_listings,
     read_injury_listings,
 )
+from .live_games import (
+    GamesReordered,
+    LiveGame,
+    LiveGames,
+    follow_games,
+    parse_live_games,
+)
 from .nfl_transactions import (
     NFL_TRANSACTIONS,
     TRANSACTIONS_MAX_AGE,
@@ -127,6 +134,7 @@ __all__ = [
     "DepthChart",
     "DepthSlot",
     "GamePlays",
+    "GamesReordered",
     "Headline",
     "Headlines",
     "InactiveGame",
@@ -136,6 +144,8 @@ __all__ = [
     "InjuryListing",
     "InjuryListings",
     "InjuryReport",
+    "LiveGame",
+    "LiveGames",
     "Match",
     "ModelRun",
     "NflTransaction",
@@ -155,6 +165,7 @@ __all__ = [
     "current_state",
     "filed_report",
     "find_players",
+    "follow_games",
     "games_for",
     "headline_record",
     "open_client",
@@ -165,6 +176,7 @@ __all__ = [
     "parse_index",
     "parse_injury_listings",
     "parse_line",
+    "parse_live_games",
     "parse_nfl_transactions",
     "parse_plays",
     "parse_weekly_filings",

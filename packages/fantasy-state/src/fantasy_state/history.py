@@ -82,6 +82,12 @@ PLAYS = "plays"
 play, with each player in it and his role, and his own line for a play whose
 net yards can differ from his."""
 
+LIVE = "live"
+"""The source following every game of the week as ESPN pushes it, with no login:
+its plays, where it stands, and each player's line in it so far. An attempt is
+kept when something changed, and otherwise often enough to say the last state
+stands."""
+
 ROSTERS = "rosters"
 """The part of the league's read that gives every roster."""
 
@@ -347,6 +353,30 @@ MIGRATIONS = (
             ON nfl_transactions (season, day, pro_team_id, attempt_id)
         """,
     ),
+    (
+        """
+        CREATE TABLE live_games (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            game_id    INTEGER NOT NULL,
+            state      TEXT
+        )
+        """,
+        "CREATE INDEX live_games_game ON live_games (season, game_id, attempt_id)",
+        """
+        CREATE TABLE live_stats (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            game_id    INTEGER NOT NULL,
+            player_id  INTEGER NOT NULL,
+            stats      TEXT
+        )
+        """,
+        """
+        CREATE INDEX live_stats_player
+            ON live_stats (season, game_id, player_id, attempt_id)
+        """,
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -379,6 +409,8 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("season", "day", "pro_team_id"),
         ("club", "description"),
     ),
+    "live_games": (("season", "game_id"), ("state",)),
+    "live_stats": (("season", "game_id", "player_id"), ("stats",)),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
@@ -643,6 +675,12 @@ class SqliteHistory:
                     (attempt_id, *fact.key, *fact.values),
                 )
         return len(changed)
+
+    def latest_values(self, table: str, key: tuple[Any, ...]) -> tuple[Any, ...] | None:
+        """What was kept last for a key of the table's latest season."""
+        self._load((table,))
+        self._catch_up()
+        return self._latest[table].get(key)
 
     def projection_changes(
         self, *, season: int, player_ids: Iterable[int]
@@ -1066,12 +1104,15 @@ class SqliteHistory:
         ).fetchone()
         return None if row is None else _attempt(row)
 
-    def latest_attempt(self, *, by: float = math.inf) -> Attempt | None:
-        """The latest attempt any source had made by a time."""
+    def latest_attempt(
+        self, *, by: float = math.inf, but: str | None = None
+    ) -> Attempt | None:
+        """The latest attempt any source had made by a time, passing over
+        source `but`'s where one is named."""
         row = self._connection.execute(
             f"SELECT {_ATTEMPT} FROM attempts WHERE finished_at <= ?"
-            " ORDER BY id DESC LIMIT 1",
-            (by,),
+            " AND source IS NOT ? ORDER BY id DESC LIMIT 1",
+            (by, but),
         ).fetchone()
         return None if row is None else _attempt(row)
 

@@ -241,6 +241,31 @@ names a message id, and requesting `…/message/{id}` without `/checkpoint` answ
 `404` for that id and for earlier ones. A consumer that drops the socket
 re-subscribes and starts again from a fresh checkpoint.
 
+**Observed December 24, 2026**, before that day's game, from Python's
+`websockets`, with and without an `Origin`.
+
+- Frames carry a message id, `mid`, and the checkpoint frame carries the one its
+  document was saved at. On `event-football-nfl` a new subscriber was then sent
+  the messages after it as `R` frames, in the same envelope as a `P`, with
+  `lt: true` on the last, before any `P`. Ids ran without a gap across `R`, `P`,
+  and `I` on that topic.
+- An `I` frame with id 4411721 was followed, on the next connection, by a
+  checkpoint saved at 4411721. Seen once, so whether an `I` announces a new
+  checkpoint is **untested**.
+- `B` heartbeats came up to about 20 seconds after the subscription.
+- On finished game `401873138`, the §2 feed held 11 plays, its last drive's and
+  the scoring ones. Every one was in the game's play list (§3.1) under the same
+  id, its `playId`, with the same text, clock, period, score, net yards, start,
+  end, and players, apart from a `teamQuarterback` entry with a negative id
+  beside each passer. They lack the list's `isPenalty`, `isTurnover`, `team`,
+  `scoreValue`, and `drive`, and the last entry its `wallclock` and
+  `sequenceNumber`.
+- The §2 feed's last drives for that week's 16 finished games held 11 timeouts,
+  each an entry of `playType` "Timeout" with a text such as "Timeout #2 by CLV
+  at 01:33." No field gives how many a club has left.
+- `situation` on the core API was an empty body before the game, with
+  `max-age=600`.
+
 ### 1.5 When the client connects
 
 From the page bundle, with `Y` at `9e5` and `Q` at `864e5`:

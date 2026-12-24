@@ -21,6 +21,7 @@ from fantasy_state import (
     HEADLINES_EVERY,
     INACTIVES,
     LEAGUE,
+    LIVE,
     MATCHUPS,
     NFL_CLUB,
     NFL_GAME,
@@ -432,6 +433,19 @@ def test_the_league_and_its_standings_are_what_the_recorder_kept(
     assert first.playoff_outlook is not None
     assert first.playoff_outlook.clinch == "PLAYOFFS"
     assert second.playoff_outlook is None
+
+
+def test_a_live_game_kept_after_a_poll_leaves_the_reference_on_that_poll(
+    history: SqliteHistory,
+) -> None:
+    before = _recorded([], history, INSTALLATION, now=READ_AT)
+    read_at = READ_AT.timestamp()
+    history.record_attempt(
+        source=LIVE, started_at=read_at, finished_at=read_at, outcome="read"
+    )
+    after = _recorded([], history, INSTALLATION, now=READ_AT)
+
+    assert after.attempt == before.attempt
 
 
 def test_what_is_pending_and_the_moves_the_window_reaches_are_what_was_kept(

@@ -12,7 +12,7 @@ import signal
 import sqlite3
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -29,8 +29,16 @@ from espn_fantasy.transport import (
     ReadCache,
     TransportPolicy,
 )
-from fantasy_data import PageClient
+from fantasy_data import (
+    GamesReordered,
+    LiveGames,
+    PageClient,
+    SourceUnreachableError,
+    parse_live_games,
+)
 from fantasy_recorder import (
+    HEARD_EVERY,
+    LIST_BEHIND,
     PLAYS_FOR,
     REREAD,
     SIMULATION_EVERY,
@@ -45,6 +53,7 @@ from fantasy_state import (
     INACTIVES,
     INJURY_LISTINGS,
     INJURY_REPORT,
+    LIVE,
     MATCHUPS,
     NFL_CLUB,
     NFL_GAME,
@@ -78,6 +87,7 @@ import fixtures
 import headline_fixtures
 import inactive_fixtures
 import listing_fixtures
+import live_fixtures
 import play_fixtures
 import site_fixtures
 
@@ -668,6 +678,36 @@ def pages(
     return lambda: PageClient(httpx.AsyncClient(transport=httpx.MockTransport(answer)))
 
 
+ENDED = object()
+
+
+class Pushes:
+    """ESPN's pushes: each of `batches` is given while the recorder waits for
+    its next poll, a document, nothing for a frame that changes none, a failure
+    that ends the connection, or `ENDED` where it ends as it should."""
+
+    def __init__(self, *batches: list[Any]) -> None:
+        self._batches = list(batches)
+        self._given: asyncio.Queue[Any] = asyncio.Queue()
+
+    async def __call__(self, client: PageClient) -> AsyncGenerator[LiveGames | None]:
+        while True:
+            given = await self._given.get()
+            try:
+                if isinstance(given, Exception):
+                    raise given
+                if given is ENDED:
+                    return
+                yield None if given is None else parse_live_games(given)
+            finally:
+                self._given.task_done()
+
+    async def give(self) -> None:
+        for one in self._batches.pop(0) if self._batches else ():
+            self._given.put_nowait(one)
+        await self._given.join()
+
+
 async def run(
     espn: Espn,
     *,
@@ -677,6 +717,7 @@ async def run(
     core: Core | None = None,
     site: Site | None = None,
     news: News | None = None,
+    pushes: Pushes | None = None,
     between: Callable[[int], None] = lambda poll: None,
     cache: ReadCache | None = None,
 ) -> list[float]:
@@ -684,9 +725,11 @@ async def run(
     the next, and returning each wait between them. `cache` is what the
     `league` and `public` clients read through."""
     waited: list[float] = []
+    pushes = pushes or Pushes()
 
     async def sleep(seconds: float) -> None:
         waited.append(seconds)
+        await pushes.give()
         between(len(waited))
 
     await serve(
@@ -695,6 +738,7 @@ async def run(
         league=connect(espn, read_credentials, cache),
         public=connect(espn, None, cache),
         pages=pages(nfl or Nfl(), meteo, core, site, news),
+        follow=pushes,
         polls=polls,
         sleep=sleep,
     )
@@ -1023,6 +1067,7 @@ async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
             anonymous=connect(espn),
             public=connect(espn),
             pages=pages(Nfl()),
+            follow=Pushes(),
             sleep=sleep,
         ),
     )
@@ -2152,6 +2197,263 @@ async def test_a_copy_older_than_one_already_read_is_passed_over() -> None:
     first, _, third = attempt_ids(PLAYS)
     assert rows("plays", "attempt_id, play_id") == [(first, 1), (first, 2), (third, 3)]
     assert json.loads(attempts(PLAYS)[1][3])["older_copies"] == [501]
+
+
+GAME = 501
+
+
+def under_way(polls: int) -> Espn:
+    return Espn(
+        week=14, templates=[{"players": []}] * polls, games=schedule((14, -HOUR, GAME))
+    )
+
+
+def live(*plays: dict[str, Any], **event: Any) -> dict[str, Any]:
+    lines = event.pop("lines", {})
+    return live_fixtures.document(live_fixtures.event(GAME, *plays, **event), **lines)
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """The time, which stands still unless a test moves it."""
+    now = [time.time()]
+    monkeypatch.setattr(time, "time", lambda: now[0])
+    return now
+
+
+def plays_kept() -> list[tuple[Any, ...]]:
+    """Each version of a play: what kept it, its id, its yards, and whether it
+    has the penalty flag only the list gives."""
+    return rows(
+        "plays",
+        "(SELECT source FROM attempts WHERE id = attempt_id), play_id % 1000,"
+        " play ->> '$.statYardage', play ->> '$.isPenalty'",
+    )
+
+
+async def test_a_pushed_play_is_kept_at_once_and_completed_from_the_list(
+    clock: list[float],
+) -> None:
+    play = live_fixtures.catch(GAME, 330)
+
+    def a_poll_later(poll: int) -> None:
+        clock[0] += POLL_INTERVAL
+
+    await run(
+        under_way(3),
+        polls=3,
+        core=Core({GAME: [[], [play]]}),
+        pushes=Pushes([live(play)], [live(play, clock="13:30")]),
+        between=a_poll_later,
+    )
+
+    assert plays_kept() == [(LIVE, 330, 12, None), (PLAYS, 330, 12, 0)]
+
+
+async def test_a_list_behind_the_push_neither_removes_nor_undoes_a_play(
+    clock: list[float],
+) -> None:
+    known, newest = live_fixtures.catch(GAME, 330), live_fixtures.catch(GAME, 340)
+    as_it_was = live_fixtures.catch(GAME, 330, yards=9)
+    waits = iter((LIST_BEHIND - 1, POLL_INTERVAL, 0))
+
+    def later(poll: int) -> None:
+        clock[0] += next(waits)
+
+    await run(
+        under_way(4),
+        polls=4,
+        core=Core({GAME: [[as_it_was], [as_it_was], [known]]}),
+        pushes=Pushes([live(known, newest)]),
+        between=later,
+    )
+
+    assert plays_kept() == [
+        (PLAYS, 330, 9, 0),
+        (LIVE, 330, 12, None),
+        (LIVE, 340, 12, None),
+        (PLAYS, 330, 12, 0),
+        # Still missing once the list has had time to show it.
+        (PLAYS, 340, None, None),
+    ]
+
+
+async def test_a_play_pushed_while_the_lists_are_read_is_not_removed() -> None:
+    first, second = live_fixtures.catch(GAME, 330), live_fixtures.catch(GAME, 340)
+    core = Core({GAME: [[first]]})
+    pushes = Pushes([live(first, second)])
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        listed = core(request)
+        await pushes.give()
+        return listed
+
+    espn = under_way(1)
+    clients = fantasy_recorder.Clients(
+        anonymous=connect(espn)(),
+        logged_in=connect(espn)(),
+        league=connect(espn)(),
+        public=connect(espn)(),
+        pages=PageClient(httpx.AsyncClient(transport=httpx.MockTransport(answer))),
+    )
+    with closing(open_history()) as history:
+        following = asyncio.create_task(
+            fantasy_recorder._follow_live(history, clients, pushes)
+        )
+        read = fantasy_recorder.SOURCES[PLAYS].read
+        await fantasy_recorder._attempt(history, PLAYS, lambda: read(clients))
+        following.cancel()
+        await asyncio.wait([following])
+
+    assert [(source, play) for source, play, *_ in plays_kept()] == [
+        (LIVE, 330),
+        (LIVE, 340),
+    ]
+
+
+async def test_a_closed_list_is_read_again_for_the_plays_a_push_had_first(
+    clock: list[float],
+) -> None:
+    last = live_fixtures.catch(GAME, 330)
+    ended = [last, play_fixtures.end_of_game(int(f"{GAME}340"))]
+
+    def a_poll_later(poll: int) -> None:
+        clock[0] += 1 if poll == 1 else POLL_INTERVAL
+
+    await run(
+        under_way(4),
+        polls=4,
+        core=(core := Core({GAME: [[], ended]})),
+        pushes=Pushes([live(last), live(*ended, status="post", played=100.0)]),
+        between=a_poll_later,
+    )
+
+    assert len(core.lists_read()) == 3
+    assert plays_kept()[-2:] == [(PLAYS, 330, 12, 0), (PLAYS, 340, 0, 0)]
+
+
+async def test_a_new_connection_does_not_undo_what_the_list_corrected(
+    clock: list[float],
+) -> None:
+    pushed = live(live_fixtures.catch(GAME, 330))
+
+    def a_poll_later(poll: int) -> None:
+        clock[0] += POLL_INTERVAL
+
+    await run(
+        under_way(4),
+        polls=4,
+        core=Core({GAME: [[], [live_fixtures.catch(GAME, 330, yards=9)]]}),
+        pushes=Pushes([pushed], [ENDED, pushed]),
+        between=a_poll_later,
+    )
+
+    assert plays_kept() == [(LIVE, 330, 12, None), (PLAYS, 330, 9, 0)]
+
+
+async def test_a_finished_game_s_plays_are_left_to_its_list() -> None:
+    corrected = live_fixtures.catch(GAME, 330, yards=9)
+    await run(
+        under_way(2),
+        polls=2,
+        core=Core({GAME: [[corrected]]}),
+        pushes=Pushes([live(live_fixtures.catch(GAME, 330), status="post")]),
+    )
+
+    assert plays_kept() == [(PLAYS, 330, 9, 0)]
+
+
+async def test_a_game_s_state_and_its_players_lines_are_kept_where_they_change(
+    clock: list[float],
+) -> None:
+    def line(yards: int) -> dict[str, Any]:
+        return live_fixtures.stats(GAME, 14880, {"3": yards})
+
+    await run(
+        under_way(2),
+        polls=2,
+        pushes=Pushes(
+            [
+                live(lines=line(12)),
+                live(lines=line(12)),
+                live(lines=line(20)),
+                live(clock="13:30", lines=line(20)),
+                # ESPN took back what it had credited him with.
+                live(clock="13:30"),
+            ]
+        ),
+    )
+
+    assert rows("live_stats", "game_id, player_id, stats") == [
+        (GAME, 14880, '{"3":12}'),
+        (GAME, 14880, '{"3":20}'),
+        (GAME, 14880, None),
+    ]
+    assert rows("live_games", "state ->> '$.clock'") == [("14:09",), ("13:30",)]
+    assert [changed for *_, changed in attempts(LIVE)] == [2, 1, 1, 1]
+
+
+async def test_a_quiet_connection_is_told_from_a_lost_one(
+    clock: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fantasy_recorder, "LONGEST_PAUSE", 0.0)
+
+    def later(poll: int) -> None:
+        clock[0] += HEARD_EVERY
+
+    lost = SourceUnreachableError("follow_games", "ConnectionClosedError")
+    await run(
+        under_way(5),
+        polls=5,
+        pushes=Pushes([live(), None], [None, None], [lost], [live()]),
+        between=later,
+    )
+
+    assert [
+        (outcome, failure, changed) for outcome, failure, *_, changed in attempts(LIVE)
+    ] == [
+        ("read", None, 1),
+        ("read", None, 0),
+        ("failed", "transport", 0),
+        ("read", None, 0),
+    ]
+
+
+async def test_connections_that_end_in_turn_are_followed_without_waiting_longer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A slate's games start minutes apart, each ending a connection, and a
+    wait that grew with each would miss the plays that open them. One that
+    failed or found the games reordered waits longer each time in a row."""
+    waits: list[float] = []
+    enough = asyncio.Event()
+
+    async def keep(*_: Any) -> None:
+        if len(waits) >= 5:
+            enough.set()
+            await asyncio.Event().wait()
+        if len(waits) == 2:
+            raise SourceUnreachableError("follow_games", "ConnectionClosedError")
+        if len(waits) == 3:
+            raise GamesReordered("follow_games", "a change belongs to another game")
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr(fantasy_recorder, "_keep_live", keep)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    with closing(open_history()) as history:
+        clients: Any = None
+        following = asyncio.create_task(
+            fantasy_recorder._follow_live(history, clients, Pushes())
+        )
+        await enough.wait()
+        following.cancel()
+        await asyncio.wait([following])
+
+    assert waits == [1.0, 1.0, 1.0, 2.0, 1.0]
+    # A reorder is not a failed read.
+    assert [outcome for outcome, *_ in attempts(LIVE)] == ["failed"]
 
 
 def league_kept(kind: str) -> list[tuple[Any, ...]]:

@@ -106,13 +106,15 @@ def _linked(link: str) -> int:
     return int(link.split("?", 1)[0].rstrip("/").rsplit("/", 1)[1])
 
 
-def _kept(value: Any) -> Any:
+def kept_field(value: Any) -> Any:
     if isinstance(value, dict):
         if value.keys() == {"$ref"}:
             return _linked(value["$ref"])
-        return {key: _kept(item) for key, item in value.items() if key not in _UNREAD}
+        return {
+            key: kept_field(item) for key, item in value.items() if key not in _UNREAD
+        }
     if isinstance(value, list):
-        return [_kept(item) for item in value]
+        return [kept_field(item) for item in value]
     return value
 
 
@@ -141,7 +143,7 @@ def parse_plays(text: str) -> GamePlays:
             Play(
                 play_id=int(item["id"]),
                 fields={
-                    field: _kept(value)
+                    field: kept_field(value)
                     for field, value in item.items()
                     if field not in _LEFT_OUT
                 },

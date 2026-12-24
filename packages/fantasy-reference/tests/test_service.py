@@ -10,6 +10,7 @@ import pytest
 from fantasy_reference import service
 from fantasy_reference.service import Renderer
 from fantasy_state import (
+    LIVE,
     STATE_DIR_VARIABLE,
     SqliteHistory,
     credentials_path,
@@ -42,10 +43,8 @@ def builds(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return made
 
 
-def attempt(history: SqliteHistory) -> None:
-    history.record_attempt(
-        source="league", started_at=0, finished_at=0, outcome="failed"
-    )
+def attempt(history: SqliteHistory, source: str = "league") -> None:
+    history.record_attempt(source=source, started_at=0, finished_at=0, outcome="failed")
 
 
 def settle(renderer: Renderer) -> None:
@@ -68,6 +67,17 @@ def test_a_change_in_the_history_is_rendered_and_no_change_is_not(
 
     assert len(builds) == 2
     assert reference_path().read_text() == "reference 2\n"
+
+
+def test_a_push_from_a_live_game_is_not_rendered(
+    history: SqliteHistory, builds: list[str]
+) -> None:
+    renderer = Renderer()
+    settle(renderer)
+    attempt(history, LIVE)
+    settle(renderer)
+
+    assert len(builds) == 1
 
 
 def test_a_poll_still_being_kept_is_rendered_once_it_is_done(
