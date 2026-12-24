@@ -571,8 +571,8 @@ class Seen(NamedTuple):
 class Recorder:
     def __init__(self, database: str) -> None:
         self.db = sqlite3.connect(database, timeout=60, check_same_thread=False)
-        self.db.execute("PRAGMA journal_mode = WAL")
         self.db.executescript(SCHEMA)
+        self.db.execute("PRAGMA journal_mode = WAL")
         self.lock = threading.Lock()
         self.resume: dict[str, float] = {}
         self.seen: dict[str, Seen] = {}
@@ -616,15 +616,15 @@ class Recorder:
             gone = {item: None for item in held if item not in items}
             now = time.time()
             changed = {
-                item: (value, compared)
+                item: value
                 for item, value in (items | gone).items()
-                if (compared := settled(value)) != held.get(item)
+                if settled(value) != held.get(item)
             }
             self.db.executemany(
                 "INSERT INTO items VALUES (?,?,?,?)",
-                [(key, item, now, value) for item, (value, _) in changed.items()],
+                [(key, item, now, value) for item, value in changed.items()],
             )
-        held.update({item: compared for item, (_, compared) in changed.items()})
+        held.update({item: settled(value) for item, value in changed.items()})
         return True
 
     def keep(self, page: Page, body: bytes) -> int:

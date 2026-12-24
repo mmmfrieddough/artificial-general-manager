@@ -277,7 +277,7 @@ def test_every_page_has_its_own_name(tool: SimpleNamespace) -> None:
     assert not {"fantasysharks", "fleaflicker"} & tool.sources([16]).keys()
 
 
-def espn(rank: int, owned: float = 50.0, outlook: str = "Start him.") -> list[Any]:
+def espn(rank: int, owned: float = 50.0) -> list[Any]:
     ranked = {"rankType": "PPR", "slotId": 2, "rankSourceId": 7, "rank": rank}
     return [
         {
@@ -287,20 +287,20 @@ def espn(rank: int, owned: float = 50.0, outlook: str = "Start him.") -> list[An
                 "fullName": "A Player",
                 "ownership": {"percentOwned": owned},
                 "rankings": {"16": [ranked]},
-                "outlooks": {"outlooksByWeek": {"16": outlook}},
+                "outlooks": {"outlooksByWeek": {"16": "Start him."}},
                 "seasonOutlook": "A long season.",
             },
         }
     ]
 
 
-def sleeper(value: float, picks: int = 1, stamp: int = 1) -> list[Any]:
+def sleeper(value: float, picks: int = 1) -> list[Any]:
     return [
         {
             "game_id": "g",
             "subject_id": "1",
             "wager_type": "receptions",
-            "updated_at": stamp,
+            "updated_at": 1,
             "pick_stats": {"counts": {"over": picks}},
             "recent_performance": {"values": [4]},
             "options": [
@@ -315,7 +315,7 @@ def bovada(price: str, popularity: int = 1) -> list[Any]:
     outcome = {"id": "o", "price": {"american": price}}
     # A market can be listed under two groups of the same event.
     groups = [
-        {"id": group, "markets": [{"id": "m", "outcomes": [dict(outcome)]}]}
+        {"id": group, "markets": [{"id": "m", "outcomes": [outcome]}]}
         for group in ("main", "props")
     ]
     event = {"id": "e", "popularity": popularity, "displayGroups": groups}
