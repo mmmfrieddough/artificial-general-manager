@@ -43,7 +43,7 @@ class KeptWeek[T]:
         """Take the week as it now stands, dropping the draws of each game that
         changed or is gone. `sits` is each player's chance of missing his game."""
         if not games:
-            # With nothing to draw, no slice would ever finish a run.
+            # `ready` would take every block for finished.
             raise ValueError(f"no games to draw in week {self.week}")
         now = {}
         for key, inputs in games.items():
@@ -74,8 +74,9 @@ class KeptWeek[T]:
         )
 
     def draw(self, start: int, runs: int, *, deadline: float) -> None:
-        """Draw what is missing from run `start` until `runs` are ready, starting no
-        game after `deadline`, a reading of `time.monotonic()`, but the first."""
+        """Draw what is missing from run `start` until `runs` are ready. Past
+        `deadline`, a reading of `time.monotonic()`, it starts no game but the
+        first, so every call makes progress."""
         first = True
         for index in range(start // BLOCK, -(-runs // BLOCK)):
             for key, game in self._games.items():

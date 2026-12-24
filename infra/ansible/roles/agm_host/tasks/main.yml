@@ -190,9 +190,9 @@
       - "--exclude=.envrc.local"
       - "--exclude=.run"
       - "--exclude=installation.json"
-      # A simulator compiled where the deploy runs may need newer system
-      # libraries than the host has. An exclude would also keep the host's last
-      # build, which can pass for current when the source has changed. `H_` is
+      # Not copied, since a simulator compiled where the deploy runs may need
+      # newer system libraries than the host has, and deleted from the host,
+      # where an old build can pass for current after the source changes. `H_` is
       # rsync's "hide" with no space, since these options are split at spaces.
       - "--filter=H_/native/snaps/build"
   notify:

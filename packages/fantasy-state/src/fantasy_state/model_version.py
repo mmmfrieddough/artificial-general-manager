@@ -105,6 +105,7 @@ def _function(function: types.FunctionType, parts: set[str]) -> Iterator[object]
     found: list[object] = []
     where = f"{function.__module__}.{function.__qualname__}"
     compiled, names = _compiled(code, found)
+    # A path differs between checkouts of the same code.
     names.discard("__file__")
     defaults = (
         *(function.__defaults__ or ()),
