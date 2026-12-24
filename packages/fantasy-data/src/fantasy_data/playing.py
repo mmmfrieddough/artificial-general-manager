@@ -654,10 +654,18 @@ def health_by_player(
         missed = missed_game(player, last, season=season)
         begun = game is not None and game.kickoff is not None and game.kickoff <= now
         played = begun and not missed_game(player, game, season=season)
+        club = schedule.teams.get(player.pro_team_id)
         sat = (
             begun
             and not played
-            and status in ("OUT", "DOUBTFUL", "INJURY_RESERVE", "SUSPENSION")
+            and (
+                status in ("OUT", "DOUBTFUL", "INJURY_RESERVE", "SUSPENSION")
+                or (
+                    club is not None
+                    and _active(week.inactive.get(club.abbrev, ()), player, club.abbrev)
+                    is False
+                )
+            )
         )
         sits = None
         if sat or status == "SUSPENSION":
@@ -694,7 +702,6 @@ def health_by_player(
                 kickoff_near=False,
                 active=None,
             )
-        club = schedule.teams.get(player.pro_team_id)
         health = health_of(
             player,
             sits=sits,
@@ -710,7 +717,10 @@ def health_by_player(
         )
         if health is not None:
             found[player.player_id] = (
-                replace(health, since=period) if sat and health.absence else health
+                # A suspension follows no game he sat.
+                replace(health, since=period)
+                if sat and status != "SUSPENSION"
+                else health
             )
     return found
 

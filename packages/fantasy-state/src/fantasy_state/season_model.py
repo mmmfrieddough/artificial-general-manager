@@ -568,6 +568,8 @@ def absence(
         ).get(week)
         if chance is not None:
             return chance >= 1.0, chance
+        if health.since == week:
+            return True, None
     status = espn_availability(player, observed_at=now).status
     return (
         week == current and espn_participation(status) is Participation.EXCLUDED,
