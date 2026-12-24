@@ -178,7 +178,7 @@ Planned work is tracked in [issues](https://github.com/mmmfrieddough/artificial-
 
 ## Development
 
-Developing AGM needs git, uv, Node.js, and [just](https://just.systems/):
+Development needs git, uv, Node.js, [just](https://just.systems/), and a C++17 compiler.
 
 ```console
 git clone https://github.com/mmmfrieddough/artificial-general-manager.git
@@ -201,4 +201,4 @@ AGM is an independent project. It is not affiliated with or endorsed by ESPN, Th
 
 AGM is released under the [MIT License](LICENSE).
 
-The NFL game model's fitted data, `packages/fantasy-engine/src/fantasy_engine/nfl_model.json.xz`, is adapted from the play-by-play data of [nflverse](https://github.com/nflverse/nflverse-data), which is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The NFL game models' fitted data in `nfl_model.json.xz` and `play_by_play/fit-*.npz` under `packages/fantasy-engine/src/fantasy_engine/` is adapted from the play-by-play data of [nflverse](https://github.com/nflverse/nflverse-data), which is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

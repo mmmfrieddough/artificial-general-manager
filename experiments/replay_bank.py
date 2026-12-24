@@ -8,7 +8,7 @@ from time import perf_counter
 import numpy as np
 from fantasy_engine.nfl_draws import GameDraws, NFLBatch, draw_nfl
 from fantasy_engine.playing_chance import Health, miss_chance
-from season_games import POSITIONS, Model, fit, player_ids, slates
+from season_games import POSITIONS, Model, fit, forecast, player_ids, slates
 
 SEED = 1905
 SIZE = 5000
@@ -75,13 +75,13 @@ def read(root, start, keys):
     )
 
 
-def prepare(data, players):
+def prepare(data, players, engine="joint"):
     global games, sits
-    model = Model(fit(data, player_ids(players)))
+    model = Model(fit(data, player_ids(players))) if engine == "joint" else None
     _, schedule = slates(data)
     sits = chances(schedule)
     games = {
-        week: [model.prepare(s) for _, _, s in slate]
+        week: [forecast(model, s, week) for _, _, s in slate]
         for week, slate in schedule.items()
     }
     return schedule
@@ -107,6 +107,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
     parser.add_argument("--players", type=Path, required=True)
+    parser.add_argument("--model", choices=("joint", "snaps"), default="joint")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=1)
     args = parser.parse_args()
@@ -115,7 +116,7 @@ if __name__ == "__main__":
     with ProcessPoolExecutor(
         max_workers=args.workers,
         initializer=prepare,
-        initargs=(args.data, args.players),
+        initargs=(args.data, args.players, args.model),
     ) as pool:
         for report in pool.map(
             generate, [args.output / str(i * SIZE) for i in range(24)]

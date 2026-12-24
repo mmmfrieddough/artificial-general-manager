@@ -1,0 +1,334 @@
+"""Turn the same play into offensive, receiving, kicking, and defensive credits."""
+
+from collections.abc import Mapping
+
+import numpy as np
+
+from .parameters import Array, Fit
+from .rest import rest
+from .roster import Roster
+from .simulation import (
+    BLOCK,
+    CATCH,
+    CLOCK,
+    DISTANCE,
+    DOWN,
+    DRIVE,
+    FG,
+    FUMBLE,
+    GAIN,
+    HALF,
+    KIND,
+    KNEEL,
+    LEAD,
+    LOST,
+    MADE,
+    NEED,
+    PICK,
+    RUSH,
+    SACK,
+    SCRAMBLE,
+    SPECIAL,
+    SPIKE,
+    SPOT,
+    TD,
+    TEAM,
+    TRY,
+    Plays,
+)
+
+type Columns = dict[int, dict[int, Array]]
+
+
+def choose(weights: Array, rng: np.random.Generator) -> Array:
+    cumulative = weights.cumsum(1)
+    u = rng.random((len(weights), 1)) * cumulative[:, -1:]
+    return np.asarray((u >= cumulative).sum(1).clip(max=weights.shape[1] - 1))
+
+
+def depth_chart(available: Array, order: Array) -> Array:
+    # Unlisted players take credits when no projected participant is left.
+    viable = np.c_[available[:, order], np.ones(BLOCK, bool)]
+    return np.asarray(np.r_[order, -1][viable.argmax(1)])
+
+
+def touches(
+    roster: Roster,
+    fit: Fit,
+    rng: np.random.Generator,
+    game: Array,
+    z: Array,
+    active: Array,
+    volume: Array | None,
+) -> Array:
+    # Touch shares vary together across a player's opportunities in one game.
+    ground = volume is not None
+    players = roster.runners if ground else roster.receivers
+    p = roster.projections[players]
+    pos = roster.pos[players]
+    gain = z[:, GAIN].astype(float)
+    td = z[:, TD]
+    if volume is not None:
+        shares = roster.rush.copy()
+        shares[0, 0] = max(0.003, shares[0, 0] - 0.03)
+        shares[:, 0] /= shares[:, 0].sum()
+        shape = np.maximum(
+            0.03,
+            shares[:, 0]
+            * np.where(pos == 2, np.where(roster.starters[players] == 1, 20, 14), 60),
+        )
+        mult = rng.gamma(shape, 1 / shape, (BLOCK, len(players)))
+        mult[:, [0, -1]] = 1
+        # Unusually pass-heavy, run-heavy, and kneel-heavy games change
+        # how much of the rushing volume goes to the QB and lead back.
+        change = volume[:, :4] @ fit["corr"] + volume[:, 4, None] * fit["pass_shift"]
+        lead = np.flatnonzero(roster.starters[players] == 1)
+        if len(lead):
+            change[:, 0] += change[:, 1] * shares[lead[0], 0]
+            mult[:, lead[0]] *= np.exp(change[:, 1])
+        mult[:, 0] *= np.exp(change[:, 0])
+        category = td
+        efficiency = (p[:, 24] / p[:, 23].clip(0.01)).clip(1, 8)
+        efficiency[-1] = 4
+        length = 0.022 * (gain.clip(-6, 32) - 4)
+    else:
+        shares = roster.catch
+        shape = np.maximum(0.02, 60 * shares[:, 1])
+        targets = p[:, 58]
+        amount = np.clip((8 - targets) / 5, 0, 1) * targets.clip(0, 1)
+        prob = np.clip((5.5 - targets) * 0.012, 0, 0.04) * (targets - 1).clip(0, 1)
+        variation = rng.gamma(shape, 1 / shape, (BLOCK, len(players)))
+        mult = (
+            (1 + (variation - 1) * amount)
+            * (rng.random(variation.shape) >= prob)
+            / (1 - prob)
+        )
+        category = (z[:, KIND] == CATCH).astype(int) + td
+        efficiency = (
+            0.65 * p[:, 42] / p[:, 53].clip(0.01)
+            + 0.35 * fit["lengths"][pos.clip(0, 9)]
+        ).clip(4, 23)
+        efficiency[-1] = 10
+        length = 0.012 * (gain.clip(-5, 50) - 10) * (category > 0)
+    prob_matrix = shares.T[category]
+    weight = prob_matrix * mult[game] * roster.change[int(ground), players]
+    weight *= np.exp(
+        length[:, None] * (efficiency - (prob_matrix @ efficiency)[:, None])
+    )
+    if ground:
+        short = z[:, NEED] == 1
+        weight *= roster.short[td, short.astype(int)]
+        role = np.where(pos <= 4, pos, 0)
+        row = z[short, DOWN] + 4 * (z[short, SPOT] == 1)
+        weight[short] *= fit["short"][row[:, None], role]
+        # Solve for the QB share on designed runs that preserves his overall
+        # share if 7% of carries are scrambles with sixfold QB odds.
+        share = shares[0, 0]
+        low, high = 0.0, 1.0
+        for _ in range(18):
+            mid = (low + high) / 2
+            if 0.93 * mid + 0.07 * 6 * mid / (1 + 5 * mid) < share:
+                low = mid
+            else:
+                high = mid
+        weight[:, 0] *= (
+            low
+            / (1 - low)
+            * (1 - share)
+            / share
+            * np.where(z[:, KIND] == SCRAMBLE, 6, 1)
+        )
+    weight *= active[:, players]
+    return np.asarray(players[choose(weight, rng)])
+
+
+def allocate(
+    plays: Plays,
+    side: int,
+    roster: Roster,
+    fit: Fit,
+    week: int,
+    seconds: int,
+    pregame: bool,
+    absent: Mapping[int, Array],
+    rng: np.random.Generator,
+) -> tuple[Columns, Array]:
+    slots, snaps = plays
+    own = snaps[:, TEAM] == side
+    z = snaps[own]
+    game = slots[own]
+    columns: Columns = {roster.dst: {}}
+    k = z[:, KIND]
+    passing = ((k >= CATCH) & (k <= SACK)) | (k == SPIKE)
+    drives = np.zeros(BLOCK, np.int32)
+    if len(z):
+        start = np.r_[True, (game[1:] != game[:-1]) | (z[1:, DRIVE] != z[:-1, DRIVE])]
+        # A live down belongs to a drive already in progress. A defensive
+        # touchdown can put the other team on the field for just the try.
+        new = start & ((z[:, DRIVE] > 1) | pregame) & (k != TRY)
+        np.add.at(drives, game[new], 1)
+        drive = start.cumsum() - 1
+        no_pass = np.bincount(drive, weights=passing) == 0
+        clock = np.where(z[start, HALF] == 1, z[start, CLOCK], -1)
+        benched = rest(fit, week, rng, game[start], clock, z[start, LEAD], no_pass)[
+            drive
+        ]
+        available = roster.available(absent)
+        active = available[game] & ~benched[:, roster.starters]
+        starters = depth_chart(available, roster.qbs)
+        backups = available.copy()
+        backups[np.arange(BLOCK), starters] = False
+        relief = depth_chart(backups, roster.qbs)
+        exits = fit["exits"]
+        n = max(1, int(np.searchsorted(exits, seconds)))
+        leave = exits[rng.integers(n, size=BLOCK)]
+        replaced = benched[:, 3] | (
+            np.maximum(0, z[:, CLOCK] + 1800 * (1 - z[:, HALF])) < leave[game]
+        )
+        qb = np.where(replaced, relief[game], starters[game])
+        active[:, 0] &= qb == 0
+
+        # Accumulate by run and actor before expanding to ESPN player IDs.
+        def credit(mask: Array, actor: Array, values: dict[int, Array]) -> None:
+            rows = game[mask]
+            if not len(rows):
+                return
+            index = rows + BLOCK * (actor % len(roster.ids))
+            for stat, counts in values.items():
+                sums = (
+                    np.bincount(
+                        index, weights=counts, minlength=BLOCK * len(roster.ids)
+                    )
+                    .astype(np.int32)
+                    .reshape(-1, BLOCK)
+                )
+                for row in np.flatnonzero(sums.any(1)):
+                    line = columns.setdefault(int(roster.ids[row]), {})
+                    if stat in line:
+                        line[stat] += sums[row]
+                    else:
+                        line[stat] = sums[row]
+
+        drop = z[passing]
+        sack = drop[:, KIND] == SACK
+        complete = drop[:, KIND] == CATCH
+        credit(
+            passing,
+            qb[passing],
+            {
+                0: ~sack,
+                1: complete,
+                3: complete * drop[:, GAIN],
+                4: drop[:, TD],
+                20: drop[:, KIND] == PICK,
+                64: sack,
+                68: sack * drop[:, FUMBLE],
+                72: sack * drop[:, LOST],
+            },
+        )
+        two_pass = (k == TRY) & (z[:, SPECIAL] == 2)
+        credit(two_pass, qb[two_pass], {19: two_pass[two_pass], 62: two_pass[two_pass]})
+
+        def counts_of(mask: Array) -> Array:
+            return np.bincount(game[mask], minlength=BLOCK)
+
+        remaining = seconds / 3600
+        attempts = counts_of(passing & ~(k == SACK))
+        primary = counts_of(passing & (k != SACK) & (qb == 0))
+        rush = (k == RUSH) | (k == SCRAMBLE) | (k == KNEEL)
+        carries = counts_of(rush)
+        expected = roster.team[0] * remaining
+        volume = np.column_stack(
+            [
+                (attempts - expected) / 10,
+                (carries - roster.team[23] * remaining) / 8,
+                np.where(attempts == 0, 0.0, 1 - primary / attempts.clip(1)) - 0.04,
+                counts_of(k == KNEEL) - 0.8 * remaining,
+                (primary - 0.96 * expected) / 10,
+            ]
+        )
+        for ground in (True, False):
+            mask = (
+                rush if ground else ((k >= CATCH) & (k <= PICK) & (z[:, SPECIAL] != -1))
+            )
+            conversion = (k == TRY) & (z[:, SPECIAL] == (3 if ground else 2))
+            use = mask | conversion
+            event = z[use]
+            who = touches(
+                roster,
+                fit,
+                rng,
+                game[use],
+                event,
+                active[use],
+                volume if ground else None,
+            )
+            if ground:
+                fixed = k[use] == KNEEL
+                who[fixed] = qb[use][fixed]
+            converted = conversion[use]
+            complete = event[:, KIND] == CATCH
+            stats = (
+                {23: ~converted, 24: event[:, GAIN], 25: event[:, TD], 26: converted}
+                if ground
+                else {
+                    58: ~converted,
+                    53: complete,
+                    42: complete * event[:, GAIN],
+                    43: event[:, TD],
+                    44: converted,
+                }
+            )
+            credit(
+                use,
+                who,
+                {**stats, 62: converted, 68: event[:, FUMBLE], 72: event[:, LOST]},
+            )
+        attempt = (k == FG) | ((k == TRY) & (z[:, SPECIAL] == 0))
+        field = k[attempt] == FG
+        dist = z[attempt, DISTANCE]
+        made = z[attempt, MADE].astype(bool)
+        kicks = {214: dist * made, 215: dist * ~made, 216: dist}
+        for base, group in [
+            (74, dist >= 50),
+            (77, (dist >= 40) & (dist < 50)),
+            (80, field & (dist < 40)),
+            (83, field),
+            (86, ~field),
+            (198, (dist >= 50) & (dist < 60)),
+            (201, dist >= 60),
+        ]:
+            kicks.update({base: group & made, base + 1: group, base + 2: group & ~made})
+        credit(attempt, depth_chart(available, roster.kickers)[game[attempt]], kicks)
+
+    other = snaps[~own]
+    kind = other[:, KIND]
+    special = other[:, SPECIAL]
+
+    def total(v: Array) -> Array:
+        return np.bincount(slots[~own], weights=v, minlength=BLOCK).astype(np.int32)
+
+    pick_six = total(special == 103)
+    recovery = total(special == 104)
+    sacks = total(kind == SACK)
+    allowed = (
+        6 * other[:, TD]
+        + 3 * ((kind == FG) * other[:, MADE])
+        + (kind == TRY) * (other[:, MADE] + 2 * (special >= 2))
+    )
+    columns[roster.dst] = {
+        95: total(kind == PICK),
+        96: total(other[:, LOST]),
+        99: sacks,
+        100: 2 * sacks,
+        98: total(special == 98),
+        103: pick_six,
+        104: recovery,
+        94: pick_six + recovery,
+        105: pick_six + recovery,
+        120: total(allowed),
+        127: total(
+            other[:, GAIN] * np.isin(kind, [RUSH, CATCH, SACK, SCRAMBLE, KNEEL])
+        ),
+    }
+    return columns, drives

@@ -3,7 +3,7 @@
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Protocol, Self
+from typing import Protocol, Self, runtime_checkable
 
 import numpy as np
 from numpy.typing import NDArray
@@ -49,6 +49,15 @@ def _absences(
 
 
 type Absences = Mapping[int, NDArray[np.bool_]]
+
+
+@runtime_checkable
+class BatchForecast(Protocol):
+    """Generate remaining credits directly in run order, honoring each run's absences."""
+
+    def draw_batch(
+        self, runs: range, seed: int, absent: Absences
+    ) -> tuple[dict[int, dict[int, Counts]], Counts]: ...
 
 
 def absence_patterns(
@@ -135,23 +144,33 @@ def _draw(
                 stats[p][stat] = np.full(len(runs), count, dtype=np.int32)
 
     drives = None
-    for absent, indices in absence_patterns(positions.keys(), out, len(runs)):
-        forecast = game.without(absent) if absent else game
-        for index in indices:
-            result = forecast.draw(runs[index], seed)
-            if (counts := getattr(result, "drives", None)) is not None:
-                if drives is None:
-                    drives = np.zeros((len(runs), 2), dtype=np.int32)
-                drives[index] = counts
-            for side in result.lines:
-                for player, credits in side.items():
-                    if player not in stats:
-                        continue
-                    line = stats[player]
-                    for stat, count in credits.items():
-                        if stat not in line:
-                            line[stat] = np.zeros(len(runs), dtype=np.int32)
-                        line[stat][index] += count
+    if isinstance(game, BatchForecast):
+        remaining, drives = game.draw_batch(runs, seed, out)
+        for player, columns in remaining.items():
+            line = stats[player]
+            for stat, values in columns.items():
+                if stat in line:
+                    line[stat] += values
+                else:
+                    line[stat] = values
+    else:
+        for absent, indices in absence_patterns(positions.keys(), out, len(runs)):
+            forecast = game.without(absent) if absent else game
+            for index in indices:
+                result = forecast.draw(runs[index], seed)
+                if (counts := getattr(result, "drives", None)) is not None:
+                    if drives is None:
+                        drives = np.zeros((len(runs), 2), dtype=np.int32)
+                    drives[index] = counts
+                for side in result.lines:
+                    for player, credits in side.items():
+                        if player not in stats:
+                            continue
+                        line = stats[player]
+                        for stat, count in credits.items():
+                            if stat not in line:
+                                line[stat] = np.zeros(len(runs), dtype=np.int32)
+                            line[stat][index] += count
 
     draws = GameDraws(
         MappingProxyType(positions),

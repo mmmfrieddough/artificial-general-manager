@@ -375,6 +375,33 @@ The default `replay` varies player shares. `fixed` holds them constant. To try a
 
 `fantasy_engine.nfl_model.Snapshot` contains the game key, prepared per-player stat projections, positions, state, possession side, current score, and player stats already recorded. State and possession are absent at kickoff. The state margin and timeouts are relative to the offense. All pairs, including returned lines and future drive counts, are in home, away order. Return **remaining** integer stat counters by ESPN player ID, with a defense on each side. The suite checks counts, passing and receiving identities, opposing defense credits, and kicking brackets before scoring.
 
+## snaps.py
+
+Compare play by play with Joint on the same regulation-only targets. From this directory, after `just install`, run
+
+```bash
+uv run python evaluate.py "$data" --players "$data/players.csv" --candidate joint --runs 128 --kickoff-only > "$data/joint.json"
+uv run python evaluate.py "$data" --players "$data/players.csv" --candidate snaps --runs 128 --kickoff-only > "$data/snaps.json"
+uv run python compare.py "$data/joint.json" "$data/snaps.json" > "$data/snaps-change.csv"
+```
+
+Remove `--kickoff-only` from both commands to include live downs. The [season benchmark](../../experiments/README.md) uses the same model with overtime enabled.
+
+A standalone forecast accepts a full `Snapshot` like the one below. The game key identifies the random stream and need not be an archived game. Pass optional home and away club codes in nflverse notation for team pace. With no codes both use league pace.
+
+```python
+from fantasy_engine.play_by_play import Forecast
+
+game = Forecast(snapshot, season=2026, week=15, clubs=("KC", "NE"))
+draws = list(game.outcomes(range(1024), seed=3242))
+```
+
+Each outcome contains remaining credits only, including unlisted players under ID zero. `draw_nfl` adds the recorded stats once. For a live down supply the score, possession, timeouts, field position, down, distance, and seconds left in regulation in the snapshot. `receives_second` identifies the second-half receiver (0 for home or 1 for away). A first-half forecast without it samples the receiver. Use `running=True` and `play_clock` for a clock already running between snaps. `snap_running=True` means the offense has already lined up with a running clock. Zero seconds is terminal. The entry point does not accept a pending try, an untimed down, or a game already in overtime.
+
+The C++ extension in `native/snaps` simulates decisions, gains, timing, scores, and possession changes. The engine draws two paths per requested slot and resamples complete games using a separate 1,536-game calibration from the pregame inputs. The weight adjustment fades during the second half. Player usage, substitutions, and absences change who gets the credits. The player assignments do not feed back into play calling. Fantasy scoring happens downstream. Bonuses for individual long plays and the full set of league scoring categories are outside this experiment.
+
+The engine includes two frozen NumPy archives of aggregate team outcomes, fitted coefficients, and distributions. The 2022 fit uses 2018 through 2021 and stays fixed for the 2022 through 2025 evaluation. The 2026 fit uses 2018 through 2025 for later forecasts. The team outcomes supply calibration targets. The snap simulator samples no historical play sequences. Player shares use projections and observed usage with no individual pregame history. The archives contain no player IDs or individual projections. They are frozen inputs to this experiment. The original offline fitting pipeline is not part of the checkout.
+
 ## joint.py
 
 The joint game model forecasts both teams' remaining regulation stats. `fantasy_engine.nfl_model` draws from it on any installation, and `joint.py` fits it here, on the same files and evaluation split as [the comparison suite](#evaluatepy-and-comparepy). It has no live data reads and does not change installed season odds.

@@ -40,10 +40,9 @@ and an observation of an external system is a dated record under
 
 ## Working locally
 
-Three things are installed by hand: [`uv`](https://docs.astral.sh/uv/), Node,
-and [`just`](https://just.systems/). Nothing else is a prerequisite for building
-and checking a change, and no account is either, since the checks run against
-fixtures. Node has to fall in the range the OpenClaw release states in its own `engines`, which is above what some
+Install [`uv`](https://docs.astral.sh/uv/), Node, [`just`](https://just.systems/),
+and a C++17 compiler (Clang or GCC). The development environment builds the
+NFL snap simulator. The checks run against fixtures and need no account. Node has to fall in the range the OpenClaw release states in its own `engines`, which is above what some
 distributions ship; `just agent` fails naming the versions it accepts. `uv`
 resolves the Python toolchain from the workspace lockfile, and `pre-commit`
 supplies the tools that are not Python, each pinned by the `rev` that names it
