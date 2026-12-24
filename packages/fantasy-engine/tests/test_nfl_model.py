@@ -6,9 +6,8 @@ from collections import Counter
 
 import pytest
 from fantasy_engine import nfl_model
-from fantasy_engine.nfl_model import QB, RB, TE, WR, Model, Snapshot, State, load
-
-K, DST = 5, 16
+from fantasy_engine.nfl_model import Model, Snapshot, State, load
+from fantasy_engine.projection_model import DST, QB, RB, TE, WR, K
 
 
 @pytest.fixture(scope="module")

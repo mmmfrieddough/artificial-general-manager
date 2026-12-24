@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import fmean, linear_regression, stdev
 
-import fantasy_engine
+from fantasy_engine import nfl_model
 from fantasy_engine.nfl_model import (
     FORMAT,
     RECEIVER,
@@ -18,10 +18,10 @@ from fantasy_engine.nfl_model import (
     band,
     box,
     group,
-    solve,
     swap_sides,
     totals,
 )
+from fantasy_engine.projection_model import _solve_square
 from game_cases import archive, player_ids
 from replay import TRAIN
 
@@ -47,12 +47,17 @@ def balance(projected, actual):
         residuals.extend((error, swap_sides(error)))
     result.cov = covariance(residuals)
     unconditional = covariance(outcomes)
-    # The log density ratio has a quadratic penalty we can precompute
-    # per path and a linear term that depends on the requested matchup.
+    # The log density ratio has a quadratic term that is the same for every
+    # matchup and a linear term that depends on the requested one.
     for i in range(len(result.fit)):
         unit = [float(i == j) for j in range(len(result.fit))]
         result.penalty.append(
-            [a - b for a, b in zip(solve(result.cov, unit), solve(unconditional, unit))]
+            [
+                a - b
+                for a, b in zip(
+                    _solve_square(result.cov, unit), _solve_square(unconditional, unit)
+                )
+            ]
         )
     return result
 
@@ -83,7 +88,7 @@ def kicks(results):
             bb += x * x * v
             ga += made - p
             gb += x * (made - p)
-        da, db = solve([[aa, ab], [ab, bb]], [ga, gb])
+        da, db = _solve_square([[aa, ab], [ab, bb]], [ga, gb])
         curve.intercept += da
         curve.slope += db
     return curve
@@ -152,7 +157,7 @@ def fit(directory, ids):
     """What `Model` draws from, holding no player's identity or projection."""
     touches = Touches()
     projected, actual, results, games = [], [], [], []
-    credit_ids, play_ids = {}, {}
+    play_ids = {}
     kneels = 0
     for key, sides, positions, rows, (entries, states) in archive(
         directory, TRAIN, ids, Counter()
@@ -177,9 +182,7 @@ def fit(directory, ids):
         results.extend((yards, made) for _, yards, made in reversed(attempts))
         plays = []
         for play, _ in entries:
-            credit = credit_ids.setdefault(play.credits, len(credit_ids))
-            item = int(play.side), int(play.starts_drive), credit
-            plays.append(play_ids.setdefault(item, len(play_ids)))
+            plays.append(play_ids.setdefault(play, len(play_ids)))
         games.append(
             {
                 "key": key,
@@ -216,8 +219,7 @@ def fit(directory, ids):
         "gains": touches.data(kneels / (2 * len(games))),
         "kicks": [curve.intercept, curve.slope],
         "balance": vars(balance(projected, actual)),
-        "credits": list(credit_ids),
-        "plays": list(play_ids),
+        "plays": [[p.side, p.starts_drive, p.credits] for p in play_ids],
         "games": games,
     }
 
@@ -230,16 +232,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--players", type=Path, required=True)
-    parser.add_argument(
-        "--output",
-        type=Path,
-        default=Path(fantasy_engine.__file__).with_name("nfl_model.json.xz"),
-        help="where to write, by default the file the engine package ships",
-    )
     args = parser.parse_args()
     packed = pack(fit(args.directory, player_ids(args.players)))
-    args.output.write_bytes(packed)
-    print(args.output, len(packed), "bytes")
+    output = Path(nfl_model.__file__).with_name("nfl_model.json.xz")
+    output.write_bytes(packed)
+    print(output, len(packed), "bytes")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ the requested players. Stats, positions, and players go by ESPN's ids.
 import json
 import lzma
 import math
+from array import array
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
@@ -17,16 +18,14 @@ from itertools import accumulate
 from random import Random
 from typing import Any, Self, cast
 
+from .projection_model import DST_BASE, QB, RB, TE, WR, _solve_square
+
 type Line = Mapping[int, float]
 """One player's stats. A stat left out has to read as zero, as in a Counter."""
 type Team = Mapping[int, Line]
 type Credit = tuple[int, int, tuple[tuple[int, int], ...]]
 type Kind = str | int | None
 """A group of players who share a mix of short and long gains."""
-
-QB, RB, WR, TE = 1, 2, 3, 4
-DST_BASE = -16000
-"""A team defense's player id is this minus its club's id."""
 
 PASSER, RECEIVER, RUNNER, KICKER, DEFENSE = range(5)
 
@@ -98,12 +97,11 @@ class History:
 @dataclass(slots=True)
 class Continuation:
     sample: Sample
-    box: tuple[int, ...]
+    box: array[int]
     history: History
     state: State | None
     kick: int | None = None
     elapsed: int = 0  # seconds to the last eligible snap of this half
-    penalty: float = 0
 
 
 def _line(values: Mapping[int, float]) -> Line:
@@ -172,23 +170,6 @@ def minute(state: State) -> int:
     return (state.seconds - 1) // 60
 
 
-def solve(matrix: Sequence[Sequence[float]], rhs: Sequence[float]) -> list[float]:
-    """Gaussian elimination with partial pivoting."""
-    n = len(rhs)
-    a = [[*row, value] for row, value in zip(matrix, rhs)]
-    for k in range(n):
-        p = max(range(k, n), key=lambda i: abs(a[i][k]))
-        a[k], a[p] = a[p], a[k]
-        for i in range(k + 1, n):
-            f = a[i][k] / a[k][k]
-            if f:
-                a[i] = [x - f * y for x, y in zip(a[i], a[k])]
-    x = [0.0] * n
-    for i in reversed(range(n)):
-        x[i] = (a[i][n] - sum(a[i][j] * x[j] for j in range(i + 1, n))) / a[i][i]
-    return x
-
-
 def box(lines: Iterable[Line]) -> tuple[float, ...]:
     return tuple(t[k] for t in lines for k in STATS)
 
@@ -212,19 +193,17 @@ class Balance:
             for p, (mean, _, sd, slope) in zip(projected, self.fit)
         ]
 
-    def adjust(self, path: Continuation) -> None:
+    def cost(self, path: Continuation) -> float:
         fraction = path.state.seconds / 3600 if path.state else 1
         z = [
             (value - fraction * mean) / sd
             for value, (_, mean, sd, _) in zip(path.box, self.fit)
         ]
-        path.penalty = -0.5 * sum(
-            x * math.sumprod(row, z) for x, row in zip(z, self.penalty)
-        )
+        return 0.5 * sum(x * math.sumprod(row, z) for x, row in zip(z, self.penalty))
 
     def coefficients(self, projected: Sequence[float]) -> tuple[float, ...]:
         shift = self.shift(projected)
-        z = solve(self.cov, shift)
+        z = _solve_square(self.cov, shift)
         return tuple(x / sd for x, (_, _, sd, _) in zip(z, self.fit))
 
 
@@ -404,14 +383,17 @@ class Model:
         )
         self.kicks = Kicks(*data["kicks"])
         self.balance = Balance(**data["balance"])
-        credits = [
-            tuple(
-                (role, event, tuple((stat, count) for stat, count in stats))
-                for role, event, stats in play
+        plays = [
+            Play(
+                side,
+                starts_drive,
+                tuple(
+                    (role, event, tuple((stat, count) for stat, count in stats))
+                    for role, event, stats in credits
+                ),
             )
-            for play in data["credits"]
+            for side, starts_drive, credits in data["plays"]
         ]
-        plays = [Play(side, first, credits[i]) for side, first, i in data["plays"]]
         self.bins: defaultdict[int | None, list[Continuation]] = defaultdict(list)
         for game in data["games"]:
             self._index(game, [plays[i] for i in game["plays"]])
@@ -444,10 +426,10 @@ class Model:
                 margin, *rest = downs[i]
                 state = State(history.clock[i], margin, history.spots[i], *rest)
                 last = latest.setdefault(state.seconds > 1800, state.seconds)
-                self._add(
+                self.bins[minute(state)].append(
                     Continuation(
                         Sample(plays, i, play.side),
-                        tuple(remaining),
+                        array("h", remaining),
                         history,
                         state,
                         kick,
@@ -456,11 +438,9 @@ class Model:
                 )
             if play.starts_drive:
                 kick = None
-        self._add(Continuation(Sample(plays), tuple(remaining), history, None))
-
-    def _add(self, path: Continuation) -> None:
-        self.balance.adjust(path)
-        self.bins[minute(path.state) if path.state else None].append(path)
+        self.bins[None].append(
+            Continuation(Sample(plays), array("h", remaining), history, None)
+        )
 
     def prepare(
         self, snapshot: Snapshot, unavailable: Collection[int] = ()
@@ -672,7 +652,9 @@ class Forecast:
             coefficients = swapped if path.sample.first != self.offense else beta
             self.paths.append(path)
             scores.append(
-                math.sumprod(coefficients, path.box) + path.penalty - 0.5 * cost
+                math.sumprod(coefficients, path.box)
+                - model.balance.cost(path)
+                - 0.5 * cost
             )
         self.weights = sample_weights(scores)
 
@@ -727,19 +709,20 @@ class Forecast:
                 streams[side, role] = Random(f"{prefix}/{side}/{role}")
         opening = self.state is not None
         offset = 0
+        expiry = None
         if self.state and path.state:
             offset = self.state.yardline - path.state.yardline
+            if self.state.seconds <= 60:
+                expiry = path.state.seconds - self.state.seconds
         for i in range(sample.start, len(sample.plays)):
             play = sample.plays[i]
             if (
-                self.state
-                and path.state
-                and self.state.seconds <= 60
+                expiry is not None
                 and i > sample.start
+                and path.history.clock[i] <= expiry
+                and not extra_point(play)
             ):
-                elapsed = path.state.seconds - path.history.clock[i]
-                if elapsed >= self.state.seconds and not extra_point(play):
-                    break
+                break
             side = play.side ^ flip
             roster = self.rosters[side]
             if play.starts_drive and (not self.state or i > sample.start):
