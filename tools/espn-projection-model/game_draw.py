@@ -8,35 +8,34 @@ from heapq import nsmallest
 from itertools import accumulate
 from random import Random
 
-from games import totals
-from model import DST_BASE
+from fantasy_engine.nfl_model import (
+    DEFENSE,
+    RECEIVER,
+    RUNNER,
+    Outcome,
+    Sample,
+    State,
+    defense,
+    minute,
+    reconcile,
+    totals,
+    weight,
+)
 
-PASSER, RECEIVER, RUNNER, KICKER, DEFENSE = range(5)
 
-
-@dataclass(frozen=True)
-class State:
-    seconds: int  # regulation time remaining
-    margin: int  # possession team minus opponent
-    yardline: int  # distance to goal
-    down: int
-    distance: int
-    own_timeouts: int
-    other_timeouts: int
-
-    def features(self):
-        # In the last two minutes a field goal can be the entire objective.
-        must_score_td = self.seconds <= 120 and self.margin <= -4
-        return (
-            self.seconds / (10 if self.seconds <= 120 else 60),
-            max(-16, min(self.margin, 16)) / 7,
-            3 * must_score_td,
-            self.yardline / 15,
-            self.down / 2,
-            self.distance / 10,
-            self.own_timeouts / 3,
-            self.other_timeouts / 3,
-        )
+def state_features(state):
+    # In the last two minutes a field goal can be the entire objective.
+    must_score_td = state.seconds <= 120 and state.margin <= -4
+    return (
+        state.seconds / (10 if state.seconds <= 120 else 60),
+        max(-16, min(state.margin, 16)) / 7,
+        3 * must_score_td,
+        state.yardline / 15,
+        state.down / 2,
+        state.distance / 10,
+        state.own_timeouts / 3,
+        state.other_timeouts / 3,
+    )
 
 
 def club_features(lines):
@@ -56,21 +55,7 @@ class Game:
         if self.state is None:
             return pre
         weight = self.state.seconds / 3600
-        return self.state.features() + tuple(weight * x for x in pre)
-
-
-def reconcile(lines):
-    """Repair negative receiving TD forecasts while preserving positive ratios."""
-    team = totals(lines)
-    positive = sum(max(0, line[43]) for line in lines.values())
-    if positive <= 0 and team[4] > 0:
-        raise ValueError("No positive touchdown shares")
-    if positive and any(line[43] < 0 for line in lines.values()):
-        return {
-            p: Counter({**line, 43: max(0, line[43]) * team[4] / positive})
-            for p, line in lines.items()
-        }
-    return lines
+        return state_features(self.state) + tuple(weight * x for x in pre)
 
 
 def recover(clubs, missing):
@@ -93,25 +78,10 @@ def recover(clubs, missing):
     }
 
 
-@dataclass(frozen=True)
-class Play:
-    side: int
-    starts_drive: bool
-    # Each (role, allocation stat, ((stat, count), ...)) goes to one player
-    # or defense. A completion has separate passer and receiver credits.
-    credits: tuple
-
-
-@dataclass
-class Sample:
-    plays: list[Play]
-    start: int = 0
-    first: int = 0
-
-    def remaining(self):
-        # Plays stay in home/away order. Map the sample's first team to side 0.
-        for play in self.plays[self.start :]:
-            yield play.side ^ self.first, play
+def remaining(sample):
+    # Plays stay in home/away order. Map the sample's first team to side 0.
+    for play in sample.plays[sample.start :]:
+        yield play.side ^ sample.first, play
 
 
 class Library:
@@ -122,9 +92,7 @@ class Library:
 
     @staticmethod
     def bucket(state):
-        if state is None:
-            return None
-        return (state.seconds - 1) // 60
+        return None if state is None else minute(state)
 
     def add(self, game, sample):
         seconds = game.state.seconds if game.state else None
@@ -144,24 +112,6 @@ class Library:
         if not best:
             raise ValueError("No historical games for this clock")
         return [s for _, s in nsmallest(count, best.values(), key=lambda pair: pair[0])]
-
-
-def weight(stats, role, event):
-    # The replay fixes the outcome. A TD catch, ordinary catch, and incomplete
-    # target need mutually exclusive weights even though ESPN's counts overlap.
-    if role == RECEIVER:
-        if event == 53:
-            return stats[53] - stats[43]
-        if event == 58:
-            return stats[58] - stats[53]
-    if role == RUNNER and event == 23:
-        return stats[23] - stats[25]
-    return stats[event]
-
-
-def defense(lines):
-    # Some two-way players also have projected sacks.
-    return next((p for p in lines if p < DST_BASE), None)
 
 
 class Allocation:
@@ -208,12 +158,6 @@ class Allocation:
         return rng.choices(self.pids, cum_weights=self.weights[key])[0]
 
 
-@dataclass
-class Outcome:
-    lines: tuple[dict, dict]
-    drives: tuple[int, int]
-
-
 class Forecast:
     """Prepare once for repeated requests at the same state."""
 
@@ -234,7 +178,7 @@ class Forecast:
         lines = tuple({p: Counter() for p in team.pids} for team in sides)
         drives = [0, 0]
         streams = {}
-        for side, play in sample.remaining():
+        for side, play in remaining(sample):
             # A live query already includes the drive in progress at the snap.
             if play.starts_drive and not (
                 self.live and play is sample.plays[sample.start]

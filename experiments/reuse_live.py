@@ -44,7 +44,7 @@ def margins(model, case):
 
 def assess(data, players):
     ids = season_games.player_ids(players)
-    model = season_games.Model(data, ids)
+    model = season_games.Model(season_games.fit(data, ids))
     pending = {}
     results = {"second half": [], "five minutes": []}
     for row in archive(data, range(2022, 2026), ids, Counter()):

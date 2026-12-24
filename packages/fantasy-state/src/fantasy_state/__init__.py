@@ -104,7 +104,7 @@ from .installation import (
     state_path,
 )
 from .model_runs import KeptRun, SqliteModelRuns, open_model_runs_store
-from .model_version import model_version
+from .model_version import game_model_version, model_version
 from .pulled import PULLED, PulledWeek, pulled, pulled_weeks
 from .read_cache import (
     REFRESH_LEASE,
@@ -249,6 +249,7 @@ __all__ = [
     "espn_participation",
     "espn_status",
     "failure_kind",
+    "game_model_version",
     "history_path",
     "install_credentials",
     "install_profile",

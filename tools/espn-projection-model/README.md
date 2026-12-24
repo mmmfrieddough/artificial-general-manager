@@ -15,7 +15,8 @@ python3 regenerate.py history.sqlite3 season-2026.json.gz --holdout
 python3 regenerate.py history.sqlite3 season-2026.json.gz --moments quiet
 ```
 
-Python standard library only. `fetch.py` reads ESPN without credentials and
+Python standard library only, except the game model's scripts below, which
+import the installed draw code and run through `uv run`. `fetch.py` reads ESPN without credentials and
 writes the season file the other two read; `regenerate.py` also reads a
 projection history, opened read-only: one holding a season's weekly projection
 log, such as an installation's `history.sqlite3`. The 2026 log behind the
@@ -273,7 +274,7 @@ Each invocation pools its input seasons. The first block counts offenses and abs
 ## games.py
 
 Reproduce [the within-game error study](../../docs/research/nfl-game-errors.md)
-from this directory with Python 3.12 or later and curl. Keep the season files
+from this directory with the environment from `just install` and curl. Keep the season files
 outside the checkout. The two inputs per year are the season file above and
 the regular-season rows of nflverse's compressed play by play.
 
@@ -283,7 +284,7 @@ for year in {2018..2025}; do
     python3 fetch.py "$year" "$data/$year.json.gz"
     curl -fLsS "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_$year.csv.gz" -o "$data/pbp-$year.csv.gz"
 done
-python3 games.py "$data"
+uv run python games.py "$data"
 ```
 
 Each four-season block lists the player sample, the games dropped from club
@@ -300,10 +301,10 @@ targets (58) and carries (23), and negative receiving touchdowns.
 Use the ESPN and nflverse files downloaded above to reproduce [the joint draw experiment](../../docs/research/nfl-game-draw.md). The first command evaluates 2022 through 2025. The next two sample the same game from kickoff and from a fourth down with 17 seconds left. The last times repeated draws after loading the library.
 
 ```bash
-python3 replay.py "$data"
-python3 replay.py "$data" --game 2024_15_WAS_NO --runs 2
-python3 replay.py "$data" --game 2024_15_WAS_NO --seconds 17 --runs 2
-python3 replay.py "$data" --game 2024_15_WAS_NO --runs 10000 --benchmark
+uv run python replay.py "$data"
+uv run python replay.py "$data" --game 2024_15_WAS_NO --runs 2
+uv run python replay.py "$data" --game 2024_15_WAS_NO --seconds 17 --runs 2
+uv run python replay.py "$data" --game 2024_15_WAS_NO --runs 10000 --benchmark
 ```
 
 The game command prints one JSON object per run with both teams' remaining lines keyed by ESPN player and stat ids, plus counts of drives still to start. Home comes first at kickoff. With `--seconds`, take the first recorded down at or below that clock with the required fields, possession first. Only regulation and the stats listed in the study are covered. The command uses varying player shares.
@@ -311,7 +312,7 @@ The game command prints one JSON object per run with both teams' remaining lines
 For a batch of different inputs, prepare a `Forecast` for each distinct state. From this directory with the same data path, for example, the first two runs start at kickoff and the third starts on the last possession sampled here.
 
 ```bash
-python3 - "$data" <<'PY'
+uv run python - "$data" <<'PY'
 import sys
 from pathlib import Path
 from replay import Forecast, Season, draw_batch, games, prepared, situations, train
@@ -332,14 +333,14 @@ To supply projections directly, use `game_draw.Game(key, sides, state)` with two
 
 ## evaluate.py and compare.py
 
-Replay identical inputs through different game models. Use Python 3.11 or later on macOS or Linux. Keep the [games.py](#gamespy) downloads and the nflverse player lookup outside the checkout. Run from this directory.
+Replay identical inputs through different game models. Use the environment from `just install` on macOS or Linux. Keep the [games.py](#gamespy) downloads and the nflverse player lookup outside the checkout. Run from this directory.
 
 ```bash
 curl -fLsS https://github.com/nflverse/nflverse-data/releases/download/players/players.csv -o "$data/players.csv"
-python3 evaluate.py "$data" --players "$data/players.csv" --candidate fixed > "$data/fixed.json"
-python3 evaluate.py "$data" --players "$data/players.csv" > "$data/replay.json"
-python3 compare.py "$data/fixed.json" "$data/replay.json" > "$data/change.csv"
-python3 evaluate.py "$data" --players "$data/players.csv" --year 2024 --game 2024_15_WAS_NO --every-play --trace "$data/was-no.csv" > "$data/was-no.json"
+uv run python evaluate.py "$data" --players "$data/players.csv" --candidate fixed > "$data/fixed.json"
+uv run python evaluate.py "$data" --players "$data/players.csv" > "$data/replay.json"
+uv run python compare.py "$data/fixed.json" "$data/replay.json" > "$data/change.csv"
+uv run python evaluate.py "$data" --players "$data/players.csv" --year 2024 --game 2024_15_WAS_NO --every-play --trace "$data/was-no.csv" > "$data/was-no.json"
 ```
 
 The JSON report covers one candidate. The CSV compares the second report with the first, with one row per checkpoint, statistic, and loss. Positive gain means lower loss. Match the inputs (including the lookup), sample, seed, and draw count. Preserve the files, model revision, Python version, and command to reproduce a run. Reports include a digest of the input files. The default 32 draws per input and seed 3242 are for iteration. Increase `--runs` and repeat with other `--seed` values before interpreting small differences or tail probabilities. The empirical scores include sampling noise.
@@ -370,30 +371,38 @@ The target includes the selected play and stops at the end of regulation. A live
 
 ### Supplying a candidate
 
-The default `replay` varies player shares. `fixed` holds them constant. To try another model, put a Python module on `PYTHONPATH` and pass its name to `--candidate`. Its `predict(snapshot, runs, seed)` yields exactly one `game_draw.Outcome` per run, in run order. Key independent games by game ID as well as seed and run. Keep the same order across players and both teams.
+The default `replay` varies player shares. `fixed` holds them constant. To try another model, put a Python module on `PYTHONPATH` and pass its name to `--candidate`. Its `predict(snapshot, runs, seed)` yields exactly one `fantasy_engine.nfl_model.Outcome` per run, in run order. Key independent games by game ID as well as seed and run. Keep the same order across players and both teams.
 
-`game_cases.Snapshot` contains the game key, prepared per-player stat projections, positions, state, possession side, current score, and player stats already recorded. State and possession are absent at kickoff. The state margin and timeouts are relative to the offense. All pairs, including returned lines and future drive counts, are in home, away order. Return **remaining** integer stat counters by ESPN player ID, with a defense on each side. The suite checks counts, passing and receiving identities, opposing defense credits, and kicking brackets before scoring.
+`fantasy_engine.nfl_model.Snapshot` contains the game key, prepared per-player stat projections, positions, state, possession side, current score, and player stats already recorded. State and possession are absent at kickoff. The state margin and timeouts are relative to the offense. All pairs, including returned lines and future drive counts, are in home, away order. Return **remaining** integer stat counters by ESPN player ID, with a defense on each side. The suite checks counts, passing and receiving identities, opposing defense credits, and kicking brackets before scoring.
 
 ## joint.py
 
-The first standalone game model forecasts both teams' remaining regulation stats. Use Python 3.12 or later for `math.sumprod`. It uses the same files and evaluation split as [the comparison suite](#evaluatepy-and-comparepy). It has no live data reads and does not change installed season odds.
+The joint game model forecasts both teams' remaining regulation stats. `fantasy_engine.nfl_model` draws from it on any installation, and `joint.py` fits it here, on the same files and evaluation split as [the comparison suite](#evaluatepy-and-comparepy). It has no live data reads and does not change installed season odds.
+
+### Build the fitted data
+
+```bash
+uv run python joint.py "$data" --players "$data/players.csv"
+```
+
+This fits 2018 through 2021 and rewrites `nfl_model.json.xz` in the engine package, the file every release ships: the fitted parameters, and each game's plays, clock, field position, and downs. It holds no player ids and no individual projections. The same inputs give the same bytes on the same machine. Raise `FORMAT` in `nfl_model.py` whenever the file's layout or the meaning of its values changes, so that code never draws from a file built for another version. ESPN revises its archived projections, so keep the inputs of a build that has to be repeated.
 
 ### Draw a game
 
-From this directory, fit once and prepare each distinct input once. The example takes the archived pregame projection and a recorded fourth down. Replace those snapshots with any matchup using the same fields.
+From this directory, load the shipped fit once and prepare each distinct input once. `Model(joint.fit(data, ids))` draws from a fresh fit instead. The example takes the archived pregame projection and a recorded fourth down. Replace those snapshots with any matchup using the same fields.
 
 ```bash
-python3 - "$data" <<'PY'
+uv run python - "$data" <<'PY'
 import sys
 from collections import Counter
 from pathlib import Path
 from game_cases import archive, cases, player_ids
 from game_draw import draw_batch
-from joint import Model
+from fantasy_engine.nfl_model import load
 
 data = Path(sys.argv[1])
 ids = player_ids(data / "players.csv")
-model = Model(data, ids)
+model = load()
 game = next(archive(data, [2024], ids, Counter(), "2024_15_WAS_NO"))
 states = cases(*game, every=True)
 pregame = next(states)[2]
@@ -406,19 +415,19 @@ PY
 ```
 
 - For a standalone distribution, use `model.predict(snapshot, runs=10000, seed=3242)`. Each result is one shared box. For a season simulation use `forecast.draw(run, seed)` or `draw_batch` with one prepared forecast per request. The same game key, input, seed, and run give the same draw regardless of batch order. Use distinct game keys. The batch interface is scalar.
-- Construct a `game_cases.Snapshot` with the game key, two maps of ESPN player IDs to projected stat counters, a player-to-position map, `state`, `offense`, the current score, and two maps of stats already recorded. Pairs always put home first. At kickoff use `None` for both state and offense, `(0, 0)` for score, and `({}, {})` for recorded lines. Use complete rosters including each defense, with the [same stat coverage as the replay](../../docs/research/nfl-game-draw.md#method). The archive loader handles club placement. Negative receiving TDs are repaired on a copy when allocating catches.
-- Before a live down set offense to 0 for home or 1 for away. Pass `game_draw.State` with regulation seconds, the offense's lead (negative if trailing), yards to goal, down, yards to go, and offense and defense timeouts. Keep the lead consistent with the supplied score. The model uses the lead. If known, pass `recent_passers` as two tuples of the last three pass-attempt player IDs per team, oldest first. Pass `unavailable` player IDs to `prepare` to remove them from future allocations. This leaves the projected team workload intact.
+- Construct a `Snapshot` with the game key, two maps of ESPN player IDs to projected stat counters, a player-to-position map, `state`, `offense`, the current score, and two maps of stats already recorded. Pairs always put home first. At kickoff use `None` for both state and offense, `(0, 0)` for score, and `({}, {})` for recorded lines. Use complete rosters including each defense, with the [same stat coverage as the replay](../../docs/research/nfl-game-draw.md#method). The archive loader handles club placement. Negative receiving TDs are repaired on a copy when allocating catches.
+- Before a live down set offense to 0 for home or 1 for away. Pass a `State` with regulation seconds, the offense's lead (negative if trailing), yards to goal, down, yards to go, and offense and defense timeouts. Keep the lead consistent with the supplied score. The model uses the lead. If known, pass `recent_passers` as two tuples of the last three pass-attempt player IDs per team, oldest first. Pass `unavailable` player IDs to `prepare` to remove them from future allocations. This leaves the projected team workload intact.
 - Add the returned counters to the recorded stats once for final lines. Missing counters mean zero. ID 0 collects unassigned credits, including replacement work without a named backup. A live drive has already started. Zero seconds ends regulation. Untimed plays, pending tries as standalone inputs, overtime, and stats outside the replay are unsupported.
 
 ### Compare with the replay
 
 ```bash
 for candidate in replay joint; do
-    python3 evaluate.py "$data" --players "$data/players.csv" --candidate "$candidate" > "$data/$candidate-all.json"
-    python3 evaluate.py "$data" --players "$data/players.csv" --candidate "$candidate" --kickoff-only --runs 128 > "$data/$candidate-pre.json"
+    uv run python evaluate.py "$data" --players "$data/players.csv" --candidate "$candidate" > "$data/$candidate-all.json"
+    uv run python evaluate.py "$data" --players "$data/players.csv" --candidate "$candidate" --kickoff-only --runs 128 > "$data/$candidate-pre.json"
 done
-python3 compare.py "$data/replay-all.json" "$data/joint-all.json" > "$data/all.csv"
-python3 compare.py "$data/replay-pre.json" "$data/joint-pre.json" > "$data/pre.csv"
+uv run python compare.py "$data/replay-all.json" "$data/joint-all.json" > "$data/all.csv"
+uv run python compare.py "$data/replay-pre.json" "$data/joint-pre.json" > "$data/pre.csv"
 ```
 
 ### What a draw uses

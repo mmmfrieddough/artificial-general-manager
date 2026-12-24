@@ -20,7 +20,7 @@ from functools import cache
 from pathlib import Path
 
 import annotationlib
-from fantasy_engine import compare_seasons, season_odds
+from fantasy_engine import compare_seasons, nfl_model, season_odds
 
 from .season_model import season_stages
 
@@ -41,6 +41,13 @@ def model_version() -> str:
     """The season model's version, the same in every process running the same
     code."""
     return fingerprint(season_stages, season_odds, compare_seasons)
+
+
+@cache
+def game_model_version() -> str:
+    """The NFL game model's version: its code and the fitted data it draws from."""
+    code = fingerprint(nfl_model.load)
+    return hashlib.sha256(code.encode() + nfl_model.fitted()).hexdigest()[:12]
 
 
 def fingerprint(*roots: object) -> str:
