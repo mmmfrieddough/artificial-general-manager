@@ -290,8 +290,6 @@ finished answer with it. `safeguard` switches that off and leaves compaction to
 the maintenance the release runs once the reply has been delivered. A message
 that arrives while that maintenance is running cancels it, and the session is
 compacted before that message is answered instead, so that message waits.
-`tools/check-compaction-threshold/` fails if the mode moves back or
-`compaction.enabled` turns the maintenance off.
 
 `safeguard` also re-distills the previous summary rather than appending to it,
 fits the result to a budget, and audits that its required sections survive,
@@ -309,8 +307,8 @@ six exchanges at 30,000. Raising it raises what each compaction resets to, so
 compaction comes sooner.
 
 There is no reserve or trigger to set. The release stopped accepting
-`compaction.reserveTokens`, and it compacts at three quarters of the route
-budget whatever the reserve, so compaction fires at 204,000 of 272,000. A turn
+`compaction.reserveTokens`, and it compacts at 85% of the route budget
+whatever the reserve, so compaction fires at 231,200 of 272,000. A turn
 that crosses that line inside a tool loop compacts before its next model
 request rather than after delivery. Declaring a different `contextTokens` is
 what would move the trigger, and it is not done here: it buys the number by

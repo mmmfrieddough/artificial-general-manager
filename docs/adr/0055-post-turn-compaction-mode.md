@@ -51,8 +51,8 @@ verbatim recent tail stays at the release default.
 
 ADR 0018 required a pinned-release contract test proving the reserve produced
 the intended threshold, and never had one. Its absence is why the mode and the
-reserve could disagree unnoticed. `tools/check-compaction-threshold/` is that
-test, and `just check` runs it.
+reserve could disagree unnoticed. `just check` runs that test, until ADR 0162
+removes it.
 
 ## What this gives up
 

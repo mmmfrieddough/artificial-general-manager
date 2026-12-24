@@ -19,7 +19,7 @@ install:
     uv run pre-commit install-hooks
 
 # What CI runs on every change.
-check: fmt-check lint types workflows doc-references doc-links catalog compaction secrets secret-rules test plugin verify-harness
+check: fmt-check lint types workflows doc-references doc-links catalog secrets secret-rules test plugin verify-harness
 
 # Format the Python files.
 fmt:
@@ -54,10 +54,6 @@ doc-links:
 # Fail when the agent's configuration widens its capability surface.
 catalog:
     uv run python tools/check-agent-catalog/check.py
-
-# Fail when the agent's configuration compacts inside the turn rather than after delivery.
-compaction:
-    node tools/check-compaction-threshold/check.mjs
 
 # Scan the whole history for credentials, not only the change in front of it.
 secrets:

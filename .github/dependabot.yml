@@ -23,13 +23,10 @@ updates:
     groups:
       python:
         patterns: ["*"]
-  # The root package.json names OpenClaw's extended-stable dist-tag and
-  # package-lock.json pins the build. Given a dist-tag as the requirement,
-  # Dependabot proposes only the build that tag names, for version and security
-  # updates alike. Moving the pin is deliberate work: its install-script approval
-  # names the exact version, and the dated records under docs/research/ describe
-  # the release they were taken against. This entry's one pull request is where
-  # that work starts, not a routine bump.
+  # OpenClaw is pinned to an exact release and moves only by deliberate work: a
+  # newer one can reject this configuration, and its state cannot be taken back
+  # to an older one. This entry still updates the packages the lockfile resolves
+  # beneath it.
   - package-ecosystem: npm
     directory: /
     schedule:
@@ -37,6 +34,8 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: openclaw
   - package-ecosystem: npm
     directory: /tools/espn-draft-harness
     schedule:
