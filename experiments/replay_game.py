@@ -55,7 +55,7 @@ from fantasy_state import (
 )
 from jsonpatch import make_patch
 from websockets.asyncio.client import ClientConnection, connect
-from websockets.asyncio.server import ServerConnection, serve
+from websockets.asyncio.server import ServerConnection, broadcast, serve
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Request, Response
 
@@ -106,15 +106,15 @@ class Feed:
         text = self.saved[int(number)] if number.isdigit() else host
         return socket.respond(HTTPStatus.OK, text)
 
-    async def push(self, document: dict[str, Any]) -> None:
+    def push(self, document: dict[str, Any]) -> None:
         text = json.dumps(document)
         changes = make_patch(json.loads(self.saved[self.latest]), json.loads(text))
         self.latest += 1
         self.saved[self.latest] = text
         body = {"ts": time.time() * 1000, "~c": 0, "pl": changes.patch}
         frame = json.dumps({"op": "P", "mid": self.latest, "pl": json.dumps(body)})
-        for socket in list(self.sockets):
-            await socket.send(frame)
+        # It passes over a follower that has just left to connect again.
+        broadcast(self.sockets, frame)
 
 
 def kicked_off(fact: Fact, game_id: int, at: float) -> Fact:
@@ -544,7 +544,7 @@ async def run(
             await asyncio.to_thread(sys.stdin.readline)
             kick_off(history, game.id, kickoff)
             reporting = asyncio.create_task(report(address, moments))
-            await feed.push(game.document(begin, scored=begin, lined=begin))
+            feed.push(game.document(begin, scored=begin, lined=begin))
             await play(feed, game, begin, args.speed, moments)
             print("The game is over. Ctrl-C stops the page.", flush=True)
             await asyncio.Event().wait()
@@ -599,7 +599,7 @@ async def play(
         if fields["period"] == before["period"]:
             running = max(running, fields["clock"]["value"])
         past = count - 1
-        await feed.push(game.document(past, scored=past, lined=past, clock=running))
+        feed.push(game.document(past, scored=past, lined=past, clock=running))
         await asyncio.sleep(gap / 2 - late)
         fields["shown"] = datetime.now(UTC).isoformat()
         minutes, seconds = divmod(int(fields["clock"]["value"]), 60)
@@ -607,11 +607,11 @@ async def play(
             f"Q{fields['period']['number']} {minutes}:{seconds:02d}"
             f"  {fields['text'][:110]}"
         )
-        await feed.push(game.document(count, scored=past, lined=past))
+        feed.push(game.document(count, scored=past, lined=past))
         await asyncio.sleep(late * SCORE_AFTER / STATS_AFTER)
-        await feed.push(game.document(count, scored=count, lined=past))
+        feed.push(game.document(count, scored=count, lined=past))
         await asyncio.sleep(late * (1 - SCORE_AFTER / STATS_AFTER))
-        await feed.push(game.document(count, scored=count, lined=count))
+        feed.push(game.document(count, scored=count, lined=count))
 
 
 def seconds_between(before: dict[str, Any], after: dict[str, Any]) -> float:

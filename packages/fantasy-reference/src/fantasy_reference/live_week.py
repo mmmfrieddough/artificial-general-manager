@@ -454,6 +454,31 @@ class LiveWeek:
             for team, starters in league.starters.items()
         }
 
+    def _games(self, week: _Week) -> list[dict[str, Any]]:
+        """Each game in progress as it is counted here, with the fantasy teams
+        that start somebody in it."""
+        games = []
+        for game_id, one in week.starts.items():
+            snapshot = one.start.snapshot
+            if snapshot.state is None or one.start.up_next == Next.NOTHING:
+                continue
+            home, away = week.league.clubs[game_id]
+            games.append(
+                {
+                    "home": home,
+                    "away": away,
+                    "score": snapshot.score,
+                    "clock": one.start.clock,
+                    "last_play": one.start.last_play,
+                    "teams": [
+                        team
+                        for team, starters in week.league.starters.items()
+                        if snapshot.positions.keys() & set(starters)
+                    ],
+                }
+            )
+        return games
+
     def advance(
         self,
         state: Mapping[str, Any],
@@ -506,6 +531,7 @@ class LiveWeek:
                     for (home, away), one in zip(league.matchups, drawn, strict=True)
                 ],
                 "points": self._points(week),
+                "games": self._games(week),
                 "held": state["held"],
                 "uncovered": [
                     stat_name(stat) for stat in uncovered(plan.rules, SUPPLIED)

@@ -118,7 +118,10 @@ class Odds:
         odds = {"home": 1, "win_chance": 0.7, "margins": [1, 2, 3, 4, 5]}
         points = {"1": 8.5, "2": 20.0}
         held = {"B at A": "it is in overtime"} if state["play"] == 3 else {}
-        return runs, [], {"matchups": [odds], "points": points, "held": held}
+        game = {"home": "PHI", "away": "HOU", "clock": "Q1 8:46"}
+        games = [game | {"teams": [2]}, game | {"teams": [4]}]
+        answer = {"matchups": [odds], "points": points, "held": held, "games": games}
+        return runs, [], answer
 
 
 ODDS = week_runner.week_kind(Odds())
@@ -286,6 +289,7 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             "home": {"name": "Home", "points": 0, "projected": None, "mine": False},
             "away": {"name": "Away", "points": 12.3, "projected": 86.5, "mine": True},
             "odds": None,
+            "games": [],
         }
         assert (others["home"]["name"], others["away"]) == ("Team 3", None)
         assert not (state / "model-runs.work.sqlite3").exists()
@@ -324,6 +328,9 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         assert owners["odds"] == {"win_chance": 0.7, "margins": [1, 2, 3, 4, 5]}
         assert (owners["home"]["points"], owners["away"]["points"]) == (8.5, 20.0)
         assert others["odds"] is None
+        # Only a game that somebody in the matchup starts a player in.
+        counted = {"home": "PHI", "away": "HOU", "clock": "Q1 8:46"}
+        assert (owners["games"], others["games"]) == ([counted], [])
 
         found = after(2)
         assert found["no_forecast"] == "a game has no projections"

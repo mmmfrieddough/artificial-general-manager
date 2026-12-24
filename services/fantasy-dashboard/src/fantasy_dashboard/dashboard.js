@@ -120,6 +120,18 @@ function seated({home, away, odds, ...game}) {
   return {...game, left: away, right: home, odds: flipped, won};
 }
 
+// Where the odds take each game to stand, which can be a play behind ESPN's feed.
+function countedGames(games) {
+  const list = element("div", null, "counted");
+  list.append(element("h3", "Counted in these odds"));
+  for (const {away, home, score, clock, last_play: play} of games) {
+    const row = element("div");
+    row.append(element("b", `${away} ${score[1]} at ${home} ${score[0]}`), element("span", clock), element("p", play));
+    list.append(row);
+  }
+  return list;
+}
+
 const CHOICE = "agm.matchup";
 
 function showPicker(games, chosen, data) {
@@ -158,6 +170,7 @@ function showMatchup(data) {
       const dials = element("div", null, "dials");
       dials.append(...matchupDials(left, right, odds));
       panel.append(dials);
+      if (game.games.length) panel.append(countedGames(game.games));
     }
     for (const side of [left, right].filter(Boolean)) {
       const row = element("div", null, "team");
