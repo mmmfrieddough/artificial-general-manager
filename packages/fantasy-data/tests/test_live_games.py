@@ -112,6 +112,16 @@ def test_a_pushed_play_is_spelled_as_its_games_list_spells_it() -> None:
     }
 
 
+def test_a_play_that_cannot_be_read_costs_the_others_nothing() -> None:
+    event = live_fixtures.event(
+        GAME, live_fixtures.catch(GAME, 330), live_fixtures.catch(GAME, 340)
+    )
+    event["drive"]["plays"][0]["players"] = [{"playerId": None}]
+    live = parse_live_games(live_fixtures.document(event))
+
+    assert list(live.games[GAME].plays) == [int(f"{GAME}340")]
+
+
 async def test_changes_apply_from_the_message_the_document_was_saved_at() -> None:
     document = live_fixtures.document(
         live_fixtures.event(GAME), **live_fixtures.stats(GAME, 14880, s3=12)
@@ -121,6 +131,7 @@ async def test_changes_apply_from_the_message_the_document_was_saved_at() -> Non
         push(9, change("/events/0/clock", "15:00"), op="R"),
         push(11, change("/events/0/clock", "13:30"), op="R"),
         push(12, change("/statistics/14880/stats/3", 20)),
+        push(12, change("/statistics/14880/stats/3", 99)),
         push(
             13, change("/statistics/-16016", {"gameId": str(GAME), "stats": {}}, "add")
         ),
@@ -144,9 +155,22 @@ async def test_changes_apply_from_the_message_the_document_was_saved_at() -> Non
             "/events/1/lastPlay",
             live_fixtures.pushed(live_fixtures.catch(OTHER, 400)),
         ),
+        change(
+            "/events/1/scoringPlays/-",
+            live_fixtures.pushed(live_fixtures.catch(OTHER, 400)),
+            "add",
+        ),
+        change("/events/2/percentComplete", 97.13),
         change("/events/1", live_fixtures.event(OTHER), "add"),
     ],
-    ids=["a-final-game", "going-back", "another-game-s-play", "the-list-itself"],
+    ids=[
+        "a-final-game",
+        "going-back",
+        "another-game-s-play",
+        "another-game-s-score",
+        "a-game-not-started",
+        "the-list-itself",
+    ],
 )
 async def test_a_change_that_belongs_to_another_game_ends_the_connection_unread(
     misplaced: dict[str, Any],
@@ -154,6 +178,7 @@ async def test_a_change_that_belongs_to_another_game_ends_the_connection_unread(
     document = live_fixtures.document(
         live_fixtures.event(OTHER, status="post", played=100.0),
         live_fixtures.event(GAME, live_fixtures.catch(GAME, 330)),
+        live_fixtures.event(OTHER + 1, status="pre", played=0.0),
     )
     seen = await states(
         document, push(11, misplaced), push(12, change("/events/1/clock", "0:01"))

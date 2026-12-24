@@ -752,12 +752,14 @@ async def _read_plays(clients: Clients) -> Reading:
     failed: dict[str, Exception] = {}
     facts: list[Fact] = []
     listed: list[Listing] = []
+    asked: dict[int, float] = {}
     games: list[int] = []
     older: list[int] = []
     line_reads = 0
     entries = 0
     down = False
     for _, _, game_id in due:
+        asked[game_id] = time.time()
         try:
             game = await read_plays(clients.pages, game_id)
         except SourceUnreachableError as failure:
@@ -817,7 +819,7 @@ async def _read_plays(clients: Clients) -> Reading:
             # A closed list is read hourly, which would leave a play passed
             # over below as the push gave it for that long.
             passed_over = any(
-                now - at < LIST_BEHIND
+                asked[game_id] - at < LIST_BEHIND
                 for at in clients.pushed.get(game_id, {}).values()
             )
             clients.plays_read[game_id] = PlaysRead(
@@ -829,9 +831,9 @@ async def _read_plays(clients: Clients) -> Reading:
     # Last, since a push can land while the lists are read.
     pushed = {
         (season, game_id, play_id)
-        for game_id, given in clients.pushed.items()
-        for play_id, at in given.items()
-        if time.time() - at < LIST_BEHIND
+        for game_id, when in asked.items()
+        for play_id, at in clients.pushed.get(game_id, {}).items()
+        if when - at < LIST_BEHIND
     }
     return Reading(
         season=season,
@@ -850,16 +852,28 @@ which is how old the state can be before it no longer reads as current."""
 LONGEST_PAUSE = 60.0
 
 
+@dataclass(slots=True)
+class Pushed:
+    """What the pushes gave last, across connections, so that a new one's whole
+    document keeps only what differs."""
+
+    values: dict[tuple[str, tuple[int, ...]], str | None] = field(default_factory=dict)
+    """By table, and by key there without the season."""
+
+    under_way: set[int] = field(default_factory=set)
+
+
 async def _follow_live(
     history: SqliteHistory, clients: Clients, follow: Follow
 ) -> None:
     """Keep what ESPN pushes about the week's games as it comes, connecting
     again whenever a connection ends or fails."""
+    last = Pushed()
     pause = 1.0
     while True:
         started_at = time.time()
         try:
-            await _keep_live(history, clients, follow)
+            await _keep_live(history, clients, follow, last)
         except Exception as failure:
             # Whatever it is, so that a failure never ends the following.
             kind = _failure(failure)
@@ -868,6 +882,9 @@ async def _follow_live(
                 exc_info=kind == "error",
                 extra={"source": LIVE, "detail": repr(failure)},
             )
+            if isinstance(failure, sqlite3.Error):
+                # What was given may not have been kept.
+                last = Pushed()
             with contextlib.suppress(sqlite3.Error):
                 history.record_attempt(
                     source=LIVE,
@@ -876,16 +893,20 @@ async def _follow_live(
                     outcome="failed",
                     failure=kind,
                 )
-        lasted = time.time() - started_at
-        pause = 1.0 if lasted >= LONGEST_PAUSE else min(2 * pause, LONGEST_PAUSE)
+            if time.time() - started_at < LONGEST_PAUSE:
+                pause = min(2 * pause, LONGEST_PAUSE)
+            else:
+                pause = 1.0
+        else:
+            pause = 1.0
         await asyncio.sleep(pause)
 
 
-async def _keep_live(history: SqliteHistory, clients: Clients, follow: Follow) -> None:
+async def _keep_live(
+    history: SqliteHistory, clients: Clients, follow: Follow, last: Pushed
+) -> None:
     """Keep one connection's states, each with what changed since the last."""
     season = (await read_season_state(clients.public)).season
-    given: dict[tuple[str, tuple[int, ...]], str | None] = {}
-    under_way: set[int] = set()
     known = False
     kept_at = 0.0
     async with contextlib.aclosing(follow(clients.pages)) as states:
@@ -894,15 +915,11 @@ async def _keep_live(history: SqliteHistory, clients: Clients, follow: Follow) -
             facts = []
             if live is not None:
                 known = True
-                facts = _live_facts(history, clients, live, season, given, under_way)
-                under_way = {
-                    game_id for game_id, game in live.games.items() if game.under_way
-                }
+                facts = _live_facts(history, clients, live, season, last)
             if not known:
                 continue
-            if not facts and now - kept_at < (
-                HEARD_EVERY if under_way else POLL_INTERVAL
-            ):
+            quiet = HEARD_EVERY if last.under_way else POLL_INTERVAL
+            if not facts and now - kept_at < quiet:
                 continue
             history.record_attempt(
                 source=LIVE,
@@ -922,39 +939,50 @@ def _live_facts(
     clients: Clients,
     live: LiveGames,
     season: int,
-    given: dict[tuple[str, tuple[int, ...]], str | None],
-    under_way: set[int],
+    last: Pushed,
 ) -> list[Fact]:
-    """What differs from the state before, which `given` holds and is brought
-    up to. The plays are those of a game under way now or a state ago, since a
-    finished game's are its play list's to correct."""
+    """What differs from `last`, which is brought up to this state. The plays
+    are those of a game under way now or a state ago, since a finished game's
+    are its play list's to correct."""
     facts = []
 
     def changed(table: str, key: tuple[int, ...], value: str | None) -> bool:
-        if given.get((table, key)) == value:
+        if last.values.get((table, key)) == value:
             return False
-        given[table, key] = value
+        last.values[table, key] = value
         return True
 
     for game_id, game in live.games.items():
         state = spelled(game.state)
         if changed("live_games", (game_id,), state):
             facts.append(Fact("live_games", (season, game_id), (state,)))
-        if not game.under_way and game_id not in under_way:
+        if not game.under_way and game_id not in last.under_way:
             continue
         for play_id, fields in game.plays.items():
-            if not changed("plays", (game_id, play_id), spelled(fields)):
+            play = spelled(fields)
+            if not changed("plays", (game_id, play_id), play):
+                continue
+            key = (season, game_id, play_id)
+            listed, *_ = history.latest_values("plays", key) or (None,)
+            if listed is not None and fields.items() <= json.loads(listed).items():
+                # The play list already gave this, with fields a push lacks.
                 continue
             clients.pushed.setdefault(game_id, {})[play_id] = time.time()
-            key = (season, game_id, play_id)
-            play, lines = history.latest_values("plays", key) or (None, None)
-            # Over what the play list gave, which has fields a push lacks.
-            whole = spelled({**(json.loads(play) if play else {}), **fields})
-            facts.append(Fact("plays", key, (whole, lines)))
-    for (game_id, player_id), line in live.stats.items():
-        stats = spelled(line)
-        if changed("live_stats", (game_id, player_id), stats):
-            facts.append(Fact("live_stats", (season, game_id, player_id), (stats,)))
+            # Alone, since what the list gave beside it was for the play as it
+            # was.
+            facts.append(Fact("plays", key, (play, None)))
+    last.under_way = {game_id for game_id, game in live.games.items() if game.under_way}
+
+    lines = {ids: spelled(line) for ids, line in live.stats.items()}
+    # A player's line goes when ESPN gives his only play to another.
+    gone = [
+        ids
+        for table, ids in last.values
+        if table == "live_stats" and ids[0] in last.under_way and ids not in lines
+    ]
+    for ids, stats in (*lines.items(), *((ids, None) for ids in gone)):
+        if changed("live_stats", ids, stats):
+            facts.append(Fact("live_stats", (season, *ids), (stats,)))
     return facts
 
 

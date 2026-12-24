@@ -13,7 +13,7 @@ import logging
 import re
 import time
 import zlib
-from collections.abc import AsyncGenerator, Callable, Mapping
+from collections.abc import AsyncGenerator, Callable, Iterator, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Any
@@ -56,9 +56,8 @@ _OPERATION = "follow_games"
 _logger = logging.getLogger(__name__)
 
 _PLACE = re.compile(r"/events/[^/]+$")
-_PROGRESS = re.compile(
-    r"/events/(\d+)/(?:clock|period|percentComplete|lastPlay|drive)\b"
-)
+_FIELD = re.compile(r"/events/(\d+)/(\w+)")
+_PROGRESS = frozenset({"clock", "period", "percentComplete", "lastPlay", "drive"})
 
 _COPIED = (
     "sequenceNumber",
@@ -128,22 +127,33 @@ def _play(item: Mapping[str, Any], drive: int | None) -> dict[str, Any]:
     return fields
 
 
+def _listed(event: Mapping[str, Any]) -> Iterator[tuple[Mapping[str, Any], bool]]:
+    """Every play the event carries, and whether it is of the latest drive. One
+    is carried more than once, the freshest copy last."""
+    for name in ("scoringPlays", "recentPlays"):
+        for item in event.get(name) or ():
+            yield item, False
+    for item in (event.get("drive") or {}).get("plays") or ():
+        yield item, True
+    if event.get("lastPlay"):
+        yield event["lastPlay"], False
+
+
 def _game(event: Mapping[str, Any]) -> LiveGame:
     drive = event.get("drive") or {}
     drive_id = int(drive["id"]) if drive.get("id") else None
     last = event.get("lastPlay") or {}
     plays: dict[int, dict[str, Any]] = {}
-    # A play is listed more than once, in copies that need not carry the same
-    # fields, so the freshest is laid over the rest.
-    for items, of_drive in (
-        (event.get("scoringPlays"), None),
-        (event.get("recentPlays"), None),
-        (drive.get("plays"), drive_id),
-        ([last], None),
-    ):
-        for item in items or ():
-            if item.get("playId") and item.get("playType"):
-                plays.setdefault(int(item["playId"]), {}).update(_play(item, of_drive))
+    for item, of_drive in _listed(event):
+        try:
+            play_id = int(item["playId"])
+            fields = _play(item, drive_id if of_drive else None)
+        except (LookupError, TypeError, ValueError) as failure:
+            # Its game's list still gives it, and the other games go on.
+            _logger.warning("play unread", extra={"detail": repr(failure)})
+            continue
+        # Copies need not carry the same fields.
+        plays.setdefault(play_id, {}).update(fields)
     return LiveGame(
         under_way=event["status"] == "in",
         state={
@@ -179,7 +189,7 @@ def parse_live_games(document: Any, *, sent_at: float | None = None) -> LiveGame
         stats={
             (int(line["gameId"]), int(player)): dict(line["stats"])
             for player, line in document["statistics"].items()
-            if line.get("gameId") and line.get("stats")
+            if line.get("gameId")
         },
     )
 
@@ -193,15 +203,22 @@ def _apply(document: Any, changes: list[dict[str, Any]]) -> bool:
     paths = [change["path"] for change in changes]
     if any(_PLACE.match(path) for path in paths):
         raise _Reordered
-    for index in {int(found[1]) for path in paths if (found := _PROGRESS.match(path))}:
+    changed: dict[int, set[str]] = {}
+    for path in paths:
+        if found := _FIELD.match(path):
+            changed.setdefault(int(found[1]), set()).add(found[2])
+    for index, names in changed.items():
         event = events[index]
         status, played = before[index]
-        named = (event.get("lastPlay") or {}).get("playId")
-        # A play's id begins with its game's.
         if (
-            status == "post"
+            (status == "post" and names & _PROGRESS)
             or event["percentComplete"] < played
-            or (named and not str(named).startswith(event["id"]))
+            or (event["status"] == "pre" and event["percentComplete"] > 0)
+            # A play's id begins with its game's.
+            or any(
+                not str(item.get("playId", "")).startswith(event["id"])
+                for item, _ in _listed(event)
+            )
         ):
             raise _Reordered
     return [status for status, _ in before] != [event["status"] for event in events]
@@ -297,6 +314,7 @@ async def _follow(
             except _Reordered:
                 _logger.info("games reordered")
                 return
+            message = frame["mid"]
             yield parse_live_games(document, sent_at=sent_at)
         else:
             yield None

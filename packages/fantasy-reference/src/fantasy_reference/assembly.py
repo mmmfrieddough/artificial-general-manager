@@ -38,6 +38,7 @@ from fantasy_state import (
     HEADLINES_EVERY,
     INACTIVES,
     LEAGUE,
+    LIVE,
     MATCHUPS,
     NFL_SCHEDULE,
     NFL_TRANSACTIONS,
@@ -257,7 +258,9 @@ def _recorded(
         return _Recorded()
     season = installation.season
     try:
-        latest = history.latest_attempt()
+        # As the service looks, or the season odds prepared for one attempt
+        # would read as another's once a live game is kept after it.
+        latest = history.latest_attempt(but=LIVE)
         at = 0 if latest is None else latest.attempt_id
         where: dict[str, Any] = {
             "season": season,

@@ -13,9 +13,9 @@ ESPN pushes the data its FantasyCast page uses over a websocket that needs no lo
 
 The recorder stays connected to that websocket all the time, beside its polls, and keeps what each push changes at once: plays in the same record the play lists fill, and each game's state and each player's line in records of their own. An attempt is kept for each push that changed something, and otherwise every thirty seconds while a game is under way and every five minutes when none is, so a quiet connection can be told from a lost one.
 
-The play lists are still polled, as ADR 0126 has it, and complete what the push started: a pushed play is laid over what the list gave, and the list's next read supplies the rest. A list can run a minute behind the push, so a play pushed in the last three minutes is left to the read after. A finished game's plays are its list's alone to correct.
+The play lists are still polled, as ADR 0126 has it, and complete what the push started. A push that changes a play replaces what the list gave for it, whose other fields were for the play as it was, and the list's next read supplies them again. A list can run a minute behind the push, so a play pushed in the last three minutes is left to the read after. A finished game's plays are its list's alone to correct.
 
-ESPN names a game by its place in the week's list, and reorders the list without saying so. A change that lands on a finished game, moves a game back, or gives it another game's play is dropped unread, and the recorder connects again for a whole new document. It also does so when a game starts or ends, and every half hour.
+ESPN names a game by its place in the week's list, and reorders the list without saying so. A change that moves a finished game or one not started, takes a game back, or gives it another game's play is dropped unread, and the recorder connects again for a whole new document. It also does so when a game starts or ends, and every half hour.
 
 The reference and the events service pass over these attempts: neither uses them, and either would otherwise do its work again every few seconds.
 
