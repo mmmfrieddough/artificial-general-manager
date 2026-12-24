@@ -11,7 +11,7 @@ During games the league's current week is worth playing out again at every chang
 
 The queue holds more than one kind of job, and the current week is the second. A kind says how its slices are computed, and the queue decides the order. Both kinds keep the same guarantees: work is resumable, and an answer belongs to the state it used.
 
-One strict order covers all of it: a requested run that someone is waiting on or that is due within 15 minutes, then the live week, then other requested runs, then the background season odds. No kind has a share reserved for it. The background odds wait while live updates keep the runner busy, and their last completed answer stays readable with its age.
+One strict order covers all of it: a requested run that someone is waiting on or that is due within 15 minutes, then the live week, then other requested runs, then the background season odds. A requested run that is late keeps its place for another 15 minutes and then ranks with the other requests, so one nobody can use any more never holds up the live week. No kind has a share reserved for it. The background odds wait while live updates keep the runner busy, and their last completed answer stays readable with its age.
 
 For the week only the newest state matters. The slice in progress finishes, and the next goes to the newest state, however close the earlier one was to its run count. Finishing a started state first was rejected: it spends time on a state nobody will look at. If answers fall behind the games, the remedy is fewer runs or more cores. The last finished answer stays until a newer one replaces it, and states never finished are not kept.
 

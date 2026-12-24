@@ -36,14 +36,21 @@ def state(play: int) -> dict[str, Any]:
     return {"play": play, "teams": {"one": [60.0 + play, 40.0], "two": [70.0, 35.0]}}
 
 
-def submit(kind: runner.Kind, play: int, *, runs: int = 1000, more: int = 0) -> None:
+def submit(
+    kind: runner.Kind,
+    play: int,
+    *,
+    at: int | None = None,
+    runs: int = 1000,
+    more: int = 0,
+) -> None:
     week_runner.submit(
         kind,
         state(play),
         season=2026,
         league=2,
         period=16,
-        state_at=RUN_AT + timedelta(seconds=play),
+        state_at=RUN_AT + timedelta(seconds=play if at is None else at),
         runs=runs,
         refined=runs + more,
     )
@@ -116,19 +123,23 @@ def test_a_state_read_late_or_seen_again_never_moves_the_week_back() -> None:
     assert latest().state_at == RUN_AT + timedelta(seconds=5)
     assert runner.work([kind])
     assert not runner.work([kind])
-    week_runner.submit(
-        kind,
-        state(5),
-        season=2026,
-        league=2,
-        period=16,
-        state_at=RUN_AT + timedelta(seconds=9),
-        runs=1000,
-        refined=1000,
-    )
+    submit(kind, 5, at=9)
     assert not runner.work([kind])
     done = latest().finished
     assert done and done.state_at == RUN_AT + timedelta(seconds=9)
+
+
+def test_two_states_at_one_moment_leave_the_later_arrival() -> None:
+    kind = week_runner.week_kind(StandIn())
+    submit(kind, 1, at=5)
+    assert runner.work([kind])
+    submit(kind, 2, at=5)
+    while runner.work([kind]):
+        pass
+    done = latest().finished
+    assert done and done.result == undisturbed(2, 1000)
+    with open_work(readonly=True) as db:
+        assert db.execute("SELECT count(*) FROM jobs").fetchone()[0] == 1
 
 
 def test_the_order_of_decisions_the_week_and_the_background(season: Season) -> None:
@@ -151,9 +162,12 @@ def test_the_order_of_decisions_the_week_and_the_background(season: Season) -> N
     jobs = {
         "background": background(season, 10),
         "tomorrow": ask(1, timedelta(days=1)),
+        "long past": ask(4, timedelta(hours=-2)),
+        "asked again": ask(5, timedelta(hours=-3)),
         "soon": ask(2, timedelta(minutes=10)),
         "waited on": ask(3, None, now.timestamp() + 60),
     }
+    ask(5, timedelta(minutes=12))
     submit(kind, 1, more=1000)
     order = []
     while runner.work(kinds):
@@ -163,7 +177,16 @@ def test_the_order_of_decisions_the_week_and_the_background(season: Season) -> N
             if name not in order and season_runner.progress(job, 10).current.estimate
         ]
         order += finished or ["week"]
-    assert order == ["soon", "waited on", "week", "week", "tomorrow", "background"]
+    assert order == [
+        "soon",
+        "asked again",
+        "waited on",
+        "week",
+        "week",
+        "long past",
+        "tomorrow",
+        "background",
+    ]
 
 
 def test_season_work_is_untouched_by_the_week_and_by_a_restart(season: Season) -> None:

@@ -20,7 +20,8 @@ from .store import open_database
 SLICE_SECONDS = 0.25
 LEASE_SECONDS = 30
 URGENT_SECONDS = 15 * 60
-"""How long before it is needed a requested run goes ahead of the live week."""
+"""How close to when it is needed a requested run goes ahead of the live week.
+One running late still does, until it is this late."""
 
 _MIGRATIONS = (
     (
@@ -121,10 +122,14 @@ def enqueue(
         INSERT INTO targets(job, runs, needed, waiting)
         SELECT id, ?, ?, ? FROM jobs WHERE id=? AND runs < ?
         ON CONFLICT(job,runs) DO UPDATE SET
-          needed=coalesce(min(needed, excluded.needed), needed, excluded.needed),
+          needed=CASE WHEN needed<? THEN coalesce(excluded.needed, needed)
+            ELSE coalesce(min(needed, excluded.needed), needed, excluded.needed) END,
           waiting=coalesce(max(waiting, excluded.waiting), waiting, excluded.waiting)
     """,
-        ((runs, needed, waiting, job, runs) for runs, needed, waiting in targets),
+        (
+            (runs, needed, waiting, job, runs, time.time())
+            for runs, needed, waiting in targets
+        ),
     )
     return job
 
@@ -145,10 +150,12 @@ def _claim(db: sqlite3.Connection, kinds: Sequence[Kind]) -> sqlite3.Row | None:
             WHERE (j.kind, j.model) IN (VALUES {versions})
               AND j.failure IS NULL AND t.answer IS NULL
               AND (j.claimed IS NULL OR j.claimed<?)
-              AND NOT EXISTS(SELECT 1 FROM jobs newer WHERE newer.question=j.question AND newer.seen>j.seen)
+              AND NOT EXISTS(SELECT 1 FROM jobs newer WHERE newer.question=j.question
+                AND (newer.seen>j.seen
+                  OR j.kind='week' AND newer.seen=j.seen AND newer.rowid>j.rowid))
             GROUP BY j.id
             ORDER BY CASE
-                       WHEN min(t.needed)<=? OR max(t.waiting)>? THEN 0
+                       WHEN max(t.needed BETWEEN ? AND ?) OR max(t.waiting)>? THEN 0
                        WHEN j.kind='week' THEN 1
                        WHEN max(t.needed) IS NOT NULL OR max(t.waiting) IS NOT NULL THEN 2
                        ELSE 3 END,
@@ -158,6 +165,7 @@ def _claim(db: sqlite3.Connection, kinds: Sequence[Kind]) -> sqlite3.Row | None:
             (
                 *(part for kind in kinds for part in (kind.name, kind.version())),
                 now - LEASE_SECONDS,
+                now - URGENT_SECONDS,
                 now + URGENT_SECONDS,
                 now,
                 now,

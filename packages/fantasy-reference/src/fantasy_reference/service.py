@@ -95,22 +95,22 @@ def _written(path: Path) -> int | None:
 
 def _work() -> None:
     prepared = None
+    retry = 0.0
     while True:
         state = _state()
-        if state != prepared:
-            # Whether or not it works: inputs that cannot be prepared wait for
-            # the next change instead of holding up everything else queued.
-            prepared = state
+        if state != prepared and time.monotonic() >= retry:
             try:
                 if all(part is not None for part in state):
                     installation = read_installation()
                     read_credentials()
                     with closing(open_history(readonly=True)) as history:
                         prepare(installation, history)
+                prepared = state
             except NotConfigured:
-                pass
+                prepared = state
             except Exception:
                 _logger.exception("season not prepared")
+                retry = time.monotonic() + CHECK_INTERVAL
         try:
             if not runner.work(KINDS):
                 time.sleep(IDLE_INTERVAL)

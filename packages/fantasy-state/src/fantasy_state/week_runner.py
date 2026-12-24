@@ -122,12 +122,14 @@ def submit(
             for row in db.execute(
                 """
                 SELECT id FROM jobs WHERE question=:question
-                  AND seen<(SELECT max(seen) FROM jobs WHERE question=:question)
+                  AND id IS NOT (
+                    SELECT id FROM jobs WHERE question=:question
+                    ORDER BY seen DESC, rowid DESC LIMIT 1)
                   AND (claimed IS NULL OR claimed<:expired)
                   AND id IS NOT (
                     SELECT j.id FROM jobs j JOIN targets t ON t.job=j.id
                     WHERE j.question=:question AND t.answer IS NOT NULL
-                    ORDER BY j.seen DESC LIMIT 1)
+                    ORDER BY j.seen DESC, j.rowid DESC LIMIT 1)
             """,
                 {"question": question, "expired": time.time() - runner.LEASE_SECONDS},
             )
