@@ -55,7 +55,7 @@ progress { width: 100%; min-width: 0; height: .85rem; accent-color: currentColor
 #stopped { position: sticky; bottom: .75rem }
 #stopped:empty { display: none }
 .warning { color: #875014; background: #fff1d9; padding: .65rem .85rem; border-radius: .5rem }
-.dials { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1.5rem; margin-top: 1rem; padding-top: 1.25rem; border-top: 1px solid #e1e7ec }
+.dials { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1.5rem; margin-top: 1rem; padding-bottom: 1.25rem; border-bottom: 1px solid #e1e7ec }
 .dials:empty { display: none }
 .dial { margin: 0; text-align: center; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif }
 .dial h3 { margin: 0 0 .5rem }

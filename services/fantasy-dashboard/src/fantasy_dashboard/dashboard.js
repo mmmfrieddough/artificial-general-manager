@@ -110,6 +110,14 @@ function showMatchup(data) {
     const panel = card(game.bracket ?? "Regular season");
     const sides = [game.home, game.away].filter(Boolean);
     const winner = game[game.decision?.toLowerCase()];
+    const mine = sides.find(side => side.mine);
+    const other = sides.find(side => !side.mine);
+    if (!game.decision && other) {
+      const dials = element("div", null, "dials");
+      if (mine.win_chance != null) dials.append(showChance(mine, other));
+      if (mine.projected != null && other.projected != null) dials.append(showMargin(mine, other));
+      panel.append(dials);
+    }
     for (const side of sides) {
       const row = element("div", null, "team");
       const name = element("div", side.name);
@@ -120,14 +128,6 @@ function showMatchup(data) {
       }
       row.append(name, points);
       panel.append(row);
-    }
-    const mine = sides.find(side => side.mine);
-    const other = sides.find(side => !side.mine);
-    if (!game.decision && other) {
-      const dials = element("div", null, "dials");
-      if (mine.win_chance != null) dials.append(showChance(mine, other));
-      if (mine.projected != null && other.projected != null) dials.append(showMargin(mine, other));
-      panel.append(dials);
     }
     if (!game.away) panel.append(element("p", "No opponent this period"));
     else if (winner) panel.append(element("p", winner.name + " won"));

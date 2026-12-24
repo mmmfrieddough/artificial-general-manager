@@ -11,7 +11,9 @@ const WEDGES = [
   [TOSSUP, 0.85, "Leaning", 3],
 ];
 const MARGIN_LIMIT = 60;
-const WOBBLE = 14;
+// Degrees, then two times in milliseconds: one step of the slowest octave of
+// noise, and the time constant of the needle's move to a new reading.
+const WOBBLE = 4;
 const WOBBLE_PACE = 450;
 const SWEEP = 500;
 
@@ -133,6 +135,7 @@ class Dial {
       this.last = now;
       requestAnimationFrame(this.turn);
     } else {
+      // Lets the next `show` start the loop again.
       this.last = undefined;
     }
   };
@@ -154,6 +157,7 @@ export function showMargin(mine, other) {
   const leader = margin > 0 ? mine : other;
   const projected = mine.projected + other.projected;
   const left = Math.max(0, projected - mine.points - other.points) / (projected || 1);
+  // The spread of a sum of scores grows with the square root of its size.
   return marginDial.show(marginAngle(margin), Math.sqrt(left),
     margin === 0 ? "Even" : `${leader.name} +${Math.abs(margin).toFixed(2)}`);
 }
