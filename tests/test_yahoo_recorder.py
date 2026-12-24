@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import re
 import runpy
 import sqlite3
 from pathlib import Path
@@ -13,6 +14,7 @@ import pytest
 
 TOOL = Path(__file__).parents[1] / "tools/yahoo-recorder/recorder.py"
 KEY = "470.p.1"
+DEFENDER = "470.p.9"
 LEAGUE = "470.l.1"
 PUBLIC = "470.l.public"
 
@@ -110,7 +112,7 @@ def replies(
             "1": {"action": "disabled_add", "reason": "not_in_league", "url": "private"}
         },
         "percent_owned": {"value": "90"},
-        "ranks": [{"rank": 2}],
+        "player_ranks": [{"rank": 2}],
         "ownership": {"ownership_type": "team", "owner_team_name": "private"},
     }
     return [
@@ -133,10 +135,44 @@ def batch(lines: list[dict[str, Any]], key: str = KEY) -> Mock:
     )
 
 
+def defender(path: str) -> Mock:
+    """Answer the reads of individual defenders, which name no league."""
+    player: dict[str, Any] = {"player_key": DEFENDER, "name": {"full": "A Defender"}}
+    if weeks := re.search(r"stats_collection;types=week;week=([0-9,]+)", path):
+        player["player_stats_collection"] = [
+            {
+                "player_projected_stats": {
+                    "coverage_type": "week",
+                    "week": week,
+                    "stats": [{"stat": {"stat_id": 38, "value": "1.3"}}],
+                }
+            }
+            for week in weeks[1].split(",")
+        ]
+    body = {"fantasy_content": {"game": {"players": [{"player": player}]}}}
+    reply = response({})
+    reply.read.return_value = gzip.compress(json.dumps(body).encode())
+    return reply
+
+
 @pytest.fixture
 def server(monkeypatch: pytest.MonkeyPatch) -> Mock:
     conn = Mock()
-    monkeypatch.setattr("http.client.HTTPSConnection", Mock(return_value=conn))
+
+    def connect(*_: Any, **__: Any) -> Mock:
+        link = Mock()
+
+        def request(method: str, path: str, **kwargs: Any) -> None:
+            if "/game/" in path:
+                link.getresponse = lambda: defender(path)
+            else:
+                conn.request(method, path, **kwargs)
+                link.getresponse = conn.getresponse
+
+        link.request = request
+        return link
+
+    monkeypatch.setattr("http.client.HTTPSConnection", connect)
     return conn
 
 
@@ -150,7 +186,9 @@ def test_preserves_original_revisions_and_distinguishes_zero_from_missing(
     for _ in range(5):
         assert recorder.poll(db, reader, PUBLIC, [16, 17])
     assert db.execute("SELECT changes FROM polls ORDER BY id").fetchall() == [
-        (6,),
+        # The rules, the members, the schedule, the ranks, and two players with two
+        # weeks each.
+        (10,),
         (0,),
         (2,),
         (2,),
@@ -159,7 +197,8 @@ def test_preserves_original_revisions_and_distinguishes_zero_from_missing(
     versions = [
         json.loads(r[0])
         for r in db.execute(
-            "SELECT value FROM versions WHERE kind='week' AND week=16 ORDER BY poll"
+            "SELECT value FROM versions WHERE kind='week' AND week=16 AND subject=? ORDER BY poll",
+            (KEY,),
         )
     ]
     assert [v["player_projected_points"] for v in versions] == [3.14, 0, None, 3.14]
@@ -168,12 +207,16 @@ def test_preserves_original_revisions_and_distinguishes_zero_from_missing(
     profiles = [
         json.loads(r[0])
         for r in db.execute(
-            "SELECT value FROM versions WHERE kind='player' ORDER BY poll"
+            "SELECT value FROM versions WHERE kind='player' AND subject=? ORDER BY poll",
+            (KEY,),
         )
     ]
     assert [p["status"] for p in profiles] == ["Q", "O", "Q"]
     assert profiles[0]["percent_owned"]["value"] == "90"
-    assert profiles[0]["ranks"] == [{"rank": 2}]
+    assert "ownership" not in profiles[0]
+    assert db.execute("SELECT value FROM versions WHERE kind='ranks'").fetchall() == [
+        ('[{"rank":2}]',)
+    ]
     assert profiles[0]["eligible_positions"] == [{"position": "DEF"}]
     assert profiles[0]["is_keeper"]["cost"] == 7
     assert profiles[0]["allowed_actions"] == [
@@ -207,13 +250,31 @@ def test_a_moving_count_does_not_repeat_the_profile(
         assert recorder.poll(db, reader, PUBLIC, [16, 17])
     kept = db.execute(
         "SELECT kind,value FROM versions WHERE kind IN ('player','moves') "
-        "ORDER BY kind,poll"
+        "AND subject=? ORDER BY kind,poll",
+        (KEY,),
     ).fetchall()
     assert [kind for kind, _ in kept] == ["moves", "moves", "player"]
     assert [json.loads(value) for _, value in kept[:2]] == [
         ["10", "2", "0"],
         ["11", "2", "0"],
     ]
+
+
+def test_the_public_pool_includes_individual_defenders(
+    recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock
+) -> None:
+    server.getresponse.side_effect = replies()
+    assert recorder.poll(db, recorder.Reader(), PUBLIC, [16, 17])
+    held = {
+        (kind, week): json.loads(value)
+        for kind, week, value in db.execute(
+            "SELECT kind,week,value FROM versions WHERE subject=?", (DEFENDER,)
+        )
+    }
+    assert held["player", 0]["name"] == "A Defender"
+    assert held["week", 17] == {"player_projected_stats": {"38": 1.3}}
+    members = db.execute("SELECT value FROM versions WHERE kind='members'").fetchone()
+    assert json.loads(members[0]) == [KEY, DEFENDER]
 
 
 def test_validator_scoped_to_exact_read_and_only_after_complete_body(
@@ -252,7 +313,7 @@ def test_failure_cannot_publish_a_partial_snapshot(
     assert recorder.poll(db, reader, PUBLIC, [16, 17])
     assert db.execute(
         "SELECT failure IS NULL, changes FROM polls ORDER BY id"
-    ).fetchall() == [(1, 6), (0, None), (1, 0)]
+    ).fetchall() == [(1, 10), (0, None), (1, 0)]
     assert db.execute("SELECT DISTINCT poll FROM versions").fetchall() == [(1,)]
 
 
@@ -273,7 +334,7 @@ def test_retries_only_the_failed_read_once_per_poll(
     assert recorder.poll(db, reader, PUBLIC, [16, 17])
     sleep.assert_called_once_with(10)
     assert server.request.call_args_list[1] == server.request.call_args_list[2]
-    assert [r["status"] for r in reader.reads] == [200, code, 200, 200, 200]
+    assert [r["status"] for r in reader.reads] == [200, code, *[200] * 5]
     assert not recorder.poll(db, reader, PUBLIC, [16, 17])
     assert sleep.call_count == 2
     assert db.execute("SELECT failure FROM polls ORDER BY id").fetchall() == [
@@ -416,6 +477,16 @@ def test_league_specific_records_do_not_include_manager_details(
         == team["team_key"]
     )
     assert "private" not in str(facts)
+    # Stats and the rest of the player are the same in every league.
+    assert facts["week"].keys() == {"player_projected_points", "player_points"}
+    assert facts["player"].keys() == {
+        "primary_position",
+        "eligible_positions",
+        "allowed_actions",
+        "is_keeper",
+        "ownership",
+    }
+    assert "ranks" not in facts
     assert recorder.poll(db, reader, PUBLIC, [16, 17])
     assert db.execute(
         "SELECT count(DISTINCT league) FROM versions WHERE kind='week'"
@@ -542,7 +613,7 @@ def test_embedded_error_is_not_a_complete_response(
     )
     assert not recorder.poll(db, recorder.Reader(), PUBLIC, None)
     assert db.execute("SELECT failure FROM polls").fetchone() == (
-        "incomplete league response",
+        "incomplete response",
     )
     assert not db.execute("SELECT * FROM versions").fetchall()
 

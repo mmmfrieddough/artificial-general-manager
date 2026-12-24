@@ -30,7 +30,7 @@ FROM reads ORDER BY id DESC LIMIT 20;
 
 Conditional requests use the previous valid ETag for that path. A failed read has no hash, and equal hashes are identical responses.
 
-Projections and stats are kept in `records`, one row for each line that changed: `path` is the file, `subject` the player, `read` the read that showed it, and `updated` Sleeper's own stamp on the line then, in milliseconds. A line that left the file has a null value. The player described beside each line is the same in every file, so he is kept once, under the path `player`. Stamps that move while a line stands still are dropped. To see a file at a Unix timestamp `cutoff`, with an open SQLite connection `db`:
+Projections and stats are kept in `records`, one row for each line that changed: `path` is the file, `subject` the player, `read` the read that showed it, and `updated` Sleeper's own stamp on the line then, in milliseconds. A line that left the file has a null value. The player described beside each line, with his injury status, is kept once for all files, under the path `player`. The files are cached apart and can be a poll or more behind one another, so his latest row may come from a stale file and briefly go back to an earlier status. For the player as one file showed him, take his last row up to the read that first returned that file's `hash`. Stamps that move while a line stands still are dropped. To see a file at a Unix timestamp `cutoff`, with an open SQLite connection `db`:
 
 ```sql
 SELECT subject, value FROM records AS r

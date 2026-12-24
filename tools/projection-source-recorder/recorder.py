@@ -73,7 +73,8 @@ NOISE = re.compile(
     | "(?:popularity|lastModified)":\s*[0-9.]+
     | "(?:injury_update_date|generatedAt|checked_at|accessed)":\s*"[^"]*
     | "ownership":\s*\{[^{}]*\}
-    | "(?:NewsSummary|ChatSummary|AvgAdjustments)":\s*\[[^\[\]]*\]
+    | "(?:NewsSummary|ChatSummary)":\s*\[[^\[\]]*\]
+    | "(?:LoveCount|HateCount)":\s*[0-9]+
     | id="tnc_[0-9]+
     | "pick_stats":\s*\{(?:[^{}]|\{[^{}]*\})*\}""",
     re.VERBOSE | re.DOTALL,

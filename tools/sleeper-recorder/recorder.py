@@ -151,10 +151,18 @@ def save_series(db: sqlite3.Connection, path: str, read: int, series: list) -> N
         # Every job restamps rows it did not change.
         updated = row.pop("updated_at", None)
         row.pop("last_modified", None)
-        # Each week's file repeats the same player beside his line.
+        # Each week's file repeats the player beside his line, some a poll behind.
         if player := row.pop("player", None):
-            players[subject] = (None, json.dumps(player, sort_keys=True, separators=(",", ":")))
-        lines[subject] = (updated, json.dumps(row, sort_keys=True, separators=(",", ":")))
+            players[subject] = (
+                None,
+                json.dumps(player, sort_keys=True, separators=(",", ":")),
+            )
+        lines[subject] = (
+            updated,
+            json.dumps(row, sort_keys=True, separators=(",", ":")),
+        )
+    if len(lines) != len(series):
+        print(f"{path}: {len(series) - len(lines)} repeated players", flush=True)
     save(db, path, read, lines, whole=True)
     save(db, "player", read, players, whole=False)
 
