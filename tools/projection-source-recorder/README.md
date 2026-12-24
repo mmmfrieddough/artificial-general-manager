@@ -9,40 +9,46 @@ python3 tools/projection-source-recorder/recorder.py ~/history.sqlite3 --weeks 1
 python3 tools/projection-source-recorder/recorder.py ~/history.sqlite3 --weeks 16 17 18
 ```
 
-`--mfl-league` and `--fleaflicker-league` add FantasySharks and Fleaflicker, whose feeds need the number of any publicly viewable league. The weeks stay fixed across rollovers, so a finished week keeps being read and shows whether its forecast was later changed or withdrawn.
+`--mfl-league` and `--fleaflicker-league` add FantasySharks and Fleaflicker, whose feeds need the number of any publicly viewable league. Choose a Fleaflicker league that starts defenses, or its feed leaves them out. The weeks stay fixed across rollovers, so a finished week keeps being read and shows whether its forecast was later changed or withdrawn.
 
 ## What it reads
 
 Every source is read every five minutes, each on its own clock, so a slow one delays only itself. "Ahead" says whether separate forecasts for later weeks were served on December 23, 2026.
 
-| Source | What it holds | Ahead |
-| --- | --- | --- |
-| `cbs` | Full stat lines | Yes |
-| `omnibus` | Full stat lines with distributions, one file per game | Yes |
-| `fantasysharks` | Points, in the scoring of the league given | Yes |
-| `draftsharks` | Yards, touchdowns, and catches, and its consensus column | Placeholders |
-| `fantasydata` | Stat lines, three players per position | Partly placeholders |
-| `edraft` | Stat lines, 60 players per position | Next week |
-| `fanduel` | numberFire's full stat lines, and a rest-of-season total | Total only |
-| `fantasypros` | Chance of playing, expert ranks, and ten projections per position | When published |
-| `fftoday`, `footballguys` | Stat lines; `footballguys` has four forecasters, 15 players per position, and a rest-of-season total; the forecasters' own pages are read once a week is posted | When published |
-| `4for4` | Stat lines, ten players per position | No: every week's address serves the current one |
-| `subvertadown`, `hashtag`, `fantasytools`, `start-or-sit`, `haber` | Stat lines, partly free for `subvertadown` | No |
-| `linestar`, `pfn`, `rtf`, `ffsimple`, `fleaflicker` | Points; `fleaflicker` adds headline stats | No |
-| `alexandria` | Points side by side from FantasyData, CBS, Draft Sharks, FFToday, Fantasy Football Calculator, and StartWho | No |
-| `propsims` | Points and chance of playing; it was a week behind on December 23 | No |
-| `blitz` | THE BLITZ's six free rows, its update time, which teams were reviewed by hand, and which injured players it assumes active | No |
-| `yahoo-vendors` | Which vendors Yahoo lists for each period | |
-| `espn-ranks` | ESPN analysts' weekly ranks and written outlooks | When published |
-| `sleeper-lines`, `espn-props`, `bovada`, `startwho` | Betting lines on players, including alternate lines at Bovada and several books at StartWho | Unstarted games |
+| Source | What it holds | Read from | Ahead |
+| --- | --- | --- | --- |
+| `cbs` | Full stat lines | Data feed, as XML, which the site compresses and its JSON it does not | Yes |
+| `omnibus` | Full stat lines with distributions, one file per game | Data files | Yes |
+| `fantasysharks` | Points, in the scoring of the league given | Data feed | Yes |
+| `draftsharks` | Yards, touchdowns, and catches, and its consensus column | Table rows as HTML | Placeholders |
+| `fantasydata` | Stat lines, three players per position | Pages | Partly placeholders |
+| `edraft` | Stat lines, 100 players per position | Data feed | Next week |
+| `fanduel` | numberFire's full stat lines, and a rest-of-season total | One GraphQL query | Total only |
+| `fantasypros` | Chance of playing, expert ranks, and ten projections per position | Data feeds; the projections from pages | When published |
+| `pfn` | Stat lines with ranges and a chance of playing | Data feed | When published |
+| `fantasytools` | Stat lines, and a rest-of-season total | Data files; kickers and defenses from a page | Total only |
+| `fftoday` | Stat lines | Pages | When published |
+| `footballguys` | Stat lines, four forecasters, 15 players per position, and a rest-of-season total | Table fragments | When published |
+| `4for4` | Stat lines, ten players per position | Pages | No |
+| `start-or-sit`, `haber` | Stat lines | Data feeds | No |
+| `subvertadown`, `hashtag` | Stat lines, partly free for `subvertadown` | Pages | No |
+| `linestar`, `rtf`, `fleaflicker` | Points; `fleaflicker` adds headline stats | Data feeds | No |
+| `alexandria` | Points side by side from FantasyData, CBS, Draft Sharks, FFToday, Fantasy Football Calculator, and StartWho | Page data | No |
+| `ffsimple`, `propsims` | Points; `propsims` was a week behind on December 23 | Pages | No |
+| `blitz` | THE BLITZ's six free rows, its update time, which teams were reviewed by hand, and which injured players it assumes active | Pages | No |
+| `yahoo-vendors` | Which vendors Yahoo lists for each period | Data feed | |
+| `espn-ranks` | ESPN analysts' weekly ranks and written outlooks | Data feed | When published |
+| `sleeper-lines`, `espn-props`, `bovada`, `startwho` | Betting lines on players, including alternate lines at Bovada and several books at StartWho | Data feeds; `startwho` from its page | Unstarted games |
 
-Check the week a page says it holds before using it: several sites answer an address for another week with the current one, and FantasyPros' Week 18 projections page held the 2025 season's. FanDuel names no week, so use the opponent it gives.
+Three things keep the traffic down. A site that offers an ETag is asked only for what changed. The later pages of a list, and the pages of a week not yet posted, are read only once an earlier page shows they exist. And `omnibus`, `haber`, `fantasytools`, and `propsims` publish a small file that changes with each run, so their data is read when it changes and once an hour regardless.
 
-These are the sites' own pages and feeds, mostly undocumented, and they can change or stop. Several sites' terms bar automated reading, among them CBS, FanDuel, Sleeper, ESPN, Footballguys, RotoGrinders, and StartWho. Run it only where you accept that, keep the database private, and do not republish what it holds. A site that answers 401, 403, or 429 is left alone for an hour while the others carry on. It requests nothing behind a login.
+Check the week a page says it holds before using it: `4for4` answers an address for another week with the current one, and FantasyPros' Week 18 projections page held the 2025 season's. FanDuel names no week, so use the opponent it gives. Footballguys answers for a forecaster who does not cover a position with the consensus.
+
+These are the sites' own pages and feeds, mostly undocumented, and they can change or stop. Several sites' terms or robots files bar automated reading, among them CBS, FanDuel, FantasyPros' data feeds, Sleeper, ESPN, Footballguys, RotoGrinders, PropSims, and StartWho. Run it only where you accept that, keep the database private, and do not republish what it holds. A site that answers 401, 403, or 429 is left alone for an hour while the others carry on. It requests nothing behind a login, and nothing a site keeps for subscribers.
 
 ## What it records
 
-`pages` names each address read, by source. `reads` has a row for every request: when it finished, its status, the body it returned, or why it failed. `bodies` holds each response as received, gzip-compressed, and stored again only when its data changed. A read can have both a body and a failure, where the response came but was not what the recorder expected. Reordered JSON, page tokens, and rotating advertisements do not count as a change, so a body can differ from an unrecorded later one in those parts. Times are Unix seconds.
+`pages` names each address read, by source. `reads` has a row for every request: when it finished, its status, the body it returned, or why it failed. Status 304 repeats the body already held. Pages skipped because their small file had not changed have no row, so take their freshness from that file. `bodies` holds each response as received, gzip-compressed, and stored again only when its data changed. A read can have both a body and a failure, where the response came but was not what the recorder expected. Reordered records, page tokens, clocks, rotating advertisements, Sleeper's pick counts, the ranks beside `alexandria`'s points, and everything on ESPN's scoreboard but games, their state, spread, and total do not count as a change, so a body can differ from an unrecorded later one in those parts. Times are Unix seconds.
 
 ```sql
 SELECT source, count(DISTINCT page) AS pages, count(DISTINCT body) AS versions,

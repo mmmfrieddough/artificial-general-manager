@@ -11,6 +11,7 @@ import sqlite3
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zlib
 from collections.abc import Callable
@@ -18,8 +19,8 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
 INTERVAL = 300
-COOLDOWN = 3600
-STALE = 6 * 3600
+HOUR = 3600
+STALE = 6 * HOUR
 # Several sites refuse the HTTP library's own name and accept any other honest one.
 AGENT = "projection-recorder/1.0"
 # FantasyPros asks for five seconds between requests in its robots.txt.
@@ -39,63 +40,89 @@ CREATE TABLE IF NOT EXISTS reads(
 CREATE INDEX IF NOT EXISTS by_page ON reads(page, finished);
 """
 
-FOOTBALLGUYS = "https://www.footballguys.com/projections/duration/weekly"
+FANDUEL = "https://fdresearch-api.fanduel.com/graphql"
+FANDUEL_GROUPS = {
+    "NFL_SKILL": """NflSkill { completionsAttempts passingYards passingTouchdowns
+        interceptionsThrown sacks rushingAttempts rushingYards rushingTouchdowns
+        receptions targets receivingYards receivingTouchdowns tpcR tpcP tpcV
+        fortyRush fiftyRush fortyPass fiftyPass fortyRec fiftyRec
+        fantasy positionRank overallRank opponentDefensiveRank""",
+    "NFL_KICKER": """NflKicker { extraPointsAttempted extraPointsMade
+        extraPointsMissed fieldGoalsAttempted fieldGoalsMade fieldGoalsMissed
+        fieldGoalsMade0To19 fieldGoalsMade20To29 fieldGoalsMade30To39
+        fieldGoalsMade40To49 fieldGoalsMade50Plus fieldGoalsMissed0To19
+        fieldGoalsMissed20To29 fieldGoalsMissed30To39 fieldGoalsMissed40To49
+        fieldGoalsMissed50Plus fantasy positionRank""",
+    "NFL_D_ST": """NflDefenseSt { pointsAllowed yardsAllowed sacks interceptions
+        fumblesRecovered touchdowns fantasy positionRank""",
+    "NFL_IDP": """NflDefensePlayer { tackles sacks interceptions touchdowns
+        passesDefended fumblesRecovered""",
+}
 
-FANDUEL_QUERY = """query GetProjections($input: ProjectionsInput!) {
-  getProjections(input: $input) {
-    ... on NflSkill { player { numberFireId name position } team { abbreviation }
-      gameInfo { homeTeam { abbreviation } awayTeam { abbreviation } }
-      completionsAttempts passingYards passingTouchdowns interceptionsThrown
-      rushingAttempts rushingYards rushingTouchdowns receptions targets
-      receivingYards receivingTouchdowns fantasy positionRank overallRank }
-    ... on NflKicker { player { numberFireId name position } team { abbreviation }
-      gameInfo { homeTeam { abbreviation } awayTeam { abbreviation } }
-      extraPointsAttempted extraPointsMade fieldGoalsAttempted fieldGoalsMade
-      fieldGoalsMade0To19 fieldGoalsMade20To29 fieldGoalsMade30To39
-      fieldGoalsMade40To49 fieldGoalsMade50Plus fantasy positionRank }
-    ... on NflDefenseSt { player { numberFireId name position } team { abbreviation }
-      gameInfo { homeTeam { abbreviation } awayTeam { abbreviation } }
-      pointsAllowed yardsAllowed sacks interceptions fumblesRecovered touchdowns
-      fantasy positionRank }
-    ... on NflDefensePlayer { player { numberFireId name position }
-      team { abbreviation }
-      gameInfo { homeTeam { abbreviation } awayTeam { abbreviation } }
-      tackles sacks interceptions touchdowns passesDefended
-      fumblesRecovered }
-  }
-}"""
-
-# Parts that differ on every request while the data stands still, among them the
-# points where Next.js splits the data it streams.
+# Parts that differ between requests while the forecasts stand still.
 NOISE = re.compile(
-    rb"""__CF\$cv\$params=\{[^}]*\}
-    | csrf-token"\ content="[^"]*
+    rb"""__CF\$cv\$params=\{[^}]*\} | main\.js\?ray=[0-9a-f]+
+    | /cdn-cgi/content\?id=[\w.-]+
     | email-protection\#[0-9a-f]+ | data-cfemail="[0-9a-f]+
+    | &quot;(?:id|checksum)&quot;:&quot;[^&]* | wire:id="[^"]*
+    | (?:csrf-token"\ content|name="_token"\ value|data-csrf)="[^"]*
     | <style[^>]*>@font-face.*?</style>
     | <div\ class="tn-a-wrapper".*?(?=</nav>)
-    | main\.js\?ray=[0-9a-f]+
-    | \?_rsc=[\w-]+ | Refreshed\ [^<]{1,30}\ ago
-    | "\]\)</script><script[^>]*>self\.__next_f\.push\(\[1,"
-    | "(?:lastModified|popularity)":\s*[0-9.]+
-    | (?<=Z,)[0-9T:.-]+Z(?=,false,|,true,)""",
+    | Refreshed\ [^<]{1,30}\ ago
+    | renderedAt[\\":]+[^,}]+
+    | "(?:popularity|lastModified)":\s*[0-9.]+
+    | "(?:injury_update_date|generatedAt|checked_at|accessed)":\s*"[^"]*
+    | "pick_stats":\s*\{(?:[^{}]|\{[^{}]*\})*\}""",
     re.VERBOSE | re.DOTALL,
 )
 
 
 class Page(NamedTuple):
     url: str
-    data: dict | None = None
     headers: dict[str, str] | None = None
-    # Finds the further pages an index lists.
+    # Finds the further pages this one leads to.
     children: Callable[[bytes], list["Page"]] | None = None
-    # Matches each player's record, where the page around them never settles.
+    # Reads those pages when this one changes and once an hour, not every time.
+    signal: bool = False
+    # Matches each record, or its parts, where the order or the page around them
+    # never settles.
     records: bytes | None = None
 
-    @property
-    def name(self) -> str:
-        return self.url + (
-            " " + json.dumps(self.data["variables"]) if self.data else ""
-        )
+
+def when(pattern: bytes, urls: list[str]) -> Callable[[bytes], list[Page]]:
+    """Lead to these pages only from a page that matches."""
+    return lambda body: [Page(url) for url in urls] if re.search(pattern, body) else []
+
+
+def always(urls: list[str]) -> Callable[[bytes], list[Page]]:
+    return when(b"", urls)
+
+
+def fanduel() -> Page:
+    """Ask for every group at once, as a GET, which FanDuel answers with an ETag."""
+    game = "gameInfo { homeTeam { abbreviation } awayTeam { abbreviation } }"
+    player = "player { numberFireId name position } team { abbreviation }"
+    fragments, calls, names, variables = [], [], [], {}
+    for group, fields in FANDUEL_GROUPS.items():
+        kind = fields.split()[0]
+        fragments.append(f"fragment {kind} on {fields} {player} {game} }}")
+        for span in ("WEEKLY", "REMAINING"):
+            name = f"i{len(names)}"
+            names.append(f"${name}: ProjectionsInput!")
+            calls.append(
+                f"{span}_{group}: getProjections(input: ${name}) {{ ...{kind} }}"
+            )
+            variables[name] = {"type": span, "position": group, "sport": "NFL"}
+    query = f"query GetProjections({', '.join(names)}) {{ {' '.join(calls)} }} " + (
+        " ".join(fragments)
+    )
+    return Page(
+        f"{FANDUEL}?"
+        + urllib.parse.urlencode(
+            {"query": " ".join(query.split()), "variables": json.dumps(variables)}
+        ),
+        {"apollo-require-preflight": "true"},
+    )
 
 
 def omnibus_games(index: bytes) -> list[Page]:
@@ -108,182 +135,254 @@ def omnibus_games(index: bytes) -> list[Page]:
     ]
 
 
-def footballguys_forecasters(week: int, position: str) -> Callable[[bytes], list[Page]]:
-    def pages(consensus: bytes) -> list[Page]:
-        # A week not yet posted is a page without players, for every forecaster.
-        if b"data-playerid" not in consensus:
-            return []
-        return [
-            Page(
-                f"{FOOTBALLGUYS}/projector/{name}?week={week}&year=2026&pos={position}"
-            )
-            for name in (
-                "Dan-Hindery",
-                "Jason-Wood",
-                "Maurile-Tremblay",
-                "Sigmund-Bloom",
-            )
-        ]
+def espn_props(scoreboard: bytes) -> list[Page]:
+    def second(url: str) -> Callable[[bytes], list[Page]]:
+        return lambda first: (
+            [Page(url + "2")] if json.loads(first)["pageCount"] > 1 else []
+        )
 
+    pages = []
+    for event in json.loads(scoreboard)["events"]:
+        if event["status"]["type"]["state"] == "pre":
+            url = (
+                "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events"
+                f"/{event['id']}/competitions/{event['id']}/odds/100/propBets"
+                "?limit=1000&page="
+            )
+            pages.append(Page(url + "1", children=second(url)))
     return pages
 
 
-def espn_props(scoreboard: bytes) -> list[Page]:
-    root = "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/events"
-    return [
-        Page(
-            f"{root}/{event['id']}/competitions/{event['id']}/odds/100/propBets"
-            f"?limit=1000&page={page}"
-        )
-        for event in json.loads(scoreboard)["events"]
-        if event["status"]["type"]["state"] == "pre"
-        for page in (1, 2)
-    ]
+def next_fftoday(body: bytes) -> list[Page]:
+    link = re.search(rb'HREF="([^"]+)">Next Page<', body)
+    return (
+        [
+            Page(
+                "https://www.fftoday.com/rankings/playerwkproj.php" + link[1].decode(),
+                children=next_fftoday,
+            )
+        ]
+        if link
+        else []
+    )
 
 
 def sources(
     weeks: list[int], mfl: str | None = None, fleaflicker: str | None = None
 ) -> dict[str, list[Page]]:
-    def each(pattern: str, **values: list) -> list[Page]:
-        urls = [pattern]
-        for key, options in values.items():
-            urls = [u.replace("{" + key + "}", str(o)) for u in urls for o in options]
-        return [Page(url) for url in urls]
-
-    skill = ["qb", "rb", "wr", "te"]
+    skill = ("qb", "rb", "wr", "te")
+    footballguys = "https://www.footballguys.com/projections/duration"
+    fantasypros = "https://www.fantasypros.com/nfl/projections"
+    partners = "https://partners.fantasypros.com/api/v1"
+    propsims = "https://propsims.com"
+    fantasytools = "https://fantasytools.ai"
+    haber = "https://process.jdhaber.com/api"
     found = {
-        "cbs": each(
-            "https://api.cbssports.com/fantasy/stats?version=3.0&SPORT=football"
-            "&response_format=JSON&timeframe=2026&period={w}&stats_type=projections",
-            w=weeks,
-        ),
-        "fanduel": [
+        "cbs": [
+            # The same address compresses XML and not JSON, a ninth of the size.
             Page(
-                "https://fdresearch-api.fanduel.com/graphql",
-                {
-                    "query": FANDUEL_QUERY,
-                    "variables": {
-                        "input": {"type": span, "position": group, "sport": "NFL"}
-                    },
-                },
+                "https://api.cbssports.com/fantasy/stats?version=3.0&SPORT=football"
+                f"&response_format=XML&timeframe=2026&period={week}"
+                "&stats_type=projections",
+                records=rb"<player\b.*?</player>",
             )
-            for span in ("WEEKLY", "REMAINING")
-            for group in ("NFL_SKILL", "NFL_KICKER", "NFL_D_ST", "NFL_IDP")
+            for week in weeks
         ],
+        "fanduel": [fanduel()],
         "fantasypros": [
-            Page("https://www.fantasypros.com/nfl/myplaybook/are-they-playing.php")
-        ]
-        + each(
-            "https://www.fantasypros.com/nfl/rankings/{p}.php?week={w}",
-            w=weeks,
-            p=["qb", "ppr-rb", "ppr-wr", "ppr-te", "k", "dst"],
-        )
-        + each(
-            "https://www.fantasypros.com/nfl/projections/{p}.php?week={w}&scoring=PPR",
-            w=weeks,
-            p=[*skill, "k", "dst"],
-        ),
-        "draftsharks": each(
-            "https://www.draftsharks.com/weekly-rankings/load-rows?offset=0"
-            "&fantasyPosition=&pprSuperflexSlug=ppr&week={w}&researchDepth={d}",
-            w=weeks,
-            d=["projections", "rankings"],
-        ),
+            *(
+                Page(
+                    f"{partners}/player-injuries.php?sport=NFL&year=2026&week={week}"
+                    "&include_probabilities=true"
+                )
+                for week in weeks
+            ),
+            *(
+                Page(
+                    f"{partners}/consensus-rankings.php?sport=NFL&year=2026"
+                    f"&week={week}&position={position}&type=weekly&scoring=PPR"
+                    "&experts=available"
+                )
+                for week in weeks
+                for position in ("QB", "RB", "WR", "TE", "K", "DST")
+            ),
+            *(
+                # An unposted week has no rows or shows last season's.
+                Page(
+                    f"{fantasypros}/qb.php?week={week}&scoring=PPR",
+                    children=when(
+                        rb'"title":"Fantasy Football Projections - Week \d+"'
+                        rb'.*?"rows":\s*\[\{',
+                        [
+                            f"{fantasypros}/{position}.php?week={week}&scoring=PPR"
+                            for position in ("rb", "wr", "te", "k", "dst")
+                        ],
+                    ),
+                    records=rb"window\.FP\.reportConfig = .*?;\s",
+                )
+                for week in weeks
+            ),
+        ],
+        "draftsharks": [
+            Page(
+                "https://www.draftsharks.com/weekly-rankings/load-rows?offset=0"
+                f"&fantasyPosition=&pprSuperflexSlug=ppr&week={week}"
+                f"&researchDepth={columns}"
+            )
+            for week in weeks
+            for columns in ("projections", "rankings")
+        ],
         "omnibus": [
             Page(
                 f"https://omnibusfantasy.com/games/2026/{week}/index.json",
                 children=omnibus_games,
+                signal=True,
             )
             for week in weeks
         ],
-        "fftoday": each(
-            "https://www.fftoday.com/rankings/playerwkproj.php?Season=2026"
-            "&GameWeek={w}&PosID={p}&LeagueID=1&order_by=FFPts&sort_order=DESC"
-            "&cur_page={n}",
-            w=weeks,
-            p=[10, 20, 30, 40, 80],
-            n=[0, 1, 2],
-        ),
-        "subvertadown": each(
-            "https://subvertadown.com/weekly/{p}",
-            p=["flex", "defense", "kicker", "quarterback?scoring_type=standard"],
-        ),
-        "edraft": each(
-            "https://edraft.com/fantasy-football/rankings/week-{w}?pos={p}",
-            w=weeks,
-            p=["QB", "RB", "WR", "TE", "K", "DEF"],
-        ),
-        "hashtag": [Page("https://hashtagfootball.com/fantasy-football-projections")],
-        "fantasytools": each(
-            "https://fantasytools.ai/{p}/",
-            p=[
-                "weekly-fantasy-football-rankings",
-                "kicker-streamers",
-                "dst-streaming-rankings",
-            ],
-        ),
-        "linestar": each(
-            "https://www.linestarapp.com/DesktopModules/DailyFantasyApi/API/Fantasy"
-            "/GetSalariesV5?periodId={i}&site={s}&sport=1",
-            # LineStar numbers its periods in order; 422 is Week 16 of 2026.
-            i=[week + 406 for week in weeks],
-            s=[1, 2],
-        ),
-        "fantasydata": each(
-            "https://fantasydata.com/nfl/fantasy-football-weekly-projections"
-            "?scope=game&spw=2026_REG_{w}&position={p}&scoring=fpts_ppr"
-            "&order_by=fpts_ppr&sort_dir=desc",
-            w=weeks,
-            p=[*skill, "k", "dst"],
-        ),
-        "footballguys": [
+        "fftoday": [
             Page(
-                f"{FOOTBALLGUYS}?week={week}&year=2026&pos={position}",
-                children=footballguys_forecasters(week, position),
+                "https://www.fftoday.com/rankings/playerwkproj.php?Season=2026"
+                f"&GameWeek={week}&PosID={position}&LeagueID=1"
+                "&order_by=FFPts&sort_order=DESC&cur_page=0",
+                children=next_fftoday,
             )
             for week in weeks
-            for position in (*skill, "pk", "td")
-        ]
-        + each(
-            "https://www.footballguys.com/projections/duration/rest-of-season?pos={p}",
-            p=[*skill, "pk", "td"],
-        ),
-        "4for4": each(
-            "https://www.4for4.com/fantasy-football-projections/{p}/2026/week{w}",
-            w=weeks,
-            p=[*skill, "k", "def"],
-        ),
+            for position in (10, 20, 30, 40, 80)
+        ],
+        "subvertadown": [
+            Page(f"https://subvertadown.com/weekly/{page}")
+            for page in (
+                "flex",
+                "defense",
+                "kicker",
+                "quarterback?scoring_type=standard",
+            )
+        ],
+        "edraft": [
+            Page(
+                f"https://edraft.com/api/public/v1/rankings?week={week}"
+                f"&pos={position}&scoring=ppr"
+            )
+            for week in weeks
+            for position in ("QB", "RB", "WR", "TE", "K", "DST")
+        ],
+        "hashtag": [Page("https://hashtagfootball.com/fantasy-football-projections")],
+        "fantasytools": [
+            Page(
+                f"{fantasytools}/data/projections-2026.json",
+                children=always([f"{fantasytools}/weekly-fantasy-football-rankings/"]),
+                signal=True,
+            ),
+            Page(f"{fantasytools}/data/ros-2026.json"),
+        ],
+        "linestar": [
+            Page(
+                "https://www.linestarapp.com/DesktopModules/DailyFantasyApi/API/Fantasy"
+                # LineStar numbers its periods in order; 422 is Week 16 of 2026.
+                f"/GetSalariesV5?periodId={week + 406}&site={site}&sport=1"
+            )
+            for week in weeks
+            for site in (1, 2)
+        ],
+        "fantasydata": [
+            Page(
+                "https://fantasydata.com/nfl/fantasy-football-weekly-projections"
+                f"?scope=game&spw=2026_REG_{week}&position={position}"
+                "&scoring=fpts_ppr&order_by=fpts_ppr&sort_dir=desc"
+            )
+            for week in weeks
+            for position in (*skill, "k", "dst")
+        ],
+        "footballguys": [
+            *(
+                # A week not yet posted has no players, for any forecaster.
+                Page(
+                    f"{footballguys}/weekly?week={week}&year=2026&pos={position}"
+                    "&reload=1",
+                    children=when(
+                        b"data-playerid",
+                        [
+                            f"{footballguys}/weekly/projector/{name}?week={week}"
+                            f"&year=2026&pos={position}&reload=1"
+                            for name in (
+                                "Dan-Hindery",
+                                "Maurile-Tremblay",
+                                # These two cover no kickers or defenses, and the
+                                # site answers with the consensus instead.
+                                *(
+                                    ("Jason-Wood", "Sigmund-Bloom")
+                                    * (position in skill)
+                                ),
+                            )
+                        ],
+                    ),
+                )
+                for week in weeks
+                for position in (*skill, "pk", "td")
+            ),
+            *(
+                Page(f"{footballguys}/rest-of-season?pos={position}&reload=1")
+                for position in (*skill, "pk", "td")
+            ),
+        ],
+        "4for4": [
+            # Every week's address leads to the current week.
+            Page(
+                f"https://www.4for4.com/fantasy-football-projections/{position}/2026"
+                f"/week{weeks[0]}"
+            )
+            for position in (*skill, "k", "def")
+        ],
         "pfn": [
             Page(
-                "https://www.profootballnetwork.com/fantasy-hq/weekly-overall-rankings-ppr"
+                "https://www.profootballnetwork.com/fantasy-hq/api/weekly-rankings"
+                f"?season=2026&week={week}&format=PPR&roster=1QB"
             )
+            for week in weeks
         ],
         "start-or-sit": [
             Page(
                 "https://raw.githubusercontent.com/ThimsenH/start-or-sit/HEAD/data.json"
             )
         ],
-        "haber": each("https://process.jdhaber.com/api/{p}", p=["meta", "projections"]),
-        "rtf": [Page("https://rtf-stats.vercel.app/api/nfl/v1/week.csv?week=latest")],
+        "haber": [
+            Page(
+                f"{haber}/meta", children=always([f"{haber}/projections"]), signal=True
+            )
+        ],
+        "rtf": [
+            Page("https://rtf-stats.vercel.app/api/nfl/v1/week?week=latest&scoring=ppr")
+        ],
         "ffsimple": [Page("https://ffsimple.com/")],
-        "blitz": each(
-            "https://rotogrinders.com/grids/{p}",
-            p=[
+        "blitz": [
+            Page(f"https://rotogrinders.com/grids/{grid}")
+            for grid in (
                 "the-blitz-standard-projections-2003303",
                 "usage-adjustment-status-3935380",
                 "the-blitz-injury-report-3122141",
-            ],
-        ),
+            )
+        ],
         "alexandria": [
             Page(
-                "https://www.firecrawl.dev/alexandria/fantasy"
+                "https://alexandria.firecrawl.dev/fantasy"
                 f"?position={position}&scoring=PPR",
-                records=rb'\{\\"key\\":[^{}]*\\"ranks\\":\{[^}]*\}[^}]*\}',
+                {"RSC": "1"},
+                # Tied players trade ranks between requests; their points do not move.
+                records=rb'\{("key":"[^"]+").*?("points":\{[^}]*\})',
             )
             for position in ("QB", "RB", "WR", "TE", "K", "DST")
         ],
         "startwho": [Page("https://startwho.com/nfl")],
-        "propsims": [Page("https://propsims.com/projections/")],
+        "propsims": [
+            Page(
+                f"{propsims}/llms.txt",
+                children=always(
+                    [f"{propsims}/projections/", f"{propsims}/home-rows/proj/"]
+                ),
+                signal=True,
+            )
+        ],
         "yahoo-vendors": [
             Page(
                 "https://pub-api.fantasysports.yahoo.com/fantasy/v3/projected_vendors/nfl"
@@ -292,31 +391,29 @@ def sources(
         "espn-ranks": [
             Page(
                 "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2026"
-                f"/segments/0/leaguedefaults/3?scoringPeriodId={week}&view=kona_player_info",
-                headers={
+                "/segments/0/leaguedefaults/3?scoringPeriodId=0&view=kona_player_info",
+                {
                     "X-Fantasy-Filter": json.dumps(
                         {
                             "players": {
                                 "limit": 1500,
                                 "sortPercOwned": {"sortAsc": False, "sortPriority": 1},
-                                "filterRanksForScoringPeriodIds": {"value": [week]},
-                                "filterStatsForTopScoringPeriodIds": {
-                                    "value": 1,
-                                    "additionalValue": ["002026"],
-                                },
+                                "filterRanksForScoringPeriodIds": {"value": weeks},
+                                # No stat line has this id, which leaves them all out.
+                                "filterStatsForExternalIds": {"value": [1900]},
                             }
                         }
                     )
                 },
             )
-            for week in weeks
         ],
-        "sleeper-lines": [Page("https://api.sleeper.app/lines/available")],
+        "sleeper-lines": [Page("https://api.sleeper.app/lines/available?sports[]=nfl")],
         "espn-props": [
             Page(
                 "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
                 f"?dates=2026&seasontype=2&week={week}",
                 children=espn_props,
+                records=rb'"(?:id|date|state|details|spread|overUnder)": [^,{}\[\]]+',
             )
             for week in weeks
         ],
@@ -328,21 +425,31 @@ def sources(
         ],
     }
     if mfl:
-        found["fantasysharks"] = each(
-            "https://api.myfantasyleague.com/2026/export?TYPE=projectedScores"
-            "&L={l}&W={w}&JSON=1",
-            l=[mfl],
-            w=weeks,
-        )
+        found["fantasysharks"] = [
+            Page(
+                "https://api.myfantasyleague.com/2026/export?TYPE=projectedScores"
+                f"&L={mfl}&W={week}&JSON=1",
+                records=rb'\{"id": [^{}]*\}',
+            )
+            for week in weeks
+        ]
     if fleaflicker:
-        found["fleaflicker"] = each(
-            "https://www.fleaflicker.com/api/FetchPlayerListing?sport=NFL"
-            "&league_id={l}&sort=SORT_PROJECTIONS&filter.position.eligibility={p}"
-            "&result_offset={n}",
-            l=[fleaflicker],
-            p=["QB", "RB", "WR", "TE", "K", "D/ST"],
-            n=[0, 30, 60, 90],
-        )
+        found["fleaflicker"] = [
+            Page(
+                "https://www.fleaflicker.com/api/FetchPlayerListing?sport=NFL"
+                f"&league_id={fleaflicker}&sort=SORT_PROJECTIONS"
+                f"&filter.position.eligibility={position}&result_offset={offset}"
+            )
+            for position, offsets in {
+                "QB": (0, 30, 60),
+                "RB": (0, 30, 60, 90),
+                "WR": (0, 30, 60, 90),
+                "TE": (0, 30, 60),
+                "K": (0, 30),
+                "D/ST": (0, 30),
+            }.items()
+            for offset in offsets
+        ]
     return found
 
 
@@ -353,28 +460,36 @@ def digest(body: bytes, records: bytes | None) -> str:
     except ValueError:
         pass
     body = NOISE.sub(b"", body)
-    if records and (found := re.findall(records, body)):
-        body = b"\n".join(sorted(found))
+    if records and (found := list(re.finditer(records, body, re.DOTALL))):
+        kept = [b"\n".join(match.groups() or [match[0]]) for match in found]
+        body = b"\n".join(
+            sorted(b"\n".join(sorted(record.splitlines())) for record in kept)
+        )
     return hashlib.sha256(body).hexdigest()
 
 
-def fetch(page: Page) -> tuple[int, bytes]:
-    headers = {"Accept-Encoding": "gzip", "User-Agent": AGENT}
-    headers.update(page.headers or {})
-    data = None
-    if page.data:
-        data = json.dumps(page.data).encode()
-        headers["Content-Type"] = "application/json"
-    request = urllib.request.Request(page.url, data, headers)
+def fetch(page: Page, etag: str | None) -> tuple[int, bytes, str | None]:
+    headers = {"Accept-Encoding": "gzip", "User-Agent": AGENT, **(page.headers or {})}
+    if etag:
+        headers["If-None-Match"] = etag
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(
+            urllib.request.Request(page.url, headers=headers), timeout=30
+        ) as response:
             body = response.read()
             if response.headers.get("Content-Encoding") == "gzip":
                 body = gzip.decompress(body)
-            return response.status, body
+            return response.status, body, response.headers.get("ETag")
     except urllib.error.HTTPError as error:
+        # urllib raises even for a 304.
         with error:
-            return error.code, b""
+            return error.code, b"", None
+
+
+class Seen(NamedTuple):
+    etag: str | None
+    body: int
+    children: list[Page]
 
 
 class Recorder:
@@ -384,54 +499,69 @@ class Recorder:
         self.db.executescript(SCHEMA)
         self.lock = threading.Lock()
         self.resume: dict[str, float] = {}
+        self.seen: dict[str, Seen] = {}
+        self.followed: dict[str, float] = {}
 
-    def store(
+    def keep(self, page: Page, body: bytes) -> int:
+        key, data = digest(body, page.records), gzip.compress(body)
+        with self.lock, self.db:
+            self.db.execute(
+                "INSERT OR IGNORE INTO bodies(hash,data) VALUES (?,?)", (key, data)
+            )
+            row = self.db.execute("SELECT id FROM bodies WHERE hash=?", (key,))
+            return int(row.fetchone()[0])
+
+    def log(
         self,
         source: str,
         page: Page,
         status: int | None,
-        body: bytes,
+        body: int | None,
         failure: str | None,
     ) -> None:
-        key, data = (
-            (digest(body, page.records), gzip.compress(body)) if body else ("", b"")
-        )
-        kept = None
         with self.lock, self.db:
             self.db.execute(
                 "INSERT OR IGNORE INTO pages(source,name) VALUES (?,?)",
-                (source, page.name),
+                (source, page.url),
             )
-            if body:
-                self.db.execute(
-                    "INSERT OR IGNORE INTO bodies(hash,data) VALUES (?,?)", (key, data)
-                )
-                kept = self.db.execute(
-                    "SELECT id FROM bodies WHERE hash=?", (key,)
-                ).fetchone()[0]
             self.db.execute(
                 "INSERT INTO reads SELECT id,?,?,?,? FROM pages WHERE name=?",
-                (time.time(), status, kept, failure, page.name),
+                (time.time(), status, body, failure, page.url),
             )
 
     def read(self, source: str, pages: list[Page]) -> bool:
         """Read one source's pages in turn until the site refuses or keeps failing."""
         if self.resume.get(source, 0) > time.time():
             return False
-        ok = True
+        ok = whole = True
         in_a_row = 0
+        signals = []
         waiting = list(pages)
         while waiting:
             page = waiting.pop(0)
-            status, body, failure = None, b"", None
+            before = self.seen.get(page.url)
+            status = kept = failure = None
             try:
-                status, body = fetch(page)
-                if status != 200:
-                    failure = f"HTTP {status}"
-                elif page.children:
-                    waiting += page.children(body)
-                elif page.data and json.loads(body).get("errors"):
-                    failure = "GraphQL errors"
+                status, body, etag = fetch(page, before and before.etag)
+                if status == 200:
+                    # Kept first: a body that cannot be followed is still data.
+                    kept = self.keep(page, body)
+                    children = page.children(body) if page.children else []
+                    self.seen[page.url] = Seen(etag, kept, children)
+                elif status == 304 and before:
+                    kept, children = before.body, before.children
+                else:
+                    failure, children = f"HTTP {status}", []
+                if not (
+                    page.signal
+                    and before
+                    and before.body == kept
+                    and self.followed.get(page.url, 0) > time.time() - HOUR
+                ):
+                    waiting += children
+                    if page.signal and kept:
+                        signals.append(page.url)
+                        self.followed[page.url] = 0
             except (
                 OSError,
                 EOFError,
@@ -443,18 +573,20 @@ class Recorder:
                 AttributeError,
             ) as error:
                 failure = type(error).__name__
-            # Stored even on failure: a body that could not be parsed is still data.
-            self.store(source, page, status, body, failure)
+            self.log(source, page, status, kept, failure)
             # A page for a game or week not yet published answers 404.
             bad = bool(failure) and status != 404
             ok &= not bad
+            whole &= not failure
             in_a_row = in_a_row + 1 if bad else 0
             if status in (401, 403, 429):
-                self.resume[source] = time.time() + COOLDOWN
+                self.resume[source] = time.time() + HOUR
                 break
             if in_a_row == 3:
                 break
             time.sleep(PAUSES.get(source, 0.5))
+        # A signal whose pages were not all read is followed again next time.
+        self.followed.update(dict.fromkeys(signals, time.time() if whole else 0))
         return ok
 
     def once(self, found: dict[str, list[Page]]) -> list[str]:
