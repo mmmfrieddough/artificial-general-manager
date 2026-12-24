@@ -63,7 +63,8 @@ FANDUEL_QUERY = """query GetProjections($input: ProjectionsInput!) {
   }
 }"""
 
-# Parts that differ on every request while the data stands still.
+# Parts that differ on every request while the data stands still, among them the
+# points where Next.js splits the data it streams.
 NOISE = re.compile(
     rb"""__CF\$cv\$params=\{[^}]*\}
     | csrf-token"\ content="[^"]*
@@ -401,7 +402,7 @@ class Recorder:
             )
 
     def read(self, source: str, pages: list[Page]) -> bool:
-        """Read one source's pages in turn, stopping where the site refuses."""
+        """Read one source's pages in turn until the site refuses or keeps failing."""
         if self.resume.get(source, 0) > time.time():
             return False
         ok = True
@@ -429,7 +430,7 @@ class Recorder:
                 AttributeError,
             ) as error:
                 failure = type(error).__name__
-            # A changed index is worth keeping even when it cannot be followed.
+            # Stored even on failure: a body that could not be parsed is still data.
             self.store(source, page, status, body, failure)
             # A page for a game or week not yet published answers 404.
             bad = bool(failure) and status != 404
