@@ -96,6 +96,33 @@ def test_each_slice_goes_to_the_newest_state_and_the_last_answer_stays() -> None
     assert (done.runs, done.model) == (1000, "stand-in")
 
 
+def test_a_slice_that_only_draws_changes_no_answer() -> None:
+    class Slow(StandIn):
+        drew = False
+
+        def advance(
+            self, state: Mapping[str, Any], *, done: int, saved: Any, **given: Any
+        ) -> tuple[int, Any, Any]:
+            self.drew = not self.drew
+            if self.drew:
+                return done, None, None
+            return super().advance(state, done=done, saved=saved, **given)
+
+    kind = week_runner.week_kind(Slow())
+    submit(kind, 1, runs=250, more=250)
+    assert runner.work([kind])
+    assert latest().finished is None
+    assert runner.work([kind])
+    first = latest().finished
+    assert first and first.result == undisturbed(1, 250)
+    assert runner.work([kind])
+    assert latest().finished == first
+    assert runner.work([kind])
+    done = latest().finished
+    assert done and (done.runs, done.result) == (500, undisturbed(1, 500))
+    assert not runner.work([kind])
+
+
 def test_a_state_arriving_mid_slice_leaves_the_slice_to_the_one_it_started_on() -> None:
     class Interrupted(StandIn):
         def advance(

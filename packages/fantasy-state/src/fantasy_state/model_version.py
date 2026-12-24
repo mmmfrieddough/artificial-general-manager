@@ -16,11 +16,11 @@ import typing
 from collections.abc import Iterator, Mapping
 from dataclasses import MISSING, fields, is_dataclass
 from enum import Enum
-from functools import cache
+from functools import cache, cached_property
 from pathlib import Path
 
 import annotationlib
-from fantasy_engine import compare_seasons, nfl_model, season_odds
+from fantasy_engine import compare_seasons, season_odds
 
 from .season_model import season_stages
 
@@ -45,9 +45,18 @@ def model_version() -> str:
 
 @cache
 def game_model_version() -> str:
-    """The NFL game model's version: its code and the fitted data it draws from."""
-    code = fingerprint(nfl_model.load)
-    return hashlib.sha256(code.encode() + nfl_model.fitted()).hexdigest()[:12]
+    """The NFL game model's version: its code, its compiled simulator, and the
+    fitted data it draws from."""
+    # NumPy is a large import for the many processes that never draw a game.
+    import _fantasy_snaps  # type: ignore[import-not-found]
+    from fantasy_engine import nfl_draws, play_by_play
+
+    code = fingerprint(play_by_play.Forecast, nfl_draws.draw_nfl)
+    version = hashlib.sha256(code.encode())
+    fits = Path(play_by_play.__file__).parent.glob("fit-*.npz")
+    for path in (Path(_fantasy_snaps.__file__), *sorted(fits)):
+        version.update(path.read_bytes())
+    return version.hexdigest()[:12]
 
 
 def fingerprint(*roots: object) -> str:
@@ -79,6 +88,8 @@ def _reached(item: object, parts: set[str]) -> Iterator[object]:
         yield item.__func__
     elif isinstance(item, property):
         yield from (part for part in (item.fget, item.fset, item.fdel) if part)
+    elif isinstance(item, cached_property):
+        yield item.func
     elif inspect.isclass(item):
         yield from _class(item, parts)
     elif isinstance(item, types.FunctionType):
@@ -94,6 +105,7 @@ def _function(function: types.FunctionType, parts: set[str]) -> Iterator[object]
     found: list[object] = []
     where = f"{function.__module__}.{function.__qualname__}"
     compiled, names = _compiled(code, found)
+    names.discard("__file__")
     defaults = (
         *(function.__defaults__ or ()),
         *(function.__kwdefaults__ or {}).items(),
@@ -168,7 +180,7 @@ def _value(label: str, value: object, parts: set[str]) -> Iterator[object]:
     if (
         callable(value)
         and not isinstance(value, Enum)
-        or isinstance(value, (staticmethod, classmethod, property))
+        or isinstance(value, (staticmethod, classmethod, property, cached_property))
     ):
         yield value
         return

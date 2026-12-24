@@ -44,10 +44,11 @@ class Forecast(Protocol):
         runs: int,
         deadline: float,
     ) -> tuple[int, Any, Any]:
-        """Continue from `done` runs toward `runs`, finishing at least one more
-        and starting none after `deadline`, a reading of `time.monotonic()`.
-        Returns the runs finished in all, what the next slice needs as `saved`,
-        and the answer so far, the last two as JSON values."""
+        """Continue from `done` runs until at least `runs`, stopping soon after
+        `deadline`, a reading of `time.monotonic()`. A slice may finish no run if
+        it drew something the next one uses. Returns the runs finished in all,
+        what the next slice needs as `saved`, and the answer so far, the last
+        two as JSON values."""
 
 
 def week_kind(forecast: Forecast) -> runner.Kind:

@@ -11,8 +11,10 @@ from collections.abc import Callable
 from pathlib import Path
 from textwrap import dedent
 
+import _fantasy_snaps  # type: ignore[import-not-found]
 import pytest
-from fantasy_engine import nfl_model
+from fantasy_engine import play_by_play
+from fantasy_engine.play_by_play import simulation
 from fantasy_state.model_version import fingerprint, game_model_version
 
 type Version = Callable[[str], str]
@@ -120,6 +122,13 @@ def test_a_method_of_a_class_the_model_is_only_handed_counts(version: Version) -
     )
 
 
+def test_where_the_code_is_installed_leaves_its_version_alone(
+    version: Version,
+) -> None:
+    located = "def entry():\n    return open(__file__)\n"
+    assert version(located) == version(located)
+
+
 def test_the_model_s_version_is_the_same_in_every_process(tmp_path: Path) -> None:
     def version_in_a_process(**environment: str) -> str:
         return subprocess.run(
@@ -146,14 +155,24 @@ def test_the_model_s_version_is_the_same_in_every_process(tmp_path: Path) -> Non
     assert len(versions) == 1
 
 
-def test_the_game_model_version_follows_its_code_and_its_fitted_data(
-    monkeypatch: pytest.MonkeyPatch,
+def test_the_game_model_version_follows_its_code_its_simulator_and_its_fit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    changed = tmp_path / "fit-2026.npz"
+    changed.write_bytes(b"another build")
+
+    def another_calibration() -> None: ...
+
     versions = {game_model_version()}
-    for name, value in (("fitted", lambda: b"another fit"), ("DST_BASE", -1)):
+    for item, name, value in (
+        (play_by_play, "__file__", str(tmp_path / "__init__.py")),
+        (_fantasy_snaps, "__file__", str(changed)),
+        # Only a cached property calls this one.
+        (simulation, "learn", another_calibration),
+    ):
         with monkeypatch.context() as patch:
-            patch.setattr(nfl_model, name, value)
+            patch.setattr(item, name, value)
             game_model_version.cache_clear()
             versions.add(game_model_version())
     game_model_version.cache_clear()
-    assert len(versions) == 3
+    assert len(versions) == 4

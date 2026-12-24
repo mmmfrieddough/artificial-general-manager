@@ -38,6 +38,8 @@
       - curl
       # `chattr` and `lsattr`, which are what hold the workspace files down.
       - e2fsprogs
+      # Compiles the NFL game simulator as the adapters' environment is built.
+      - g++
       - logrotate
       - rsync
     update_cache: true
@@ -188,6 +190,9 @@
       - "--exclude=.envrc.local"
       - "--exclude=.run"
       - "--exclude=installation.json"
+      # A simulator compiled where the deploy runs may need newer system
+      # libraries than the host has, and a build there would reuse it.
+      - "--exclude=/native/snaps/build"
   notify:
     # The assembly is a oneshot that stays active, so a gateway restart does not
     # re-run it and workspace content copied here would sit unassembled until
