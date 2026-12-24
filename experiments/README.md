@@ -59,3 +59,17 @@ By default the game's sit probabilities carry over. To update them, pass the ful
 - Each `Scores.points[period, team]` is a vector of totals across the runs. Multiple scoring weeks in a period add together. To run in slices, pass `start` as the zero-based first run and `runs` as the slice length. The same game, seed, and run have the same draw regardless of slice or lineup. Pair only matching runs.
 - Only statistics produced by the supplied forecast contribute to simulated scoring. With the joint model this excludes, among other things, defensive points and yards allowed, two-point conversions, and overtime. The simulator makes no compensation in fantasy points. Check scoring coverage before interpreting a comparison.
 - Player scoring and regular season results run in arrays. Each distinct availability pattern on a roster uses the same lineup solver as the existing uncertain week. NFL events, tiebreakers, and playoff rounds still run individually. The benchmark clock for standings and the bracket covers the first plan only.
+
+## Reuse study
+
+[Sampling results and scope](../docs/research/season-sampling.md) describe the fixed four-week benchmark and the separate held-out live pairs. Run from the repository root with a fresh directory outside the checkout for intermediate player scores and block estimates. The full study uses 32 files of 4,096 seasons each, about 430 MiB total. The worker count changes elapsed time only. Lower it on smaller machines.
+
+```bash
+work=$(mktemp -d)
+uv run python experiments/reuse_draws.py "$data" --players "$data/players.csv" --output "$work" --workers 8
+uv run python experiments/reuse.py "$data" "$work" --workers 2
+uv run python experiments/reuse_report.py "$work"
+uv run python experiments/reuse_live.py "$data" --players "$data/players.csv"
+```
+
+The first command reports the batch index, generation and scoring seconds, and cumulative elapsed seconds. The second reports seconds per batch for one direct replay, one replay with playoff averaging, three extra whole-week passes, three extra game passes with averaging (crossed), and twelve further game passes. Its standings shortcut applies only to this fixture. The third prints sampling variation, independent selection checks, and screening diagnostics. The live experiment uses the same archives and needs no intermediate files.
