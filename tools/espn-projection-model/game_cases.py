@@ -2,13 +2,13 @@
 
 import csv
 from collections import Counter, defaultdict
-from dataclasses import dataclass
 
-from game_draw import DEFENSE, Forecast, Game, Outcome, State, defense
+from fantasy_engine.nfl_model import DEFENSE, Outcome, Snapshot, defense
+from game_draw import Forecast, Game
 from model import DST, QB, RB, TE, WR, K, Season
 from replay import checkpoint, games, prepared, situations, usable
 
-# Indexed by the offensive and kicking role IDs in game_draw.
+# Indexed by the offensive and kicking role IDs in nfl_model.
 ACTORS = (
     "passer_player_id",
     "receiver_player_id",
@@ -42,20 +42,6 @@ def player_ids(path):
             for r in csv.DictReader(f)
             if r["espn_id"] and r["gsis_id"]
         }
-
-
-@dataclass
-class Snapshot:
-    """Everything a candidate may see. All pairs stay in home, away order."""
-
-    key: str
-    sides: tuple[dict, dict]
-    positions: dict
-    state: State | None
-    offense: int | None
-    score: tuple[int, int]
-    recorded: tuple[dict, dict]
-    recent_passers: tuple[tuple, tuple] = ((), ())
 
 
 def replay_model(library, concentration):

@@ -11,6 +11,7 @@ from itertools import combinations
 from operator import itemgetter
 from pathlib import Path
 
+from fantasy_engine.nfl_model import totals
 from model import DST, PA_PTS, QB, RB, TE, WR, YA_PTS, K, Season
 from skeleton import placed_lines
 
@@ -134,13 +135,6 @@ def contributions(sample):
         for key, value in b.parts().items():
             parts[key].append(value / b.scale)
     return {k: stats.covariance(x, v) / denom for k, v in parts.items()}
-
-
-def totals(lines):
-    result = Counter()
-    for line in lines.values():
-        result.update(line)
-    return result
 
 
 def box(team):
