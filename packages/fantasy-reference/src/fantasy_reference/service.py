@@ -29,6 +29,7 @@ from fantasy_telemetry import configure, log_file
 
 from . import SERVICE, build
 from .assembly import prepare
+from .live_week import LiveWeek
 
 CHECK_INTERVAL = 1.0
 """Seconds between looks at the history, and how long it has to hold still to
@@ -37,8 +38,6 @@ count as settled."""
 IDLE_INTERVAL = 0.1
 """Seconds between looks at an empty queue. During games this adds to the age of
 every answer."""
-
-KINDS: tuple[runner.Kind, ...] = (season_runner.SEASON,)
 
 _logger = logging.getLogger(__name__)
 
@@ -102,7 +101,10 @@ def _prepare() -> None:
 
 def _work() -> None:
     prepared = None
+    state: tuple[int | None, ...] = (None,)
     look = 0.0
+    week = LiveWeek()
+    kinds = (season_runner.SEASON, week.kind)
     while True:
         if time.monotonic() >= look:
             look = time.monotonic() + CHECK_INTERVAL
@@ -116,7 +118,14 @@ def _work() -> None:
                 except Exception:
                     _logger.exception("season not prepared")
         try:
-            if not runner.work(KINDS):
+            if all(part is not None for part in state):
+                with suppress(NotConfigured):
+                    week.look()
+        except Exception:
+            _logger.exception("live week not queued")
+            time.sleep(CHECK_INTERVAL)
+        try:
+            if not runner.work(kinds):
                 time.sleep(IDLE_INTERVAL)
         except Exception:
             _logger.exception("queued work interrupted")

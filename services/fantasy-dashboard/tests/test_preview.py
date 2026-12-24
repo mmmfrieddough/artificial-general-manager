@@ -2,11 +2,12 @@ import json
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from http.client import HTTPConnection
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
@@ -25,6 +26,8 @@ from fantasy_state import (
     open_history,
     open_history_store,
     open_model_runs,
+    runner,
+    week_runner,
 )
 
 
@@ -101,6 +104,34 @@ def test_preview_exposes_only_its_routes(tmp_path: Path) -> None:
         assert request(port, "/.run/state/history.sqlite3")[0] == 404
         assert request(port, "/api/sources")[0] == 503
         assert history.read_bytes() == b"invalid database"
+
+
+class Odds:
+    def version(self) -> str:
+        return "week-model"
+
+    def advance(
+        self, state: Mapping[str, Any], *, runs: int, **_: object
+    ) -> tuple[int, Any, Any]:
+        if state["play"] == 2:
+            raise ValueError("a game has no projections")
+        return runs, [], {"win_chance": 0.7}
+
+
+ODDS = week_runner.week_kind(Odds())
+
+
+def submit_week(play: int) -> None:
+    week_runner.submit(
+        ODDS,
+        {"play": play},
+        season=2026,
+        league=12,
+        period=16,
+        state_at=datetime.fromtimestamp(100 + play, UTC),
+        runs=10,
+        refined=10,
+    )
 
 
 def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -250,17 +281,16 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
                     "name": "Home",
                     "points": 0,
                     "projected": None,
-                    "win_chance": None,
                 },
                 "away": {
                     "mine": True,
                     "name": "Away",
                     "points": 12.3,
                     "projected": 86.5,
-                    "win_chance": 0.31,
                 },
             }
         ]
+        assert not (state / "model-runs.work.sqlite3").exists()
         assert matchup["polls"][MATCHUPS] == {"read": 14, "failed": 18}
         assert matchup["late"] is True
         assert season["name"] == "Away"
@@ -279,6 +309,23 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             assert request(port, path) == view
         assert before == {path: path.read_bytes() for path in state.glob("*.sqlite3")}
 
+        def forecast(play: int) -> dict[str, object]:
+            """What the matchup shows of its odds once a state is worked on."""
+            submit_week(play)
+            assert runner.work([ODDS])
+            game = json.loads(request(port, "/api/matchup")[1])["matchups"][0]
+            return {key: game[key] for key in game.keys() - before_odds}
+
+        before_odds = matchup["matchups"][0].keys()
+        shown = {
+            "win_chance": 0.7,
+            "at": 101.0,
+            "runs": 10,
+            "version": "week-model",
+        }
+        assert forecast(1) == {"forecast": shown}
+        assert forecast(2) == {"no_forecast": "a game has no projections"}
+
         now = time.time()
         with closing(open_history()) as history:
             history.record_attempt(
@@ -292,6 +339,7 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             )
         matchup = json.loads(request(port, "/api/matchup")[1])
         assert matchup["matchups"][0]["decision"] == "AWAY"
+        assert matchup["matchups"][0].keys() == before_odds
         assert matchup["late"] is False
 
         (state / "history.sqlite3").write_bytes(b"invalid database")

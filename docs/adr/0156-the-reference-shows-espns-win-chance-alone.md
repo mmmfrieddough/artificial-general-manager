@@ -1,6 +1,6 @@
 # ADR 0156: The reference shows ESPN's win chance alone, and asks no source for anything
 
-**Status:** Accepted; amends ADR 0155
+**Status:** Accepted; amends ADR 0155; amended by ADR 0169
 **Date:** December 22, 2026
 
 ## Context

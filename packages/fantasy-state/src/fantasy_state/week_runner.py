@@ -63,8 +63,10 @@ def week_kind(forecast: Forecast) -> runner.Kind:
                 deadline=deadline,
             )
             return runner.Slice(done, json.dumps(saved), json.dumps(answer))
+        except ValueError:
+            raise
         except Exception as error:
-            # Anything but a ValueError would leave the job to be tried again.
+            # Anything else would leave the job to be tried again.
             # A newer state replaces it soon, and other jobs share the queue.
             _logger.exception("week not forecast")
             raise ValueError(f"{type(error).__name__}: {error}") from error

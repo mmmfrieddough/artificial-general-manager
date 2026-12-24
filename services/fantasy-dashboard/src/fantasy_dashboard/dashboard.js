@@ -100,6 +100,15 @@ function poll(data, key, label, late) {
   if (source?.failed != null) note(names[key] + " · Latest poll failed", source.failed, true);
 }
 
+function showForecast({forecast, no_forecast: reason}) {
+  if (!forecast) return note(reason ? "No AGM forecast: " + reason : "The AGM forecast isn’t ready yet.");
+  note(`AGM forecast · ${forecast.runs.toLocaleString()} simulations · Model ${forecast.version}`, forecast.at);
+  for (const [game, held] of Object.entries(forecast.held)) {
+    note(`${game} is simulated from an earlier moment: ${held}.`, null, true);
+  }
+  if (forecast.uncovered.length) note("Not simulated: " + forecast.uncovered.join(", "));
+}
+
 function showMatchup(data) {
   const weeks = data.weeks ?? [];
   const period = weeks.length > 1 ? "Weeks " + weeks.join(" & ")
@@ -112,7 +121,7 @@ function showMatchup(data) {
     const winner = game[game.decision?.toLowerCase()];
     const mine = sides.find(side => side.mine);
     const other = sides.find(side => !side.mine);
-    if (!game.decision && other) {
+    if (game.forecast) {
       const dials = element("div", null, "dials");
       dials.append(...matchupDials(mine, other, game.forecast));
       panel.append(dials);
@@ -131,6 +140,7 @@ function showMatchup(data) {
     if (!game.away) panel.append(element("p", "No opponent this period"));
     else if (winner) panel.append(element("p", winner.name + " won"));
     else if (game.decision === "TIE") panel.append(element("p", "Tie"));
+    else showForecast(game);
   }
   poll(data, "matchups", data.late ? "Scores and projections are out of date" : "ESPN scores and projections", data.late);
 }

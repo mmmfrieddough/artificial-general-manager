@@ -3,7 +3,7 @@ import { isIPv4 } from "node:net";
 import { join } from "node:path";
 
 const pages = [
-  { path: "matchup", name: "Matchup", detail: "the current matchup, scores, projections, and ESPN's win chance" },
+  { path: "matchup", name: "Matchup", detail: "the current matchup, scores, projections, and AGM's own win chance and margin from its live simulation, which can differ from what your win chance tool gives" },
   { path: "season", name: "Season odds", detail: "the latest saved title, playoff, and bye chances from AGM and ESPN" },
   { path: "sources", name: "Recorded sources", detail: "which sources the recorder has read and when" },
 ];

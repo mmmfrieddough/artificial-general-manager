@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 
-import pytest
 from espn_fantasy import (
     Player,
     StatKind,
@@ -12,7 +11,6 @@ from fantasy_reference import assembly
 from fantasy_reference.assembly import _surprises
 from fantasy_state import (
     SeasonReads,
-    SeasonStages,
     under_review,
 )
 from sample_league import (
@@ -68,10 +66,8 @@ def test_only_a_player_both_projected_and_scored_in_the_period_is_ranked() -> No
     ]
 
 
-def season_outlook(
-    pending: tuple[Transaction, ...] | None,
-) -> str | None:
-    return assembly._season(
+def reads(pending: tuple[Transaction, ...] | None) -> SeasonReads | str:
+    recorded = assembly._Recorded(
         league=league(),
         schedule=schedule(),
         teams=teams("One", "Two"),
@@ -79,28 +75,19 @@ def season_outlook(
         rosters=(),
         pending=pending,
         attempt=1,
-        now=RUN_AT,
     )
+    return assembly.season_reads(recorded, now=RUN_AT)
 
 
-def test_the_season_odds_count_the_trades_under_review(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen: list[SeasonReads] = []
-
-    def stages(reads: SeasonReads, overrides: object = None) -> SeasonStages:
-        seen.append(reads)
-        raise ValueError("stopped once read")
-
-    monkeypatch.setattr(assembly, "season_stages", stages)
+def test_the_season_odds_count_the_trades_under_review() -> None:
     (claim,) = pending(9)
     accepted = replace(claim, stage="TRADE_ACCEPT", processed_at=RUN_AT)
 
-    season_outlook((accepted,))
+    found = reads((accepted,))
 
-    (reads,) = seen
-    assert reads.trades == under_review((accepted,))
+    assert not isinstance(found, str)
+    assert found.trades == under_review((accepted,))
 
 
 def test_the_season_odds_wait_on_the_outstanding_transactions() -> None:
-    assert season_outlook(None) == "the outstanding transactions were not read"
+    assert reads(None) == "the outstanding transactions were not read"

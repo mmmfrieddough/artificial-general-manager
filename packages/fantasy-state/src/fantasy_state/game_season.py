@@ -1,10 +1,11 @@
 """Adapt a season read to the experimental NFL game simulation."""
 
+from collections.abc import Mapping
 from dataclasses import replace
 
 from fantasy_engine.game_season import GameSeason, Week
 
-from .engine_terms import PER_GAME_YARDS, scoring
+from .engine_terms import PER_GAME_YARDS, league_points, scoring
 from .season_model import (
     Overrides,
     SeasonReads,
@@ -16,12 +17,40 @@ from .season_model import (
 )
 
 
-def game_plan(reads: SeasonReads, overrides: Overrides | None = None) -> GameSeason:
+def game_plan(
+    reads: SeasonReads,
+    overrides: Overrides | None = None,
+    *,
+    lines: Mapping[tuple[int, int], Mapping[int, float]] | None = None,
+    through: int | None = None,
+) -> GameSeason:
     """Use the ordinary schedule, moves, locks, and availability. The caller
-    supplies the full NFL forecasts separately, including free agents."""
+    supplies the full NFL forecasts separately, including free agents.
+
+    `lines` are the stat lines those forecasts are drawn from, by player and
+    week, and lineups are then chosen on them. The projections here can differ:
+    they keep a hurt player's line after ESPN has given his work to teammates.
+
+    The plan stops after matchup period `through` where one is given.
+    """
     given = overrides or Overrides()
     if given.projections:
         raise ValueError("point overrides cannot specify an NFL stat projection")
+    rules = {**scoring(reads.league.scoring_rules), **given.scoring}
+    if lines:
+        rostered = {
+            e.player.player_id: e.player for r in reads.rosters for e in r.entries
+        }
+        given = replace(
+            given,
+            projections={
+                (pid, week): league_points(
+                    line, rules, rostered[pid].default_position_id
+                )
+                for (pid, week), line in lines.items()
+                if pid in rostered
+            },
+        )
     stages = season_stages(reads, given)
     seats = reads.league.roster.starting_slot_counts
     held = _by_team_week(stages.players)
@@ -38,7 +67,11 @@ def game_plan(reads: SeasonReads, overrides: Overrides | None = None) -> GameSea
     for period, periods in reads.schedule.scoring_periods.items():
         if period < reads.schedule.current_matchup_period:
             continue
+        if through is not None and period > through:
+            continue
         for week in periods:
+            if week < reads.league.current_scoring_period:
+                continue
             rosters = {}
             sits = {}
             for pid, member in pool.items():
@@ -58,7 +91,16 @@ def game_plan(reads: SeasonReads, overrides: Overrides | None = None) -> GameSea
                 ]
             weeks.append(Week(week, period, rosters, sits))
 
-    rules = {**scoring(reads.league.scoring_rules), **given.scoring}
     for stat in PER_GAME_YARDS:
         rules.pop(stat, None)
-    return GameSeason(stages.season, weeks, seats, rules)
+    scored = {
+        (matchup.matchup_period, side.team_id): sum(
+            points
+            for week, points in side.points_by_week.items()
+            if week < reads.league.current_scoring_period
+        )
+        for matchup in reads.schedule.current()
+        for side in (matchup.home, matchup.away)
+        if side is not None
+    }
+    return GameSeason(stages.season, weeks, seats, rules, scored)

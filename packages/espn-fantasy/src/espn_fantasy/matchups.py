@@ -1,7 +1,7 @@
 """The fantasy schedule: who plays whom, in which period, and where it stands."""
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal, cast, get_args
 
 from .players import StatLine, weekly_projection, weekly_result
@@ -40,6 +40,10 @@ class MatchupSide:
     win_probability: float | None
     """ESPN's own chance, from 0 to 1, that this side wins, served for the
     period in progress and no other."""
+
+    points_by_week: Mapping[int, float] = field(default_factory=dict)
+    """What each week of the period added to its score, for those scored so
+    far."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,6 +224,10 @@ def _side(payload: Mapping[str, Any]) -> MatchupSide:
         projected_points=payload.get("totalProjectedPointsLive"),
         pregame_projected_points=payload.get("totalProjectedPoints"),
         win_probability=payload.get("winProbability"),
+        points_by_week={
+            int(week): points
+            for week, points in (payload.get("pointsByScoringPeriod") or {}).items()
+        },
     )
 
 

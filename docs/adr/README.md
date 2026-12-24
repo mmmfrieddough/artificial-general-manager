@@ -24,7 +24,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0008](0008-conversational-approval-and-autonomy.md) | Conversational approval plus a committed autonomous-write allowlist | Accepted |
 | [0009](0009-openclaw-scheduling.md) | OpenClaw cron for assistant work; long-running service for monitoring | Superseded by ADR 0016 |
 | [0010](0010-configurable-flagship-model.md) | Configurable flagship model through OpenClaw | Superseded by ADR 0017 |
-| [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted; amended by ADR 0097, ADR 0106, ADR 0113, ADR 0114, ADR 0125, ADR 0135, ADR 0151, and ADR 0154 |
+| [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted; amended by ADR 0097, ADR 0106, ADR 0113, ADR 0114, ADR 0125, ADR 0135, ADR 0151, ADR 0154, and ADR 0169 |
 | [0012](0012-replaceable-current-fantasy-reference.md) | Replaceable lower-trust current fantasy reference on every outer turn | Accepted; amended by ADR 0075, ADR 0110, ADR 0114, ADR 0139, and ADR 0158 |
 | [0013](0013-curated-mechanics-context.md) | Curated modular mechanics handbook with full-first context inclusion and bounded file fallback | Accepted |
 | [0014](0014-portable-baseline-and-installation-state.md) | Portable repository baseline separated from mutable owner/league installation state | Accepted |
@@ -169,7 +169,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0153](0153-dashboard-https.md) | Public HTTPS for the dashboard on the host address | Accepted |
 | [0154](0154-each-week-counts-for-the-chance-he-plays-it.md) | Each week counts for this system's chance the player plays it | Accepted; amends ADR 0011, ADR 0033, ADR 0035, ADR 0113, and ADR 0122 |
 | [0155](0155-the-reference-shows-the-news-the-recorder-kept.md) | The reference shows the NFL news the recorder kept | Accepted; amends ADR 0114 and ADR 0139; amended by ADR 0156 |
-| [0156](0156-the-reference-shows-espns-win-chance-alone.md) | The reference shows ESPN's win chance alone, and asks no source for anything | Accepted; amends ADR 0155 |
+| [0156](0156-the-reference-shows-espns-win-chance-alone.md) | The reference shows ESPN's win chance alone, and asks no source for anything | Accepted; amends ADR 0155; amended by ADR 0169 |
 | [0157](0157-a-past-run-is-played-from-the-record.md) | A run on a past league is played from the record alone | Accepted |
 | [0158](0158-the-reference-is-rendered-ahead-of-the-turn.md) | The reference is rendered ahead of the turn | Accepted; amends ADR 0012 and ADR 0138; amended by ADR 0161 |
 | [0159](0159-season-comparisons-share-nfl-games.md) | Season comparisons share NFL games | Accepted; amended by ADR 0164 and ADR 0167 |
@@ -182,5 +182,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0166](0166-the-open-matchup-page-polls.md) | An open matchup page keeps asking, for up to a day | Accepted; amends ADR 0152 |
 | [0167](0167-live-matchups-draw-play-by-play.md) | Live matchups draw from the play-by-play game model | Accepted; amends ADR 0159 and ADR 0164 |
 | [0168](0168-a-live-game-goes-on-from-the-first-sign-of-a-score.md) | A live game goes on from the first sign of a score | Accepted |
+| [0169](0169-the-matchup-page-shows-our-own-odds.md) | The matchup page shows the season model's odds on simulated games | Accepted; amends ADR 0011 and ADR 0156 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

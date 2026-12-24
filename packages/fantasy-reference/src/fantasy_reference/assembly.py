@@ -216,10 +216,11 @@ def _recorded(
     installation: Installation,
     *,
     now: datetime,
+    at: int | None = None,
 ) -> _Recorded:
     """The league, its standings, transactions, activity feed, schedule, and
     rosters, the NFL's schedule and news, and every player's figures, as the
-    recorder last kept them, with a note for each one it has not read lately."""
+    recorder last kept them, or as of attempt `at`, with a note for each one it has not read lately."""
     league_datasets = (
         WAIVERS,
         PLAYER_FIGURES,
@@ -257,8 +258,9 @@ def _recorded(
     try:
         # The season odds are shown only for the attempt they were prepared
         # for, which a live game kept since does not replace.
-        latest = history.latest_attempt(but=LIVE)
-        at = 0 if latest is None else latest.attempt_id
+        if at is None:
+            latest = history.latest_attempt(but=LIVE)
+            at = 0 if latest is None else latest.attempt_id
         where: dict[str, Any] = {
             "season": season,
             "league_id": installation.league_id,
@@ -488,36 +490,33 @@ def _surprises(
     )
 
 
-def _season(
-    *,
-    league: League,
-    schedule: LeagueSchedule,
-    teams: Sequence[Team],
-    nfl: NflSeasonSchedule,
-    rosters: Sequence[Roster] | None,
-    pending: Sequence[Transaction] | None,
-    now: datetime,
-    attempt: int,
-) -> str | None:
-    """Queue the baseline for this read or return why it cannot be computed."""
+def season_reads(recorded: _Recorded, *, now: datetime) -> SeasonReads | str:
+    """What the season model plays the league out from, or why it cannot."""
+    league, schedule, teams, nfl = (
+        recorded.league,
+        recorded.schedule,
+        recorded.teams,
+        recorded.nfl,
+    )
+    if league is None or schedule is None or teams is None or nfl is None:
+        return "the league was not read"
     refused = unsupported(league)
     if refused is not None:
         return refused
-    if rosters is None:
+    if recorded.rosters is None:
         return f"the {ROSTERS} were not read"
-    if pending is None:
+    if recorded.pending is None:
         return "the outstanding transactions were not read"
 
-    held = [entry for roster in rosters for entry in roster.entries]
-    players = [entry.player for entry in held]
+    players = [entry.player for roster in recorded.rosters for entry in roster.entries]
     health = roster_health(
-        rosters,
+        recorded.rosters,
         players,
         schedule=nfl,
         season=league.season,
         period=league.current_scoring_period,
         now=now,
-        at=attempt,
+        at=recorded.attempt,
     )
     before = lines_before_pulled(
         players,
@@ -525,63 +524,65 @@ def _season(
         season=league.season,
         weeks=played_out_weeks(schedule),
         rules=scoring(league.scoring_rules),
-        at=attempt,
+        at=recorded.attempt,
     )
-    try:
-        stages = season_stages(
-            SeasonReads(
-                league=league,
-                schedule=schedule,
-                teams=teams,
-                rosters=rosters,
-                figures=players,
-                nfl=nfl,
-                now=now,
-                if_plays={key: week.stats for key, week in before.items()},
-                health=health,
-                trades=under_review(pending),
-            )
-        )
-        season_runner.submit(
-            stages.season,
-            season=league.season,
-            league=league.league_id,
-            observed=now,
-            attempt=attempt,
-        )
-    except ValueError as failure:
-        return str(failure)
-    return None
+    return SeasonReads(
+        league=league,
+        schedule=schedule,
+        teams=teams,
+        rosters=recorded.rosters,
+        figures=players,
+        nfl=nfl,
+        now=now,
+        if_plays={key: week.stats for key, week in before.items()},
+        health=health,
+        trades=under_review(recorded.pending),
+    )
+
+
+def recorded_league(
+    history: SqliteHistory,
+    installation: Installation,
+    *,
+    now: datetime,
+    at: int | None = None,
+) -> _Recorded | None:
+    """The league as last kept, or as of attempt `at`, and nothing where a part
+    the season model needs is missing or its poll is still being kept."""
+    found = _recorded([], history, installation, now=now, at=at)
+    if (
+        found.matchups_behind
+        or found.league is None
+        or found.teams is None
+        or found.schedule is None
+        or found.nfl is None
+    ):
+        return None
+    return found
 
 
 def prepare(installation: Installation, history: SqliteHistory) -> None:
     """Prepare on the worker. Even a cold lineup search leaves rendering free."""
     now = datetime.now(UTC)
-    state = _recorded([], history, installation, now=now)
-    if (
-        state.matchups_behind
-        or state.league is None
-        or state.teams is None
-        or state.schedule is None
-        or state.nfl is None
-    ):
+    recorded = recorded_league(history, installation, now=now)
+    if recorded is None:
         return
-    failure = _season(
-        league=state.league,
-        schedule=state.schedule,
-        teams=state.teams,
-        nfl=state.nfl,
-        rosters=state.rosters,
-        pending=state.pending,
-        now=now,
-        attempt=state.attempt,
-    )
+    reads = season_reads(recorded, now=now)
+    failure = reads if isinstance(reads, str) else None
+    if not isinstance(reads, str):
+        try:
+            season_runner.submit(
+                season_stages(reads).season,
+                season=installation.season,
+                league=installation.league_id,
+                observed=now,
+                attempt=recorded.attempt,
+            )
+        except ValueError as refused:
+            failure = str(refused)
     if failure:
         season_runner.unavailable(
-            installation.season,
-            installation.league_id,
-            state.attempt,
-            failure,
+            installation.season, installation.league_id, recorded.attempt, failure
         )
 
 

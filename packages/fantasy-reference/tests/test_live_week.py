@@ -1,0 +1,421 @@
+"""A matchup's odds from the wrong moment, the wrong lineup, or the other side
+look as plausible as the right ones."""
+
+import json
+from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fantasy_engine.play_by_play.simulation import BLOCK
+from fantasy_reference.live_week import LiveWeek
+from fantasy_state import (
+    LEAGUE,
+    LIVE,
+    MATCHUPS,
+    MODEL_RUNS_PATH_VARIABLE,
+    NFL_CLUB,
+    NFL_GAME,
+    STATE_DIR_VARIABLE,
+    TEMPLATE,
+    WEEK,
+    Fact,
+    Installation,
+    SqliteHistory,
+    install_profile,
+    open_history,
+    runner,
+    week_runner,
+)
+from test_recorded import (
+    INSTALLATION,
+    LEAGUE_ID,
+    OUTLOOK,
+    SEASON,
+    SETTINGS,
+    STATUS,
+    held,
+    kept,
+    read,
+    side,
+    team,
+)
+
+EARLY = datetime(2026, 12, 20, 18, tzinfo=UTC)
+LATE = EARLY + timedelta(hours=3)
+BEFORE = EARLY - timedelta(hours=1)
+FIRST, SECOND = 101, 102
+QB, RB, WR, WR2, K = 1, 2, 3, 4, 5
+"""A club's players by the last digit of their ids."""
+
+LINES: Mapping[int, tuple[int, dict[int, float]]] = {
+    QB: (1, {0: 30, 1: 20, 3: 220, 4: 1.5}),
+    RB: (2, {23: 25, 24: 100, 58: 6, 53: 5, 42: 40, 43: 0.25}),
+    WR: (3, {58: 12, 53: 8, 42: 100, 43: 0.75}),
+    WR2: (3, {58: 10, 53: 7, 42: 80, 43: 0.5}),
+    K: (5, {84: 2}),
+}
+STARTS = {"0": 1, "2": 1, "4": 1, "20": 5}
+SLOTS = {1: "[0, 20]", 2: "[2, 20]", 3: "[4, 20]", 5: "[17, 20]", 16: "[16, 20]"}
+RULES = {3: 0.04, 4: 4.0, 24: 0.1, 25: 6.0, 53: 1.0, 42: 0.1, 43: 6.0}
+
+
+def details(player: int, club: int, position: int, status: str = "ACTIVE") -> Fact:
+    values = (f"P{player}", club, position, SLOTS[position], status, None, None)
+    return Fact("players", (SEASON, player), values)
+
+
+def line(player: int, stats: Mapping[int, float] | None) -> Fact:
+    spelled = None if stats is None else json.dumps(stats)
+    return Fact("projections", (SEASON, player, WEEK, 2), (spelled,))
+
+
+def nfl() -> list[Fact]:
+    facts = []
+    for club in range(1, 5):
+        record = {"id": club, "abbrev": f"C{club}", "byeWeek": 5}
+        facts.append(
+            Fact("nfl_schedule", (SEASON, NFL_CLUB, club), (json.dumps(record),))
+        )
+        facts += [details(-16000 - club, club, 16), line(-16000 - club, {99: 2.5})]
+        for digit, (position, stats) in LINES.items():
+            facts.append(details(club * 10 + digit, club, position))
+            facts.append(line(club * 10 + digit, stats))
+    for game, kickoff, home in ((FIRST, EARLY, 1), (SECOND, LATE, 3)):
+        record = {
+            "id": game,
+            "scoringPeriodId": 2,
+            "homeProTeamId": home,
+            "awayProTeamId": home + 1,
+            "date": int(kickoff.timestamp() * 1000),
+            "startTimeTBD": False,
+            "validForLocking": True,
+        }
+        facts.append(
+            Fact("nfl_schedule", (SEASON, NFL_GAME, game), (json.dumps(record),))
+        )
+    return facts
+
+
+ROSTERS = {
+    1: [held(11, 0), held(12, 2), held(13, 4), held(33, 20)],
+    2: [held(31, 0), held(32, 2), held(23, 4), held(24, 20)],
+}
+
+
+def poll(
+    history: SqliteHistory,
+    at: datetime,
+    *more: Fact,
+    rosters: Mapping[int, Any] = ROSTERS,
+    period: int = 2,
+    periods: Mapping[str, list[int]] | None = None,
+    tier: str = "NONE",
+    week_one: tuple[float, float] = (0.0, 0.0),
+) -> None:
+    items = [
+        {
+            "statId": stat,
+            "points": points,
+            "pointsOverrides": {},
+            "isReverseItem": False,
+        }
+        for stat, points in RULES.items()
+    ]
+    settings = SETTINGS | {
+        "rosterSettings": SETTINGS["rosterSettings"] | {"lineupSlotCounts": STARTS},
+        "scoringSettings": SETTINGS["scoringSettings"] | {"scoringItems": items},
+    }
+    if periods:
+        schedule = SETTINGS["scheduleSettings"] | {
+            "matchupPeriods": periods,
+            "matchupPeriodCount": 1,
+        }
+        settings["scheduleSettings"] = schedule
+    unlocked: dict[str, list[int]] = {
+        "lineupLocked": [],
+        "rosterLocked": [],
+        "tradeLocked": [],
+    }
+    players = {(fact.table, fact.key): fact for fact in (*nfl(), *more)}
+    read(history, TEMPLATE, {"scoring_period": 2}, list(players.values()), at)
+    read(
+        history,
+        LEAGUE,
+        {"league_id": LEAGUE_ID, "scoring_period": 2},
+        [
+            *kept("settings", {0: settings}),
+            *kept("status", {0: STATUS | {"currentMatchupPeriod": period}}),
+            *kept(
+                "team",
+                {n: team(n) | {"currentSimulationResults": OUTLOOK} for n in (1, 2)},
+            ),
+            *kept("managers", {1: [], 2: []}),
+            *kept("roster", dict(rosters)),
+            *kept("locks", {1: unlocked, 2: unlocked}),
+        ],
+        at,
+    )
+    away, home = (
+        side(one, 0.0) | {"pointsByScoringPeriod": {"1": points, "2": 0.0}}
+        for one, points in zip((1, 2), week_one, strict=True)
+    )
+    matchup = {
+        "id": 2,
+        "matchupPeriodId": period,
+        "home": home,
+        "away": away,
+        "winner": "UNDECIDED",
+        "playoffTierType": tier,
+    }
+    read(
+        history,
+        MATCHUPS,
+        {"league_id": LEAGUE_ID, "matchup_period": period},
+        kept("matchup", {2: matchup}),
+        at,
+    )
+
+
+def push(history: SqliteHistory, at: datetime, *facts: Fact) -> None:
+    read(history, LIVE, {}, list(facts), at)
+
+
+def state(
+    kind: str = "STATUS_IN_PROGRESS",
+    *,
+    score: tuple[int, int] = (0, 0),
+    period: int = 1,
+    clock: str = "9:55",
+) -> Fact:
+    record = {
+        "status": "post" if kind == "STATUS_FINAL" else "in",
+        "type": kind,
+        "period": period,
+        "clock": clock,
+        "competitors": [
+            {"id": club, "score": float(points)}
+            for club, points in zip((1, 2), score, strict=True)
+        ],
+    }
+    return Fact("live_games", (SEASON, FIRST), (json.dumps(record),))
+
+
+def play(
+    number: int,
+    *,
+    yards: int = 4,
+    period: int = 1,
+    clock: int = 600,
+    score: tuple[int, int] = (0, 0),
+) -> Fact:
+    fields = {
+        "type": {"id": "5"},
+        "text": f"B up the middle for {yards} yards.",
+        "period": {"number": period},
+        "clock": {"value": clock},
+        "homeScore": score[0],
+        "awayScore": score[1],
+        "scoringPlay": False,
+        "statYardage": yards,
+        "start": {"team": 1},
+        "end": {"team": 1, "down": 2, "distance": 6, "yardsToEndzone": 61},
+        "participants": [{"type": "rusher", "athlete": 12, "order": 1}],
+    }
+    key = (SEASON, FIRST, int(f"{FIRST}{number}"))
+    return Fact("plays", key, (json.dumps(fields), None))
+
+
+def line_so_far(player: int, stats: Mapping[int, float]) -> Fact:
+    return Fact("live_stats", (SEASON, FIRST, player), (json.dumps(stats),))
+
+
+@pytest.fixture
+def history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SqliteHistory]:
+    monkeypatch.setenv(STATE_DIR_VARIABLE, str(tmp_path))
+    monkeypatch.setenv(MODEL_RUNS_PATH_VARIABLE, str(tmp_path / "runs.sqlite3"))
+    # One block of runs shows all these tests look for.
+    monkeypatch.setattr(
+        week_runner.submit, "__kwdefaults__", {"runs": BLOCK, "refined": BLOCK}
+    )
+    install_profile(INSTALLATION)
+    opened = open_history()
+    yield opened
+    opened.close()
+
+
+def latest() -> week_runner.Week:
+    found = week_runner.latest(SEASON, LEAGUE_ID, 2)
+    assert found is not None
+    return found
+
+
+def played(week: LiveWeek) -> dict[str, Any]:
+    """The answer once the queue is worked through."""
+    week.look()
+    while runner.work([week.kind]):
+        pass
+    found = latest()
+    assert found.finished and found.failure is None, found.failure
+    assert found.finished.state_at == found.state_at
+    result: dict[str, Any] = found.finished.result
+    return result
+
+
+def test_only_a_play_a_stat_a_status_or_a_poll_queues_the_week(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+
+    def queued(at: datetime, *facts: Fact) -> bool:
+        if facts:
+            push(history, at, *facts)
+        week.look()
+        return latest().state_at == at
+
+    minute = timedelta(minutes=1)
+    assert queued(BEFORE)
+    assert queued(EARLY + minute, state(), play(1))
+    assert not queued(EARLY + 2 * minute, state(clock="9:31"))
+    assert queued(EARLY + 3 * minute, state(clock="9:20"), play(2))
+    assert queued(EARLY + 4 * minute, line_so_far(12, {23: 2, 24: 8}))
+    assert queued(EARLY + 5 * minute, state("STATUS_HALFTIME", clock="0:00", period=2))
+    poll(history, EARLY + 6 * minute)
+    assert queued(EARLY + 6 * minute)
+
+
+def test_a_play_moves_its_own_game_and_the_odds(history: SqliteHistory) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    first = played(week)
+    assert week._week is not None and week._kept is not None
+    drawn = week._kept[1]._drawn(0)
+
+    # His own running back has the game of his life.
+    push(
+        history,
+        EARLY + timedelta(minutes=30),
+        state(),
+        play(1),
+        line_so_far(12, {23: 9, 24: 180, 25: 4}),
+    )
+    second = played(week)
+    again = week._kept[1]._drawn(0)
+    assert again[str(SECOND)] is drawn[str(SECOND)]
+    assert again[str(FIRST)] is not drawn[str(FIRST)]
+    assert second["win_chance"] > first["win_chance"] + 0.2
+    assert second["margins"][2] > first["margins"][2] + 20
+    assert second["margins"] == sorted(second["margins"])
+
+
+def test_the_odds_are_the_bound_teams(history: SqliteHistory) -> None:
+    poll(history, BEFORE)
+    mine = played(LiveWeek())
+    install_profile(Installation(season=SEASON, league_id=LEAGUE_ID, team_id=2))
+    theirs = played(LiveWeek())
+    assert mine["win_chance"] + theirs["win_chance"] == pytest.approx(1)
+    assert mine["margins"] == pytest.approx(
+        [-one for one in reversed(theirs["margins"])]
+    )
+
+
+def test_a_restart_gives_the_same_answer(history: SqliteHistory) -> None:
+    poll(history, BEFORE)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    first = LiveWeek()
+    answer = played(first)
+    # The history has moved on, and the state still names its own moments.
+    poll(history, EARLY + timedelta(minutes=6), line(33, {58: 40, 53: 35, 42: 400}))
+    push(history, EARLY + timedelta(minutes=7), state(), play(2, yards=60))
+    assert first._week is not None
+    _, _, again = LiveWeek().advance(
+        first._week.state, seed=0, done=0, saved=None, runs=BLOCK, deadline=float("inf")
+    )
+    assert again == json.loads(json.dumps(answer))
+
+
+def test_a_game_the_model_cannot_go_on_from_waits_where_it_was(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    last = EARLY + timedelta(hours=2, minutes=50)
+    push(
+        history,
+        last,
+        state(score=(20, 20), period=4, clock="0:05"),
+        play(1, period=4, clock=5, score=(20, 20)),
+    )
+    before = played(week)
+    assert before["held"] == {}
+    overtime = last + timedelta(minutes=8)
+    push(
+        history,
+        overtime,
+        state(score=(20, 20), period=5, clock="8:00"),
+        play(2, period=5, clock=490, score=(20, 20)),
+    )
+    # A process that starts now finds the same moment.
+    for one in (week, LiveWeek()):
+        found = played(one)
+        assert found["held"] == {"C2 at C1": "it is in overtime"}
+        assert found["win_chance"] == before["win_chance"]
+        assert one._week is not None
+        assert one._week.starts[FIRST].at == last.timestamp()
+
+
+def test_a_withdrawn_projection_leaves_him_out_of_the_lineup(
+    history: SqliteHistory,
+) -> None:
+    """The season model restores what ESPN projected before, and the game is
+    drawn from what it projects now."""
+    poll(history, BEFORE - timedelta(days=1))
+    poll(
+        history,
+        BEFORE,
+        details(13, 1, 3, "DOUBTFUL"),
+        line(13, None),
+        line(14, {58: 22, 53: 15, 42: 180, 43: 1.25}),
+    )
+    week = LiveWeek()
+    week.look()
+    assert week._week is not None
+    (planned,) = week._week.league.plan.weeks
+    projected = {one.player_id: one.starter.projection for one in planned.rosters[1]}
+    assert projected.get(13, 0.0) == 0
+    assert projected[33] > 10
+
+
+def test_a_period_of_two_weeks_counts_the_first_and_waits_for_the_last(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE, week_one=(0.0, 60.0), periods={"1": [3], "2": [1, 2]})
+    behind = played(week)
+    poll(history, BEFORE + timedelta(minutes=5), periods={"1": [3], "2": [1, 2]})
+    level = played(week)
+    assert behind["margins"] == pytest.approx([one - 60 for one in level["margins"]])
+
+    poll(history, BEFORE + timedelta(minutes=10), periods={"1": [1], "2": [2, 3]})
+    week.look()
+    while runner.work([week.kind]):
+        pass
+    failure = latest().failure
+    assert failure is not None and failure.startswith(
+        "This matchup runs through week 3"
+    )
+
+
+def test_a_game_with_no_projections_is_named_and_the_next_poll_tried(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE, line(45, None))
+    week.look()
+    while runner.work([week.kind]):
+        pass
+    assert latest().failure == "C4 at C3: C4: no kicker is projected"
+    poll(history, BEFORE + timedelta(minutes=5))
+    assert 0 < played(week)["win_chance"] < 1

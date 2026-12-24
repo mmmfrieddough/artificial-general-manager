@@ -16,6 +16,7 @@ from fantasy_state import (
     SIMULATION,
     Installation,
     SqliteHistory,
+    UnknownSchema,
     bound_league,
     history_path,
     latest_read,
@@ -23,6 +24,7 @@ from fantasy_state import (
     open_history,
     open_model_runs,
     schedule_at,
+    week_runner,
 )
 
 
@@ -64,6 +66,30 @@ def _espn(history: SqliteHistory, team: Installation) -> dict[str, float] | None
     return None
 
 
+def _forecast(team: Installation, period: int) -> dict[str, object]:
+    """The bound team's matchup as last played out, or why there is no figure.
+    A trouble with it leaves the scores to be shown."""
+    try:
+        week = week_runner.latest(team.season, team.league_id, period)
+    except (sqlite3.Error, UnknownSchema):
+        week = None
+    if week is None:
+        return {}
+    if week.failure is not None:
+        return {"no_forecast": week.failure}
+    if week.finished is None:
+        return {}
+    answer = week.finished
+    return {
+        "forecast": {
+            **answer.result,
+            "at": answer.state_at.timestamp(),
+            "runs": answer.runs,
+            "version": answer.model,
+        }
+    }
+
+
 def _matchup(
     history: SqliteHistory,
     team: Installation,
@@ -81,7 +107,6 @@ def _matchup(
             "name": names.get(row.team_id) or f"Team {row.team_id}",
             "points": row.points,
             "projected": row.projected_points,
-            "win_chance": row.win_probability,
             "mine": row.team_id == team.team_id,
         }
 
@@ -95,6 +120,11 @@ def _matchup(
                 "decision": game.decision,
                 "home": side(game.home),
                 "away": side(game.away) if game.away else None,
+                **(
+                    {}
+                    if game.decision or game.away is None
+                    else _forecast(team, period)
+                ),
             }
             for game in schedule.current()
             if game.home.team_id == team.team_id

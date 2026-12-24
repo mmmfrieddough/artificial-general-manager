@@ -11,8 +11,8 @@ const WEDGES = [
   [TOSSUP, 0.85, "Leaning", 3],
 ];
 const MARGIN_LIMIT = 60; // points, at either end of the dial
-const WOBBLE = 4; // degrees either way, at most, where no range of outcomes sets it
-const WOBBLE_SHARE = 1 / 8; // of the middle half of outcomes, where one does
+const WOBBLE = 4; // degrees either way, at most, on the chance dial
+const WOBBLE_SHARE = 1 / 8; // of the middle half of outcomes, on the margin dial
 const WOBBLE_PACE = 450; // ms per step of the slowest octave of noise
 const SWEEP = 500; // ms, the time constant of the move to a new reading
 
@@ -153,40 +153,22 @@ class Dial {
 const chanceDial = new Dial("Chance of winning", 0, chanceFace());
 const marginDial = new Dial("Projected margin", 100, marginFace());
 
-// How far the needle wobbles without a range of outcomes. The spread of the points
-// still to come grows with the square root of how many there are.
-function wobbleLeft(mine, other) {
-  const projected = mine.projected + other.projected;
-  return WOBBLE * Math.sqrt(Math.max(0, projected - mine.points - other.points) / (projected || 1));
-}
-
 function wobbleWithin([, p25, , p75]) {
   return WOBBLE_SHARE * 90 * (p75 - p25) / 2 / MARGIN_LIMIT;
 }
 
-// The dials there are figures for: the season model's `forecast` where there is
-// one, and otherwise ESPN's. A forecast holds the owner's `win_chance` and, as
-// `margins`, the 5th, 25th, 50th, 75th, and 95th percentiles of the points the
-// owner finishes ahead by.
-export function matchupDials(mine, other, forecast) {
-  const source = (forecast ? "AGM" : "ESPN") + " forecast";
-  const dials = [];
-
-  const chance = (forecast ?? mine).win_chance;
-  if (chance != null) {
-    const percent = Math.round(100 * Math.max(chance, 1 - chance));
+// The forecast holds the owner's `win_chance` and, as `margins`, the 5th, 25th,
+// 50th, 75th, and 95th percentiles of the points the owner finishes ahead by.
+export function matchupDials(mine, other, {win_chance: chance, margins}) {
+  const percent = Math.round(100 * Math.max(chance, 1 - chance));
+  const margin = margins[2];
+  bands.replaceChildren(...shade(margins));
+  return [
     // The wobble is widest at an even chance and none at a certain one.
-    dials.push(chanceDial.show(chanceAngle(chance), WOBBLE * 4 * chance * (1 - chance),
-      chance === 0.5 ? "Even" : `${percent}% ${(chance > 0.5 ? mine : other).name}`, source));
-  }
-
-  bands.replaceChildren(...forecast ? shade(forecast.margins) : []);
-  if (forecast || mine.projected != null && other.projected != null) {
-    const margin = forecast ? forecast.margins[2] : mine.projected - other.projected;
-    dials.push(marginDial.show(marginAngle(margin),
-      forecast ? wobbleWithin(forecast.margins) : wobbleLeft(mine, other),
+    chanceDial.show(chanceAngle(chance), WOBBLE * 4 * chance * (1 - chance),
+      percent === 50 ? "Even" : `${percent}% ${(chance > 0.5 ? mine : other).name}`, "AGM forecast"),
+    marginDial.show(marginAngle(margin), wobbleWithin(margins),
       margin === 0 ? "Even" : `${(margin > 0 ? mine : other).name} +${Math.abs(margin).toFixed(2)}`,
-      source + ", in points"));
-  }
-  return dials;
+      "AGM forecast, in points"),
+  ];
 }

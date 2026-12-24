@@ -139,7 +139,9 @@ yet, so a statement here says what the model is to do, not what it does now.
 - A player whose availability is still uncertain is two branches, plays or sits,
   whether ESPN projects him or has withdrawn the figure (it does so for some
   doubtful players). The plays branch uses ESPN's projection, or where ESPN
-  withdrew it, ESPN's figure from before it did. The chance he plays comes from
+  withdrew it, ESPN's figure from before it did. The matchup page's odds use the
+  line the game is drawn from instead, which leaves such a player out of the
+  lineup (ADR 0169). The chance he plays comes from
   his designation and the injury report.
 - Each team's week is drawn 200 times over who plays, its manager starting the
   best lineup from them, and the mean and spread of those draws are the team's
@@ -175,13 +177,13 @@ yet, so a statement here says what the model is to do, not what it does now.
   distributions, including how teammates and opponents move together, and
   enforce the accounting identities on every outcome. Fantasy scoring follows
   the draw and never changes its results. This latitude applies only to game
-  model experiments. Adopting a calibrated forecast in the installed model
+  model experiments and the matchup page's odds (ADR 0169). Adopting a calibrated forecast in the installed model
   would require amending the projection rule when that change ships. See
   the [first experiment](research/nfl-game-draw.md).
 - The baseline to beat is each player drawn on his own around ESPN's
   projection, linked to the others in his game by measured correlations.
 
-The [play-by-play candidate](../tools/espn-projection-model/README.md#snapspy) simulates each snap from kickoff, a live regulation down, or a pending try or kickoff. A live game's starting point is read from the recorder's history (ADR 0168). The candidate is the default in the season benchmark, and live matchups will draw from it (ADR 0167). Joint remains the replay comparison. Neither changes the agent’s installed odds.
+The [play-by-play candidate](../tools/espn-projection-model/README.md#snapspy) simulates each snap from kickoff, a live regulation down, or a pending try or kickoff. A live game's starting point is read from the recorder's history (ADR 0168). The candidate is the default in the season benchmark, and the matchup page's live odds draw from it (ADR 0167, ADR 0169). Joint remains the replay comparison. Neither changes the agent’s installed odds.
 
 The [experimental season simulation](../experiments/README.md) draws the supplied NFL schedule independently of the fantasy league. It retains player stat lines and absences, scores them once per set of league rules, and replays later lineup choices on the same outcomes. A changed snapshot can replace one game while other games keep their draws. ADR 0159 and ADR 0160 describe the experiment.
 
@@ -196,7 +198,7 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
   fitted parameters and the indexed historical plays the draw samples.
   Evaluation and the host run the same prediction code, and the game model's
   version covers the code, the compiled simulator, and the data (ADR 0164,
-  ADR 0167). Nothing installed draws from it yet.
+  ADR 0167). Only the matchup page's odds draw from it so far (ADR 0169).
 - Count recorded stats once. Keep the individual plays' credits for bonuses
   such as a long touchdown. Derive game yardage bonuses and defensive bands
   from final totals. Check every category the league scores, including
