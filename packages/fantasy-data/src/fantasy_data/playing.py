@@ -4,7 +4,7 @@ ESPN's tag, his club's injury reports, and the inactive lists as recorded."""
 import re
 import sqlite3
 from collections.abc import Collection, Container, Iterable, Mapping, Sequence
-from contextlib import closing
+from contextlib import AbstractContextManager, closing, nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -23,6 +23,7 @@ from fantasy_state import (
     GameDesignation,
     PracticeParticipation,
     PulledWeek,
+    SqliteHistory,
     UnknownSchema,
     WeeklyInjuryReport,
     open_history,
@@ -125,6 +126,15 @@ class RecordedWeek:
     first, for the clubs whose list is out."""
 
 
+def _reading(
+    history: SqliteHistory | None,
+) -> AbstractContextManager[SqliteHistory]:
+    """The history given, left open, or the installation's own."""
+    if history is not None:
+        return nullcontext(history)
+    return closing(open_history(readonly=True))
+
+
 def recorded_week(
     *,
     season: int,
@@ -132,28 +142,27 @@ def recorded_week(
     tagged: Collection[int],
     now: datetime,
     at: int | None = None,
+    history: SqliteHistory | None = None,
 ) -> RecordedWeek:
     """The week's injury news as the recorder had it at attempt `at`, its latest
     where none is given."""
     try:
-        with closing(open_history(readonly=True)) as history:
+        with _reading(history) as kept:
             if at is None:
-                latest = history.latest_attempt()
+                latest = kept.latest_attempt()
                 if latest is None:
                     return RecordedWeek()
                 at = latest.attempt_id
-            filings = history.filings_at(season=season, week=week, at=at)
-            filed = history.filing_times(season=season, week=week, at=at)
+            filings = kept.filings_at(season=season, week=week, at=at)
+            filed = kept.filing_times(season=season, week=week, at=at)
             changes = (
-                history.player_changes(season=season, player_ids=tagged, until=at)
+                kept.player_changes(season=season, player_ids=tagged, until=at)
                 if tagged
                 else ()
             )
-            reads = history.read_between(source=TEMPLATE, season=season, until=at)
-            listings = history.injury_listings_at(
-                season=season, player_ids=tagged, at=at
-            )
-            inactive = history.inactive_lists(season=season, week=week, at=at)
+            reads = kept.read_between(source=TEMPLATE, season=season, until=at)
+            listings = kept.injury_listings_at(season=season, player_ids=tagged, at=at)
+            inactive = kept.inactive_lists(season=season, week=week, at=at)
     except (OSError, UnknownSchema, sqlite3.Error):
         return RecordedWeek()
     report = filed_report(filings, season=season, week=week, observed_at=now)
@@ -631,6 +640,7 @@ def health_by_player(
     period: int,
     now: datetime,
     at: int | None = None,
+    history: SqliteHistory | None = None,
 ) -> dict[int, Health]:
     """How each of these players stands before his club's coming game, by player
     id, from the injury news as recorded, up to attempt `at` where one is given.
@@ -645,6 +655,7 @@ def health_by_player(
         ],
         now=now,
         at=at,
+        history=history,
     )
     found = {}
     for player in players:
@@ -779,6 +790,7 @@ def lines_before_pulled(
     weeks: Iterable[int],
     rules: Mapping[int, Rule],
     at: int | None = None,
+    history: SqliteHistory | None = None,
 ) -> dict[tuple[int, int], PulledWeek]:
     """What ESPN projected for these players in each week it has since pulled,
     by player id and week, as of attempt `at` where one is given, and nothing
@@ -795,9 +807,9 @@ def lines_before_pulled(
     if not positions:
         return {}
     try:
-        with closing(open_history(readonly=True)) as history:
+        with _reading(history) as kept:
             return pulled_weeks(
-                history,
+                kept,
                 season=season,
                 positions=positions,
                 weeks=weeks,

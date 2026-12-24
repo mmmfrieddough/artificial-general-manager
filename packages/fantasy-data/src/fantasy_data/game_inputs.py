@@ -10,7 +10,14 @@ from typing import Any, cast
 
 from espn_fantasy import NflGame, Player
 from espn_fantasy.nfl_games import FREE_AGENT_TEAM
-from fantasy_engine.nfl_lines import leftover, recover, shortfall
+from fantasy_engine.nfl_lines import (
+    FIELD_GOAL_ATTEMPTS,
+    Lines,
+    leftover,
+    recover,
+    shortfall,
+)
+from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, GAMES, TARGETS
 from fantasy_engine.scoring import ScoringRule
 from fantasy_state import (
     TEMPLATE,
@@ -24,20 +31,15 @@ from fantasy_state import (
     nfl_players_at,
     nfl_schedule_at,
     period_at,
-    pulled_weeks,
 )
 
-from .playing import health_by_player
+from .playing import health_by_player, lines_before_pulled
 
-type Lines = Mapping[int, Mapping[int, float]]
-"""Projected stats by player and stat id. A stat ESPN left out reads as zero."""
-
-_WORK = {stat: ScoringRule(points=1.0) for stat in (0, 23, 58, 84)}
-"""Pass attempts, carries, targets, and field goal attempts, which size a line
-the same in every league."""
-
-_GAMES_PLAYED = 210
-"""The one stat ESPN gives a player it projects nothing for."""
+_WORK = {
+    stat: ScoringRule(points=1.0)
+    for stat in (ATTEMPTS, CARRIES, TARGETS, FIELD_GOAL_ATTEMPTS)
+}
+"""Sizes a line the same in every league."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,9 +63,9 @@ class GameInput:
     ruled out during it misses the rest, at 1."""
 
     set_aside: frozenset[int]
-    """Players with a projection these lines leave out: one ESPN withdrew or
-    cut to a token, or one it left on a player it ruled out. A lineup chosen on
-    that projection expects points this game never gives him."""
+    """Players the season model can project for more than their line here: a hurt
+    one whose projection ESPN withdrew or cut to a token, and one ESPN ruled out
+    and left a line on, which is dropped."""
 
     incomplete: str | None
     """Why the lines are not both whole teams', and nothing where they are."""
@@ -95,7 +97,7 @@ def _read(
     clubs: dict[int, dict[int, Mapping[int, float]]] = {club: {} for club in playing}
     clubless: dict[int, Mapping[int, float]] = {}
     for (player_id, _), stats in sorted(projected.items()):
-        if not stats.keys() - {_GAMES_PLAYED}:
+        if not stats.keys() - {GAMES}:
             continue
         # Counter's type allows only whole counts, and projections are fractional.
         line: Mapping[int, float] = Counter(cast(Any, stats))
@@ -195,9 +197,8 @@ def game_inputs(
 ) -> tuple[GameInput, ...]:
     """Every game of the week as the recorder had it at `now`, in kickoff
     order, and none before it had read the season or once the season is over.
-    A finished week is refused. `history` is the installation's own, which the
-    injury news is read from too. `sits` holds chances of missing the week
-    already worked out, which stand as given."""
+    A finished week is refused. `sits` holds chances of missing the week already
+    worked out, which stand as given."""
     latest = history.latest_attempt(by=now.timestamp())
     if latest is None:
         return ()
@@ -209,11 +210,7 @@ def game_inputs(
     if week < current:
         raise ValueError(f"week {week} is over")
     games = sorted(
-        {
-            game.game_id: game
-            for (_, period), game in schedule.games.items()
-            if period == week
-        }.values(),
+        {game for (_, period), game in schedule.games.items() if period == week},
         key=lambda one: (one.kickoff is None, one.kickoff or now, one.game_id),
     )
     reads = _reads(history, games, season=season, week=week, now=now)
@@ -230,7 +227,7 @@ def game_inputs(
         everyone,
         # Only whether ESPN projects him at all is read, not for how much.
         projected={
-            player_id: float(bool(stats.keys() - {_GAMES_PLAYED}))
+            player_id: float(bool(stats.keys() - {GAMES}))
             for (player_id, _), stats in projected.items()
         },
         schedule=schedule,
@@ -238,6 +235,7 @@ def game_inputs(
         period=current,
         now=now,
         at=at,
+        history=history,
     )
 
     def sit_chance(player: Player) -> float:
@@ -255,49 +253,59 @@ def game_inputs(
 
     inputs = []
     for game in games:
-        roster = rosters[game.game_id]
-        positions = {
-            player_id: player.default_position_id
-            for player_id, player in roster.items()
-        }
         read = reads.get(game.game_id)
-        incomplete = None
-        set_aside: frozenset[int] = frozenset()
         if read is None:
-            incomplete = "no projections were recorded before its kickoff"
-        else:
-            withdrawn = pulled_weeks(
-                history,
-                season=season,
-                positions=positions,
-                weeks=[week],
-                rules=_WORK,
-                at=read.attempt_id,
+            inputs.append(
+                GameInput(
+                    game=game,
+                    read_at=None,
+                    sides=({}, {}),
+                    positions={},
+                    sits={},
+                    set_aside=frozenset(),
+                    incomplete="no projections were recorded before its kickoff",
+                )
             )
-            set_aside = frozenset(player_id for player_id, _ in withdrawn) | (
-                read.leftovers & roster.keys()
-            )
-        sides = []
-        for club in (game.home_team_id, game.away_team_id):
-            lines = {} if read is None else read.clubs[club]
-            side = {
-                player_id: lines.get(player_id, Counter())
+            continue
+        roster = rosters[game.game_id]
+        withdrawn = lines_before_pulled(
+            roster.values(),
+            health=health,
+            season=season,
+            weeks=[week],
+            rules=_WORK,
+            at=read.attempt_id,
+            history=history,
+        )
+        home, away = (
+            {
+                player_id: read.clubs[club].get(player_id, Counter())
                 for player_id, player in roster.items()
                 if player.pro_team_id == club
             }
-            sides.append(side)
-            if incomplete is None and (short := shortfall(side)) is not None:
-                incomplete = f"{schedule.teams[club].abbrev}: {short}"
-        home, away = sides
+            for club in (game.home_team_id, game.away_team_id)
+        )
+        short = [
+            f"{schedule.teams[club].abbrev}: {reason}"
+            for club, side in ((game.home_team_id, home), (game.away_team_id, away))
+            if (reason := shortfall(side)) is not None
+        ]
         inputs.append(
             GameInput(
                 game=game,
-                read_at=None if read is None else read.at,
+                read_at=read.at,
                 sides=(home, away),
-                positions=positions,
-                sits={pid: sit_chance(player) for pid, player in roster.items()},
-                set_aside=set_aside,
-                incomplete=incomplete,
+                positions={
+                    player_id: player.default_position_id
+                    for player_id, player in roster.items()
+                },
+                sits={
+                    player_id: sit_chance(player)
+                    for player_id, player in roster.items()
+                },
+                set_aside=frozenset(player_id for player_id, _ in withdrawn)
+                | (read.leftovers & roster.keys()),
+                incomplete="; ".join(short) or None,
             )
         )
     return tuple(inputs)

@@ -9,14 +9,15 @@ from pathlib import Path
 import pytest
 from fantasy_data.game_inputs import GameInput, game_inputs
 from fantasy_state import (
-    HISTORY_PATH_VARIABLE,
     INACTIVES,
     LEAGUE,
+    NFL_CLUB,
+    NFL_GAME,
     TEMPLATE,
     WEEK,
     Fact,
     SqliteHistory,
-    open_history,
+    open_history_store,
 )
 
 SEASON, PERIOD = 2026, 9
@@ -38,6 +39,10 @@ LINES: Mapping[int, tuple[int, dict[int, float]]] = {
 }
 """Each of a club's players by the last digit of his id: his position, and his
 projected stats."""
+
+
+EXTRA = {58: 3, 53: 2, 42: 20, 43: 0.1}
+"""A line no club needs to add up."""
 
 
 def defense(club: int) -> int:
@@ -71,11 +76,11 @@ def club_facts(club: int) -> list[Fact]:
     return facts
 
 
-def schedule_facts() -> list[Fact]:
+def week_facts() -> list[Fact]:
     clubs = [
         Fact(
             "nfl_schedule",
-            (SEASON, "club", club),
+            (SEASON, NFL_CLUB, club),
             (json.dumps({"id": club, "abbrev": f"C{club}", "byeWeek": 5}),),
         )
         for club in range(1, 5)
@@ -83,7 +88,7 @@ def schedule_facts() -> list[Fact]:
     games = [
         Fact(
             "nfl_schedule",
-            (SEASON, "game", game),
+            (SEASON, NFL_GAME, game),
             (
                 json.dumps(
                     {
@@ -100,7 +105,7 @@ def schedule_facts() -> list[Fact]:
         )
         for game, (week, kickoff, home, away) in KICKOFFS.items()
     ]
-    return clubs + games
+    return clubs + games + [fact for club in range(1, 5) for fact in club_facts(club)]
 
 
 def keep(
@@ -118,15 +123,9 @@ def keep(
 
 
 @pytest.fixture
-def history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SqliteHistory]:
-    monkeypatch.setenv(HISTORY_PATH_VARIABLE, str(tmp_path / "history.sqlite3"))
-    kept = open_history()
-    keep(
-        kept,
-        BEFORE,
-        *schedule_facts(),
-        *(fact for club in range(1, 5) for fact in club_facts(club)),
-    )
+def history(tmp_path: Path) -> Iterator[SqliteHistory]:
+    kept = open_history_store(tmp_path / "history.sqlite3")
+    keep(kept, BEFORE, *week_facts())
     yield kept
     kept.close()
 
@@ -250,8 +249,7 @@ def test_a_receiver_listed_under_no_club_is_placed(history: SqliteHistory) -> No
 
 
 def test_a_line_left_on_a_player_ruled_out_is_dropped(history: SqliteHistory) -> None:
-    extra = {58: 3, 53: 2, 42: 20, 43: 0.1}
-    keep(history, BEFORE, details(15, 1, 3, "OUT"), line(15, extra))
+    keep(history, BEFORE, details(15, 1, 3, "OUT"), line(15, EXTRA))
     game = read(history, BEFORE)[101]
     assert game.incomplete is None
     assert game.sides[0][15] == {}
@@ -262,8 +260,7 @@ def test_a_line_left_on_a_player_ruled_out_is_dropped(history: SqliteHistory) ->
 def test_a_player_whose_line_was_withdrawn_stays_in_the_game(
     history: SqliteHistory,
 ) -> None:
-    extra = {58: 3, 53: 2, 42: 20, 43: 0.1}
-    keep(history, BEFORE, details(15, 1, 3, "DOUBTFUL"), line(15, extra))
+    keep(history, BEFORE, details(15, 1, 3, "DOUBTFUL"), line(15, EXTRA))
     keep(history, BEFORE + timedelta(minutes=5), line(15, None))
     game = read(history, BEFORE + timedelta(minutes=5))[101]
     assert game.sides[0][15] == {}
@@ -278,19 +275,11 @@ def test_a_game_that_cannot_be_completed_says_why(history: SqliteHistory) -> Non
     assert games[102].incomplete is None
 
 
-def test_a_game_that_began_before_the_record_has_no_lines(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv(HISTORY_PATH_VARIABLE, str(tmp_path / "history.sqlite3"))
-    history = open_history()
+def test_a_game_that_began_before_the_record_has_no_lines(tmp_path: Path) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
     under_way = EARLY + timedelta(minutes=30)
     assert read(history, under_way) == {}
-    keep(
-        history,
-        under_way,
-        *schedule_facts(),
-        *(fact for club in range(1, 5) for fact in club_facts(club)),
-    )
+    keep(history, under_way, *week_facts())
     games = read(history, under_way)
     assert games[101].incomplete is not None and games[101].read_at is None
     assert games[102].incomplete is None
