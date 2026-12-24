@@ -392,9 +392,7 @@ def _move_waits(reads: SeasonReads, player: Player, week: int) -> bool:
     return lock.state is LockState.LOCKED
 
 
-def _period_at(
-    schedule: NflSeasonSchedule, at: datetime
-) -> tuple[int, datetime] | None:
+def period_at(schedule: NflSeasonSchedule, at: datetime) -> tuple[int, datetime] | None:
     """The scoring period ESPN is on at `at`, and when it turns over."""
     for period in sorted({week for _, week in schedule.games}):
         ends = turnover(schedule, period)
@@ -423,7 +421,7 @@ def _deadline(
         return trade.processed_at
     accepted = trade.accepted_at or reads.now
     review = timedelta(hours=reads.league.trade.review_window_hours)
-    period = _period_at(reads.nfl, accepted)
+    period = period_at(reads.nfl, accepted)
     if period is not None:
         week, turns = period
         games = {
@@ -553,6 +551,30 @@ def _rosters(
     return held
 
 
+def absence(
+    nfl: NflSeasonSchedule,
+    player: Player,
+    health: Health | None,
+    *,
+    week: int,
+    current: int,
+    now: datetime,
+) -> tuple[bool, float | None]:
+    """Whether he is ruled out of his club's game that week, and his chance of
+    missing it, which is nothing once it has kicked off."""
+    if health is not None:
+        chance = miss_chances(
+            nfl, player, health, [week], current=current, now=now
+        ).get(week)
+        if chance is not None:
+            return chance >= 1.0, chance
+    status = espn_availability(player, observed_at=now).status
+    return (
+        week == current and espn_participation(status) is Participation.EXCLUDED,
+        None,
+    )
+
+
 def _participation(
     reads: SeasonReads, overrides: Overrides, player: Player, week: int
 ) -> tuple[PlayerGame | None, Sits | None, float | None]:
@@ -567,26 +589,23 @@ def _participation(
         scoring_period=week,
         locked=week == current and player.lineup_locked,
     )
-    ruled_out = (
-        week == current
-        and espn_participation(espn_availability(player, observed_at=reads.now).status)
-        is Participation.EXCLUDED
-    )
     plays = overrides.plays.get(key)
-    health = reads.health.get(player.player_id)
-    chance = None
-    if health is not None and plays is None:
-        chance = miss_chances(
-            nfl, player, health, [week], current=current, now=reads.now
-        ).get(week)
-        if chance is not None:
-            ruled_out = chance >= 1.0
+    ruled_out, chance = False, None
+    if plays is None:
+        ruled_out, chance = absence(
+            nfl,
+            player,
+            reads.health.get(player.player_id),
+            week=week,
+            current=current,
+            now=reads.now,
+        )
     sits: Sits | None = None
     if game is None:
         sits = "no game"
     elif plays is False:
         sits = "set"
-    elif ruled_out and plays is None:
+    elif ruled_out:
         sits = "ruled out"
     return game, sits, chance
 

@@ -1,0 +1,53 @@
+"""A club's lines repaired wrongly still add up, so nothing later would show
+that a player was drawn for the wrong team or left out of his own."""
+
+import pytest
+from fantasy_engine.nfl_lines import Lines, leftover, recover, shortfall
+
+QB, BACK, END, KICKER, DEFENSE = 1, 2, 3, 4, -16001
+CLUB: Lines = {
+    QB: {0: 30, 1: 20, 3: 220, 4: 1.5},
+    BACK: {23: 25, 58: 6, 53: 5, 42: 40, 43: 0.25},
+    END: {58: 22, 53: 15, 42: 180, 43: 1.25},
+    KICKER: {84: 2},
+    DEFENSE: {99: 2.5},
+}
+
+
+def without(*players: int) -> Lines:
+    return {p: line for p, line in CLUB.items() if p not in players}
+
+
+@pytest.mark.parametrize(
+    ("player", "missing"),
+    [
+        (DEFENSE, "no defense"),
+        (QB, "no passer"),
+        (BACK, "no runner"),
+        (KICKER, "no kicker"),
+        (END, "do not add up"),
+    ],
+)
+def test_a_club_missing_anyone_it_needs_falls_short(player: int, missing: str) -> None:
+    assert shortfall(CLUB) is None
+    short = shortfall(without(player))
+    assert short is not None and missing in short
+
+
+def test_a_player_under_no_club_goes_where_only_his_line_fits() -> None:
+    end = CLUB[END]
+    whole = {p + 10: line for p, line in CLUB.items() if p > 0}
+    assert recover({7: without(END), 8: whole}, {END: end}) == {END: 7}
+    # Two clubs short of the same line, or two players with it, are a guess.
+    assert recover({7: without(END), 8: without(END)}, {END: end}) == {}
+    assert recover({7: without(END)}, {END: end, 9: end}) == {}
+    assert recover({7: without(END)}, {END: {**end, 42: 181}}) == {}
+
+
+def test_only_a_ruled_out_line_the_club_adds_up_without_is_left_over() -> None:
+    out = {58: 3, 53: 2, 42: 20, 43: 0.1}
+    assert leftover({**CLUB, 9: out}, [9]) == 9
+    assert leftover({**CLUB, 9: out}, []) is None
+    # His work has not been given to anyone yet, so the club needs his line.
+    assert leftover(CLUB, [END]) is None
+    assert leftover({**without(KICKER), 9: out}, [9]) is None

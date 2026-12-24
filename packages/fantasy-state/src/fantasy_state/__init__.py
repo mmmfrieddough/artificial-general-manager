@@ -132,7 +132,12 @@ from .recorded_league import (
     transactions_at,
 )
 from .recorded_nfl_schedule import nfl_schedule_at
-from .recorded_players import players_at, projections_moved, rosters_at
+from .recorded_players import (
+    nfl_players_at,
+    players_at,
+    projections_moved,
+    rosters_at,
+)
 from .season_model import (
     SEASON_RUNS,
     SEASON_SEED,
@@ -144,6 +149,8 @@ from .season_model import (
     Sits,
     TeamWeek,
     Trade,
+    absence,
+    period_at,
     pickups,
     played_out_weeks,
     season_stages,
@@ -238,6 +245,7 @@ __all__ = [
     "WeeklyChange",
     "WeeklyInjuryReport",
     "WeeklyLine",
+    "absence",
     "activity_at",
     "bind_league",
     "bound_league",
@@ -259,6 +267,7 @@ __all__ = [
     "miss_chances",
     "model_runs_path",
     "model_version",
+    "nfl_players_at",
     "nfl_schedule_at",
     "observations_path",
     "open_activity_topics",
@@ -271,6 +280,7 @@ __all__ = [
     "open_model_runs_store",
     "open_read_cache",
     "pending_at",
+    "period_at",
     "pickups",
     "played_out_weeks",
     "player_game",

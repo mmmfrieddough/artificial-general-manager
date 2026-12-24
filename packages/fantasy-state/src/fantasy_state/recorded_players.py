@@ -2,6 +2,7 @@
 attempt, with every figure in the league's own scoring."""
 
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,10 +18,9 @@ from espn_fantasy import (
     StatLine,
     StatSurface,
 )
-from fantasy_engine.scoring import ScoringRule as Rule
 
 from .engine_terms import league_points, scoring
-from .history import SqliteHistory
+from .history import PlayerDetails, SqliteHistory
 
 
 def _line(
@@ -29,20 +29,70 @@ def _line(
     *,
     season: int,
     week: int,
-    rules: Mapping[int, Rule],
-    position_id: int,
+    points: float | None,
 ) -> StatLine:
     return StatLine(
         surface=StatSurface(
             kind=kind, horizon=StatHorizon.WEEK, season=season, scoring_period=week
         ),
-        points=league_points(stats, rules, position_id) if stats else None,
+        points=points,
         average=None,
         component_count=len(stats),
         game_id=None,
         pro_team_id=None,
         components=stats,
     )
+
+
+def _player(
+    player_id: int, details: PlayerDetails, stats: Iterable[StatLine]
+) -> Player | None:
+    """A player as he stands in a league nobody holds him in, and nothing where
+    ESPN gave no name, position, or club for him."""
+    if (
+        details.name is None
+        or details.position_id is None
+        or details.pro_team_id is None
+    ):
+        return None
+    return Player(
+        player_id=player_id,
+        name=details.name,
+        default_position_id=details.position_id,
+        eligible_slots=details.eligible_slots,
+        pro_team_id=details.pro_team_id,
+        injury_status=details.injury_status,
+        pool_status="FREEAGENT",
+        waiver_clears_at=None,
+        on_team_id=FREE_AGENCY,
+        lineup_locked=False,
+        roster_locked=False,
+        trade_locked=False,
+        draft_ranks={},
+        percent_owned=None,
+        stats=tuple(stats),
+    )
+
+
+def nfl_players_at(
+    history: SqliteHistory, *, season: int, week: int, at: int
+) -> dict[int, Player]:
+    """Every player as he stood at attempt `at`, whatever league is bound, with
+    his results through `week` and no points for them."""
+    details = history.players_at(season=season, at=at)
+    results = history.finished_results(
+        season=season, player_ids=details, weeks=range(1, week), at=at
+    ) | history.results_at(season=season, player_ids=details, weeks=(week,), at=at)
+    lines: dict[int, list[StatLine]] = {}
+    for (player_id, of_week), stats in results.items():
+        lines.setdefault(player_id, []).append(
+            _line(StatKind.ACTUAL, stats, season=season, week=of_week, points=None)
+        )
+    return {
+        player_id: player
+        for player_id, one in details.items()
+        if (player := _player(player_id, one, lines.get(player_id, ()))) is not None
+    }
 
 
 def players_at(
@@ -109,24 +159,21 @@ def players_at(
                         stats,
                         season=season,
                         week=of_week,
-                        rules=rules,
-                        position_id=position_id,
+                        points=league_points(stats, rules, position_id)
+                        if stats
+                        else None,
                     )
                 )
 
     players = {}
     for player_id, one in details.items():
-        if one.name is None or one.position_id is None or one.pro_team_id is None:
+        player = _player(player_id, one, lines.get(player_id, ()))
+        if player is None:
             continue
         waiting = waivers.get(player_id)
         clears = None if waiting is None else waiting.get("waiverProcessDate")
-        players[player_id] = Player(
-            player_id=player_id,
-            name=one.name,
-            default_position_id=one.position_id,
-            eligible_slots=one.eligible_slots,
-            pro_team_id=one.pro_team_id,
-            injury_status=one.injury_status,
+        players[player_id] = replace(
+            player,
             pool_status=(
                 "ONTEAM"
                 if player_id in holders
@@ -141,9 +188,6 @@ def players_at(
             lineup_locked=("lineupLocked", player_id) in locked,
             roster_locked=("rosterLocked", player_id) in locked,
             trade_locked=("tradeLocked", player_id) in locked,
-            draft_ranks={},
-            percent_owned=None,
-            stats=tuple(lines.get(player_id, ())),
         )
     return players
 

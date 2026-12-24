@@ -87,7 +87,9 @@ a section of `docs/research/espn-draft-api.md`.
 
 Everything under `tools/` is standalone and self-contained — Python tools are
 standard-library only and anchor their paths to the script, so they run from any
-directory. Each tool's README carries its worked invocation.
+directory. The NFL game model's scripts in `tools/espn-projection-model/` are the
+exception: they import shared code from `fantasy-engine`. Each tool's README
+carries its worked invocation.
 
 ## Where to look
 

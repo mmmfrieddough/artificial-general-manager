@@ -15,7 +15,8 @@ python3 regenerate.py history.sqlite3 season-2026.json.gz --holdout
 python3 regenerate.py history.sqlite3 season-2026.json.gz --moments quiet
 ```
 
-Python standard library only. `fetch.py` reads ESPN without credentials and
+Python standard library only, except the game model's scripts below, which
+import shared code from `fantasy-engine` and run through `uv run`. `fetch.py` reads ESPN without credentials and
 writes the season file the other two read; `regenerate.py` also reads a
 projection history, opened read-only: one holding a season's weekly projection
 log, such as an installation's `history.sqlite3`. The 2026 log behind the
@@ -300,10 +301,10 @@ targets (58) and carries (23), and negative receiving touchdowns.
 Use the ESPN and nflverse files downloaded above to reproduce [the joint draw experiment](../../docs/research/nfl-game-draw.md). The first command evaluates 2022 through 2025. The next two sample the same game from kickoff and from a fourth down with 17 seconds left. The last times repeated draws after loading the library.
 
 ```bash
-python3 replay.py "$data"
-python3 replay.py "$data" --game 2024_15_WAS_NO --runs 2
-python3 replay.py "$data" --game 2024_15_WAS_NO --seconds 17 --runs 2
-python3 replay.py "$data" --game 2024_15_WAS_NO --runs 10000 --benchmark
+uv run python replay.py "$data"
+uv run python replay.py "$data" --game 2024_15_WAS_NO --runs 2
+uv run python replay.py "$data" --game 2024_15_WAS_NO --seconds 17 --runs 2
+uv run python replay.py "$data" --game 2024_15_WAS_NO --runs 10000 --benchmark
 ```
 
 The game command prints one JSON object per run with both teams' remaining lines keyed by ESPN player and stat ids, plus counts of drives still to start. Home comes first at kickoff. With `--seconds`, take the first recorded down at or below that clock with the required fields, possession first. Only regulation and the stats listed in the study are covered. The command uses varying player shares.
@@ -311,7 +312,7 @@ The game command prints one JSON object per run with both teams' remaining lines
 For a batch of different inputs, prepare a `Forecast` for each distinct state. From this directory with the same data path, for example, the first two runs start at kickoff and the third starts on the last possession sampled here.
 
 ```bash
-python3 - "$data" <<'PY'
+uv run python - "$data" <<'PY'
 import sys
 from pathlib import Path
 from replay import Forecast, Season, draw_batch, games, prepared, situations, train
@@ -332,14 +333,14 @@ To supply projections directly, use `game_draw.Game(key, sides, state)` with two
 
 ## evaluate.py and compare.py
 
-Replay identical inputs through different game models. Use Python 3.11 or later on macOS or Linux. Keep the [games.py](#gamespy) downloads and the nflverse player lookup outside the checkout. Run from this directory.
+Replay identical inputs through different game models. Use the environment from `just install` on macOS or Linux. Keep the [games.py](#gamespy) downloads and the nflverse player lookup outside the checkout. Run from this directory.
 
 ```bash
 curl -fLsS https://github.com/nflverse/nflverse-data/releases/download/players/players.csv -o "$data/players.csv"
-python3 evaluate.py "$data" --players "$data/players.csv" --candidate fixed > "$data/fixed.json"
-python3 evaluate.py "$data" --players "$data/players.csv" > "$data/replay.json"
-python3 compare.py "$data/fixed.json" "$data/replay.json" > "$data/change.csv"
-python3 evaluate.py "$data" --players "$data/players.csv" --year 2024 --game 2024_15_WAS_NO --every-play --trace "$data/was-no.csv" > "$data/was-no.json"
+uv run python evaluate.py "$data" --players "$data/players.csv" --candidate fixed > "$data/fixed.json"
+uv run python evaluate.py "$data" --players "$data/players.csv" > "$data/replay.json"
+uv run python compare.py "$data/fixed.json" "$data/replay.json" > "$data/change.csv"
+uv run python evaluate.py "$data" --players "$data/players.csv" --year 2024 --game 2024_15_WAS_NO --every-play --trace "$data/was-no.csv" > "$data/was-no.json"
 ```
 
 The JSON report covers one candidate. The CSV compares the second report with the first, with one row per checkpoint, statistic, and loss. Positive gain means lower loss. Match the inputs (including the lookup), sample, seed, and draw count. Preserve the files, model revision, Python version, and command to reproduce a run. Reports include a digest of the input files. The default 32 draws per input and seed 3242 are for iteration. Increase `--runs` and repeat with other `--seed` values before interpreting small differences or tail probabilities. The empirical scores include sampling noise.
@@ -376,14 +377,14 @@ The default `replay` varies player shares. `fixed` holds them constant. To try a
 
 ## joint.py
 
-The first standalone game model forecasts both teams' remaining regulation stats. Use Python 3.12 or later for `math.sumprod`. It uses the same files and evaluation split as [the comparison suite](#evaluatepy-and-comparepy). It has no live data reads and does not change installed season odds.
+The first standalone game model forecasts both teams' remaining regulation stats. It uses the same files and evaluation split as [the comparison suite](#evaluatepy-and-comparepy). It has no live data reads and does not change installed season odds.
 
 ### Draw a game
 
 From this directory, fit once and prepare each distinct input once. The example takes the archived pregame projection and a recorded fourth down. Replace those snapshots with any matchup using the same fields.
 
 ```bash
-python3 - "$data" <<'PY'
+uv run python - "$data" <<'PY'
 import sys
 from collections import Counter
 from pathlib import Path
@@ -414,11 +415,11 @@ PY
 
 ```bash
 for candidate in replay joint; do
-    python3 evaluate.py "$data" --players "$data/players.csv" --candidate "$candidate" > "$data/$candidate-all.json"
-    python3 evaluate.py "$data" --players "$data/players.csv" --candidate "$candidate" --kickoff-only --runs 128 > "$data/$candidate-pre.json"
+    uv run python evaluate.py "$data" --players "$data/players.csv" --candidate "$candidate" > "$data/$candidate-all.json"
+    uv run python evaluate.py "$data" --players "$data/players.csv" --candidate "$candidate" --kickoff-only --runs 128 > "$data/$candidate-pre.json"
 done
-python3 compare.py "$data/replay-all.json" "$data/joint-all.json" > "$data/all.csv"
-python3 compare.py "$data/replay-pre.json" "$data/joint-pre.json" > "$data/pre.csv"
+uv run python compare.py "$data/replay-all.json" "$data/joint-all.json" > "$data/all.csv"
+uv run python compare.py "$data/replay-pre.json" "$data/joint-pre.json" > "$data/pre.csv"
 ```
 
 ### What a draw uses
