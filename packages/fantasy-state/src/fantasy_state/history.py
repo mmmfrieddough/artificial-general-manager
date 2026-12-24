@@ -957,13 +957,11 @@ class SqliteHistory:
     def live_game_at(self, *, season: int, game_id: int, at: int) -> LiveRecord:
         """An NFL game as it stood at attempt `at`."""
         scope = {"season": season, "game_id": game_id}
-        states = self._records_at("live_games", scope, at, key="game_id", value="state")
-        lines = self._records_at(
-            "live_stats", scope, at, key="player_id", value="stats"
-        )
+        states = self._records_at("live_games", scope, at)
+        lines = self._records_at("live_stats", scope, at)
         return LiveRecord(
             state=states.get(game_id),
-            plays=self._records_at("plays", scope, at, key="play_id", value="play"),
+            plays=self._records_at("plays", scope, at),
             stats={
                 player: {int(stat): value for stat, value in line.items()}
                 for player, line in lines.items()
@@ -971,14 +969,9 @@ class SqliteHistory:
         )
 
     def _records_at(
-        self,
-        table: str,
-        scope: Mapping[str, Any],
-        at: int,
-        *,
-        key: str = "id",
-        value: str = "record",
+        self, table: str, scope: Mapping[str, Any], at: int
     ) -> dict[Any, Any]:
+        (*_, key), (value, *_) = TABLES[table]
         where = " AND ".join(f"{column} = ?" for column in scope)
         return {
             name: json.loads(record)

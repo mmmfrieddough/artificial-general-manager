@@ -9,7 +9,7 @@ a play's own credits stand in for a stat line that does not have them yet.
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
@@ -29,6 +29,7 @@ from fantasy_engine.nfl_model import (
 from fantasy_state import LIVE, NFL_CLUB, LiveRecord, SqliteHistory
 
 from .game_inputs import GameInput
+from .plays import END_OF_GAME
 
 type Fields = Mapping[str, Any]
 type Pair = tuple[int, int]
@@ -58,7 +59,6 @@ FUMBLE_TOUCHDOWN = "39"
 FIELD_GOAL = "59"
 MISSED_FIELD_GOAL = "60"
 HALFTIME = "65"
-FINAL = "66"
 PASS_TOUCHDOWN = "67"
 RUSH_TOUCHDOWN = "68"
 COIN_TOSS = "70"
@@ -67,7 +67,7 @@ TWO_MINUTE_WARNING = "75"
 END_OF_REGULATION = "79"
 SACK_LOST_FUMBLE = "80"
 
-_ENDS = frozenset({END_PERIOD, HALFTIME, FINAL, END_OF_REGULATION})
+_ENDS = frozenset({END_PERIOD, HALFTIME, END_OF_GAME, END_OF_REGULATION})
 _STOPPAGES = _ENDS | {TIMEOUT, COIN_TOSS, OFFICIAL_TIMEOUT, TWO_MINUTE_WARNING}
 """Entries in a game's plays where nobody moves the ball."""
 
@@ -171,18 +171,14 @@ def live_start(
     at = latest.attempt_id
     record = history.live_game_at(season=season, game_id=game.game.game_id, at=at)
     heard = history.last_kept(source=LIVE, season=season, at=at)
+    clubs = history.nfl_schedule(season=season, kind=NFL_CLUB, at=at)
     try:
-        return _start(
-            game,
-            record,
-            clubs=history.nfl_schedule(season=season, kind=NFL_CLUB, at=at),
-            heard_at=None
-            if heard is None
-            else datetime.fromtimestamp(heard.finished_at, UTC),
-            now=now,
-        )
+        found = _start(game, record, clubs=clubs, now=now)
     except _Unknown as reason:
         return str(reason)
+    if heard is None:
+        return found
+    return replace(found, heard_at=datetime.fromtimestamp(heard.finished_at, UTC))
 
 
 def _start(
@@ -190,7 +186,6 @@ def _start(
     record: LiveRecord,
     *,
     clubs: Mapping[int, Fields],
-    heard_at: datetime | None,
     now: datetime,
 ) -> LiveStart:
     kickoff = game.game.kickoff
@@ -202,7 +197,7 @@ def _start(
     if state is not None and state["status"] == "pre" and moves:
         raise _Unknown("its live state has not been read since it kicked off")
     if state is None or state["status"] == "pre" or (not moves and _opening(state)):
-        return LiveStart(_snapshot(game, None, 0, (0, 0), ({}, {})), heard_at=heard_at)
+        return LiveStart(_snapshot(game, None, None, (0, 0), ({}, {})))
 
     sides = {game.game.home_team_id: 0, game.game.away_team_id: 1}
     shown = _shown(state, sides)
@@ -211,17 +206,15 @@ def _start(
             raise _Unknown(f"ESPN gives its status as {state['type']}")
         over = State(0, shown[0] - shown[1], 15, 1, 10, 0, 0)
         recorded = _by_side(game, record.stats)
-        return LiveStart(
-            _snapshot(game, over, 0, shown, recorded), Next.NOTHING, heard_at=heard_at
-        )
+        return LiveStart(_snapshot(game, over, 0, shown, recorded), Next.NOTHING)
     if not moves:
         raise _Unknown("none of its plays has been read")
     period, clock = _clock(state, moves[-1])
     if period > 4:
         raise _Unknown("it is in overtime")
 
-    lines, touchdowns = _lines(game, moves, record.stats, sides, now)
-    moment = _moment(moves, shown, touchdowns, sides)
+    lines, unseen = _lines(game, moves, record.stats, sides, now)
+    moment = _moment(moves, shown, unseen, sides)
     seconds = 900 * (4 - period) + clock
     receives_second = _receives_second(moves, sides)
     ran_out = clock == 0 and period in (2, 4) and moment.up_next != Next.TRY
@@ -235,7 +228,7 @@ def _start(
         moment = _Moment(moment.score, Next.KICKOFF, 1 - receives_second)
         seconds, left = 1800, (3, 3)
     else:
-        left = _timeouts(plays, period, game, clubs)
+        left = _timeouts(plays, period, sides, clubs)
 
     side = moment.side
     running, play_clock = _running(plays, moves[-1], moment, seconds, clock)
@@ -258,14 +251,13 @@ def _start(
         receives_second,
         running,
         play_clock,
-        heard_at,
     )
 
 
 def _snapshot(
     game: GameInput,
     state: State | None,
-    offense: int,
+    offense: int | None,
     score: Pair,
     recorded: tuple[Team, Team],
     recent_passers: tuple[tuple[int, ...], tuple[int, ...]] = ((), ()),
@@ -275,7 +267,7 @@ def _snapshot(
         sides=game.sides,
         positions=game.positions,
         state=state,
-        offense=None if state is None else offense,
+        offense=offense,
         score=score,
         recorded=recorded,
         recent_passers=recent_passers,
@@ -335,10 +327,13 @@ def _down(play: Fields) -> int:
 
 
 def _moment(
-    moves: Sequence[Fields], shown: Pair, touchdowns: Pair, sides: Mapping[int, int]
+    moves: Sequence[Fields],
+    shown: Pair,
+    unseen: int | None,
+    sides: Mapping[int, int],
 ) -> _Moment:
-    """What follows the last play. `touchdowns` counts, for each side, those in
-    its stat lines that no play has shown."""
+    """What follows the last play. `unseen` is the side whose stat lines hold a
+    touchdown no play has shown."""
     # A penalty on a try, or before the kickoff after it, says nothing of the ball.
     index = len(moves) - 1
     while index and moves[index]["type"]["id"] == PENALTY and _down(moves[index]) < 1:
@@ -346,12 +341,11 @@ def _moment(
     last = moves[index]
     before = after = _after(last)
     if scored := last["scoringPlay"]:
-        earlier = [_after(play) for play in moves[:index]]
-        before = tuple(map(max, zip(*earlier))) if earlier else (0, 0)
+        home, away = zip((0, 0), *map(_after, moves[:index]), strict=True)
+        before = max(home), max(away)
     score = max(shown[0], after[0]), max(shown[1], after[1])
-    if score == before and any(touchdowns):
-        side = int(touchdowns[1] > touchdowns[0])
-        score = before[0] + 6 * (side == 0), before[1] + 6 * (side == 1)
+    if score == before and unseen is not None:
+        score = before[0] + 6 * (unseen == 0), before[1] + 6 * (unseen == 1)
 
     gains = score[0] - before[0], score[1] - before[1]
     if gains == (0, 0):
@@ -394,13 +388,13 @@ def _running(
 def _timeouts(
     plays: Sequence[Fields],
     period: int,
-    game: GameInput,
+    sides: Mapping[int, int],
     clubs: Mapping[int, Fields],
 ) -> Pair:
     """How many each side has left this half. ESPN gives no count, but its text
     numbers each one, among them those lost to a failed challenge."""
     names = {}
-    for side, club in enumerate((game.game.home_team_id, game.game.away_team_id)):
+    for club, side in sides.items():
         record = clubs[club]
         place = record.get("location", "")
         names[_GAMEBOOK.get(record["abbrev"], record["abbrev"])] = side
@@ -434,14 +428,17 @@ def _roles(play: Fields) -> dict[str, int]:
 def _passers(
     moves: Sequence[Fields], game: GameInput
 ) -> tuple[tuple[int, ...], tuple[int, ...]]:
-    thrown: tuple[list[int], list[int]] = ([], [])
-    for play in moves:
-        for player, counted_by, _ in _credits(play):
-            if counted_by == 0:
-                for side, lines in enumerate(game.sides):
-                    if player in lines:
-                        thrown[side].append(player)
-    return tuple(thrown[0][-3:]), tuple(thrown[1][-3:])
+    thrown = [
+        player
+        for play in moves
+        for player, counted_by, _ in _credits(play)
+        if counted_by == 0
+    ]
+    home, away = (
+        tuple([player for player in thrown if player in side][-3:])
+        for side in game.sides
+    )
+    return home, away
 
 
 def _yards(play: Fields) -> int:
@@ -522,7 +519,7 @@ def _try_credits(text: str, roles: Mapping[str, int]) -> Iterator[Credits]:
 
 
 def _defense_credits(
-    play: Fields, defenses: Sequence[int | None], sides: Mapping[int, int]
+    play: Fields, defenses: Sequence[int], sides: Mapping[int, int]
 ) -> Iterator[Credits]:
     """What a play gives each side's defense, but for points and yards allowed."""
     kind, text = play["type"]["id"], play["text"]
@@ -530,25 +527,23 @@ def _defense_credits(
     ended = sides.get(play["end"].get("team"))
     if kind == PENALTY or "No Play" in text or began is None:
         return
-    other, own = defenses[1 - began], defenses[began]
-    if other is not None:
-        if kind == SACK or "sackedBy" in _roles(play):
-            yield other, 99, {99: 1}
-        if _intercepted(play):
-            yield other, 95, {95: 1}
-        if kind in _BLOCKS:
-            yield other, 97, {97: 1}
-        if kind == SAFETY:
-            yield other, 98, {98: 1}
+    other = defenses[1 - began]
+    if kind == SACK or "sackedBy" in _roles(play):
+        yield other, 99, {99: 1}
+    if _intercepted(play):
+        yield other, 95, {95: 1}
+    if kind in _BLOCKS:
+        yield other, 97, {97: 1}
+    if kind == SAFETY:
+        yield other, 98, {98: 1}
     if kind in _TURNOVERS:
-        if ended == 1 - began and other is not None:
+        if ended == 1 - began:
             yield other, 96, {96: 1}
-        elif ended == began and own is not None and _KICKED.search(text):
-            yield own, 96, {96: 1}
-    scorer = None if ended is None else defenses[ended]
-    if kind in _RETURNED and play["scoringPlay"] and scorer is not None:
+        elif ended == began and _KICKED.search(text):
+            yield defenses[began], 96, {96: 1}
+    if kind in _RETURNED and play["scoringPlay"] and ended is not None:
         counted = _RETURNED[kind]
-        yield scorer, counted[0], dict.fromkeys(counted, 1)
+        yield defenses[ended], counted[0], dict.fromkeys(counted, 1)
 
 
 def _line(stats: Mapping[int, float]) -> Counter[int]:
@@ -572,10 +567,10 @@ def _lines(
     stats: Mapping[int, Mapping[int, float]],
     sides: Mapping[int, int],
     now: datetime,
-) -> tuple[tuple[dict[int, Line], dict[int, Line]], Pair]:
+) -> tuple[tuple[dict[int, Line], dict[int, Line]], int | None]:
     """Each side's stat lines, with the credits of any play not yet in them,
-    and how many touchdowns they hold that no play has shown."""
-    defenses = [defense(side) for side in game.sides]
+    and the side whose lines hold a touchdown no play has shown."""
+    defenses = [one for side in game.sides if (one := defense(side)) is not None]
     given: defaultdict[tuple[int, int], list[tuple[bool, dict[int, int]]]] = (
         defaultdict(list)
     )
@@ -597,7 +592,7 @@ def _lines(
         best = max(best[0], after[0]), max(best[1], after[1])
 
     lines = _by_side(game, stats)
-    unseen = [0, 0]
+    unseen = None
     for side, team in enumerate(game.sides):
         found = lines[side]
         # A touchdown is new where its player has a play that none here shows,
@@ -610,7 +605,8 @@ def _lines(
             for shown in (given.get((player, counted_by), ()),)
         )
         held = sum(line[25] + line[43] for line in found.values())
-        unseen[side] = int(ahead and held > counted[side])
+        if unseen is None and ahead and held > counted[side]:
+            unseen = side
         for (player, counted_by), plays in given.items():
             if player not in team:
                 continue
@@ -625,4 +621,4 @@ def _lines(
                         line[stat] = max(line[stat], scored)
             if line:
                 found[player] = line
-    return lines, (unseen[0], unseen[1])
+    return lines, unseen

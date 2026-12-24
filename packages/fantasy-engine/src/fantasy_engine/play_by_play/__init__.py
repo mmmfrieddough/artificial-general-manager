@@ -130,7 +130,7 @@ class Forecast:
                 play_clock,
                 snap_running,
             ]
-            self.state[16] = 0 if self.over else up_next
+            self.state[16] = up_next
 
     def without(self, absent: Collection[int]) -> "Forecast":
         result = copy(self)

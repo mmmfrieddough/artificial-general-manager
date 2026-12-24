@@ -143,7 +143,7 @@ struct Game {
     tryAndKick();
   }
   void tryAndKick() {
-    int who = team, l = margin();
+    int l = margin();
     bool skip = half == 1 && t <= 0 && (l > 0 || l < -2);
     if (!skip) {
       bool late = half > 0 && t < 540;
@@ -154,11 +154,11 @@ struct Game {
       if (r.u() < two) {
         bool ok = r.u() < .47;
         record(TRY, 0, 0, 0, 0, ok ? (r.u() < .62 ? 2 : 3) : 1);
-        pts[who] += 2 * ok;
+        pts[team] += 2 * ok;
       } else {
         bool ok = r.u() < .945;
         record(TRY, 0, 0, 0, 0, 0, 0, ok);
-        pts[who] += ok;
+        pts[team] += ok;
       }
     }
     kickoff();
