@@ -53,7 +53,7 @@ def _encode(season: Season) -> dict[str, Any]:
 def _decode(data: dict[str, Any]) -> Season:
     for key in ("played", "playoff_results"):
         data[key] = [
-            Result(**dict(row, winner=Winner(row["winner"]))) for row in data[key]
+            Result(**row | {"winner": Winner(row["winner"])}) for row in data[key]
         ]
     data["divisions"] = dict(data["divisions"])
     data["to_play"] = [Fixture(**row) for row in data["to_play"]]
