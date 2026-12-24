@@ -127,28 +127,6 @@ def sources(
         return [Page(url) for url in urls]
 
     skill = ["qb", "rb", "wr", "te"]
-    ranks = {
-        week: Page(
-            "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2026"
-            f"/segments/0/leaguedefaults/3?scoringPeriodId={week}&view=kona_player_info",
-            headers={
-                "X-Fantasy-Filter": json.dumps(
-                    {
-                        "players": {
-                            "limit": 1500,
-                            "sortPercOwned": {"sortAsc": False, "sortPriority": 1},
-                            "filterRanksForScoringPeriodIds": {"value": [week]},
-                            "filterStatsForTopScoringPeriodIds": {
-                                "value": 1,
-                                "additionalValue": ["002026"],
-                            },
-                        }
-                    }
-                )
-            },
-        )
-        for week in weeks
-    }
     found = {
         "cbs": each(
             "https://api.cbssports.com/fantasy/stats?version=3.0&SPORT=football"
@@ -239,7 +217,18 @@ def sources(
             "?week={w}&year=2026&pos={p}",
             w=weeks,
             p=[*skill, "pk", "td"],
-            who=["", *(f"/projector/{n}" for n in FOOTBALLGUYS)],
+            who=[
+                "",
+                *(
+                    f"/projector/{n}"
+                    for n in (
+                        "Dan-Hindery",
+                        "Jason-Wood",
+                        "Maurile-Tremblay",
+                        "Sigmund-Bloom",
+                    )
+                ),
+            ],
         )
         + each(
             "https://www.footballguys.com/projections/duration/rest-of-season?pos={p}",
@@ -286,7 +275,28 @@ def sources(
                 "https://pub-api.fantasysports.yahoo.com/fantasy/v3/projected_vendors/nfl"
             )
         ],
-        "espn-ranks": list(ranks.values()),
+        "espn-ranks": [
+            Page(
+                "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2026"
+                f"/segments/0/leaguedefaults/3?scoringPeriodId={week}&view=kona_player_info",
+                headers={
+                    "X-Fantasy-Filter": json.dumps(
+                        {
+                            "players": {
+                                "limit": 1500,
+                                "sortPercOwned": {"sortAsc": False, "sortPriority": 1},
+                                "filterRanksForScoringPeriodIds": {"value": [week]},
+                                "filterStatsForTopScoringPeriodIds": {
+                                    "value": 1,
+                                    "additionalValue": ["002026"],
+                                },
+                            }
+                        }
+                    )
+                },
+            )
+            for week in weeks
+        ],
         "sleeper-lines": [Page("https://api.sleeper.app/lines/available")],
         "espn-props": [
             Page(
@@ -322,10 +332,7 @@ def sources(
     return found
 
 
-FOOTBALLGUYS = ["Dan-Hindery", "Jason-Wood", "Maurile-Tremblay", "Sigmund-Bloom"]
-
-
-def digest(body: bytes, records: bytes | None = None) -> str:
+def digest(body: bytes, records: bytes | None) -> str:
     """Tell a changed page from the same data served in another order."""
     try:
         body = json.dumps(json.loads(body), sort_keys=True).encode()
@@ -365,7 +372,12 @@ class Recorder:
         self.resume: dict[str, float] = {}
 
     def store(
-        self, source: str, page: Page, status: int | None, body: bytes, failure: str
+        self,
+        source: str,
+        page: Page,
+        status: int | None,
+        body: bytes,
+        failure: str | None,
     ) -> None:
         key, data = (
             (digest(body, page.records), gzip.compress(body)) if body else ("", b"")
@@ -385,7 +397,7 @@ class Recorder:
                 ).fetchone()[0]
             self.db.execute(
                 "INSERT INTO reads SELECT id,?,?,?,? FROM pages WHERE name=?",
-                (time.time(), status, kept, failure or None, page.name),
+                (time.time(), status, kept, failure, page.name),
             )
 
     def read(self, source: str, pages: list[Page]) -> bool:
@@ -397,7 +409,7 @@ class Recorder:
         waiting = list(pages)
         while waiting:
             page = waiting.pop(0)
-            status, body, failure = None, b"", ""
+            status, body, failure = None, b"", None
             try:
                 status, body = fetch(page)
                 if status != 200:
