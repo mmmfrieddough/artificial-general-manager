@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from espn_fantasy.transport import CACHE_SOURCE
+from fantasy_recorder import READ_EVERY as RECORDER_READ_EVERY
 from fantasy_recorder import SERVICE as RECORDER
-from fantasy_recorder import SOURCES as RECORDER_SOURCES
 from fantasy_state import POLL_INTERVAL as RECORDER_POLL_INTERVAL
 from fantasy_state import (
     SourceState,
@@ -317,7 +317,7 @@ def read_recorder() -> Recorder:
         try:
             return Recorder(
                 written_at,
-                tuple(s for s in store.sources() if s.source in RECORDER_SOURCES),
+                tuple(s for s in store.sources() if s.source in RECORDER_READ_EVERY),
             )
         finally:
             store.close()
@@ -641,7 +641,7 @@ def recorder_failures(facts: Facts) -> list[str]:
         if source.due_since is None:
             continue
         age = facts.collected_at - max(source.due_since, source.last_read or 0.0)
-        if age <= MISSED_READS * RECORDER_SOURCES[source.source].every:
+        if age <= MISSED_READS * RECORDER_READ_EVERY[source.source]:
             continue
         reasons.append(
             f"no {source.source} read has succeeded in {_duration(age)}: {remedy}"

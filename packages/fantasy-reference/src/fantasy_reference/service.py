@@ -13,6 +13,7 @@ from threading import Thread
 
 from espn_fantasy import replace_text
 from fantasy_state import (
+    LIVE,
     NotConfigured,
     UnknownSchema,
     credentials_path,
@@ -64,10 +65,11 @@ class Renderer:
 
 def _state() -> tuple[int | None, ...]:
     """What tells one state of the installation from another: the history's
-    latest attempt, and when the league and the login were last installed."""
+    latest attempt but the live games', which nothing here shows and which come
+    every few seconds, and when the league and the login were last installed."""
     try:
         with closing(open_history(readonly=True)) as history:
-            latest = history.latest_attempt()
+            latest = history.latest_attempt(but=LIVE)
     except (OSError, UnknownSchema, sqlite3.Error):
         latest = None
     return (

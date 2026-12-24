@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 
 from fantasy_state import (
     LEAGUE,
+    LIVE,
     Cursor,
     NotConfigured,
     SqliteEventCursors,
@@ -90,7 +91,8 @@ async def _check(
     nothing is left to retry."""
     installation = read_installation()
     league = {"season": installation.season, "league_id": installation.league_id}
-    latest = history.latest_attempt()
+    # No event comes from the live games, which are kept every few seconds.
+    latest = history.latest_attempt(but=LIVE)
     if latest is None:
         return True
     reached = Cursor(latest.attempt_id, latest.finished_at)

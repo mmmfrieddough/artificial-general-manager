@@ -6,13 +6,14 @@ kept in the installation's history whatever came of it.
 
 import asyncio
 import contextlib
+import json
 import logging
 import math
 import signal
 import sqlite3
 import time
-from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any
@@ -35,12 +36,14 @@ from fantasy_data import (
     SETTLED,
     VENUES,
     InactiveState,
+    LiveGames,
     ModelRun,
     PageClient,
     ReportState,
     SourceError,
     SourceUnreachableError,
     SourceUnreadableError,
+    follow_games,
     games_for,
     headline_record,
     open_client,
@@ -65,6 +68,7 @@ from fantasy_state import (
     INJURY_LISTINGS,
     INJURY_REPORT,
     LEAGUE,
+    LIVE,
     MATCHUPS,
     NFL_TRANSACTIONS,
     NFL_TRANSACTIONS_EVERY,
@@ -160,6 +164,9 @@ class Clients:
     """The lines last read for each play, by game and play, so a play's lines
     are read once a version."""
 
+    pushed: dict[int, dict[int, float]] = field(default_factory=dict)
+    """When a push last gave each play or changed it, by game and play."""
+
 
 def _anonymous() -> EspnHttpClient:
     # Not through the installation's cache, which would store each template
@@ -203,6 +210,9 @@ def _pages() -> PageClient:
     return open_client(follow_redirects=False)
 
 
+type Follow = Callable[[PageClient], AsyncGenerator[LiveGames | None]]
+
+
 async def serve(
     *,
     anonymous: Callable[[], EspnHttpClient] = _anonymous,
@@ -210,17 +220,19 @@ async def serve(
     league: Callable[[], EspnHttpClient] = _league,
     public: Callable[[], EspnHttpClient] = _public,
     pages: Callable[[], PageClient] = _pages,
+    follow: Follow = follow_games,
     polls: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
-    """Poll until the process is stopped, or `polls` times where a caller is
-    checking."""
+    """Poll, and follow the live games beside it, until the process is stopped,
+    or for `polls` polls where a caller is checking."""
     clients = Clients(anonymous(), logged_in(), league(), public(), pages())
     history: SqliteHistory | None = None
     # Polls since each source's last attempt, taken from the history once it
     # opens so that a restart keeps each source's pace.
     since_attempt = dict.fromkeys(SOURCES, math.inf)
     attempts = 0
+    following: asyncio.Task[None] | None = None
     try:
         while True:
             try:
@@ -228,6 +240,9 @@ async def serve(
                 # cannot open would otherwise take the process with it.
                 if history is None:
                     history = open_history()
+                    following = asyncio.create_task(
+                        _follow_live(history, clients, follow)
+                    )
                     since_attempt |= {
                         state.source: (time.time() - state.latest) // POLL_INTERVAL
                         for state in history.sources()
@@ -248,6 +263,9 @@ async def serve(
                 since_attempt[name] += 1
             await sleep(POLL_INTERVAL)
     finally:
+        if following is not None:
+            following.cancel()
+            await asyncio.wait([following])
         await clients.anonymous.aclose()
         await clients.logged_in.aclose()
         await clients.league.aclose()
@@ -705,15 +723,23 @@ REREAD = 3600
 closely a correction made after the game is dated."""
 
 
+LIST_BEHIND = 180
+"""Seconds a push can run ahead of a game's play list, which takes about a
+minute to show a play."""
+
+
 async def _read_plays(clients: Clients) -> Reading:
     """Every play of each game kicked off within `PLAYS_FOR`, read every poll
     until ESPN closes the game's list and every `REREAD` after. Each play is
     kept as ESPN changes it, one ESPN takes out of the list is kept as
     removed, and a player's own line for a play is read once a version. A copy
-    of a list older than one already read is passed over."""
+    of a list older than one already read is passed over, and a play pushed
+    within `LIST_BEHIND`, which the list may not have yet or may have as it
+    was, is left to the next read."""
     season, now, played = await _games(clients, after=-PLAYS_FOR, until=0.0)
-    for game_id in clients.lines_read.keys() - played.keys():
-        del clients.lines_read[game_id]
+    for by_game in (clients.lines_read, clients.pushed):
+        for game_id in by_game.keys() - played.keys():
+            del by_game[game_id]
     due = sorted(
         (last is not None and last.ended, -kickoff.timestamp(), game_id)
         for game_id, (_, kickoff) in played.items()
@@ -788,18 +814,148 @@ async def _read_plays(clients: Clients) -> Reading:
         )
         entries += len(game.plays)
         if whole:
-            clients.plays_read[game_id] = PlaysRead(now, game.ended, game.stamped)
+            # A closed list is read hourly, which would leave a play passed
+            # over below as the push gave it for that long.
+            passed_over = any(
+                now - at < LIST_BEHIND
+                for at in clients.pushed.get(game_id, {}).values()
+            )
+            clients.plays_read[game_id] = PlaysRead(
+                now, game.ended and not passed_over, game.stamped
+            )
             games.append(game_id)
         if down:
             break
+    # Last, since a push can land while the lists are read.
+    pushed = {
+        (season, game_id, play_id)
+        for game_id, given in clients.pushed.items()
+        for play_id, at in given.items()
+        if time.time() - at < LIST_BEHIND
+    }
     return Reading(
         season=season,
         scope={"games": games, "older_copies": older, "line_reads": line_reads},
         entries=entries,
-        facts=tuple(facts),
+        facts=tuple(fact for fact in facts if fact.key not in pushed),
         failed=failed,
-        listed=tuple(listed),
+        listed=tuple(replace(one, keys=one.keys | pushed) for one in listed),
     )
+
+
+HEARD_EVERY = 30
+"""Seconds between attempts kept while a game is under way and nothing changes,
+which is how old the state can be before it no longer reads as current."""
+
+LONGEST_PAUSE = 60.0
+
+
+async def _follow_live(
+    history: SqliteHistory, clients: Clients, follow: Follow
+) -> None:
+    """Keep what ESPN pushes about the week's games as it comes, connecting
+    again whenever a connection ends or fails."""
+    pause = 1.0
+    while True:
+        started_at = time.time()
+        try:
+            await _keep_live(history, clients, follow)
+        except Exception as failure:
+            # Whatever it is, so that a failure never ends the following.
+            kind = _failure(failure)
+            _logger.warning(
+                "read failed",
+                exc_info=kind == "error",
+                extra={"source": LIVE, "detail": repr(failure)},
+            )
+            with contextlib.suppress(sqlite3.Error):
+                history.record_attempt(
+                    source=LIVE,
+                    started_at=started_at,
+                    finished_at=time.time(),
+                    outcome="failed",
+                    failure=kind,
+                )
+        lasted = time.time() - started_at
+        pause = 1.0 if lasted >= LONGEST_PAUSE else min(2 * pause, LONGEST_PAUSE)
+        await asyncio.sleep(pause)
+
+
+async def _keep_live(history: SqliteHistory, clients: Clients, follow: Follow) -> None:
+    """Keep one connection's states, each with what changed since the last."""
+    season = (await read_season_state(clients.public)).season
+    given: dict[tuple[str, tuple[int, ...]], str | None] = {}
+    under_way: set[int] = set()
+    known = False
+    kept_at = 0.0
+    async with contextlib.aclosing(follow(clients.pages)) as states:
+        async for live in states:
+            now = time.time()
+            facts = []
+            if live is not None:
+                known = True
+                facts = _live_facts(history, clients, live, season, given, under_way)
+                under_way = {
+                    game_id for game_id, game in live.games.items() if game.under_way
+                }
+            if not known:
+                continue
+            if not facts and now - kept_at < (
+                HEARD_EVERY if under_way else POLL_INTERVAL
+            ):
+                continue
+            history.record_attempt(
+                source=LIVE,
+                started_at=now,
+                finished_at=time.time(),
+                outcome="read",
+                season=season,
+                scope={"sent_at": live.sent_at if live else None},
+                entries=len(facts),
+                facts=facts,
+            )
+            kept_at = now
+
+
+def _live_facts(
+    history: SqliteHistory,
+    clients: Clients,
+    live: LiveGames,
+    season: int,
+    given: dict[tuple[str, tuple[int, ...]], str | None],
+    under_way: set[int],
+) -> list[Fact]:
+    """What differs from the state before, which `given` holds and is brought
+    up to. The plays are those of a game under way now or a state ago, since a
+    finished game's are its play list's to correct."""
+    facts = []
+
+    def changed(table: str, key: tuple[int, ...], value: str | None) -> bool:
+        if given.get((table, key)) == value:
+            return False
+        given[table, key] = value
+        return True
+
+    for game_id, game in live.games.items():
+        state = spelled(game.state)
+        if changed("live_games", (game_id,), state):
+            facts.append(Fact("live_games", (season, game_id), (state,)))
+        if not game.under_way and game_id not in under_way:
+            continue
+        for play_id, fields in game.plays.items():
+            if not changed("plays", (game_id, play_id), spelled(fields)):
+                continue
+            clients.pushed.setdefault(game_id, {})[play_id] = time.time()
+            key = (season, game_id, play_id)
+            play, lines = history.latest_values("plays", key) or (None, None)
+            # Over what the play list gave, which has fields a push lacks.
+            whole = spelled({**(json.loads(play) if play else {}), **fields})
+            facts.append(Fact("plays", key, (whole, lines)))
+    for (game_id, player_id), line in live.stats.items():
+        stats = spelled(line)
+        if changed("live_stats", (game_id, player_id), stats):
+            facts.append(Fact("live_stats", (season, game_id, player_id), (stats,)))
+    return facts
 
 
 @dataclass(frozen=True, slots=True)
@@ -831,7 +987,13 @@ SOURCES: Mapping[str, Source] = {
     WEATHER: Source(_read_weather, every=POLL_INTERVAL),
     PLAYS: Source(_read_plays, every=POLL_INTERVAL),
 }
-"""Every source the recorder reads."""
+"""Every source the recorder polls."""
+
+READ_EVERY: Mapping[str, int] = {
+    **{name: source.every for name, source in SOURCES.items()},
+    LIVE: POLL_INTERVAL,
+}
+"""The longest each source goes between attempts, the live games among them."""
 
 
 async def _until_stopped() -> None:

@@ -2021,7 +2021,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   (ADR 0148). The recorder
   reads every game's play list from the Core host as well, with no local
   cache, every five minutes while the game is under way and hourly until seven
-  days after its kickoff (ADR 0126).
+  days after its kickoff (ADR 0126), and follows live games over the websocket
+  ESPN pushes them on, one connection at a time (ADR 0163).
 - Prefer the owner's OpenAI subscription-backed allowance and
   do not enable routine API-key fallback initially. Instrument usage, quota
   pressure, and any overage/API spend; sustained overage requires an explicit

@@ -1,0 +1,302 @@
+"""Every NFL game of the week as it is played, from the websocket ESPN pushes its
+FantasyCast page's data over, which needs no login.
+
+A subscriber is given the address of a whole document, then changes to it as
+JSON Patch operations. Changes missed while disconnected cannot be asked for,
+so a new connection starts from a new document.
+"""
+
+import asyncio
+import base64
+import json
+import logging
+import re
+import time
+import zlib
+from collections.abc import AsyncGenerator, Callable, Mapping
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+from typing import Any
+
+from jsonpatch import JsonPatchException, apply_patch
+from jsonpointer import JsonPointerException
+from websockets.asyncio.client import ClientConnection, connect
+from websockets.exceptions import WebSocketException
+
+from .plays import kept_field
+from .transport import (
+    PageClient,
+    SourceUnavailableError,
+    SourceUnreachableError,
+    SourceUnreadableError,
+)
+
+FASTCAST = "https://fastcast.semfs.engsvc.go.com/public/websockethost"
+"""What hands out the address and token of a connection."""
+
+TOPIC = "scoreboard-ffl-fantasycast"
+
+LIVE_GAMES = "espn-live-games"
+"""The cache dataset these documents are held under."""
+
+SILENCE = 45.0
+"""Seconds without a frame a connection is given up after. ESPN sends a
+heartbeat every ten or twenty."""
+
+RENEW = 1800.0
+"""Seconds a connection is kept, which bounds how long a held document could
+have drifted from ESPN's unnoticed."""
+
+SETTLE = 5.0
+"""Seconds a connection is kept once a game starts or ends, which is when ESPN
+reorders its games. Games that start together then share one new connection."""
+
+_OPERATION = "follow_games"
+
+_logger = logging.getLogger(__name__)
+
+_PLACE = re.compile(r"/events/[^/]+$")
+_PROGRESS = re.compile(
+    r"/events/(\d+)/(?:clock|period|percentComplete|lastPlay|drive)\b"
+)
+
+_COPIED = (
+    "sequenceNumber",
+    "text",
+    "awayScore",
+    "homeScore",
+    "scoringPlay",
+    "wallclock",
+    "statYardage",
+    "start",
+    "end",
+)
+"""The fields the pushed copy of a play spells as the game's play list does."""
+
+
+class _Reordered(Exception):
+    """A change meant for one game landed on another: ESPN names a game by its
+    place among the week's and reorders them without saying so."""
+
+
+@dataclass(frozen=True, slots=True)
+class LiveGame:
+    under_way: bool
+    state: Mapping[str, Any]
+    """Where the game stands, under ESPN's own names."""
+
+    plays: Mapping[int, Mapping[str, Any]]
+    """The plays the document carries, which are the latest drive's and those
+    that scored, each with what the push gives of the fields the game's play
+    list has."""
+
+
+@dataclass(frozen=True, slots=True)
+class LiveGames:
+    sent_at: float | None
+    """When ESPN sent the change, and nothing for a whole document."""
+
+    games: Mapping[int, LiveGame]
+    stats: Mapping[tuple[int, int], Mapping[str, float]]
+    """Each player's line for the game so far, by game and player, under the
+    fantasy game's stat ids. A defense has its club's negative id."""
+
+
+def _play(item: Mapping[str, Any], drive: int | None) -> dict[str, Any]:
+    fields = {name: kept_field(item[name]) for name in _COPIED if name in item}
+    fields["type"] = kept_field(item["playType"])
+    fields["period"] = {"number": item["period"]}
+    fields["clock"] = {"value": item["clock"]}
+    for spot in ("start", "end"):
+        if "team" in fields.get(spot, {}):
+            fields[spot]["team"] = int(fields[spot]["team"])
+    if drive is not None:
+        fields["drive"] = drive
+    # The fantasy game's own team quarterback, who is not a player, is listed
+    # beside the passer under a negative id.
+    participants = [
+        {
+            "athlete": int(player["playerId"]),
+            "order": player["order"],
+            "type": player["type"],
+        }
+        for player in item.get("players") or ()
+        if int(player["playerId"]) > 0
+    ]
+    if participants:
+        fields["participants"] = participants
+    return fields
+
+
+def _game(event: Mapping[str, Any]) -> LiveGame:
+    drive = event.get("drive") or {}
+    drive_id = int(drive["id"]) if drive.get("id") else None
+    last = event.get("lastPlay") or {}
+    plays: dict[int, dict[str, Any]] = {}
+    # A play is listed more than once, in copies that need not carry the same
+    # fields, so the freshest is laid over the rest.
+    for items, of_drive in (
+        (event.get("scoringPlays"), None),
+        (event.get("recentPlays"), None),
+        (drive.get("plays"), drive_id),
+        ([last], None),
+    ):
+        for item in items or ():
+            if item.get("playId") and item.get("playType"):
+                plays.setdefault(int(item["playId"]), {}).update(_play(item, of_drive))
+    return LiveGame(
+        under_way=event["status"] == "in",
+        state={
+            "status": event["status"],
+            "type": event["fullStatus"]["type"]["name"],
+            "period": event["period"],
+            "clock": event["clock"],
+            "percentComplete": event["percentComplete"],
+            "competitors": [
+                {
+                    "id": int(side["id"]),
+                    "homeAway": side["homeAway"],
+                    # Empty before the game starts.
+                    "score": side["score"] if side["score"] != "" else None,
+                }
+                for side in event["competitors"]
+            ],
+            "drive": {
+                "id": drive_id,
+                "teamId": int(drive["teamId"]) if drive.get("teamId") else None,
+                "over": bool(drive.get("end")),
+            },
+            "lastPlay": int(last["playId"]) if last.get("playId") else None,
+        },
+        plays=plays,
+    )
+
+
+def parse_live_games(document: Any, *, sent_at: float | None = None) -> LiveGames:
+    return LiveGames(
+        sent_at=sent_at,
+        games={int(event["id"]): _game(event) for event in document["events"]},
+        stats={
+            (int(line["gameId"]), int(player)): dict(line["stats"])
+            for player, line in document["statistics"].items()
+            if line.get("gameId") and line.get("stats")
+        },
+    )
+
+
+def _apply(document: Any, changes: list[dict[str, Any]]) -> bool:
+    """Change the document in place, returning whether a game started or
+    ended."""
+    events = document["events"]
+    before = [(event["status"], event["percentComplete"]) for event in events]
+    apply_patch(document, changes, in_place=True)
+    paths = [change["path"] for change in changes]
+    if any(_PLACE.match(path) for path in paths):
+        raise _Reordered
+    for index in {int(found[1]) for path in paths if (found := _PROGRESS.match(path))}:
+        event = events[index]
+        status, played = before[index]
+        named = (event.get("lastPlay") or {}).get("playId")
+        # A play's id begins with its game's.
+        if (
+            status == "post"
+            or event["percentComplete"] < played
+            or (named and not str(named).startswith(event["id"]))
+        ):
+            raise _Reordered
+    return [status for status, _ in before] != [event["status"] for event in events]
+
+
+def _changes(frame: Mapping[str, Any]) -> tuple[float | None, list[dict[str, Any]]]:
+    envelope = json.loads(frame["pl"])
+    payload = envelope["pl"]
+    if envelope.get("~c"):
+        payload = zlib.decompress(base64.b64decode(payload))
+    sent = envelope.get("ts")
+    return (
+        None if sent is None else sent / 1000,
+        json.loads(payload) if isinstance(payload, str | bytes) else payload,
+    )
+
+
+type Connect = Callable[[str], AbstractAsyncContextManager[ClientConnection]]
+
+
+def _connect(address: str) -> AbstractAsyncContextManager[ClientConnection]:
+    # A push has no stated bound, and the first after a quiet spell can pass
+    # the library's megabyte.
+    return connect(address, max_size=None)
+
+
+async def follow_games(
+    client: PageClient, *, connect: Connect = _connect
+) -> AsyncGenerator[LiveGames | None]:
+    """Every game as it stands on connecting and again after each change ESPN
+    pushes, and nothing for a frame that changes none, which still says the
+    last state stands. Ends when a new connection is due."""
+    try:
+        host = json.loads(await _page(client, FASTCAST))
+        address = (
+            f"wss://{host['ip']}:{host['securePort']}/FastcastService/pubsub"
+            f"/profiles/12000?TrafficManager-Token={host['token']}"
+        )
+        async with connect(address) as socket:
+            async for games in _follow(client, socket):
+                yield games
+    except (WebSocketException, OSError, TimeoutError) as failure:
+        raise SourceUnreachableError(_OPERATION, type(failure).__name__) from failure
+    except (
+        AttributeError,
+        LookupError,
+        TypeError,
+        ValueError,
+        zlib.error,
+        JsonPatchException,
+        JsonPointerException,
+    ) as failure:
+        raise SourceUnreadableError(_OPERATION, repr(failure)) from failure
+
+
+async def _page(client: PageClient, address: str) -> str:
+    page = await client.get_page(
+        operation=_OPERATION, dataset=LIVE_GAMES, url=address, max_age=0.0
+    )
+    return page.text
+
+
+async def _follow(
+    client: PageClient, socket: ClientConnection
+) -> AsyncGenerator[LiveGames | None]:
+    await socket.send(json.dumps({"op": "C"}))
+    until = time.monotonic() + RENEW
+    document: Any = None
+    message = 0
+    while time.monotonic() < until:
+        async with asyncio.timeout(SILENCE):
+            frame = json.loads(await socket.recv())
+        operation = frame.get("op")
+        if operation in ("C", "S") and frame.get("rc") != 200:
+            raise SourceUnavailableError(
+                _OPERATION, f"{operation} was answered {frame.get('rc')}"
+            )
+        if operation == "C":
+            await socket.send(json.dumps({"op": "S", "sid": frame["sid"], "tc": TOPIC}))
+        elif operation == "H":
+            document, message = (
+                json.loads(await _page(client, frame["pl"])),
+                frame["mid"],
+            )
+            yield parse_live_games(document)
+        # What was pushed between the document and the subscription is sent
+        # again as `R`.
+        elif operation in ("P", "R") and document and frame["mid"] > message:
+            sent_at, changes = _changes(frame)
+            try:
+                if _apply(document, changes):
+                    until = min(until, time.monotonic() + SETTLE)
+            except _Reordered:
+                _logger.info("games reordered")
+                return
+            yield parse_live_games(document, sent_at=sent_at)
+        else:
+            yield None

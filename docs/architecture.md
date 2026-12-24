@@ -780,9 +780,12 @@ Responsibilities:
   every hour after, keeping each play where it changes and one taken out of
   the list as removed, with ESPN's own line for each player on a play whose
   net yards can differ from his, and the attempt as not due when no game is
-  due (ADR 0126); and
+  due (ADR 0126);
+- with no login, stay connected to the websocket ESPN pushes its live games
+  over, keeping each play, each game's state, and each player's line so far as
+  they change, and connecting again by itself (ADR 0163); and
 - read ESPN's fantasy and site hosts through the shared HTTP adapter, and
-  NFL.com, Open-Meteo, and ESPN's play lists, news, and NFL transactions
+  NFL.com, Open-Meteo, and ESPN's play lists, live games, news, and NFL transactions
   through `fantasy-data`'s page client, so every read asks its source. The bound league's reads but its
   simulation, the season, and the NFL's schedule go through the shared read
   cache, each sent with the `ETag` of its last answer, and the rest through no

@@ -1,6 +1,6 @@
 # ADR 0126: The recorder keeps ESPN's play-by-play
 
-**Status:** Accepted; amends ADR 0025 and ADR 0114  
+**Status:** Accepted; amends ADR 0025 and ADR 0114; amended by ADR 0163  
 **Date:** December 11, 2026
 
 ## Context
