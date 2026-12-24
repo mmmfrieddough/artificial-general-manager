@@ -72,6 +72,7 @@ NOISE = re.compile(
     | <style[^>]*>@font-face.*?</style>
     | <div\ class="tn-a-wrapper".*?(?=</nav>)
     | main\.js\?ray=[0-9a-f]+
+    | \?_rsc=[\w-]+ | Refreshed\ [^<]{1,30}\ ago
     | "\]\)</script><script[^>]*>self\.__next_f\.push\(\[1,"
     | "(?:lastModified|popularity)":\s*[0-9.]+
     | (?<=Z,)[0-9T:.-]+Z(?=,false,|,true,)""",
