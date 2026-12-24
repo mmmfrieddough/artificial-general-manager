@@ -88,18 +88,17 @@ const WOBBLE = 14;
 const WOBBLE_PACE = 450;
 const SWEEP = 500;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-// Where each dial's needle rests, kept when the page redraws so that it moves
-// from its last reading.
-const resting = new Map();
+// How each dial's needle stands, kept when the page redraws so that it moves on
+// from there.
+const poses = new Map();
 let needles = [];
 let last;
 
-function turn(needle, now, elapsed) {
-  const {title, node, target, wobble, seed} = needle;
-  const from = resting.get(title) ?? 0;
-  const rest = still.matches ? target : target + (from - target) * Math.exp(-elapsed / SWEEP);
-  resting.set(title, rest);
-  const angle = still.matches ? rest : rest + wobble * noise(now / WOBBLE_PACE + seed);
+function turn({node, pose, target, wobble}, now, elapsed) {
+  const behind = still.matches ? 0 : Math.exp(-elapsed / SWEEP);
+  pose.rest = target + (pose.rest - target) * behind;
+  pose.wobble = wobble + (pose.wobble - wobble) * behind;
+  const angle = pose.rest + (still.matches ? 0 : pose.wobble * noise(now / WOBBLE_PACE + pose.seed));
   node.setAttribute("transform", `rotate(${Math.max(-90, Math.min(90, angle)).toFixed(2)})`);
 }
 
@@ -134,7 +133,8 @@ function dial(title, face, {target, open, leader, reading, unit}) {
     last = performance.now();
     requestAnimationFrame(animate);
   }
-  needles.push({title, node, target, wobble: WOBBLE * open, seed: needles.length * 100});
+  if (!poses.has(title)) poses.set(title, {rest: 0, wobble: 0, seed: poses.size * 100});
+  needles.push({node, pose: poses.get(title), target, wobble: WOBBLE * open});
   return figure;
 }
 
