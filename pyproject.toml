@@ -21,12 +21,14 @@ dev = [
     "pyyaml>=6.0.4",
     "types-pyyaml>=6.0.12.20261206",
     "numpy>=2.5.5",
+    "fantasy-snaps",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["packages", "services", "tests"]
 
 [tool.uv.sources]
+fantasy-snaps = { path = "native/snaps" }
 espn-fantasy = { workspace = true }
 fantasy-data = { workspace = true }
 fantasy-engine = { workspace = true }

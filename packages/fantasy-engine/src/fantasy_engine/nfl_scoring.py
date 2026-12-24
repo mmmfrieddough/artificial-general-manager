@@ -1,11 +1,10 @@
-"""Which scoring categories the NFL game model covers, and how those that follow
+"""Which scoring categories an NFL game model covers, and how those that follow
 from a whole game are worked out. Categories and positions go by ESPN's ids."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from math import inf
 
-from .nfl_model import SUPPLIED
 from .scoring import ScoringRule
 
 
@@ -82,9 +81,12 @@ DERIVED: Mapping[int, Derived] = {
 cannot add theirs up: 60 yards and 60 more make one 100-yard game."""
 
 
-def uncovered(rules: Mapping[int, ScoringRule]) -> dict[int, frozenset[int | None]]:
-    """The categories worth points here that the game model never credits, where
-    a zero says nothing about the game. Each comes with the positions it goes
+def uncovered(
+    rules: Mapping[int, ScoringRule], supplied: Mapping[int, frozenset[int]]
+) -> dict[int, frozenset[int | None]]:
+    """The categories worth points here that a game model never credits, where a
+    zero says nothing about the game. `supplied` is what that model can credit at
+    each position. Each category comes with the positions it goes
     unscored at, and None for the rate the rule gives every other position.
 
     That rate counts as covered where the model credits the stat to anyone it
@@ -93,11 +95,11 @@ def uncovered(rules: Mapping[int, ScoringRule]) -> dict[int, frozenset[int | Non
     missing: dict[int, frozenset[int | None]] = {}
     for stat, rule in rules.items():
         needed = DERIVED[stat].terms.keys() if stat in DERIVED else {stat}
-        supplied = {p for p, stats in SUPPLIED.items() if needed <= stats}
+        credited = {p for p, stats in supplied.items() if needed <= stats}
         positions: set[int | None] = {
-            p for p, points in rule.overrides.items() if points and p not in supplied
+            p for p, points in rule.overrides.items() if points and p not in credited
         }
-        if rule.points and not any(rule.overrides.get(p, 1) for p in supplied):
+        if rule.points and not any(rule.overrides.get(p, 1) for p in credited):
             positions.add(None)
         if positions:
             missing[stat] = frozenset(positions)

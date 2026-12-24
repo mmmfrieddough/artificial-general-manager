@@ -9,6 +9,7 @@ dependencies = []
 [project.optional-dependencies]
 games = [
     "numpy>=2.5.5",
+    "fantasy-snaps",
 ]
 
 [build-system]

@@ -228,7 +228,7 @@ def main():
     parser.add_argument(
         "--candidate",
         default="replay",
-        help="joint, replay, fixed, or an importable predictor module",
+        help="snaps, joint, replay, fixed, or an importable predictor module",
     )
     args = parser.parse_args()
     if args.runs < 2:

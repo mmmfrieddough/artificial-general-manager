@@ -89,10 +89,16 @@ def validate(outcome, sides):
             raise ValueError("wrong roster or missing defense")
         for pid, line in lines.items():
             if any(
-                int(v) != v or (v < 0 and k not in (3, 24, 42)) for k, v in line.items()
+                int(v) != v or (v < 0 and k not in (3, 24, 42, 127))
+                for k, v in line.items()
             ):
                 raise ValueError(f"invalid count for {pid}")
-            if any(v and (stat in DEFENSE) != (pid == dst) for stat, v in line.items()):
+            if any(
+                v
+                and (stat in DEFENSE or stat in (94, 98, 100, 103, 104, 105, 120, 127))
+                != (pid == dst)
+                for stat, v in line.items()
+            ):
                 raise ValueError(f"misplaced defense credit for {pid}")
             if any(
                 line[yards] and not line[count]

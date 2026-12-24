@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Self
 
 import pytest
+from fantasy_engine import play_by_play
 from fantasy_engine.game_season import ScoredBatch
 from fantasy_engine.nfl_draws import Lines, draw_nfl
 from fantasy_engine.nfl_model import (
@@ -20,8 +21,10 @@ from fantasy_engine.nfl_model import (
     touchdown,
 )
 from fantasy_engine.nfl_scoring import uncovered
+from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_engine.projection_model import DST, QB, WR, K
 from fantasy_engine.scoring import ScoringRule
+from test_nfl_model import matchup
 
 KICKS = {77: ScoringRule(4), 80: ScoringRule(3), 85: ScoringRule(-1)}
 TEMPLATE = {**KICKS, 198: ScoringRule(5), 201: ScoringRule(6)}
@@ -132,7 +135,7 @@ def test_rules_the_model_never_credits_are_named_whatever_the_draws_show() -> No
         96: ScoringRule(0, {DST: 2, 12: 3}),
         211: ScoringRule(0.5),
     }
-    assert uncovered(rules) == {
+    assert uncovered(rules, SUPPLIED) == {
         101: {None, DST},
         90: {DST},
         95: {None},
@@ -153,3 +156,25 @@ def test_the_shipped_model_credits_exactly_what_it_claims_to() -> None:
     assert offense.keys() == SUPPLIED[QB] == SUPPLIED[WR]
     assert seen[KICKER].keys() == SUPPLIED[K]
     assert seen[DEFENSE].keys() == SUPPLIED[DST]
+
+
+def test_play_by_play_credits_what_it_claims_to_and_covers_the_bands() -> None:
+    forecast = play_by_play.Forecast(matchup(), season=2026, week=10)
+    seen: defaultdict[int, set[int]] = defaultdict(set)
+    draws = draw_nfl({10: [forecast]}, runs=8 * BLOCK, seed=11).weeks[10]["game"]
+    for player, line in draws.stats.items():
+        seen[draws.positions[player]] |= {k for k, v in line.items() if v.any()}
+    claimed = play_by_play.SUPPLIED
+    assert seen[QB] | seen[2] | seen[WR] | seen[4] == claimed[QB]
+    assert seen[K] == claimed[K]
+    assert seen[DST] - {105} == claimed[DST]
+
+    bands = {stat: ScoringRule(0, {DST: 1}) for stat in (89, 92, 121, 125, 128, 136)}
+    longer = {15: ScoringRule(2), 101: ScoringRule(6), 105: ScoringRule(6)}
+    assert uncovered(bands, claimed) == {}
+    assert uncovered(bands, SUPPLIED).keys() == bands.keys()
+    assert uncovered(longer, claimed).keys() == longer.keys()
+    allowed = draws.stats[-16001][120]
+    shutout = draws.count(-16001, 89)
+    assert shutout is not None
+    assert shutout.tolist() == (allowed == 0).tolist()

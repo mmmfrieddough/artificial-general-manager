@@ -16,6 +16,7 @@ from fantasy_engine.game_season import (
 )
 from fantasy_engine.nfl_draws import draw_nfl
 from fantasy_engine.nfl_model import Model, Snapshot
+from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.position import Position
 from fantasy_engine.scoring import ScoringRule, score
 from fantasy_engine.season_odds import (
@@ -69,6 +70,12 @@ def slates(data):
     return archive, schedule
 
 
+def forecast(model, snap, week):
+    if model is None:
+        return Forecast(snap, season=2025, week=week)
+    return model.prepare(snap)
+
+
 def league(data, model):
     archive, schedule = slates(data)
     weeks = []
@@ -80,7 +87,7 @@ def league(data, model):
         by_position = {pos: [] for pos in SEATS}
         for home, away, snap in slate:
             sides, positions = snap.sides, snap.positions
-            games[week].append(model.prepare(snap))
+            games[week].append(forecast(model, snap, week))
             for club, opponent, lines in (
                 (home, away, sides[0]),
                 (away, home, sides[1]),
@@ -157,13 +164,20 @@ def storage(scored):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("data", type=Path)
-    parser.add_argument("--players", type=Path, required=True)
+    parser.add_argument("--model", choices=("snaps", "joint"), default="snaps")
+    parser.add_argument("--players", type=Path, help="player IDs for the Joint fit")
     parser.add_argument("--runs", type=int, default=1000)
     args = parser.parse_args()
+    if args.model == "joint" and not args.players:
+        parser.error("--model joint requires --players")
+    print("NFL model", args.model)
     before = perf_counter()
-    plan, alternative, games = league(
-        args.data, Model(fit(args.data, player_ids(args.players)))
+    model = (
+        Model(fit(args.data, player_ids(args.players)))
+        if args.model == "joint"
+        else None
     )
+    plan, alternative, games = league(args.data, model)
     prepared = perf_counter()
     original = season_odds(plan.season, runs=args.runs, seed=3242, detail=True)
     start = perf_counter()
@@ -200,13 +214,13 @@ def main():
         f"rescore and replay {checked - refreshed:.3f}s"
     )
     storage(scored)
-    print("team    old points   joint points   old title   joint title")
+    print(f"team    old points   {args.model} points   old title   {args.model} title")
     for old, new in zip(original.teams, joint.teams, strict=True):
         print(
             f"{old.team_id:4}    {old.points_for:10.2f}   {new.points_for:12.2f}   {old.title:9.2%}   {new.title:11.2%}"
         )
     print(
-        f"Title change on adding the waiver WR (percentage points): original {100 * (swapped.teams[-1].title - original.teams[-1].title):+.3f}, joint {100 * (paired.second[-1].title - paired.first[-1].title):+.3f}, paired standard error {100 * paired.errors[-1].title:.3f}"
+        f"Title change on adding the waiver WR (percentage points): original {100 * (swapped.teams[-1].title - original.teams[-1].title):+.3f}, {args.model} {100 * (paired.second[-1].title - paired.first[-1].title):+.3f}, paired standard error {100 * paired.errors[-1].title:.3f}"
     )
 
 

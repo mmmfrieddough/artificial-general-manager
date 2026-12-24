@@ -1,22 +1,25 @@
 # From shared NFL games to season odds
 
-This checkout experiment connects the [joint NFL model](../tools/espn-projection-model/README.md#jointpy) to the season engine. It leaves the installed odds and tools unchanged. The benchmark needs the development environment from `just install`, including NumPy, and the projection archives and player IDs from the [evaluation suite](../tools/espn-projection-model/README.md#evaluatepy-and-comparepy).
+The season benchmark uses the [play-by-play model](../tools/espn-projection-model/README.md#snapspy) by default. The [Joint replay model](../tools/espn-projection-model/README.md#jointpy) remains available for comparison. It leaves the installed odds and tools unchanged. The benchmark needs the development environment from `just install`, including NumPy, and the projection archives and player IDs from the [evaluation suite](../tools/espn-projection-model/README.md#evaluatepy-and-comparepy).
 
 ## Run the comparison
 
 From the repository root, with the archive directory in `data`, run
 
 ```bash
-uv run python experiments/season_games.py "$data" --players "$data/players.csv" --runs 1000
+uv run python experiments/season_games.py "$data" --runs 1000
+uv run python experiments/season_games.py "$data" --model joint --players "$data/players.csv" --runs 1000
 ```
 
-The benchmark uses 2025 weeks 14 through 17, four consecutive weeks with complete projection coverage. It fits the model on 2018 through 2021. Twelve synthetic fantasy teams start even with one regular season matchup left. Six reach a three-round playoff. Each week the teams take turns selecting players by projection in a snake at each position. Everyone plays. The example uses the evaluation suite's partial PPR rules. It measures runtime and changes in simulated results. It does not measure accuracy against real fantasy leagues.
+The benchmark uses 2025 weeks 14 through 17, four consecutive weeks with complete projection coverage. Both fits use 2018 through 2021. The play-by-play model can continue into overtime. Joint stops at the end of regulation. Use the evaluation suite for a comparison that stops both at regulation. Twelve synthetic fantasy teams start even with one regular season matchup left. Six reach a three-round playoff. Each week the teams take turns selecting players by projection in a snake at each position. Everyone plays. The example uses the evaluation suite's partial PPR rules. It measures runtime and changes in simulated results. It does not measure accuracy against real fantasy leagues.
 
 The table compares mean regular season points and title chances against the existing team score simulation. The last line compares two lineups for the last team, swapping its third receiver for the highest projected unclaimed receiver for week 14 only. The standard error measures sampling noise in the difference. Both lineups share every NFL draw.
 
 The timings separate NFL generation, league scoring, lineup selection, and the first season's standings and playoffs. The benchmark also replays a later lineup through the bracket, then refreshes one unchanged snapshot and checks that the original odds are identical. Sizes count the arrays alone. The compressed figure sums each NFL column compressed separately with zlib at level 1. It estimates storage before indexing and metadata.
 
 ## Replay costs with absences and refreshes
+
+The replay study keeps its original Joint default. Add `--model snaps` to the `replay_bank.py` command to make a separate bank of play-by-play draws. Use a fresh output directory for each model. Each block has 256 fixed run slots. Asking for additional draws preserves every previous result, even when different players sit in each run.
 
 [Background samples and season replay](../docs/research/season-replay.md) measures the full experimental fantasy path on a synthetic league, then checks an optimization for roster and lineup changes. Use the archive and players file above. Choose an empty scratch directory, with at least 1 GiB available. Reduce the worker count on smaller machines.
 
@@ -43,6 +46,7 @@ From Python in the development environment, use the same model and snapshots as 
 from fantasy_state.game_season import game_plan
 from fantasy_engine.game_season import ScoredBatch, compare_scores, game_odds
 from fantasy_engine.nfl_draws import draw_nfl
+from fantasy_engine.nfl_model import SUPPLIED
 from fantasy_engine.nfl_scoring import uncovered
 
 games = {
@@ -50,7 +54,7 @@ games = {
     for week, slate in snapshots.items()
 }
 plan = game_plan(reads)
-print(uncovered(plan.rules))  # the league's scoring that no draw credits
+print(uncovered(plan.rules, SUPPLIED))  # the league's scoring that no draw credits
 nfl = draw_nfl(games, runs=1000, seed=3242, sits=plan.availability)
 scored = ScoredBatch(nfl, plan.rules)
 base = scored.replay(plan)
@@ -78,7 +82,7 @@ By default the game's sit probabilities carry over. To update them, pass the ful
 - Use the same projections for lineup decisions and NFL inputs. The fantasy rosters alone cannot supply the whole NFL roster. Give each NFL game a unique key, include every potential starter, and include players who have no projection with empty counters. Recorded stats count once, including those of a player who has left a game. Use zero regulation seconds with final counters for a finished game in an unsettled period.
 - The state adapter uses league scoring, roster moves, availability, locks, lineup choices, and the league schedule. A simulated absence applies to both the NFL and fantasy rosters. Use another call with the same seed for a different NFL input or availability. A point override or a forced matchup probability cannot be translated into football stats. Neither is supported.
 - Each `Scores.points[period, team]` is a vector of totals across the runs. Multiple scoring weeks in a period add together. To run in slices, pass `start` as the zero-based first run and `runs` as the slice length. The same game, seed, and run have the same draw regardless of slice or lineup. Pair only matching runs.
-- Only statistics produced by the supplied forecast contribute to simulated scoring. With the joint model this excludes, among other things, defensive points and yards allowed, two-point conversions, and overtime. The simulator makes no compensation in fantasy points. `uncovered` lists the league's categories it leaves out, by position, before anything is drawn. Read it before interpreting a comparison. A category it does not list and that shows no count is one that did not happen.
+- Only statistics produced by the supplied forecast contribute to simulated scoring. With the joint model this excludes, among other things, defensive points and yards allowed, two-point conversions, and overtime. The simulator makes no compensation in fantasy points. `uncovered` lists the league's categories a model leaves out, by position, before anything is drawn. Pass it that model's `SUPPLIED`, from `nfl_model` or `play_by_play`. Read it before interpreting a comparison. A category it does not list and that shows no count is one that did not happen.
 - Player scoring and regular season results run in arrays. Each distinct availability pattern on a roster uses the same lineup solver as the existing uncertain week. NFL events, tiebreakers, and playoff rounds still run individually. The benchmark clock for standings and the bracket covers the first plan only.
 
 ## Reuse study

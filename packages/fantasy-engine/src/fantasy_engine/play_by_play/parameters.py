@@ -1,0 +1,154 @@
+"""Expand the compact pass and clock fits once per process."""
+
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+type Array = NDArray[Any]
+type Fit = dict[str, Array]
+
+
+def expit(x: Array) -> Array:
+    return np.asarray(1 / (1 + np.exp(-x)))
+
+
+def softmax(x: Array) -> Array:
+    p = np.exp(x - x.max(axis=-1, keepdims=True))
+    return np.asarray(p / p.sum(axis=-1, keepdims=True))
+
+
+DEPTH = np.arange(-15, 66)
+YAC = np.arange(-4, 76)
+
+
+def features(d: Array, y: Array, f: Array, a: Array) -> Array:
+    d, y, f, a = np.broadcast_arrays(d, y, f, a)
+    left = y - a
+    end = f - a
+    l = np.log1p(y) / 3
+    behind = np.tanh((a - 1) / 3)
+    deep = np.tanh((a - 10) / 12)
+    goal = np.exp(-f / 12)
+    sticks = np.exp(-abs(left) / 2.0)
+    reach = np.tanh((a - y) / 2.0)
+    late = (d >= 3).astype(float)
+    endzone = (end <= 0).astype(float)
+    group = [a < 0, a == 0, behind, deep, deep**2, a / 25, (a / 30) ** 2]
+    shape = [
+        *group,
+        sticks,
+        reach,
+        endzone,
+        np.exp(-abs(end) / 2),
+        np.minimum(end, 0) / 5,
+    ]
+    return np.stack(
+        [
+            *shape,
+            *(z * late for z in shape),
+            *(z * l for z in group),
+            *(z * goal for z in group),
+            l * late * reach,
+            l * late * sticks,
+            reach * (d == 4),
+            sticks * (d == 4),
+            deep * (d == 2),
+            behind * (d == 2),
+            deep * (d == 4),
+            goal * reach,
+            goal * sticks,
+            (a == y),
+            (left == -1),
+            np.ones_like(a),
+            l,
+            goal,
+            late,
+            d == 2,
+            d == 4,
+        ],
+        axis=-1,
+    ).astype(float)
+
+
+def hazard(n: Array, a: int | Array, left: Array, end: Array) -> Array:
+    n, a, left, end = np.broadcast_arrays(n, a, left, end)
+    behind = np.tanh((1 - a) / 3)
+    deep = np.tanh((a - 10) / 10)
+    short = np.exp(-np.maximum(n, 0) / 4)
+    sticks = left - n
+    goal = end - n
+    return np.stack(
+        [
+            np.ones_like(n),
+            n == -4,
+            n == -3,
+            n == -2,
+            n == -1,
+            n == 0,
+            n == 1,
+            n == 2,
+            n == 3,
+            n == 4,
+            short,
+            np.log1p(np.maximum(n, 0)) / 4,
+            behind,
+            deep,
+            deep**2,
+            behind * short,
+            deep * short,
+            behind * (n == 0),
+            deep * (n == 0),
+            behind * (n < 0),
+            a < 0,
+            np.tanh(sticks / 3),
+            np.exp(-abs(sticks) / 2),
+            sticks == 0,
+            sticks == -1,
+            sticks == -2,
+            (left <= 0) * short,
+            (left <= 0) * (n == 0),
+            np.exp(-goal / 4),
+            goal == 1,
+            goal == 2,
+            short * np.exp(-end / 6),
+        ],
+        axis=-1,
+    ).astype(float)
+
+
+@cache
+def parameters(year: int) -> tuple[Fit, bytes]:
+    with np.load(Path(__file__).with_name(f"fit-{year}.npz"), allow_pickle=False) as z:
+        fit = dict(z)
+    fit["modern"] = np.asarray(year >= 2025)
+    b, c, by = fit["depth"], fit["conditional"], fit["yac"]
+    # Each down, distance, and field position has a depth CDF and the
+    # conditional chances of interception, completion, and no target.
+    air = np.empty((4 * 20 * 99, 4, 81))
+    for i in range(0, len(air), 300):
+        idx = np.arange(i, min(i + 300, len(air)))[:, None]
+        d, yards, f = idx // 1980 + 1, idx // 99 % 20 + 1, idx % 99 + 1
+        x = features(d, yards, f, DEPTH)
+        logits = x[..., :-6] @ b[:-81] + b[-81:]
+        eta = np.where(DEPTH <= f + 9, logits, -np.inf)
+        air[idx.ravel(), 0] = softmax(eta).cumsum(1)
+        air[idx.ravel(), 1:] = expit(x @ c.T).transpose(0, 2, 1)
+    air[:, 0, -1] = 1
+    after = np.empty((36, 21, 17, len(YAC)))
+    for i in range(36):
+        left = np.arange(-5, 16)[:, None, None]
+        # Index by the distance still to run at each yard, not by the
+        # distance at the catch. The last index means open field.
+        end = np.arange(1, 18)[None, :, None] + YAC
+        end[:, -1, :] = 100
+
+        h = expit(hazard(YAC, i - 10, left, end) @ by)
+        after[i] = h
+    after[..., -1] = 1
+    table = np.concatenate((fit["levels"], air.ravel(), after.ravel(), fit["clock"]))
+    if not np.isfinite(table).all():
+        raise ValueError("Invalid snap fit")
+    return fit, table.tobytes()

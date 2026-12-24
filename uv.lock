@@ -31,6 +31,7 @@ deploy = [
 ]
 dev = [
     { name = "anyio", specifier = ">=4.16.0" },
+    { name = "fantasy-snaps", directory = "native/snaps" },
     { name = "mypy", specifier = ">=2.4.1" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "pre-commit", specifier = ">=4.7.0" },
@@ -516,11 +517,15 @@ source = { editable = "packages/fantasy-engine" }
 
 [package.optional-dependencies]
 games = [
+    { name = "fantasy-snaps" },
     { name = "numpy" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "numpy", marker = "extra == 'games'", specifier = ">=2.5.5" }]
+requires-dist = [
+    { name = "fantasy-snaps", marker = "extra == 'games'", directory = "native/snaps" },
+    { name = "numpy", marker = "extra == 'games'", specifier = ">=2.5.5" },
+]
 provides-extras = ["games"]
 
 [[package]]
@@ -596,6 +601,11 @@ requires-dist = [
     { name = "fantasy-state", editable = "packages/fantasy-state" },
     { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
 ]
+
+[[package]]
+name = "fantasy-snaps"
+version = "0.1.0"
+source = { directory = "native/snaps" }
 
 [[package]]
 name = "fantasy-state"
