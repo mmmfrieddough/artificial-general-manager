@@ -1,5 +1,5 @@
-"""Where an NFL game in progress stands, as the game model goes on from it, from
-what the recorder kept.
+"""Where an NFL game in progress stands, worked out from what the recorder kept,
+for the game model to go on from.
 
 A play, the score, and the players' stat lines can each reach ESPN's push some
 seconds before the others. A score counts from the first of them to show it, and
@@ -97,7 +97,7 @@ _RETURNED = {
     BLOCKED_PUNT_TOUCHDOWN: (93, 105),
     BLOCKED_FIELD_GOAL_TOUCHDOWN: (93, 105),
 }
-"""What a touchdown on each kind of return counts in."""
+"""The stats a touchdown on each kind of return counts in, its own first."""
 
 _CLOCK_RUNS = frozenset({RUSH, CATCH, SACK, OWN_FUMBLE})
 _TOUCHDOWNS = (4, 25, 43)
@@ -219,7 +219,8 @@ def _start(
     receives_second = _receives_second(moves, sides)
     ran_out = clock == 0 and period in (2, 4) and moment.up_next != Next.TRY
     if ran_out and moment.up_next == Next.DOWN and not _closed(state, plays[-1]):
-        # The play it ran out on may still be to come, or one untimed.
+        # The play it ran out on may not have been read yet, or an untimed down
+        # may follow.
         raise _Unknown("its clock ran out, and ESPN has not ended the half")
     break_due = ran_out and period == 2
     if break_due or (period == 3 and moves[-1]["period"]["number"] < 3):
@@ -304,7 +305,8 @@ def _receives_second(moves: Sequence[Fields], sides: Mapping[int, int]) -> int |
     first = next((play for play in moves if " kicks " in play["text"]), None)
     if first is None:
         return None
-    # A later kickoff follows a score, which an opening one can only be.
+    # The opening kickoff is missing from the plays read where the first one
+    # there comes after a score, unless that score is its own return.
     after = _after(first)
     opening = not any(after) or (first["scoringPlay"] and not min(after))
     return sides.get(first["start"].get("team")) if opening else None
@@ -371,6 +373,8 @@ def _running(
     plays: Sequence[Fields], last: Fields, moment: _Moment, seconds: int, clock: int
 ) -> tuple[bool, int]:
     """Whether the clock runs before the next snap, and the play clock left."""
+    # Going out of bounds keeps the clock stopped until the snap only in the
+    # last two minutes of the first half and the last five of the second.
     late = seconds <= 300 or 1800 < seconds <= 1920
     runs = (
         moment.up_next == Next.DOWN
@@ -444,6 +448,7 @@ def _passers(
 def _yards(play: Fields) -> int:
     """A play's yards as its text gives them, which a penalty after it leaves
     alone where the net figure counts it."""
+    # A reversed play's text gives the overturned ruling first.
     found = _GAIN.search(play["text"].rpartition("REVERSED")[2])
     if found is None:
         return int(play.get("statYardage") or 0)
@@ -458,8 +463,8 @@ def _intercepted(play: Fields) -> bool:
 
 
 def _credits(play: Fields) -> Iterator[Credits]:
-    """What a play gives the players on offense and the kickers in it. A fumble
-    or a lateral can split its yards another way."""
+    """What a play gives the players on offense, the kickers, and one who returns a
+    kick for a touchdown. A fumble or a lateral can split its yards another way."""
     kind, text = play["type"]["id"], play["text"]
     if kind == PENALTY or "No Play" in text:
         return
@@ -595,8 +600,8 @@ def _lines(
     unseen = None
     for side, team in enumerate(game.sides):
         found = lines[side]
-        # A touchdown is new where its player has a play that none here shows,
-        # which one taken back on review has not.
+        # A new touchdown brings its player a play that none here shows. One
+        # taken back on review can linger in his line, but its play is here.
         ahead = any(
             line[stat] > sum(credit.get(stat, 0) for _, credit in shown)
             and line[counted_by] > len(shown)
@@ -615,6 +620,7 @@ def _lines(
             for fresh, credit in plays[max(0, int(line[counted_by])) :]:
                 if fresh:
                     line.update(credit)
+            # A line can count a play before it has the touchdown scored on it.
             if plays[-1][0]:
                 for stat in _TOUCHDOWNS:
                     if scored := sum(credit.get(stat, 0) for _, credit in plays):

@@ -41,6 +41,7 @@ enum {
   PENALTY,
   TRY
 };
+// Values of Python's Next. A game with nothing left is never simulated.
 enum { NEXT_DOWN, NEXT_TRY, NEXT_KICKOFF };
 #include "budget.hpp"
 #include "clock.hpp"
