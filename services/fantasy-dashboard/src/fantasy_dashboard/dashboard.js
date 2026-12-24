@@ -1,4 +1,4 @@
-import {showChance, showMargin} from "/needle.js";
+import {matchupDials} from "/needle.js";
 
 const page = location.pathname === "/" ? "/matchup" : location.pathname;
 const title = {"/matchup": "Matchup", "/season": "Season odds", "/sources": "Recorded sources"}[page];
@@ -114,8 +114,7 @@ function showMatchup(data) {
     const other = sides.find(side => !side.mine);
     if (!game.decision && other) {
       const dials = element("div", null, "dials");
-      if (mine.win_chance != null) dials.append(showChance(mine, other));
-      if (mine.projected != null && other.projected != null) dials.append(showMargin(mine, other));
+      dials.append(...matchupDials(mine, other, game.forecast));
       panel.append(dials);
     }
     for (const side of sides) {

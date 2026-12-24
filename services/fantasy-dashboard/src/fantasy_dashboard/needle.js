@@ -11,7 +11,8 @@ const WEDGES = [
   [TOSSUP, 0.85, "Leaning", 3],
 ];
 const MARGIN_LIMIT = 60; // points, at either end of the dial
-const WOBBLE = 4; // degrees either way, at most
+const WOBBLE = 4; // degrees either way, at most, without a range of outcomes
+const WOBBLE_SHARE = 1 / 8; // of the middle half of outcomes, with one
 const WOBBLE_PACE = 450; // ms per step of the slowest octave of noise
 const SWEEP = 500; // ms, the time constant of the move to a new reading
 
@@ -60,8 +61,18 @@ function chanceFace() {
   return [...face, ...labels];
 }
 
+const bands = shape("g", {class: "bands"});
+
+// Each side's part of the middle nine in ten outcomes, then of the middle half.
+function shade([p5, p25, , p75, p95]) {
+  return [[p5, p95], [p25, p75]].flatMap(([low, high]) => [
+    wedge(marginAngle(Math.max(0, high)), marginAngle(Math.max(0, low)), "mine"),
+    wedge(marginAngle(Math.min(0, high)), marginAngle(Math.min(0, low)), "theirs"),
+  ]);
+}
+
 function marginFace() {
-  const face = [wedge(-90, 90), mark(0, HOLE)];
+  const face = [wedge(-90, 90), bands, mark(0, HOLE)];
   for (let margin = 5; margin < MARGIN_LIMIT; margin += 5) {
     for (const [sign, className] of [[1, "mine"], [-1, "theirs"]]) {
       const angle = marginAngle(sign * margin);
@@ -97,7 +108,7 @@ class Dial {
   rest = 0;
   wobble = 0;
 
-  constructor(title, unit, seed, face) {
+  constructor(title, seed, face) {
     this.seed = seed;
     this.needle = shape("g", {class: "needle"});
     this.needle.append(shape("path", {d: `M-6 0L-0.8 ${-RADIUS}H0.8L6 0Z`}), shape("circle", {r: 7.5}));
@@ -107,16 +118,15 @@ class Dial {
     this.figure.innerHTML = "<h3></h3><figcaption><b></b><small></small></figcaption>";
     this.figure.querySelector("h3").textContent = title;
     this.figure.querySelector("h3").after(svg);
-    this.figure.querySelector("small").textContent = unit;
   }
 
-  // `open` is how much is left to settle, from 0 to 1, and sets how far the
-  // needle wobbles.
-  show(angle, open, reading) {
+  // `reach` is how far the needle wobbles either way, in degrees.
+  show(angle, reach, reading, unit) {
     this.angle = angle;
-    this.open = open;
+    this.reach = reach;
     this.figure.className = "dial " + (angle < 0 ? "mine" : angle > 0 ? "theirs" : "");
     this.figure.querySelector("b").textContent = reading;
+    this.figure.querySelector("small").textContent = unit;
     if (this.last === undefined) {
       this.last = performance.now();
       requestAnimationFrame(this.turn);
@@ -127,7 +137,7 @@ class Dial {
   turn = now => {
     const behind = still.matches ? 0 : Math.exp((this.last - now) / SWEEP);
     this.rest = this.angle + (this.rest - this.angle) * behind;
-    this.wobble = WOBBLE * this.open + (this.wobble - WOBBLE * this.open) * behind;
+    this.wobble = this.reach + (this.wobble - this.reach) * behind;
     const angle = this.rest + (still.matches ? 0 : this.wobble * noise(now / WOBBLE_PACE + this.seed));
     this.needle.setAttribute("transform", `rotate(${Math.max(-90, Math.min(90, angle)).toFixed(2)})`);
     if (this.figure.isConnected && !still.matches) {
@@ -140,23 +150,42 @@ class Dial {
   };
 }
 
-const chanceDial = new Dial("Chance of winning", "ESPN forecast", 0, chanceFace());
-const marginDial = new Dial("Projected margin", "ESPN forecast, in points", 100, marginFace());
+const chanceDial = new Dial("Chance of winning", 0, chanceFace());
+const marginDial = new Dial("Projected margin", 100, marginFace());
 
-export function showChance(mine, other) {
-  const chance = mine.win_chance;
-  const leader = chance > 0.5 ? mine : other;
-  const percent = Math.round(100 * Math.max(chance, 1 - chance));
-  return chanceDial.show(chanceAngle(chance), 4 * chance * (1 - chance),
-    chance === 0.5 ? "Even" : `${percent}% ${leader.name}`);
+// How far the needle wobbles without a range of outcomes. The spread of a sum of
+// scores grows with the square root of its size.
+function wobbleLeft(mine, other) {
+  const projected = mine.projected + other.projected;
+  return WOBBLE * Math.sqrt(Math.max(0, projected - mine.points - other.points) / (projected || 1));
 }
 
-export function showMargin(mine, other) {
-  const margin = mine.projected - other.projected;
-  const leader = margin > 0 ? mine : other;
-  const projected = mine.projected + other.projected;
-  const left = Math.max(0, projected - mine.points - other.points) / (projected || 1);
-  // The spread of a sum of scores grows with the square root of its size.
-  return marginDial.show(marginAngle(margin), Math.sqrt(left),
-    margin === 0 ? "Even" : `${leader.name} +${Math.abs(margin).toFixed(2)}`);
+function wobbleWithin([, p25, , p75]) {
+  return WOBBLE_SHARE * 90 * (p75 - p25) / 2 / MARGIN_LIMIT;
+}
+
+// The dials there are figures for: the season model's `forecast` where there is
+// one, and otherwise ESPN's. A forecast holds the owner's `win_chance` and, as
+// `margins`, the 5th, 25th, 50th, 75th, and 95th percentiles of the points the
+// owner finishes ahead by.
+export function matchupDials(mine, other, forecast) {
+  const source = (forecast ? "AGM" : "ESPN") + " forecast";
+  const dials = [];
+
+  const chance = (forecast ?? mine).win_chance;
+  if (chance != null) {
+    const percent = Math.round(100 * Math.max(chance, 1 - chance));
+    dials.push(chanceDial.show(chanceAngle(chance), WOBBLE * 4 * chance * (1 - chance),
+      chance === 0.5 ? "Even" : `${percent}% ${(chance > 0.5 ? mine : other).name}`, source));
+  }
+
+  bands.replaceChildren(...forecast ? shade(forecast.margins) : []);
+  if (forecast || mine.projected != null && other.projected != null) {
+    const margin = forecast ? forecast.margins[2] : mine.projected - other.projected;
+    dials.push(marginDial.show(marginAngle(margin),
+      forecast ? wobbleWithin(forecast.margins) : wobbleLeft(mine, other),
+      margin === 0 ? "Even" : `${(margin > 0 ? mine : other).name} +${Math.abs(margin).toFixed(2)}`,
+      source + ", in points"));
+  }
+  return dials;
 }

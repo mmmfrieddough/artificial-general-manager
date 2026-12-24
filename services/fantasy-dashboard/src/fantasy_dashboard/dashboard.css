@@ -67,6 +67,9 @@ progress { width: 100%; min-width: 0; height: .85rem; accent-color: currentColor
 .dial path.theirs.shade3 { fill: #fcf0ef }
 .dial path.theirs.shade4 { fill: #f8e1e1 }
 .dial path.theirs.shade5 { fill: #f4d0d0 }
+.dial .bands { fill-opacity: .22 }
+.dial .bands .mine { fill: #2f86cb }
+.dial .bands .theirs { fill: #d65c5c }
 .dial text { font-size: 7.6px; text-anchor: middle; dominant-baseline: central; text-transform: uppercase }
 .dial text.mine { fill: #5d8fb9 }
 .dial text.theirs { fill: #c07777 }
