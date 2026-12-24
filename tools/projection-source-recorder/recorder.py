@@ -84,7 +84,8 @@ class Page(NamedTuple):
     children: Callable[[bytes], list["Page"]] | None = None
     # Reads those pages when this one changes and once an hour, not every time.
     signal: bool = False
-    # Matches each record, where the order or the page around them never settles.
+    # Matches each record, or its parts, where the order or the page around them
+    # never settles.
     records: bytes | None = None
 
 
@@ -135,8 +136,10 @@ def omnibus_games(index: bytes) -> list[Page]:
 
 
 def espn_props(scoreboard: bytes) -> list[Page]:
-    def second(first: bytes) -> list[Page]:
-        return [Page(url + "2")] if json.loads(first)["pageCount"] > 1 else []
+    def second(url: str) -> Callable[[bytes], list[Page]]:
+        return lambda first: (
+            [Page(url + "2")] if json.loads(first)["pageCount"] > 1 else []
+        )
 
     pages = []
     for event in json.loads(scoreboard)["events"]:
@@ -146,7 +149,7 @@ def espn_props(scoreboard: bytes) -> list[Page]:
                 f"/{event['id']}/competitions/{event['id']}/odds/100/propBets"
                 "?limit=1000&page="
             )
-            pages.append(Page(url + "1", children=second))
+            pages.append(Page(url + "1", children=second(url)))
     return pages
 
 
@@ -366,7 +369,7 @@ def sources(
                 f"?position={position}&scoring=PPR",
                 {"RSC": "1"},
                 # Tied players trade ranks between requests; their points do not move.
-                records=rb'\{"key":"[^"]+"|"points":\{[^}]*\}',
+                records=rb'\{("key":"[^"]+").*?("points":\{[^}]*\})',
             )
             for position in ("QB", "RB", "WR", "TE", "K", "DST")
         ],
@@ -457,9 +460,10 @@ def digest(body: bytes, records: bytes | None) -> str:
     except ValueError:
         pass
     body = NOISE.sub(b"", body)
-    if records and (found := re.findall(records, body, re.DOTALL)):
+    if records and (found := list(re.finditer(records, body, re.DOTALL))):
+        kept = [b"\n".join(match.groups() or [match[0]]) for match in found]
         body = b"\n".join(
-            sorted(b"\n".join(sorted(record.splitlines())) for record in found)
+            sorted(b"\n".join(sorted(record.splitlines())) for record in kept)
         )
     return hashlib.sha256(body).hexdigest()
 
@@ -529,7 +533,7 @@ class Recorder:
         """Read one source's pages in turn until the site refuses or keeps failing."""
         if self.resume.get(source, 0) > time.time():
             return False
-        ok = True
+        ok = whole = True
         in_a_row = 0
         signals = []
         waiting = list(pages)
@@ -555,8 +559,9 @@ class Recorder:
                     and self.followed.get(page.url, 0) > time.time() - HOUR
                 ):
                     waiting += children
-                    if page.signal:
+                    if page.signal and kept:
                         signals.append(page.url)
+                        self.followed[page.url] = 0
             except (
                 OSError,
                 EOFError,
@@ -572,6 +577,7 @@ class Recorder:
             # A page for a game or week not yet published answers 404.
             bad = bool(failure) and status != 404
             ok &= not bad
+            whole &= not failure
             in_a_row = in_a_row + 1 if bad else 0
             if status in (401, 403, 429):
                 self.resume[source] = time.time() + HOUR
@@ -580,7 +586,7 @@ class Recorder:
                 break
             time.sleep(PAUSES.get(source, 0.5))
         # A signal whose pages were not all read is followed again next time.
-        self.followed.update(dict.fromkeys(signals, time.time() if ok else 0))
+        self.followed.update(dict.fromkeys(signals, time.time() if whole else 0))
         return ok
 
     def once(self, found: dict[str, list[Page]]) -> list[str]:

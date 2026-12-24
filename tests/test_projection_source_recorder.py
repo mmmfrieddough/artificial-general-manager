@@ -108,13 +108,15 @@ def test_props_are_read_only_for_games_still_to_start(tool: SimpleNamespace) -> 
         "events": [
             {"id": "1", "status": {"type": {"state": "pre"}}},
             {"id": "2", "status": {"type": {"state": "in"}}},
+            {"id": "3", "status": {"type": {"state": "pre"}}},
         ]
     }
-    (first,) = tool.espn_props(json.dumps(board).encode())
-    assert "/events/1/" in first.url
-    assert first.children(b'{"pageCount": 1}') == []
-    (second,) = first.children(b'{"pageCount": 2}')
-    assert second.url.endswith("page=2")
+    pages = tool.espn_props(json.dumps(board).encode())
+    assert ["/events/1/" in pages[0].url, "/events/3/" in pages[1].url] == [True, True]
+    for page in pages:
+        assert page.children(b'{"pageCount": 1}') == []
+        (second,) = page.children(b'{"pageCount": 2}')
+        assert second.url == page.url[:-1] + "2"
 
 
 def test_a_refusal_rests_that_source_and_no_other(
@@ -186,18 +188,21 @@ def test_a_signal_page_saves_its_pages_until_it_changes(
     assert fetch.call_count == len(answers)
 
 
-def test_a_signal_is_followed_again_after_its_pages_fail(
-    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("code", [404, 500])
+def test_a_signal_is_followed_again_after_a_page_is_missed(
+    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, code: int
 ) -> None:
     signal = tool.Page(
         "https://a.example/run",
         children=tool.always(["https://a.example/data"]),
         signal=True,
     )
-    fetch = Mock(side_effect=[reply(b"run"), error(500), reply(b"run"), reply(b"data")])
+    fetch = Mock(
+        side_effect=[reply(b"run"), error(code), reply(b"run"), reply(b"data")]
+    )
     monkeypatch.setattr("urllib.request.urlopen", fetch)
     recorder = tool.Recorder(":memory:")
-    assert not recorder.read("a", [signal])
+    recorder.read("a", [signal])
     assert recorder.read("a", [signal])
     assert fetch.call_count == 4
 
@@ -215,6 +220,16 @@ def test_one_failing_source_leaves_the_others_recorded(
     found = {n: [tool.Page(f"https://{n}.example")] for n in ("bad", "one", "two")}
     assert recorder.once(found) == ["bad"]
     assert sum(row[3] is None for row in rows(recorder)) == 2
+
+
+def test_players_trading_points_is_a_change(tool: SimpleNamespace) -> None:
+    pattern = tool.sources([16])["alexandria"][0].records
+    player = '{{"key":"{}","ranks":{{"x":{}}},"points":{{"x":{}}}}}'
+    board = (player.format("a", 1, 12) + player.format("b", 2, 10)).encode()
+    swapped = (player.format("a", 1, 10) + player.format("b", 2, 12)).encode()
+    reranked = (player.format("a", 2, 12) + player.format("b", 1, 10)).encode()
+    assert tool.digest(board, pattern) != tool.digest(swapped, pattern)
+    assert tool.digest(board, pattern) == tool.digest(reranked, pattern)
 
 
 def test_records_are_compared_whatever_their_order(tool: SimpleNamespace) -> None:
