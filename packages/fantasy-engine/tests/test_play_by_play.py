@@ -2,11 +2,12 @@
 
 from collections import Counter
 from dataclasses import replace
+from typing import Any
 
 import numpy as np
 import pytest
 from fantasy_engine.nfl_draws import draw_nfl
-from fantasy_engine.nfl_model import State, totals
+from fantasy_engine.nfl_model import Next, State, totals
 from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.play_by_play.simulation import BLOCK, HALF
 from test_nfl_model import matchup
@@ -149,3 +150,50 @@ def test_opening_down_after_touchback_excludes_the_current_possession() -> None:
 def test_batch_requires_consecutive_runs(prepared: Forecast) -> None:
     with pytest.raises(ValueError, match="consecutive"):
         prepared.draw_batch(range(20, 10, -1), 11, {})
+
+
+def points(state: State, score: tuple[int, int], **options: Any) -> list[float]:
+    """Each side's mean points still to come, the side with the ball at home."""
+    snap = matchup(state)
+    snap.offense, snap.score = 0, score
+    game = Forecast(snap, season=2026, week=10, **options)
+    draws = draw_nfl({10: [game]}, runs=4 * BLOCK, seed=3).weeks[10]["game"]
+    worth = {25: 6, 43: 6, 83: 3, 86: 1, 19: 2, 26: 2}
+    return [
+        sum(
+            value * float(np.mean(draws.stats[p].get(stat, 0)))
+            for p in side
+            for stat, value in worth.items()
+        )
+        for side in snap.sides
+    ]
+
+
+def before_kick(seconds: int, margin: int) -> State:
+    return State(seconds, margin, 15, 1, 10, 3, 3)
+
+
+def test_a_try_is_drawn_and_then_the_kickoff_after_it() -> None:
+    tried = points(before_kick(1500, 6), (13, 7), up_next=Next.TRY)
+    kicked = points(before_kick(1500, 7), (14, 7), up_next=Next.KICKOFF)
+    held = points(State(1500, 7, 70, 1, 10, 3, 3), (14, 7))
+    assert 0.5 < tried[0] - kicked[0] < 1.4
+    assert kicked[0] < held[0] - 0.8
+    assert kicked[1] > held[1] + 0.8
+
+
+def test_a_try_as_time_runs_out_ends_the_half_or_decides_the_game() -> None:
+    half = points(before_kick(1800, 6), (13, 7), up_next=Next.TRY, receives_second=1)
+    later = points(
+        before_kick(1800, 7), (14, 7), up_next=Next.KICKOFF, receives_second=1
+    )
+    assert half[1] == pytest.approx(later[1], abs=0.8)
+    assert points(before_kick(0, 6), (13, 7), up_next=Next.TRY) == [0, 0]
+    assert points(before_kick(0, -1), (13, 14), up_next=Next.TRY)[0] > 0.9
+
+
+def test_a_tie_goes_to_overtime_unless_the_game_is_over() -> None:
+    tied = before_kick(0, 0)
+    assert min(points(tied, (14, 14))) > 1
+    assert points(tied, (14, 14), up_next=Next.NOTHING) == [0, 0]
+    assert points(tied, (14, 14), overtime=False) == [0, 0]

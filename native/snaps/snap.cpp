@@ -41,6 +41,7 @@ enum {
   PENALTY,
   TRY
 };
+enum { NEXT_DOWN, NEXT_TRY, NEXT_KICKOFF };
 #include "budget.hpp"
 #include "clock.hpp"
 #include "close.hpp"
@@ -138,8 +139,11 @@ struct Game {
       done = true;
       return;
     }
-    int l = pts[who] - pts[1 - who];
     team = who;
+    tryAndKick();
+  }
+  void tryAndKick() {
+    int who = team, l = margin();
     bool skip = half == 1 && t <= 0 && (l > 0 || l < -2);
     if (!skip) {
       bool late = half > 0 && t < 540;
@@ -931,6 +935,10 @@ struct Game {
             wait(min(s[13], t < 100 && margin() <= 0 ? 14 : 32));
         } else if (s[14])
           openingSpike();
+        if (s[16] == NEXT_TRY)
+          tryAndKick();
+        else if (s[16] == NEXT_KICKOFF)
+          kickoff();
       }
       while (t > 0 && !done)
         play();
@@ -955,7 +963,7 @@ static PyObject *simulate(PyObject *, PyObject *args) {
                         &PyBytes_Type, &goals, &PyBytes_Type, &chances,
                         &PyBytes_Type, &situation))
     return nullptr;
-  int state[16];
+  int state[17];
   double strength[26], accuracy[240];
   constexpr size_t cells = 144 * 490 + 3200 + 4 * 20 * 99 * 4 * 81 +
                            36 * 21 * 17 * 80 + 704 + 6 * 128 + 274 + 17 + 106 +
@@ -975,7 +983,8 @@ static PyObject *simulate(PyObject *, PyObject *args) {
       state[5] < 1 || state[5] > 99 || state[6] < 1 || state[6] > 4 ||
       state[7] < 1 || state[7] > 99 || state[8] < 0 || state[8] > 999 ||
       state[9] < 0 || state[9] > 999 || state[10] < 0 || state[10] > 3 ||
-      state[11] < 0 || state[11] > 3 || state[13] < 0 || state[13] > 40)
+      state[11] < 0 || state[11] > 3 || state[13] < 0 || state[13] > 40 ||
+      state[16] < NEXT_DOWN || state[16] > NEXT_KICKOFF)
     return PyErr_Format(PyExc_ValueError, "invalid football state");
 
   const auto *table =

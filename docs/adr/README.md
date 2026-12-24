@@ -180,5 +180,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0164](0164-ship-the-fitted-nfl-game-model.md) | A release ships the NFL game model already fitted | Accepted; amends ADR 0159 |
 | [0165](0165-the-recorder-follows-live-games.md) | The recorder follows live games as ESPN pushes them | Accepted; amends ADR 0114 and ADR 0126 |
 | [0166](0166-the-open-matchup-page-polls.md) | An open matchup page keeps asking, for up to a day | Accepted; amends ADR 0152 |
+| [0167](0167-a-live-game-goes-on-from-the-first-sign-of-a-score.md) | A live game goes on from the first sign of a score | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

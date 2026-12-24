@@ -497,6 +497,16 @@ class PlayerDetails:
 
 
 @dataclass(frozen=True, slots=True)
+class LiveRecord:
+    """What the pushes and the play lists gave for one NFL game."""
+
+    state: Mapping[str, Any] | None
+    plays: Mapping[int, Mapping[str, Any]]
+    stats: Mapping[int, Mapping[int, float]]
+    """Each player's line in the game, by the fantasy game's stat ids."""
+
+
+@dataclass(frozen=True, slots=True)
 class Attempt:
     attempt_id: int
     finished_at: float
@@ -944,17 +954,39 @@ class SqliteHistory:
         by its id, leaving out those removed by then."""
         return self._records_at("nfl_schedule", {"season": season, "kind": kind}, at)
 
+    def live_game_at(self, *, season: int, game_id: int, at: int) -> LiveRecord:
+        """An NFL game as it stood at attempt `at`."""
+        scope = {"season": season, "game_id": game_id}
+        states = self._records_at("live_games", scope, at, key="game_id", value="state")
+        lines = self._records_at(
+            "live_stats", scope, at, key="player_id", value="stats"
+        )
+        return LiveRecord(
+            state=states.get(game_id),
+            plays=self._records_at("plays", scope, at, key="play_id", value="play"),
+            stats={
+                player: {int(stat): value for stat, value in line.items()}
+                for player, line in lines.items()
+            },
+        )
+
     def _records_at(
-        self, table: str, scope: Mapping[str, Any], at: int
+        self,
+        table: str,
+        scope: Mapping[str, Any],
+        at: int,
+        *,
+        key: str = "id",
+        value: str = "record",
     ) -> dict[Any, Any]:
         where = " AND ".join(f"{column} = ?" for column in scope)
         return {
-            key: json.loads(record)
-            for key, record in self._connection.execute(
-                f"SELECT r.id, r.record FROM {table} r"
-                f" JOIN (SELECT id, MAX(attempt_id) AS kept FROM {table}"
-                f"  WHERE {where} AND attempt_id <= ? GROUP BY id) latest"
-                " ON latest.id = r.id AND latest.kept = r.attempt_id"
+            name: json.loads(record)
+            for name, record in self._connection.execute(
+                f"SELECT r.{key}, r.{value} FROM {table} r"
+                f" JOIN (SELECT {key}, MAX(attempt_id) AS kept FROM {table}"
+                f"  WHERE {where} AND attempt_id <= ? GROUP BY {key}) latest"
+                f" ON latest.{key} = r.{key} AND latest.kept = r.attempt_id"
                 f" WHERE {' AND '.join(f'r.{column} = ?' for column in scope)}",
                 (*scope.values(), at, *scope.values()),
             )

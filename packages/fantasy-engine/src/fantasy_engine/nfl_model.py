@@ -13,6 +13,7 @@ from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass
+from enum import IntEnum
 from importlib.resources import files
 from itertools import accumulate
 from random import Random
@@ -55,6 +56,16 @@ a zero if it is here, and otherwise something the model does not follow."""
 
 FORMAT = 1
 """Raise this when the fitted data's layout or the meaning of its values changes."""
+
+
+class Next(IntEnum):
+    """What a game in progress goes on with. The side with the ball is the one
+    trying or kicking off, and for those two its spot and down mean nothing."""
+
+    DOWN = 0
+    TRY = 1
+    KICKOFF = 2
+    NOTHING = 3
 
 
 @dataclass(frozen=True, slots=True)

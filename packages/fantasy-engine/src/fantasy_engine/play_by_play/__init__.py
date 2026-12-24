@@ -9,7 +9,7 @@ from functools import lru_cache
 import numpy as np
 
 from ..nfl_draws import Absences
-from ..nfl_model import Outcome, Snapshot
+from ..nfl_model import Next, Outcome, Snapshot
 from ..projection_model import DST, QB, RB, TE, WR, K
 from .allocate import Columns, allocate
 from .parameters import Array, parameters
@@ -66,6 +66,7 @@ class Forecast:
         play_clock: int = 40,
         snap_running: bool = False,
         overtime: bool = True,
+        up_next: Next = Next.DOWN,
     ):
         if season < 2022 or not 1 <= week <= 18:
             raise ValueError("Expected a regular season game from 2022 onward")
@@ -96,6 +97,7 @@ class Forecast:
         )
         self.state = kickoff(season, overtime)
         self.seconds = 3600
+        self.over = False
         st = snapshot.state
         if st is not None:
             if snapshot.offense not in (0, 1) or not 0 <= st.seconds <= 3600:
@@ -106,9 +108,16 @@ class Forecast:
             ):
                 raise ValueError("Score and possession margin disagree")
             self.seconds = st.seconds
+            self.over = up_next == Next.NOTHING or (
+                not st.seconds
+                and up_next != Next.TRY
+                and not (overtime and st.margin == 0)
+            )
+            # A try left when the first half runs out still belongs to it.
+            second = st.seconds < 1800 or (st.seconds == 1800 and up_next != Next.TRY)
             self.state[1:15] = [
-                int(st.seconds <= 1800),
-                st.seconds - 1800 * int(st.seconds > 1800),
+                int(second),
+                st.seconds - 1800 * int(not second),
                 -1 if receives_second is None else receives_second,
                 snapshot.offense,
                 st.yardline,
@@ -121,6 +130,7 @@ class Forecast:
                 play_clock,
                 snap_running,
             ]
+            self.state[16] = 0 if self.over else up_next
 
     def without(self, absent: Collection[int]) -> "Forecast":
         result = copy(self)
@@ -130,7 +140,7 @@ class Forecast:
     def _block(
         self, index: int, seed: int, absent: dict[int, Array]
     ) -> tuple[tuple[Columns, Columns], Array]:
-        if not self.seconds:
+        if self.over:
             return ({self.rosters[0].dst: {}}, {self.rosters[1].dst: {}}), np.zeros(
                 (BLOCK, 2), np.int16
             )

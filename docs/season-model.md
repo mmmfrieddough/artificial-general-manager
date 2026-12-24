@@ -181,7 +181,7 @@ yet, so a statement here says what the model is to do, not what it does now.
 - The baseline to beat is each player drawn on his own around ESPN's
   projection, linked to the others in his game by measured correlations.
 
-The [play-by-play candidate](../tools/espn-projection-model/README.md#snapspy) simulates each snap from kickoff or a live regulation down. It is the default in the season benchmark. Joint remains the replay comparison. Neither changes the agent’s installed odds.
+The [play-by-play candidate](../tools/espn-projection-model/README.md#snapspy) simulates each snap from kickoff, a live regulation down, or a pending try or kickoff. A live game's starting point is read from the recorder's history (ADR 0167), and nothing installed uses it yet. The candidate is the default in the season benchmark. Joint remains the replay comparison. Neither changes the agent’s installed odds.
 
 The [experimental season simulation](../experiments/README.md) draws the supplied NFL schedule independently of the fantasy league. It retains player stat lines and absences, scores them once per set of league rules, and replays later lineup choices on the same outcomes. A changed snapshot can replace one game while other games keep their draws. ADR 0159 and ADR 0160 describe the experiment.
 
