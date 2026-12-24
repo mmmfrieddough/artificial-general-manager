@@ -412,7 +412,7 @@ def competition(league: dict, rosters: dict, week: int) -> Facts:
                 player
             ) | fields(
                 player,
-                "selected_position",
+                "selected_position opponent_points_against",
                 *PLAYER_POINTS,
             )
         facts["roster", week, key] = sorted(lineup)
