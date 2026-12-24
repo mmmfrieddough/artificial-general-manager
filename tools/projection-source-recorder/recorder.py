@@ -169,21 +169,26 @@ def espn_props(scoreboard: bytes) -> list[Page]:
 
 
 def split_espn_ranks(body: Any) -> Iterator[tuple[str, Any]]:
-    for entry in body["players"]:
+    for entry in body.pop("players"):
         key, player = entry["id"], entry["player"]
-        for week, ranks in player.pop("rankings", {}).items():
+        for week, ranks in player.get("rankings", {}).items():
             for rank in ranks:
                 analyst = f"{rank['rankType']}|{rank['slotId']}|{rank['rankSourceId']}"
                 yield f"{key}|rank|{week}|{analyst}", rank
-        weekly = player.get("outlooks", {}).pop("outlooksByWeek", {})
+            ranks.clear()
+        weekly = player.get("outlooks", {}).get("outlooksByWeek", {})
         for week, text in weekly.items():
             yield f"{key}|outlook|{week}", text
+        weekly.clear()
         if "seasonOutlook" in player:
             yield f"{key}|outlook|season", player.pop("seasonOutlook")
         yield f"{key}", entry
+    yield "page", body
 
 
 def split_sleeper_lines(body: Any) -> Iterator[tuple[str, Any]]:
+    if not isinstance(body, list):
+        raise TypeError("not a list")
     for line in body:
         key = "|".join(line[part] for part in ("game_id", "subject_id", "wager_type"))
         for option in line.pop("options"):
@@ -194,6 +199,8 @@ def split_sleeper_lines(body: Any) -> Iterator[tuple[str, Any]]:
 
 
 def split_bovada(body: Any) -> Iterator[tuple[str, Any]]:
+    if not isinstance(body, list):
+        raise TypeError("not a list")
     for league in body:
         for event in league.pop("events"):
             for group in event.pop("displayGroups"):

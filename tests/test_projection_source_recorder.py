@@ -354,7 +354,7 @@ def versions(recorder: Any) -> dict[str, list[Any]]:
             "espn-ranks",
             [{"players": espn(3)}, {"players": espn(3, 51)}, {"players": espn(5, 52)}],
             {"1|rank|16|PPR|2|7"},
-            {"1", "1|outlook|16", "1|outlook|season"},
+            {"page", "1", "1|outlook|16", "1|outlook|season"},
         ),
         (
             "sleeper-lines",
@@ -407,7 +407,7 @@ def test_a_restart_compares_with_the_items_already_held(
 
 
 @pytest.mark.parametrize(
-    "body", [sleeper(5.5) * 2, [{"game_id": "g"}], {"error": "moved"}]
+    "body", [sleeper(5.5) * 2, [{"game_id": "g"}], {"error": "moved"}, {}]
 )
 def test_a_page_that_cannot_be_split_is_kept_whole(
     tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, body: Any

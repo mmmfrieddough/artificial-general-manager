@@ -69,7 +69,7 @@ data = db.execute(
 page = gzip.decompress(data)
 ```
 
-For a page kept by item, take each item's last row by then and leave out the null ones:
+For `espn-ranks`, `sleeper-lines`, and `bovada`, first take the page's last read by then with status 200 or 304. If it has a body, the page was kept whole that time: use the body. If not, take each item's last row by then and leave out the null ones:
 
 ```sql
 SELECT item, value FROM (
