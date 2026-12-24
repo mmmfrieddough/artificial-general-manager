@@ -38,9 +38,11 @@
       - curl
       # `chattr` and `lsattr`, which are what hold the workspace files down.
       - e2fsprogs
-      # Compiles the NFL game simulator as the adapters' environment is built.
+      # Compiles the NFL game simulator as the adapters' environment is built,
+      # with the headers of the system Python `uv` builds it for.
       - g++
       - logrotate
+      - python3-dev
       - rsync
     update_cache: true
     cache_valid_time: 3600
