@@ -519,7 +519,7 @@ record:
 | Does a club's bye suppress the weekly projection? | **Everywhere except D/ST.** Read for the bye week of thirteen rostered players: every offensive one returned the weekly row with an empty component map, leaving the total unknown rather than zero, while `Broncos D/ST` returned `7.42` over 47 components in Denver's bye week and `Rams D/ST` returned `7.46` over 46 in the Rams'. The emptiness discriminator above cannot null a defence, because a D/ST row accrues yards-allowed and points-allowed components whatever it scores. A consumer reading a projection beside a bye gets a positive figure for a unit with no game | Observed, September 8, 2026. Read as future periods from week 1; whether the figure survives into the bye week itself is untested |
 | Does an excluding designation suppress it? | **Nearly always, and not reliably.** Over 1,036 pool players, 64 carried `OUT`, `INJURY_RESERVE` or `SUSPENSION`, and 62 of those carried no projection value, through an absent weekly row or an empty component map. Two carried a positive one: `0.43` over 23 components and `0.01` over 4. ESPN does almost all of this work itself, so a projection sitting beside an exclusion is rare and small rather than routine | Observed, September 8, 2026 |
 | Is `statsOfficial` usable as a game-state signal? | Not yet. It is **absent from every record**, not `false`, so preseason cannot distinguish "ESPN says these are unofficial" from "ESPN has not said". §9 keeps the row | Observed |
-| Does a past period preserve the in-force projection? | **Yes, to within ESPN's small updates before kickoff.** §11.7 carries the before-and-after reads | Observed |
+| Does a past period preserve the in-force projection? | No guarantee. §11.7 records changes after kickoff | Observed |
 
 **Observed September 27, 2026**, against the local installation's league through the
 project's own transport: naming the weekly projection ids of weeks 3, 4 and 5 in
@@ -635,6 +635,25 @@ rather than a range. `Cache-Control: max-age=5`, unlike league reads.
 Format 6 supplies the second `acquisitionType` this record had recorded as
 unobserved. The enum is still not closed: two values are now seen, and the
 "no waivers" configuration named in `OQ-ESPN-01` is not among them.
+
+**Observed December 23, 2026**, without credentials. These were the scoring
+items for made field goals of 50 yards or more in formats 1, 3, and 8.
+
+```
+GET {READS}/seasons/2026/segments/0/leaguedefaults/{formatId}?view=mSettings
+HTTP 200
+settings.scoringSettings.scoringItems (selected entries)
+{"isReverseItem":false,"leagueRanking":0.0,"leagueTotal":0.0,"points":5.0,"pointsOverrides":{},"statId":198}
+{"isReverseItem":false,"leagueRanking":0.0,"leagueTotal":0.0,"points":6.0,"pointsOverrides":{},"statId":201}
+```
+
+Of the 45 items in format 1 and 46 each in formats 3 and 8, none scored
+stat 74.
+
+**Derived.** The category table described in §4.1.1 distinguishes 74 (50
+yards or more), 198 (50 to 59), and 201 (60 or more). A line carrying only
+74 for a long make scores zero under those three sets of rules. Other
+leagues can set their own scoring items.
 
 ### 4.7 Configuration variation
 
@@ -2386,7 +2405,7 @@ coincide is **untested**; nothing here separates them. That claim executed at
 `07:27:26Z`, so `processDate` names the scheduled run and not the moment the
 claim is decided.
 
-### 11.7 A past week's stored projection is the pregame one
+### 11.7 A past week's stored projection can change after kickoff
 
 **Observed.** The 64 players rostered in the test league were read on
 September 16, 2026, before week 2 was played, and again on September 25, after
@@ -2399,12 +2418,69 @@ September 25.
 
 **Observed.** Projections do move before a game. Between the same two reads,
 the week 3 projection changed for all 56 players whose game had not been played,
-by a median of 0.80. The small week 2 moves are that pregame drift. **Untested:**
+by a median of 0.80. **Untested in September:**
 a read at kickoff against one after the game, which would show whether the
 value is exactly unchanged across the game itself.
 
-**Derived.** ESPN does not revise a projection toward the result, so a past
-week's stored projection is the one in force before its games.
+**Correction, December 23, 2026.** The September comparison could not date the
+week 2 changes. It cannot establish that the archive preserves kickoff values.
+
+**Observed.** For example, in week 6 C.J. Stroud's projected pass attempts
+(stat 0) and touchdowns (4) before the October 18 game and in the recorder's
+3:12 PM EDT update after its scheduled 9:30 AM EDT kickoff were, respectively:
+
+```jsonl
+{"0":34.73812547,"4":0.986666757}
+{"0":33.90337326,"4":1.350701689}
+```
+
+**Derived.** In a partial 2026 sample from weeks 4 to 13, compare the last
+projection from a read finished by scheduled kickoff with the December PPR
+pool's stored weekly source 1 line. Use QB, RB, WR, and TE with actual stat 210,
+recorded history before kickoff, a positive projection on either side, and at
+least five hours of log after kickoff. Score both stat lines with the same PPR
+weights, counting a withdrawal as zero. Of 2,939 player-weeks, 2,452 agreed
+rounded to cents, 115 differed by at least 0.10 points, and 10 by at least one
+point. All 115 material differences also appeared in the recorder after
+kickoff. The first moves of at least 0.10 fell in 11 batches. Mean absolute
+error against the result was 4.169 at kickoff and 4.170 in the archive. This
+sample differs from the historical accuracy study's population. Include
+defensive returns for two-way players when using the PPR template. The
+scoring functions in `tools/espn-projection-model/model.py` reproduce the
+archived totals within 0.00001. With the same filters applied separately,
+14 of 264 kicker lines and 23 of 264 D/ST lines differed by at least 0.10.
+
+**Derived.** A second check over weeks 13 to 15 in the continuing history
+overlaps the first check in week 13. Do not add them together. Of 1,006
+player-weeks under the same filters, 14 differed by at least 0.10 (zero in
+week 13, one in week 14, and 13 in week 15). Five differed by at least a
+point. Mean absolute errors were 4.034 at kickoff and 4.030 in the archive.
+
+**Observed.** Before the Chargers' week 15 game, the recorder saw Tre' Harris
+listed OUT on December 17 at 6:55 PM EST. At the scheduled 8:15 PM EST kickoff
+his projection still carried 4.90 targets and 7.14 PPR points. His line was
+withdrawn on December 18 at 7:37 AM EST. His actual line was empty, so this
+comparison of players with stat 210 omits him.
+
+**Derived.** In that same Friday batch the team's projected targets stayed at
+30.611. Derius Davis went from 0.61 targets to 2.45 and from 1.19 PPR points
+to 4.06. KeAndre Lambert-Smith went from 1.22 targets to 3.06. Four teammates
+each gained about 0.31. Their gains account for Harris's targets to rounding.
+The following week's projections for these receivers did not move in that
+read. This is consistent with a delayed update for an absence already known
+at kickoff.
+
+**Derived.** Several inputs moved. In the same October 18 batch, Seattle's
+projected pass attempts went from 30.076 to 31.832. Jaxon Smith-Njigba kept
+33% of the team's projected targets, going from 9.391 to 9.940. On November 8
+at 3:31 PM EST, Kevin Coleman Jr.'s projected targets went from 2.046 to 2.558,
+8% to 10% of a team total that moved from 25.580 to 25.583. Both games had
+started. See the update steps in `espn-projection-model.md` §4.
+
+**Inferred.** The timing is consistent with batch recalculation reaching games
+already under way or finished. A common multiplier alone cannot explain a
+changed target share. Which inputs incorporated game results, and how often
+this affected other seasons, remain untested. See #914.
 
 **Observed.** Last season's weekly projections are still served: the
 league-independent read `…/seasons/2025/segments/0/leaguedefaults/3` with
@@ -2497,7 +2573,7 @@ and a subscription to the football FastCast topic (§1.4.1 there).
   deadline. Each change reached this read before FastCast's `injury.status`,
   by at least 2 minutes for Achane and 11 for Hall; two-minute reads make those
   lower bounds.
-- **The pregame projection does not move during a game.** No rostered player's
+- **In this sample the pregame projection held steady.** No rostered player's
   weekly projection changed across the 50 reads while his game was in progress
   or after it ended.
 - **`lineupLocked` and `rosterLocked` turn `true` before the actual kickoff

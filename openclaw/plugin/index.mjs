@@ -110,10 +110,5 @@ export default {
       const message = maskMessage(event.message);
       return message && { message };
     });
-
-    // The release follows a final answer that used a tool with a hidden turn of
-    // its own, and Telegram delivers only a turn's last message, so that turn's
-    // text replaces the answer. A plugin's `finalize` is read before it is sent.
-    hooks.on("before_agent_finalize", "final answer", () => ({ action: "finalize" }));
   },
 };

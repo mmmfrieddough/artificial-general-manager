@@ -139,11 +139,11 @@ mostly drop the connection anyway.
 
 ## How the conversation reads
 
-Five values decide what the owner actually sees, and each is set because the
-release's own default is something else.
+These settings control when a reply starts and how it appears in Telegram.
 
 | Setting | Why it moves |
 | --- | --- |
+| `messages.inbound.byChannel.telegram` | `0` starts processing ordinary text immediately. The default waits 300 ms to group successive messages. Forwards and near-limit text fragments keep their separate grouping rules. |
 | `channels.telegram.streaming.mode` | `progress` puts a temporary draft above the answer carrying what the agent says it is about to do and the tools it calls, then deletes it and sends the answer as its own message. `partial` instead streams the answer itself and cannot carry the commentary at all, which is a mode check in the release rather than a setting. Approvals, media, and errors deliver normally under either |
 | `channels.telegram.reactionLevel` | the default of `minimal` both permits the agent to react and appends a `## Reactions` section to the system prompt telling it to, which the agent has no tool to act on. `off` clears both |
 | `channels.telegram.linkPreview` | a preview card is larger than most of what the agent says, and turning it off also skips entity detection on every outbound message |
@@ -290,8 +290,6 @@ finished answer with it. `safeguard` switches that off and leaves compaction to
 the maintenance the release runs once the reply has been delivered. A message
 that arrives while that maintenance is running cancels it, and the session is
 compacted before that message is answered instead, so that message waits.
-`tools/check-compaction-threshold/` fails if the mode moves back or
-`compaction.enabled` turns the maintenance off.
 
 `safeguard` also re-distills the previous summary rather than appending to it,
 fits the result to a budget, and audits that its required sections survive,
@@ -309,8 +307,8 @@ six exchanges at 30,000. Raising it raises what each compaction resets to, so
 compaction comes sooner.
 
 There is no reserve or trigger to set. The release stopped accepting
-`compaction.reserveTokens`, and it compacts at three quarters of the route
-budget whatever the reserve, so compaction fires at 204,000 of 272,000. A turn
+`compaction.reserveTokens`, and it compacts at 85% of the route budget
+whatever the reserve, so compaction fires at 231,200 of 272,000. A turn
 that crosses that line inside a tool loop compacts before its next model
 request rather than after delivery. Declaring a different `contextTokens` is
 what would move the trigger, and it is not done here: it buys the number by

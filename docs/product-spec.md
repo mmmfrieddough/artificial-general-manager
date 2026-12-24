@@ -1160,7 +1160,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - OpenClaw must use post-turn threshold compaction after successful
   completed turns, once the reply has been delivered, leaving enough
   headroom above the post-compaction baseline for a representative new task.
-  The pinned release triggers compaction at three quarters of the selected
+  The pinned release triggers compaction at 85% of the selected
   route's active window, and compacts a turn that crosses that line inside a
   tool loop before its next model request.
   The configured compaction mode must be one that carries a post-turn

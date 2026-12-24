@@ -3,6 +3,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { dashboardHooks } from "../openclaw/plugin/dashboard.mjs";
+import plugin from "../openclaw/plugin/index.mjs";
 
 function register(address = "192.0.2.1", owner = "42") {
   const handlers = {};
@@ -11,10 +12,11 @@ function register(address = "192.0.2.1", owner = "42") {
   return handlers;
 }
 
-const { reply_payload_sending: send } = register();
 const chat = { channelId: "telegram", conversationId: "telegram:42" };
-const answer = "You lead by 14 points.";
-const reply = (page) => ({ kind: "final", payload: { text: answer + "\n\n[[dashboard:" + page + "]]" } });
+const agent = { channel: "telegram", chatId: "42" };
+const answer = "You lead by 14 points.\nThe Matchup page shows both lineups.";
+const final = (lastAssistantMessage) => ({ sessionKey: "main", lastAssistantMessage });
+const sent = { success: true, messageId: "17", sessionKey: "main", content: answer };
 
 test("only an installation with a Telegram owner and dashboard offers page buttons", () => {
   for (const address of ["", "127.0.0.1:8000", "https://example.org", "1.2.3.4/other"]) {
@@ -23,54 +25,92 @@ test("only an installation with a Telegram owner and dashboard offers page butto
   assert.deepEqual(register("192.0.2.1", ""), {});
   const build = register().before_prompt_build;
   assert.equal(build({}, { channel: "webchat" }), undefined);
-  assert.ok(build({}, { channel: "telegram" }).prependSystemContext);
+  assert.ok(build({}, agent).prependSystemContext);
 });
 
-test("each known destination produces exactly one native Mini App button on the same reply", () => {
-  for (const page of ["season", "matchup", "sources"]) {
-    const event = reply(page);
-    event.payload.replyToId = "3";
-    event.payload.channelData = { telegram: { silent: true }, other: {} };
-    const { payload } = send(event, { ...chat, conversationId: "42" });
-    assert.equal(payload.text, answer);
-    assert.equal(payload.replyToId, "3");
-    const [[button]] = payload.channelData.telegram.buttons;
-    assert.ok(button.text);
-    assert.deepEqual(payload.channelData, {
-      telegram: { silent: true, buttons: [[{
-        text: button.text, web_app: { url: "https://192.0.2.1/" + page },
-      }]] },
-      other: {},
+test("a configured plugin registers neither hook that disables Telegram previews", () => {
+  const env = process.env;
+  const hooks = new Set();
+  try {
+    process.env = { ...env, AGM_DASHBOARD_IPV4: "192.0.2.1", AGM_OWNER_TELEGRAM_ID: "42" };
+    plugin.register({
+      rootDir: ".",
+      on(event) { hooks.add(event); },
+      registerService() {},
+      registerTool() {},
     });
+  } finally {
+    process.env = env;
+  }
+  assert.ok(hooks.has("message_sent"));
+  assert.equal(hooks.has("reply_payload_sending"), false);
+  assert.equal(hooks.has("message_sending"), false);
+});
+
+test("a closing page name adds one Mini App button to the delivered answer", async (t) => {
+  const hooks = register();
+  for (const [name, path, prefix] of [
+    ["Matchup", "matchup", ""],
+    ["Season odds", "season", "[[reply_to_current]] "],
+    ["Recorded sources", "sources", "[[reply_to:12]]\n"],
+  ]) {
+    const content = `Open the ${name} page for details.`;
+    const edit = t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
+    hooks.before_agent_finalize(final(prefix + content + "\n"), agent);
+    await hooks.message_sent({ ...sent, content }, chat);
+    await hooks.message_sent({ ...sent, content }, chat);
+    assert.equal(edit.mock.callCount(), 1);
+    const [url, request] = edit.mock.calls[0].arguments;
+    assert.ok(url.endsWith("/editMessageReplyMarkup"));
+    assert.deepEqual(JSON.parse(request.body), {
+      chat_id: "42",
+      message_id: 17,
+      reply_markup: { inline_keyboard: [[{
+        text: `View ${name.toLowerCase()}`, web_app: { url: "https://192.0.2.1/" + path },
+      }]] },
+    });
+    edit.mock.restore();
   }
 });
 
-test("a reply can neither choose a different address nor attach controls outside the owner's chat", () => {
-  for (const page of ["unknown", "../other", "season?team=2", "https://example.org", "__proto__"]) {
-    assert.deepEqual(send(reply(page), chat).payload, { text: answer });
-  }
+test("tool output, other chats, and interactive prompts do not receive the answer's keyboard", async (t) => {
+  const edit = t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
+  const hooks = register();
+  await hooks.message_sent(sent, chat);
+  hooks.before_agent_finalize(final(answer), agent);
   for (const ctx of [{}, { ...chat, channelId: "webchat" }, { ...chat, conversationId: "17" },
     { ...chat, conversationId: "telegram:-42" }]) {
-    assert.deepEqual(send(reply("matchup"), ctx).payload, { text: answer });
+    await hooks.message_sent(sent, ctx);
   }
+  await hooks.message_sent({ ...sent, sessionKey: "other" }, chat);
+  await hooks.message_sent({ ...sent, content: "Approve opening the Matchup page?" }, chat);
+  assert.equal(edit.mock.callCount(), 0);
+  await hooks.message_sent(sent, { ...chat, conversationId: "42" });
+  assert.equal(edit.mock.callCount(), 1);
 });
 
-test("Telegram can deliver the answer as a streamed block with a prefixed chat ID", () => {
-  const event = { ...reply("season"), kind: "block" };
-  const { payload } = send(event, chat);
-  assert.equal(payload.text, answer);
-  assert.equal(payload.channelData.telegram.buttons[0][0].web_app.url, "https://192.0.2.1/season");
+test("a failed send or a new answer without one supported page clears the selection", async (t) => {
+  const hooks = register();
+  const edit = t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
+  for (const content of ["Ordinary answer", "View the Other page.", "Matchup page\nMore text.",
+    "The Matchup page and the Season odds page.", "https://example.org/season"]) {
+    hooks.before_agent_finalize(final(answer), agent);
+    hooks.before_agent_finalize(final(content), agent);
+    await hooks.message_sent({ ...sent, content }, chat);
+    await hooks.message_sent(sent, chat);
+  }
+  for (const event of [{ ...sent, success: false }, { ...sent, messageId: undefined }]) {
+    hooks.before_agent_finalize(final(answer), agent);
+    await hooks.message_sent(event, chat);
+    await hooks.message_sent(sent, chat);
+  }
+  assert.equal(edit.mock.callCount(), 0);
 });
 
-test("ordinary text, tool output, and existing buttons are left alone", () => {
-  for (const text of [answer, undefined, "For example [[dashboard:season]]", "[[dashboard:season]]\nMore text."]) {
-    assert.equal(send({ kind: "final", payload: { text } }, chat), undefined);
-  }
-  assert.equal(send({ ...reply("matchup"), kind: "tool" }, chat), undefined);
-  const buttons = [[{ text: "Existing", callback_data: "existing" }]];
-  for (const controls of [{ channelData: { telegram: { buttons } } }, { interactive: {} }, { presentation: {} }]) {
-    const event = reply("season");
-    Object.assign(event.payload, controls);
-    assert.deepEqual(send(event, chat).payload, { text: answer, ...controls });
-  }
+test("a failed keyboard edit reports no bot URL and never resends the answer", async (t) => {
+  const hooks = register();
+  const edit = t.mock.method(globalThis, "fetch", async (url) => { throw new Error(url); });
+  hooks.before_agent_finalize(final(answer), agent);
+  await assert.rejects(hooks.message_sent(sent, chat), { message: "Telegram did not attach the dashboard button" });
+  assert.equal(edit.mock.callCount(), 1);
 });

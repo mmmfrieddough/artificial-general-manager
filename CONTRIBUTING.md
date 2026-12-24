@@ -70,9 +70,9 @@ just check
 ```
 
 The Python tools under `tools/` use the standard library only, and the draft
-harness, the live capture, and the compaction check run on Node. Each resolves
-its own paths, so it runs from any directory, and carries a README with a worked
-invocation naming anything else it needs.
+harness and the live capture run on Node. Each resolves its own paths, so it
+runs from any directory, and carries a README with a worked invocation naming
+anything else it needs.
 
 `just fmt` formats the repository's Python files.
 
@@ -304,6 +304,13 @@ the next quarter hour at least fifteen minutes out, and adds the league to the
 pool. The league is usable once that draft has run, a few minutes after it
 starts. A league created mid-season plays from the current week, and the weeks
 before it are on its schedule unscored.
+
+**ESPN stops creating leagues late in the season.** In 2026 one was created on
+December 3, and every attempt since December 13 has been refused with
+`SEASON_LEAGUE_CREATION_NOT_ALLOWED`. From then until ESPN opens the next
+season, do not try `create`. When every league is held, remove a checkout whose
+pull request has merged, once it holds nothing uncommitted and nothing is
+running from it, and claim the league it returns.
 
 The pool lives outside the repository beside the credentials, at
 `${XDG_CONFIG_HOME:-$HOME/.config}/agm/test-leagues/`: a file per league named
