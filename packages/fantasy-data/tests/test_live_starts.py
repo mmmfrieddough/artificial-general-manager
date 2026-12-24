@@ -144,6 +144,15 @@ def test_the_next_down_comes_from_the_last_play(history: SqliteHistory) -> None:
     assert found.heard_at == NOW
 
 
+def test_hearing_that_nothing_changed_gives_an_equal_start(
+    history: SqliteHistory,
+) -> None:
+    found, _ = started(history, state(), KICKOFF, RUN)
+    later, _ = started(history, now=NOW + timedelta(seconds=30))
+    assert later.heard_at != found.heard_at
+    assert later == found
+
+
 @pytest.mark.parametrize(
     ("last", "score", "side", "up_next", "yards"),
     [

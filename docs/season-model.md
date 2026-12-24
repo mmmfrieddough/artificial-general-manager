@@ -181,7 +181,7 @@ yet, so a statement here says what the model is to do, not what it does now.
 - The baseline to beat is each player drawn on his own around ESPN's
   projection, linked to the others in his game by measured correlations.
 
-The [play-by-play candidate](../tools/espn-projection-model/README.md#snapspy) simulates each snap from kickoff, a live regulation down, or a pending try or kickoff. A live game's starting point is read from the recorder's history (ADR 0167), and nothing installed uses it yet. The candidate is the default in the season benchmark. Joint remains the replay comparison. Neither changes the agent’s installed odds.
+The [play-by-play candidate](../tools/espn-projection-model/README.md#snapspy) simulates each snap from kickoff, a live regulation down, or a pending try or kickoff. A live game's starting point is read from the recorder's history (ADR 0168). The candidate is the default in the season benchmark, and live matchups will draw from it (ADR 0167). Joint remains the replay comparison. Neither changes the agent’s installed odds.
 
 The [experimental season simulation](../experiments/README.md) draws the supplied NFL schedule independently of the fantasy league. It retains player stat lines and absences, scores them once per set of league rules, and replays later lineup choices on the same outcomes. A changed snapshot can replace one game while other games keep their draws. ADR 0159 and ADR 0160 describe the experiment.
 
@@ -195,8 +195,8 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
 - The model is fitted offline, and the engine package ships the result: the
   fitted parameters and the indexed historical plays the draw samples.
   Evaluation and the host run the same prediction code, and the game model's
-  version covers both the code and the data (ADR 0164). Nothing installed
-  draws from it yet.
+  version covers the code, the compiled simulator, and the data (ADR 0164,
+  ADR 0167). Nothing installed draws from it yet.
 - Count recorded stats once. Keep the individual plays' credits for bonuses
   such as a long touchdown. Derive game yardage bonuses and defensive bands
   from final totals. Check every category the league scores, including

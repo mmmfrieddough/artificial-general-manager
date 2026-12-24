@@ -85,6 +85,14 @@ By default the game's sit probabilities carry over. To update them, pass the ful
 - Only statistics produced by the supplied forecast contribute to simulated scoring. With the joint model this excludes, among other things, defensive points and yards allowed, two-point conversions, and overtime. The simulator makes no compensation in fantasy points. `uncovered` lists the league's categories a model leaves out, by position, before anything is drawn. Pass it that model's `SUPPLIED`, from `nfl_model` or `play_by_play`. Read it before interpreting a comparison. A category it does not list and that shows no count is one that did not happen.
 - Player scoring and regular season results run in arrays. Each distinct availability pattern on a roster uses the same lineup solver as the existing uncertain week. NFL events, tiebreakers, and playoff rounds still run individually. The benchmark clock for standings and the bracket covers the first plan only.
 
+## Keep a week's draws
+
+`KeptWeek` in `fantasy_engine.kept_week` draws one week in blocks of 256 runs and redraws only a game whose input changed. This plays a recorded week on the shared runner's queue, in a temporary directory: a first answer, a longer sample, a changed game, a second change halfway through the first, and a restart. It compares every player's points on every run, and the result of a matchup between two synthetic lineups, with the same week drawn afresh, and exits with an error at any difference. Give it a copy of a recorder history that covers the week. `--at` picks the moment whose projections and injuries it reads.
+
+```bash
+uv run python experiments/kept_draws.py "$history" --week 16 --at 2026-12-24T04:00:00+00:00
+```
+
 ## Reuse study
 
 [Sampling results and scope](../docs/research/season-sampling.md) describe the fixed four-week benchmark and the separate held-out live pairs. Run from the repository root with a fresh directory outside the checkout for intermediate player scores and block estimates. The full study uses 32 files of 4,096 seasons each, about 430 MiB total. The worker count changes elapsed time only. Lower it on smaller machines.

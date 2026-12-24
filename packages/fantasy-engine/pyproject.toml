@@ -4,13 +4,7 @@ version = "0.1.0"
 description = "Deterministic fantasy domain calculations."
 requires-python = ">=3.14"
 license = "MIT"
-dependencies = []
-
-[project.optional-dependencies]
-games = [
-    "numpy>=2.5.5",
-    "fantasy-snaps",
-]
+dependencies = ["fantasy-snaps", "numpy>=2.5.5"]
 
 [build-system]
 requires = ["hatchling"]

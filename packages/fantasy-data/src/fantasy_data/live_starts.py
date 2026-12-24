@@ -9,7 +9,7 @@ a play's own credits stand in for a stat line that does not have them yet.
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
@@ -140,8 +140,9 @@ class LiveStart:
 
     running: bool = False
     play_clock: int = _PLAY_CLOCK
-    heard_at: datetime | None = None
-    """When ESPN's push was last heard, whether or not it changed anything."""
+    heard_at: datetime | None = field(default=None, compare=False)
+    """When ESPN's push was last heard, whether or not it changed anything. Two
+    starts that differ only here give the same forecast."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,4 +1,4 @@
-# ADR 0167: A live game goes on from the first sign of a score
+# ADR 0168: A live game goes on from the first sign of a score
 
 **Status:** Accepted
 **Date:** December 24, 2026
