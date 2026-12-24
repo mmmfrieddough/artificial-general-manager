@@ -1,6 +1,6 @@
 # ADR 0159: Season comparisons share NFL games
 
-**Status:** Accepted; amended by ADR 0163
+**Status:** Accepted; amended by ADR 0164
 **Date:** December 22, 2026
 
 ## Context

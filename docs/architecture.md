@@ -250,7 +250,7 @@ Responsibilities:
   signals for the teams that can take a player before a claim executes;
 - the NFL game model: one shared box score for the rest of an NFL game, from
   kickoff or a live down, drawn from fitted data shipped in the package
-  (ADR 0163);
+  (ADR 0164);
 - the backup estimate: the figure ESPN can be expected to give a starter's
   likely replacement if he is ruled out, rebuilt on ESPN's projection
   arithmetic from the requested week's lines and the club's last completed
@@ -683,7 +683,8 @@ Responsibilities:
   from the same reading.
 - the season model's stages, from the league as read to the season the engine
   plays out, so the reference's season odds and the agent's runs of the model
-  share a queue of resumable calculations (ADR 0161);
+  share a queue of resumable calculations (ADR 0161), which can also play out
+  the league's current week during games (ADR 0163);
 - what the season model said about the league as it stood, run by run, under
   the version of the model, a digest of the code it runs (ADR 0138).
 

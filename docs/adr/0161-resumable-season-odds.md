@@ -1,6 +1,6 @@
 # ADR 0161: The reference and manual season runs share resumable work
 
-**Status:** Accepted. Amends ADR 0138 and ADR 0158
+**Status:** Accepted. Amends ADR 0138 and ADR 0158. Amended by ADR 0163
 **Date:** December 23, 2026
 
 ## Context

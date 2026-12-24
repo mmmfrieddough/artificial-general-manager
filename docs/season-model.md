@@ -121,6 +121,11 @@ yet, so a statement here says what the model is to do, not what it does now.
   for the requested detail. A past state stays pinned. A newer state of the
   same question takes precedence over further draws on the previous state.
   The last complete answer is separate while the new answer is pending.
+- One strict order covers everything on that queue: a requested run that
+  someone is waiting on or that is due within 15 minutes, the live week, other
+  requested runs, then the background season odds. The background odds wait
+  while live updates keep the runner busy. A state of the live week is dropped
+  as soon as a newer one arrives, however far it got.
 - A future completion notice will wake the agent when a job finishes.
   Questions registered ahead will be computed just in time, due before the real
   deadline by what has to follow: the agent's action and any approval.
@@ -188,7 +193,7 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
 - The model is fitted offline, and the engine package ships the result: the
   fitted parameters and the indexed historical plays the draw samples.
   Evaluation and the host run the same prediction code, and the game model's
-  version covers both the code and the data (ADR 0163). Nothing installed
+  version covers both the code and the data (ADR 0164). Nothing installed
   draws from it yet.
 - Count recorded stats once. Keep the individual plays' credits for bonuses
   such as a long touchdown. Derive game yardage bonuses and defensive bands
