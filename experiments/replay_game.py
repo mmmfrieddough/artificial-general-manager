@@ -11,6 +11,7 @@ import asyncio
 import json
 import os
 import shutil
+import signal
 import sqlite3
 import sys
 import time
@@ -625,6 +626,8 @@ def main() -> None:
     parser.add_argument("--speed", type=float, default=10.0)
     parser.add_argument("--quarter", type=int, default=1, help="where to begin")
     parser.add_argument("--state", type=Path, default=Path(".run/state"))
+    # Stopped this way too, it clears away its services and the copied login.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         with TemporaryDirectory(prefix="agm-replay-") as root:
             replay(parser.parse_args(), Path(root))
