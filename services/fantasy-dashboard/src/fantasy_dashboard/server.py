@@ -3,7 +3,6 @@
 import os
 import socket
 import sqlite3
-from collections.abc import Callable, Mapping
 from contextlib import closing
 from pathlib import Path
 
@@ -33,7 +32,7 @@ def sources() -> list[dict[str, object]]:
         ]
 
 
-_VIEWS: Mapping[str, Callable[[], object]] = {
+_VIEWS = {
     "/api/matchup": matchup,
     "/api/season": season,
     "/api/sources": sources,
@@ -71,7 +70,9 @@ def _recorded(path: str) -> Response:
     if path not in _VIEWS:
         return Response(status_code=404)
     try:
-        with httpx.Client(transport=httpx.HTTPTransport(uds=_SOCKET)) as client:
+        # The socket carries plain HTTP, so loading certificates would be waste.
+        transport = httpx.HTTPTransport(uds=_SOCKET, verify=False)
+        with httpx.Client(transport=transport) as client:
             result = client.get("http://localhost" + path)
     except httpx.HTTPError:
         return Response(status_code=503)

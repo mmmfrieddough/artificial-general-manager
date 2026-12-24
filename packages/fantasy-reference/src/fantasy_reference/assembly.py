@@ -40,6 +40,7 @@ from fantasy_state import (
     LEAGUE,
     LIVE,
     MATCHUPS,
+    MISSED,
     NFL_SCHEDULE,
     NFL_TRANSACTIONS,
     NFL_TRANSACTIONS_EVERY,
@@ -82,10 +83,6 @@ NFL_MOVES = "NFL transactions"
 
 ACTIVITY_FEED = "league activity feed"
 FANTASY_SCHEDULE = "fantasy schedule"
-
-MISSED = 2
-"""How many of a source's own intervals may pass before its latest read is no
-longer current: one read running late is not news."""
 
 RECORDED_LIMIT = 86400.0
 """Seconds past which what the recorder last read is too old to show."""

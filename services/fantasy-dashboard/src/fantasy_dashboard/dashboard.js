@@ -171,7 +171,12 @@ function launchData() {
 
 const live = page === "/matchup";
 const launch = preview ? null : launchData();
-let shown;
+let shown, answered;
+
+function fail(text) {
+  if (shown) setText(stopped, `Updates stopped at ${time.format(answered)}. ${text}`);
+  else setText(summary, text);
+}
 
 function show(data) {
   content.replaceChildren();
@@ -201,8 +206,7 @@ async function load(signal) {
   });
   if (response.status === 401) {
     sessionStorage.removeItem("agm.launch");
-    if (shown) setText(stopped, `Updates stopped at ${time.format(answered)}. Open the dashboard again from your bot’s private chat in Telegram.`);
-    else summary.textContent = "Open the dashboard from your bot’s private chat in Telegram.";
+    fail("Open the dashboard from your bot’s private chat in Telegram.");
     return false;
   }
   if (!response.ok) throw new Error(response.status);
@@ -216,33 +220,27 @@ async function load(signal) {
 
 const PAUSE = 1000;
 const PATIENCE = 10_000;
-let request, timer, waiting, answered;
+let visit;
 
+// One loop runs for each time the page is visible.
 async function refresh() {
-  const current = request = new AbortController();
-  const limit = setTimeout(() => current.abort(), PATIENCE);
-  waiting ??= Date.now();
-  let accepted = true;
-  try {
-    accepted = await load(current.signal);
-    if (current === request) {
-      waiting = undefined;
-      if (accepted) {
-        answered = Date.now();
-        setText(stopped, "");
-      }
+  const current = visit = {};
+  let waiting = Date.now();
+  while (current === visit) {
+    try {
+      if (!await load(AbortSignal.timeout(PATIENCE))) return;
+      waiting = answered = Date.now();
+      setText(stopped, "");
+    } catch {
+      if (current !== visit) return;
+      if (!shown || Date.now() - waiting >= PATIENCE) fail("Couldn’t load the dashboard. Trying again…");
     }
-  } catch {
-    if (!shown && current === request) setText(summary, "Couldn’t load the dashboard. Trying again…");
+    await new Promise(done => setTimeout(done, PAUSE));
   }
-  clearTimeout(limit);
-  if (accepted && current === request) timer = setTimeout(refresh, PAUSE);
 }
 
 function follow() {
-  clearTimeout(timer);
-  request?.abort();
-  request = waiting = undefined;
+  visit = undefined;
   if (!document.hidden) refresh();
 }
 
@@ -254,9 +252,6 @@ window.addEventListener("pageshow", event => {
 // Ages keep counting when no answer comes.
 setInterval(() => {
   for (const node of content.querySelectorAll("[data-since]")) setText(node, age(node.dataset.since));
-  if (shown && Date.now() - waiting >= PATIENCE) {
-    setText(stopped, `Updates stopped at ${time.format(answered)}. Trying again…`);
-  }
 }, 1000);
 
 if (live) {
@@ -264,6 +259,6 @@ if (live) {
   follow();
 } else {
   load().catch(() => {
-    summary.textContent = "Couldn’t load the dashboard. Refresh to try again.";
+    fail("Couldn’t load the dashboard. Refresh to try again.");
   });
 }
