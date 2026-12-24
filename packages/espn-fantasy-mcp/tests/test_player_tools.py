@@ -198,6 +198,7 @@ def entry(
             "proTeamId": pro_team,
             "injuryStatus": "ACTIVE",
             "injured": False,
+            "droppable": True,
             **({} if owned is None else {"ownership": {"percentOwned": owned}}),
             "stats": list(stats),
         },

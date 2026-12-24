@@ -159,9 +159,11 @@ player in an IR slot is not counted, and only a drop at the position in the
 same move clears a limit, for a free-agent add as for a claim.
 
 The Undroppable Players List blocks drops of listed players in all Standard
-leagues. ESPN sets it before the season on star potential, does not remove a
-player merely because they are injured, and an LM league may switch enforcement
-off.
+leagues. ESPN puts players on it before the season on star potential, does not
+remove a player merely because they are injured, and an LM league may switch
+enforcement off. It is short, between 8 and 19 players in each
+season since 2022, and ESPN adds players to it and removes them during the
+season.
 
 With Lock Transactions for Eliminated Teams During Playoffs on, a team that
 missed the playoffs or has been knocked out of them, and is no longer eligible

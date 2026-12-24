@@ -166,6 +166,7 @@ def roster_body(slots: dict[int, int], *, team_id: int = TEAM_ID) -> dict[str, A
                             "eligibleSlots": [0, 2, 20],
                             "proTeamId": KANSAS_CITY,
                             "injured": False,
+                            "droppable": True,
                             "stats": [],
                         },
                     },
@@ -202,6 +203,7 @@ def named_players_body(players: dict[int, tuple[str, int, int]]) -> dict[str, An
                     "eligibleSlots": [],
                     "proTeamId": pro_team,
                     "injured": False,
+                    "droppable": True,
                     "stats": [],
                 },
             }

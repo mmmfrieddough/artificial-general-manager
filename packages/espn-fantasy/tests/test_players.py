@@ -105,6 +105,7 @@ def player_body(
                     "proTeamId": 8,
                     "injuryStatus": "ACTIVE",
                     "injured": False,
+                    "droppable": True,
                     "draftRanksByRankType": {
                         "STANDARD": {"rank": 3, "rankType": "STANDARD"},
                         "PPR": {"rank": 1, "rankType": "PPR"},

@@ -204,9 +204,11 @@ same move clears a limit, for a free-agent add as for a claim
 [WAIV-C41 · observed].
 
 The Undroppable Players List blocks drops of listed players in all Standard
-leagues. ESPN sets it before the season on star potential, does not remove a
-player merely because they are injured, and an LM league may switch enforcement
-off [WAIV-C18].
+leagues. ESPN puts players on it before the season on star potential, does not
+remove a player merely because they are injured, and an LM league may switch
+enforcement off [WAIV-C18]. It is short, between 8 and 19 players in each
+season since 2022, and ESPN adds players to it and removes them during the
+season [WAIV-C44 · observed].
 
 With Lock Transactions for Eliminated Teams During Playoffs on, a team that
 missed the playoffs or has been knocked out of them, and is no longer eligible
@@ -355,3 +357,4 @@ claims that morning went to free agency when dropped that evening
 | WAIV-C41 | observed | SRC-HC-360029528571, SRC-OBS-POSLIMITS-20261215 | Claims and adds over a limit refused at filing unless they drop at the position; a claim legal at filing failed `FAILED_POSITIONLIMIT` at the run once its limit was lowered; IR occupants not counted. |
 | WAIV-C42 | observed | SRC-OBS-IRADD-20261216 | A claim with no drop from a full roster was refused when filed, whether it named the bench or the empty IR slot. A team's second claim against its one open spot was accepted and failed `FAILED_ROSTERLIMIT` at the run, in either order, each time after the first had executed. |
 | WAIV-C43 | observed | SRC-OBS-IRADD-20261216 | Adds and claims naming the bench took an open starting slot; those naming the IR slot landed on the bench, never in the slot, and one naming the empty IR slot from a full roster was refused or failed. One naming the IR slot with a starting slot open was not tried. |
+| WAIV-C44 | observed | SRC-HC-115003862932, SRC-OBS-UNDROPPABLE-20261218 | 18 players in preseason and 12 in week 15 of 2026, one added and seven removed between; past seasons' template reads carried 8 to 19. When and how often it changes is not established. |

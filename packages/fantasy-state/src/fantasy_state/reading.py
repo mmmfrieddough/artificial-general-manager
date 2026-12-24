@@ -268,6 +268,7 @@ async def read_template(public: EspnHttpClient, anonymous: EspnHttpClient) -> Re
                         spelled(player.eligible_slots),
                         player.injury_status,
                         player.last_news_at,
+                        player.droppable,
                     ),
                 )
                 for player_id, player in template.players.items()

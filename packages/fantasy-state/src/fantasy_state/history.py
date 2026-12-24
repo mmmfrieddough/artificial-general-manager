@@ -381,6 +381,7 @@ MIGRATIONS = (
             ON live_stats (season, game_id, player_id, attempt_id)
         """,
     ),
+    ("ALTER TABLE players ADD COLUMN droppable INTEGER",),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -395,6 +396,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "eligible_slots",
             "injury_status",
             "last_news_at",
+            "droppable",
         ),
     ),
     "ownership": (("season", "player_id"), ("ownership",)),
@@ -494,6 +496,8 @@ class PlayerDetails:
     position_id: int | None
     injury_status: str | None
     eligible_slots: tuple[int, ...]
+    droppable: bool | None
+    """Nothing where no flag was kept for him by then."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -845,12 +849,17 @@ class SqliteHistory:
         )
         return {
             player_id: PlayerDetails(
-                name, club, position, injury, tuple(json.loads(slots or "[]"))
+                name,
+                club,
+                position,
+                injury,
+                tuple(json.loads(slots or "[]")),
+                None if droppable is None else bool(droppable),
             )
-            for player_id, name, club, position, injury, slots in (
+            for player_id, name, club, position, injury, slots, droppable in (
                 self._connection.execute(
                     "SELECT p.player_id, p.name, p.pro_team_id, p.position_id,"
-                    " p.injury_status, p.eligible_slots FROM players p"
+                    " p.injury_status, p.eligible_slots, p.droppable FROM players p"
                     " JOIN (SELECT player_id, MAX(attempt_id) AS kept FROM players"
                     f"  WHERE season = ? AND attempt_id <= ?{named}"
                     "  GROUP BY player_id) latest"

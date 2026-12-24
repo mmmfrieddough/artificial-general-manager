@@ -144,6 +144,10 @@ class Player:
     lineup_locked: bool
     roster_locked: bool
     trade_locked: bool
+    droppable: bool
+    """False for a player on ESPN's undroppable list, which ESPN changes during
+    the season."""
+
     draft_ranks: Mapping[str, int]
     """ESPN's own pre-draft ordering, keyed by the scoring it was drawn for.
     `PPR` and `STANDARD` are the two a one-quarterback league chooses between,
@@ -294,6 +298,7 @@ def parse_player(entry: Mapping[str, Any], *, stats: bool = True) -> Player:
         lineup_locked=entry["lineupLocked"],
         roster_locked=entry["rosterLocked"],
         trade_locked=entry["tradeLocked"],
+        droppable=player["droppable"],
         draft_ranks={
             rank_type: entry_for["rank"]
             for rank_type, entry_for in (

@@ -781,6 +781,7 @@ def _locks(player: Player) -> tuple[str, ...]:
             ("lineup", player.lineup_locked),
             ("roster", player.roster_locked),
             ("trade", player.trade_locked),
+            ("drop", not player.droppable),
         )
         if closed
     )
@@ -2913,7 +2914,8 @@ def build_server(
 
         Starters come first, then the bench, then injured reserve. `eligible`
         is where this league could start him, which `position` does not
-        settle. `slot 22` is a slot this does not name.
+        settle. `slot 22` is a slot this does not name. A `drop` lock is
+        ESPN's undroppable list.
 
         An absent `injury` is unknown rather than available, and is absent on
         every defence. A null `bye_week` is unknown rather than no bye; compare
@@ -3320,8 +3322,9 @@ def build_server(
         describes them.
 
         `eligible` is where this league could start him, which `position` does
-        not settle. `locks` names what has already closed for him. A null
-        `bye_week` is unknown rather than no bye.
+        not settle. `locks` names what has already closed for him, and a `drop`
+        lock is ESPN's short undroppable list. A null `bye_week` is unknown
+        rather than no bye.
 
         `projected_points` is ESPN's pregame projection for
         `current_scoring_period` alone, never revised during play, and null

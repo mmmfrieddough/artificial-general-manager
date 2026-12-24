@@ -238,6 +238,7 @@ def pool_entry(
             "eligibleSlots": eligible_slots,
             "proTeamId": pro_team_id,
             "injured": False,
+            "droppable": True,
             "injuryStatus": None,
             "draftRanksByRankType": ranks,
             "stats": [
@@ -758,6 +759,7 @@ def record(at: datetime, *, nfl: bool = True, locks: bool = True) -> None:
                             json.dumps(one["eligibleSlots"]),
                             one["injuryStatus"],
                             None,
+                            one["droppable"],
                         ),
                     )
                     for one in players

@@ -481,6 +481,10 @@ class TemplatePlayer:
     last_news_at: float | None
     """When ESPN last had news on the player, and nothing where it has none."""
 
+    droppable: bool | None
+    """False for a player on ESPN's undroppable list, and nothing where ESPN
+    carries no flag."""
+
     ownership: Mapping[str, Any] | None
     """ESPN's `ownership` across every league as it sent it: the share owning
     and starting the player, the day's change, and the draft averages."""
@@ -647,6 +651,7 @@ def _template_player(player: Mapping[str, Any]) -> TemplatePlayer:
         injury_status=player.get("injuryStatus"),
         # ESPN sends milliseconds.
         last_news_at=None if news is None else news / 1000,
+        droppable=player.get("droppable"),
         ownership=player.get("ownership"),
     )
 

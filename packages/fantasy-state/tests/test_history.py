@@ -35,6 +35,7 @@ from fantasy_state import (
     SqliteHistory,
     WeeklyChange,
     WeeklyLine,
+    nfl_players_at,
     open_history_store,
 )
 from fantasy_state.history import Outcome
@@ -45,8 +46,18 @@ def week(player: int, n: int, stats: str | None) -> Fact:
     return Fact("projections", (2026, player, WEEK, n), (stats,))
 
 
-def details(player: int, status: str | None, team: int = 3, season: int = 2026) -> Fact:
-    return Fact("players", (season, player), ("Name", team, 2, "[2,23]", status, None))
+def details(
+    player: int,
+    status: str | None,
+    team: int = 3,
+    season: int = 2026,
+    droppable: bool | None = None,
+) -> Fact:
+    return Fact(
+        "players",
+        (season, player),
+        ("Name", team, 2, "[2,23]", status, None, droppable),
+    )
 
 
 def read(log: SqliteHistory, at: float, *facts: Fact) -> int:
@@ -212,15 +223,37 @@ def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> No
     assert log.gaps(source=TEMPLATE, season=2026, longer_than=1000.0) == ()
 
 
+def test_a_player_rebuilt_from_the_history_keeps_espn_s_undroppable_flag(
+    tmp_path: Path,
+) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+    at = read(
+        log,
+        1.0,
+        details(10, None, droppable=False),
+        details(11, None),
+        details(12, None, droppable=True),
+    )
+
+    players = nfl_players_at(log, season=2026, week=4, at=at)
+
+    # A player kept before the flag was recorded is droppable, as nearly all are.
+    assert {p: player.droppable for p, player in players.items()} == {
+        10: False,
+        11: True,
+        12: True,
+    }
+
+
 def test_reads_players_as_they_stood_and_their_changes_since(tmp_path: Path) -> None:
     log = open_history_store(tmp_path / "history.sqlite3")
-    read(log, 1.0, details(10, None), details(11, "OUT"))
+    read(log, 1.0, details(10, None), details(11, "OUT", droppable=False))
     read(log, 2.0, details(10, "QUESTIONABLE", team=4))
     read(log, 3.0, details(10, "OUT", team=4), details(12, None))
 
     assert log.players_at(season=2026, player_ids=[10, 11, 12], at=2) == {
-        10: PlayerDetails("Name", 4, 2, "QUESTIONABLE", (2, 23)),
-        11: PlayerDetails("Name", 3, 2, "OUT", (2, 23)),
+        10: PlayerDetails("Name", 4, 2, "QUESTIONABLE", (2, 23), None),
+        11: PlayerDetails("Name", 3, 2, "OUT", (2, 23), False),
     }
     assert log.player_changes(season=2026, player_ids=[10, 12], after=1, until=2) == (
         PlayerChange(10, 2, 2.0, 2, "QUESTIONABLE"),
