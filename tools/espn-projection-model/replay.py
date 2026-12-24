@@ -25,6 +25,7 @@ from fantasy_engine.nfl_model import (
     field_goal,
     reconcile,
     totals,
+    touchdown,
 )
 from game_draw import Forecast, Game, Library, draw_batch, remaining
 from games import Season, included, nflverse_clubs, placed_lines, shares
@@ -84,10 +85,14 @@ def credits(row):
             yards = int(row["passing_yards"])
             td = int(row["pass_touchdown"])
             passer += ((1, 1), (3, yards), (4, td))
+            if td:
+                passer += touchdown(PASSER, yards)
             yield (
                 RECEIVER,
                 43 if td else 53,
-                ((58, 1), (53, 1), (42, yards), (43, td)) + turnover,
+                ((58, 1), (53, 1), (42, yards), (43, td))
+                + (touchdown(RECEIVER, yards) if td else ())
+                + turnover,
             )
         else:
             if row["receiver_player_id"]:
@@ -97,11 +102,14 @@ def credits(row):
                 yield DEFENSE, 99, ((95, 1),)
         yield PASSER, 0, passer
     elif row["rush_attempt"] == "1":
+        yards = int(row["rushing_yards"])
         td = int(row["rush_touchdown"])
         yield (
             RUNNER,
             25 if td else 23,
-            ((23, 1), (24, int(row["rushing_yards"])), (25, td)) + turnover,
+            ((23, 1), (24, yards), (25, td))
+            + (touchdown(RUNNER, yards) if td else ())
+            + turnover,
         )
     elif row["field_goal_result"]:
         distance = int(row["kick_distance"])

@@ -43,12 +43,14 @@ From Python in the development environment, use the same model and snapshots as 
 from fantasy_state.game_season import game_plan
 from fantasy_engine.game_season import ScoredBatch, compare_scores, game_odds
 from fantasy_engine.nfl_draws import draw_nfl
+from fantasy_engine.nfl_scoring import uncovered
 
 games = {
     week: [model.prepare(snapshot) for snapshot in slate]
     for week, slate in snapshots.items()
 }
 plan = game_plan(reads)
+print(uncovered(plan.rules))  # the league's scoring that no draw credits
 nfl = draw_nfl(games, runs=1000, seed=3242, sits=plan.availability)
 scored = ScoredBatch(nfl, plan.rules)
 base = scored.replay(plan)
@@ -59,7 +61,7 @@ changed = scored.replay(game_plan(reads, change))
 print(compare_scores(changed, base, detail=True))
 ```
 
-The NFL call also works on its own. Supply sit probabilities as `{week: {player_id: probability}}`, including teammates outside the fantasy rosters. The default is zero. The example gets those inputs from the state adapter. Read a player's stat column as `nfl.weeks[week][key].stats[player_id][stat_id]`. A missing stat counts as zero. To use different league rules, make another `ScoredBatch` on the same NFL batch. For a single comparison, `draw_scores` still combines the stages.
+The NFL call also works on its own. Supply sit probabilities as `{week: {player_id: probability}}`, including teammates outside the fantasy rosters. The default is zero. The example gets those inputs from the state adapter. Read a player's final count as `nfl.weeks[week][key].count(player_id, stat_id)`, which also works out the categories that follow from his totals, such as a 300-yard game. It gives `None`, scored as zero, for one nobody recorded or drew. To use different league rules, make another `ScoredBatch` on the same NFL batch. For a single comparison, `draw_scores` still combines the stages.
 
 ## Refresh a game
 
@@ -76,7 +78,7 @@ By default the game's sit probabilities carry over. To update them, pass the ful
 - Use the same projections for lineup decisions and NFL inputs. The fantasy rosters alone cannot supply the whole NFL roster. Give each NFL game a unique key, include every potential starter, and include players who have no projection with empty counters. Recorded stats count once, including those of a player who has left a game. Use zero regulation seconds with final counters for a finished game in an unsettled period.
 - The state adapter uses league scoring, roster moves, availability, locks, lineup choices, and the league schedule. A simulated absence applies to both the NFL and fantasy rosters. Use another call with the same seed for a different NFL input or availability. A point override or a forced matchup probability cannot be translated into football stats. Neither is supported.
 - Each `Scores.points[period, team]` is a vector of totals across the runs. Multiple scoring weeks in a period add together. To run in slices, pass `start` as the zero-based first run and `runs` as the slice length. The same game, seed, and run have the same draw regardless of slice or lineup. Pair only matching runs.
-- Only statistics produced by the supplied forecast contribute to simulated scoring. With the joint model this excludes, among other things, defensive points and yards allowed, two-point conversions, and overtime. The simulator makes no compensation in fantasy points. Check scoring coverage before interpreting a comparison.
+- Only statistics produced by the supplied forecast contribute to simulated scoring. With the joint model this excludes, among other things, defensive points and yards allowed, two-point conversions, and overtime. The simulator makes no compensation in fantasy points. `uncovered` lists the league's categories it leaves out, by position, before anything is drawn. Read it before interpreting a comparison. A category it does not list and that shows no count is one that did not happen.
 - Player scoring and regular season results run in arrays. Each distinct availability pattern on a roster uses the same lineup solver as the existing uncertain week. NFL events, tiebreakers, and playoff rounds still run individually. The benchmark clock for standings and the bracket covers the first plan only.
 
 ## Reuse study

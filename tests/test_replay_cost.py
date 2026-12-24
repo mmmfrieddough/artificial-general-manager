@@ -33,10 +33,10 @@ def test_stored_game_keeps_absences_zero_lines_and_order(
 ) -> None:
     game = GameDraws(
         {1: 1, -2: 16},
-        {1: {3: np.array([15, -2, 0], dtype=np.int32)}, -2: {}},
+        {1: {3: np.array([15, -2, 0], dtype=np.int16)}, -2: {}},
         {1: 0.25},
         {1: np.array([False, False, True])},
-        np.array([[2, 1], [3, 1], [1, 0]], dtype=np.int32),
+        np.array([[2, 1], [3, 1], [1, 0]], dtype=np.int16),
     )
     path = tmp_path / "game.npz"
     experiment.cache.save(path, game)
@@ -66,8 +66,8 @@ def test_selective_replay_preserves_coin_flips_on_nonconsecutive_runs(
     game = GameDraws(
         {1: 3, 2: 3},
         {
-            1: {53: np.ones(40, dtype=np.int32)},
-            2: {53: np.arange(40, dtype=np.int32) % 2},
+            1: {53: np.ones(40, dtype=np.int16)},
+            2: {53: np.arange(40, dtype=np.int16) % 2},
         },
         {},
         {},

@@ -115,11 +115,11 @@ def _score_game(
     game: GameDraws, rules: Mapping[int, ScoringRule], n: int
 ) -> Mapping[int, Vector]:
     points = {}
-    for player, stats in game.stats.items():
+    for player in game.stats:
         total = np.zeros(n)
-        for stat, counts in sorted(stats.items()):
+        for stat in sorted(rules):
             weight = score({stat: 1}, rules, position_ids=(game.positions[player],))
-            if weight:
+            if weight and (counts := game.count(player, stat)) is not None:
                 total += counts * weight
         total.flags.writeable = False
         points[player] = total
