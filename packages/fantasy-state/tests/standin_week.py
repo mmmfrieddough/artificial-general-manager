@@ -1,5 +1,5 @@
-"""A forecast with the shape of the real one and none of its football: each
-team's remaining points are one normal draw around what it is projected."""
+"""A forecast with no football in it: each team's remaining points are one normal
+draw around what it is projected."""
 
 import time
 from collections.abc import Mapping

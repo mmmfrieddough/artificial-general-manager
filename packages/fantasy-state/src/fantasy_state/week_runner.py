@@ -63,7 +63,8 @@ def week_kind(forecast: Forecast) -> runner.Kind:
             )
             return runner.Slice(done, json.dumps(saved), json.dumps(answer))
         except Exception as error:
-            # The next state is moments away, and season work has to go on.
+            # Anything but a ValueError would leave the job to be tried again.
+            # A newer state replaces it soon, and other jobs share the queue.
             _logger.exception("week not forecast")
             raise ValueError(f"{type(error).__name__}: {error}") from error
 
@@ -94,7 +95,7 @@ def _question(season: int, league: int, period: int) -> str:
 
 
 def _current(db: sqlite3.Connection, question: str) -> tuple[Any, Any]:
-    """The newest state's job, and the newest one that has an answer."""
+    """The newest state's job, and the newest one to have reached a target."""
     newest = db.execute(
         "SELECT * FROM jobs WHERE question=? ORDER BY seen DESC, rowid DESC LIMIT 1",
         (question,),
@@ -134,8 +135,8 @@ def submit(
             seen=state_at.timestamp(),
             targets=[(runs, None, None), (refined, None, None)],
         )
-        # A slice still running commits to the state it started on.
         newest, finished = _current(db, question)
+        # A slice still running has yet to commit to the job it claimed.
         replaced = db.execute(
             """
             DELETE FROM jobs WHERE question=? AND id IS NOT ? AND id IS NOT ?

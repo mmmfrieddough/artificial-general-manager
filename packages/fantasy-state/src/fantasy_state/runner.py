@@ -1,9 +1,7 @@
 """One saved queue for every simulation that runs outside a turn.
 
-A job plays numbered runs of one question on one state, in slices short enough
-that whatever matters most is never far from the front. What a slice computes
-belongs to the job's kind. The queue holds the order, the lease, and the
-progress.
+A job plays numbered runs of one question on one state, a slice at a time. What
+a slice computes belongs to the job's kind.
 """
 
 import hashlib
@@ -87,7 +85,7 @@ def open_work(*, readonly: bool = False) -> sqlite3.Connection:
     db = open_database(path, _MIGRATIONS, readonly=readonly)
     db.row_factory = sqlite3.Row
     if readonly:
-        # Each worker closing the file last locks it for a moment as it tidies up.
+        # SQLite locks the file for a moment while its last connection closes.
         db.execute("PRAGMA busy_timeout=100")
     return db
 
@@ -104,7 +102,8 @@ def enqueue(
     detail: bool = False,
 ) -> str:
     """Join the job for this question on these inputs, or add it. Each target is
-    a run count, when it is needed by, and until when a caller is waiting."""
+    a run count, when it is needed by, and until when a caller is waiting. Asked
+    for again, a target keeps the earlier need unless that one has passed."""
     model = kind.version()
     job = digest([question, model, inputs])
     # Keep the first observation on the estimate. The most recent sighting
@@ -139,7 +138,8 @@ def _claim(db: sqlite3.Connection, kinds: Sequence[Kind]) -> sqlite3.Row | None:
     then the live week, then other requested runs, then the background odds.
 
     A job whose question has a newer state is passed over, however far it got,
-    so a slice is the longest a new state waits behind an old one."""
+    so a slice is the longest a new state waits behind an old one. Two states of
+    a week can carry the same time, and the later arrival is then the newer."""
     now = time.time()
     versions = ",".join("(?,?)" for _ in kinds)
     with db:

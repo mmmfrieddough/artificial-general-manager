@@ -313,7 +313,6 @@ def revision() -> tuple[int, ...]:
 
 
 def work(*, deadline: float | None = None) -> bool:
-    """Run one slice of season work."""
     return runner.work((SEASON,), deadline=deadline)
 
 

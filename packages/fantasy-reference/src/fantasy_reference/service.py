@@ -34,12 +34,10 @@ CHECK_INTERVAL = 1.0
 count as settled."""
 
 IDLE_INTERVAL = 0.1
-"""Seconds between looks at an empty queue. During games a new state is what
-usually ends the wait, and every second of it shows as an older answer."""
+"""Seconds between looks at an empty queue. During games this adds to the age of
+every answer."""
 
 KINDS: tuple[runner.Kind, ...] = (season_runner.SEASON,)
-"""What this service plays out. It is the one process that takes every kind, so
-what a kind keeps between slices is kept here."""
 
 _logger = logging.getLogger(__name__)
 
