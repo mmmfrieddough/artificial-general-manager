@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 from contextlib import AbstractAsyncContextManager, aclosing, closing
 from datetime import UTC, datetime
 from pathlib import Path
-from tempfile import mkdtemp
+from tempfile import TemporaryDirectory
 from typing import Any
 from urllib.request import urlopen
 
@@ -310,9 +310,8 @@ class Game:
         )
 
 
-def copy_state(source: Path) -> Path:
+def copy_state(source: Path, root: Path) -> None:
     """A copy of the state, with a login that opens nothing."""
-    root = Path(mkdtemp(prefix="agm-replay-"))
     state = root / ".run/state"
     state.mkdir(parents=True)
     with (
@@ -325,7 +324,6 @@ def copy_state(source: Path) -> Path:
     shutil.copyfile(source / "espn-profile.json", state / "espn-profile.json")
     os.environ[STATE_DIR_VARIABLE] = str(state)
     credentials_path().write_text('{"espn_s2": "none", "swid": "none"}')
-    return root
 
 
 def poll(history: SqliteHistory, *facts: Fact) -> None:
@@ -405,7 +403,7 @@ async def report(address: str, moments: dict[float, str]) -> None:
             what = moments.pop(at)
             own = next(one for one in shown["matchups"] if one.get("odds"))
             for one in shown["matchups"]:
-                if one["home"]["mine"] or (one["away"] and one["away"]["mine"]):
+                if one["odds"] and (one["home"]["mine"] or one["away"]["mine"]):
                     own = one
             home, away = own["home"], own["away"]
             print(
@@ -422,8 +420,8 @@ async def finished_plays(game_id: int) -> list[tuple[int, dict[str, Any]]]:
     return [(one.play_id, dict(one.fields)) for one in listed.plays]
 
 
-def replay(args: argparse.Namespace) -> None:
-    root = copy_state(args.state)
+def replay(args: argparse.Namespace, root: Path) -> None:
+    copy_state(args.state, root)
     history = open_history()
     plays = asyncio.run(finished_plays(args.game))
     latest = history.latest_attempt()
@@ -473,7 +471,7 @@ def replay(args: argparse.Namespace) -> None:
         address = services[1].stdout.readline().split()[-1].rstrip("/")
         print(f"{names[0]} at {names[1]}, played as game {args.game} was")
         print(f"Watch {address}/matchup")
-        print(f"State and logs: {root}", flush=True)
+        print(f"State and logs, until it stops: {root}", flush=True)
         poll(history)
         if not args.now:
             print("Press Enter to start.", flush=True)
@@ -530,6 +528,8 @@ async def run(
                 # The clock runs down before the play, which redraws nothing.
                 await asyncio.sleep(gap / 2)
                 running = before["clock"]["value"] - 3
+                if fields["period"] == before["period"]:
+                    running = max(running, fields["clock"]["value"])
                 await feed.push(
                     game.document(
                         count - 1, scored=count - 1, lined=count - 1, clock=running
@@ -582,7 +582,8 @@ def main() -> None:
     parser.add_argument("--state", type=Path, default=Path(".run/state"))
     parser.add_argument("--now", action="store_true", help="do not wait for Enter")
     try:
-        replay(parser.parse_args())
+        with TemporaryDirectory(prefix="agm-replay-") as root:
+            replay(parser.parse_args(), Path(root))
     except KeyboardInterrupt:
         pass
 

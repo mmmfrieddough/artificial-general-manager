@@ -117,7 +117,8 @@ class Odds:
             raise ValueError("a game has no projections")
         odds = {"home": 1, "away": 2, "win_chance": 0.7, "margins": [1, 2, 3, 4, 5]}
         points = {"1": 8.5, "2": 20.0}
-        return runs, [], {"matchups": [odds], "points": points, "held": {}}
+        held = {"B at A": "it is in overtime"} if state["play"] == 3 else {}
+        return runs, [], {"matchups": [odds], "points": points, "held": held}
 
 
 ODDS = week_runner.week_kind(Odds())
@@ -329,7 +330,11 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         assert "forecast" not in found
         assert found["matchups"][0]["odds"] is None
         assert found["matchups"][0]["away"]["points"] == 12.3
-        after(3)
+
+        # A held game's points stopped where it did, and ESPN's went on.
+        found = after(3)
+        assert found["matchups"][0]["odds"]["win_chance"] == 0.7
+        assert found["matchups"][0]["away"]["points"] == 12.3
 
         now = time.time()
         with closing(open_history()) as history:

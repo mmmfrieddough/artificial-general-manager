@@ -235,7 +235,7 @@ function show(data) {
   // A row being chosen is drawn again, and should keep the keyboard's place.
   const focused = document.activeElement?.id;
   draw(data);
-  if (focused) document.getElementById(focused)?.focus();
+  if (focused) document.getElementById(focused)?.focus({preventScroll: true});
 }
 
 function draw(data) {

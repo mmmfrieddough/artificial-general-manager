@@ -107,6 +107,10 @@ def _matchup(
     forecast = found.get("forecast", {})
     odds = {one.pop("home"): one for one in forecast.pop("matchups", ())}
     points = forecast.pop("points", {})
+    # ESPN's own total is the better one when it is newer, and while a game
+    # waits at an earlier moment than it has reached.
+    if forecast.get("held") or forecast.get("at", 0.0) < read.finished_at:
+        points = {}
 
     def side(row: MatchupSide, *, settled: bool) -> dict[str, object]:
         return {

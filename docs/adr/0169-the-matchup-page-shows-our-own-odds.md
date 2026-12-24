@@ -15,9 +15,9 @@ ESPN's win chance is never shown in its place. Where there is no figure, the pag
 
 The service that runs the queue also watches the history, and queues the week again after each poll, play, changed stat, and change of a game's status, all week and whether or not a page is open. A clock that only runs down queues nothing, since it would have every live game drawn again. A state holds the moments to read the history at, not what was read, so any process can answer it again.
 
-A game the model cannot go on from, such as one in overtime, is simulated from its last moment that it can, and named beside the figure. The other games keep moving. Withholding the figure was rejected: it would go missing in the closest finishes.
+A game the model cannot go on from, such as one in overtime, is simulated from its last moment that it can, and named beside the figure. The other games keep moving. Withholding the figure was rejected: it would go missing in the closest finishes. Only a game with no such moment, such as one with no projections, leaves the page without odds, and the page says which.
 
-The points on the page come from the same moment as the odds, scored from the live stat lines for the players each team has in a starting slot. ESPN's own total is read every five minutes, so a dial could otherwise move on a touchdown minutes before the score. ESPN's total is shown where there are no odds, and once it has settled a matchup.
+The points on the page come from the same moment as the odds, scored from the live stat lines for the players each team has in a starting slot. ESPN's own total is read every five minutes, so a dial could otherwise move on a touchdown minutes before the score. ESPN's total is shown where it is newer, where a game is held at an earlier moment, and once it has settled a matchup.
 
 Lineups are chosen on the lines the games are drawn from. The season model's own projections restore a hurt player's line after ESPN has given his work to his teammates, and would start him for points the draw does not give him. He is left out even in the runs where he plays, which rates his team slightly low.
 
