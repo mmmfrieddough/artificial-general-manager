@@ -233,6 +233,13 @@ def _tag_since(
     )
 
 
+def _report_day(kept: datetime) -> date:
+    """The day a practice report is for, which NFL.com's page does not say.
+    Clubs file in the afternoon or evening, so one first seen in the morning is
+    the day before's."""
+    return (kept.astimezone(EASTERN) - timedelta(hours=12)).date()
+
+
 def _tagged(
     set_at: datetime | None,
     *,
@@ -248,10 +255,9 @@ def _tagged(
     ):
         return Tagged.BY_LAST_GAME
     # ESPN takes a club's report into its tags hours before NFL.com's page shows
-    # it, so a tag set on the day the report was first kept came with it.
-    if (
-        first_filed is not None
-        and set_at.astimezone(EASTERN).date() >= first_filed.astimezone(EASTERN).date()
+    # it, so a tag set on the day the report is for came with it.
+    if first_filed is not None and set_at.astimezone(EASTERN).date() >= _report_day(
+        first_filed
     ):
         return Tagged.FROM_PRACTICE_REPORT
     return Tagged.AFTER_LAST_GAME
@@ -308,13 +314,6 @@ def _active(
 _LAST_HOURS = timedelta(hours=4)
 
 
-def _final_report_day(kickoff: datetime) -> date:
-    """The day a club files its final injury report for a game: the day before a
-    Thursday game, two days before any other."""
-    day = kickoff.astimezone(EASTERN).date()
-    return day - timedelta(days=1 if day.weekday() == 3 else 2)
-
-
 def _tuesday_after(kickoff: datetime) -> date:
     day = kickoff.astimezone(EASTERN).date()
     return day + timedelta(days=(1 - day.weekday()) % 7)
@@ -355,17 +354,13 @@ def _injury(listing: Mapping[str, Any]) -> Injury | None:
     return None if named in _NO_INJURY else Injury.OTHER
 
 
-def _final_report_in(week: RecordedWeek, abbrev: str | None, kickoff: datetime) -> bool:
-    """Whether the club's latest report is its final one. Only that carries game
-    statuses, and one that designates nobody is told from a practice report by
-    its day."""
+def _final_report_in(week: RecordedWeek, abbrev: str | None) -> bool:
+    """Whether the club's latest report is its final one, which is the only one
+    that carries game statuses. One that gives nobody a status cannot be told
+    from a practice report, so ESPN's tags stand until ESPN clears them."""
     filing = None if abbrev is None else week.reports.get(abbrev)
-    if filing is None or abbrev is None:
-        return False
-    filed = week.last_filed.get(abbrev)
-    return any(row.designation in _REPORTED for row in filing.rows) or (
-        filed is not None
-        and filed.astimezone(EASTERN).date() >= _final_report_day(kickoff)
+    return filing is not None and any(
+        row.designation in _REPORTED for row in filing.rows
     )
 
 
@@ -393,7 +388,7 @@ def coming_chance(
     )
     filing = None if abbrev is None else week.reports.get(abbrev)
     filed = None if abbrev is None else week.last_filed.get(abbrev)
-    final = _final_report_in(week, abbrev, kickoff)
+    final = _final_report_in(week, abbrev)
     # A Thursday game's reports before its final one estimate practices
     # that were not held, and nothing measured what they say.
     thursday = kickoff.astimezone(EASTERN).weekday() == 3
@@ -719,7 +714,7 @@ def health_by_player(
             final_report=club is not None
             and game is not None
             and not begun
-            and _final_report_in(week, club.abbrev, game.kickoff or now),
+            and _final_report_in(week, club.abbrev),
             week=week,
             schedule=schedule,
             season=season,

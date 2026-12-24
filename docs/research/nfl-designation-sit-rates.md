@@ -525,10 +525,9 @@ him, his latest line there is read: over when ESPN set the tag after a missed
 game (§11), and by it after a played one (§12). A line ESPN has withdrawn
 makes a Questionable 0.76, and an Out, or an untagged player who missed the
 game, 0.98. A report counts as in once the recorder has kept its final filing,
-the one carrying game statuses, and a filing without one is told apart by its
-day (§11). A tag dates from when the recorder saw it change, passing over a
-value the next read took back, or from the recorder's last read where ESPN
-shows a tag it has not yet kept. Where nothing says when, because he already
+the one carrying game statuses (§14). A tag dates from when the recorder saw it
+change, passing over a value the next read took back, or from the recorder's
+last read where ESPN shows a tag it has not yet kept. Where nothing says when, because he already
 carried it when the recorder first saw him or nothing is recorded, a
 Questionable who played his last game is 0.2 (48/242 over every age) and an
 Out on one who missed it 0.42 (11/26) where no midweek line is known. From
@@ -617,9 +616,8 @@ figures after a played game, and a quarterback's after a missed one, are
 the tag. A kicker keeps the figure his tag gives, since too few were listed to
 measure and practice sorted none of those who missed at the final report. A
 Thursday game's reports before its final one, which estimate practices not
-held, are not read. A filing without a game status kept on or after the day a
-club's final report is due, the day before a Thursday game and two days before
-any other, is its final report.
+held, are not read. A filing without a game status is never taken as a club's
+final report (§14).
 
 ## 12. ESPN's injury listings, 2016 to 2024
 
@@ -821,3 +819,39 @@ stand. The installed tools read the injury ESPN types on its listings, and an
 illness from its note as well, since the typed injury is not always why he
 missed a practice. Before a Thursday game a Questionable reads as tagged at an
 unknown time.
+
+## 14. When NFL.com shows a club's report, weeks 14 to 16 of 2026
+
+**Research date:** December 24, 2026.
+**Method:** One installation's recorded filings, polled every five minutes from
+December 11, 1:55 AM ET, to December 24, 2:46 PM ET. The page does not say
+which day a filing is for. A club's versions are counted from its first with
+any rows; times are ET.
+
+- **Observed.** After the first poll, which caught every club at once, each
+  new version appeared between midnight and 10 AM or between 3 PM and 11 PM.
+  None of the morning's carried a game status. Tuesday's reports for week 15's
+  and week 16's early games were first seen at 12:05 and 12:07 AM on
+  Wednesday, and two clubs' changed again at 9:46 AM.
+- **Derived.** In weeks 15 and 16, read as the day before's when first seen
+  before noon, a club's first report falls on Tuesday for Thursday, Friday, and
+  Saturday games, on Wednesday for Sunday games, and on Thursday for Monday
+  games.
+- **Observed.** On a Tuesday, a new Questionable tag comes from that day's
+  report. From October 6 to December 22, among clubs that had played on Sunday
+  or Monday, ESPN newly tagged 11 players over the 13 club-weeks before a Friday
+  or Saturday game, all but one at 4 PM or later, and 2 over the 271 before any
+  other.
+- **Observed.** Game statuses came one day before Thursday games and two days
+  before Saturday, Sunday, and Monday games. For the Friday games of December
+  25 every club's Wednesday filing lacked them, and ESPN reported Green Bay's
+  on Thursday.
+- **Observed.** Of 64 final reports, one gave nobody a status: Cincinnati's in
+  week 14. ESPN had cleared the players it had listed there as Questionable
+  the day before.
+
+The figures `sit_chance` takes from this: a report is final only where it
+carries a game status, so a club that gives nobody one leaves ESPN's tags to
+stand until ESPN clears them. A club's first report of the week is for the day
+before when it was first seen before noon, which sets whether a tag came from
+it.

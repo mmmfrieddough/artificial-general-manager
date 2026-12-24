@@ -9,6 +9,7 @@ answers with a lineup that looks ordinary.
 """
 
 import json
+from collections.abc import Callable
 from contextlib import closing
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
@@ -330,6 +331,33 @@ def test_a_questionable_tag_reads_by_when_espn_set_it(
     assert doubt_of(RUNNER)["chance"] == pytest.approx(chance)
 
 
+@pytest.mark.parametrize(
+    ("tagged_on", "chance"),
+    [
+        # The day the report is for.
+        (timedelta(days=-1), 0.14),
+        # The day before it: an injury from the game.
+        (timedelta(days=-2), 0.38),
+    ],
+)
+@pytest.mark.parametrize(("hour", "minute"), [(0, 7), (9, 46)])
+@pytest.mark.usefixtures("configured")
+def test_a_report_first_seen_in_the_morning_is_the_day_before_s(
+    monkeypatch: pytest.MonkeyPatch,
+    hour: int,
+    minute: int,
+    tagged_on: timedelta,
+    chance: float,
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+    played_last_week(monkeypatch, RUNNER)
+    sunday_game(monkeypatch)
+    reported_without_him(yesterday_at(hour, minute))
+    tag(RUNNER, "QUESTIONABLE", yesterday_at(16, 30) + tagged_on)
+
+    assert doubt_of(RUNNER)["chance"] == pytest.approx(chance)
+
+
 @pytest.mark.usefixtures("configured")
 def test_a_tag_he_carried_when_the_recorder_first_saw_him_takes_the_rate_over_every_age(
     monkeypatch: pytest.MonkeyPatch,
@@ -637,6 +665,13 @@ def thursday_game(monkeypatch: pytest.MonkeyPatch) -> datetime:
     return kickoff
 
 
+def friday_game(monkeypatch: pytest.MonkeyPatch) -> datetime:
+    """The same a day later."""
+    kickoff = thursday_game(monkeypatch) + timedelta(days=1)
+    monkeypatch.setattr(league_fixture, "AHEAD", kickoff.astimezone(UTC))
+    return kickoff
+
+
 def sunday_game(monkeypatch: pytest.MonkeyPatch) -> datetime:
     """Puts the week's game on a Sunday at least three days out, and gives the
     Thursday before it, when a midweek report comes."""
@@ -794,22 +829,29 @@ def test_a_missed_practice_reads_by_whether_espn_tagged_him_from_his_game(
     assert (RUNNER in seats(targets)) is counted
 
 
+@pytest.mark.parametrize("before_kickoff", [timedelta(days=1), timedelta(days=2)])
+@pytest.mark.parametrize("game_day", [friday_game, sunday_game])
 @pytest.mark.usefixtures("configured")
-def test_a_final_report_that_designates_nobody_clears_him(
+def test_a_report_without_game_statuses_clears_nobody_however_near_the_game(
     monkeypatch: pytest.MonkeyPatch,
+    game_day: Callable[[pytest.MonkeyPatch], datetime],
+    before_kickoff: timedelta,
 ) -> None:
+    """The one report kept, as on an installation that has just started."""
+    game_day(monkeypatch)
     designate(monkeypatch, RUNNER, "QUESTIONABLE")
     report(
         RUNNER,
         "Limited Participation in Practice",
-        "Hamstring",
         "",
-        league_fixture.AHEAD - timedelta(days=1),
+        "",
+        league_fixture.AHEAD - before_kickoff,
     )
 
-    doubts = call("fantasy_find_week_targets")["doubts"]
+    doubt = doubt_of(RUNNER)
 
-    assert RUNNER not in {doubt["player_id"] for doubt in doubts}
+    assert doubt["chance"] == pytest.approx(0.08)
+    assert "no final report seen" in doubt["basis"].split(", ")
 
 
 @pytest.mark.usefixtures("configured")
