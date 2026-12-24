@@ -16,7 +16,7 @@ python3 regenerate.py history.sqlite3 season-2026.json.gz --moments quiet
 ```
 
 Python standard library only, except the game model's scripts below, which
-import the installed draw code and run through `uv run`. `fetch.py` reads ESPN without credentials and
+import shared code from `fantasy-engine` and run through `uv run`. `fetch.py` reads ESPN without credentials and
 writes the season file the other two read; `regenerate.py` also reads a
 projection history, opened read-only: one holding a season's weekly projection
 log, such as an installation's `history.sqlite3`. The 2026 log behind the

@@ -58,26 +58,6 @@ class Game:
         return state_features(self.state) + tuple(weight * x for x in pre)
 
 
-def recover(clubs, missing):
-    """Restore a receiver only for a unique match in both directions."""
-    gaps = {}
-    for club, lines in clubs.items():
-        t = totals(lines)
-        gaps[club] = (t[1] - t[53], t[3] - t[42], t[4] - t[43])
-    choices = defaultdict(list)
-    for pid, line in missing.items():
-        if line[58] <= 0 or line[53] <= 0:
-            continue
-        vector = (line[53], line[42], line[43])
-        for club, gap in gaps.items():
-            if all(abs(a - b) < 1e-4 for a, b in zip(vector, gap)):
-                choices[pid].append(club)
-    hits = Counter(c for cs in choices.values() for c in cs)
-    return {
-        pid: cs[0] for pid, cs in choices.items() if len(cs) == 1 and hits[cs[0]] == 1
-    }
-
-
 def remaining(sample):
     # Plays stay in home/away order. Map the sample's first team to side 0.
     for play in sample.plays[sample.start :]:

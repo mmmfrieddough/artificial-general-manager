@@ -10,6 +10,7 @@ from espn_fantasy import (
     NflGame,
     NflSeasonSchedule,
     Player,
+    ProTeam,
     StatHorizon,
     StatKind,
     StatLine,
@@ -23,6 +24,7 @@ from fantasy_data.playing import (
     last_game_before,
     missed_game,
 )
+from fantasy_engine import Identity
 from fantasy_engine.playing_chance import Absence, Health, miss_chance
 
 SEASON = 2026
@@ -232,6 +234,24 @@ def test_an_out_whose_game_has_begun_has_sat_it(
 ) -> None:
     health = looked_up(back("OUT", last_played=8), monkeypatch, now=UNDER_WAY)
     assert (health.sits, health.since) == (1.0, WEEK)
+
+
+def test_a_healthy_scratch_has_sat_only_the_game_under_way(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    schedule = replace(SCHEDULE, teams={CLUB: ProTeam(CLUB, "CHI", None)})
+    listed = RecordedWeek(inactive={"CHI": ((Identity("A Back", "CHI", "RB"),),)})
+    monkeypatch.setattr(playing, "recorded_week", lambda **_: listed)
+    health = health_by_player(
+        [back("ACTIVE", last_played=8)],
+        projected={1: 12.0},
+        schedule=schedule,
+        season=SEASON,
+        period=WEEK,
+        now=UNDER_WAY,
+    )[1]
+    assert (health.sits, health.since) == (1.0, WEEK)
+    assert miss_chance(health, 1) < 0.2
 
 
 def test_an_out_set_after_he_played_this_week_follows_that_game(

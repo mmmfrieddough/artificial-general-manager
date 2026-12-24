@@ -12,6 +12,7 @@ from pathlib import Path
 from statistics import mean
 from time import perf_counter
 
+from fantasy_engine.nfl_lines import recover, shortfall
 from fantasy_engine.nfl_model import (
     DEFENSE,
     KICKER,
@@ -21,12 +22,11 @@ from fantasy_engine.nfl_model import (
     Play,
     Sample,
     State,
-    defense,
     field_goal,
     reconcile,
     totals,
 )
-from game_draw import Forecast, Game, Library, draw_batch, recover, remaining
+from game_draw import Forecast, Game, Library, draw_batch, remaining
 from games import Season, included, nflverse_clubs, placed_lines, shares
 
 TRAIN = range(2018, 2022)
@@ -195,14 +195,7 @@ def prepared(season):
 
 
 def usable(lines):
-    t = totals(lines)
-    dst = defense(lines)
-    return (
-        dst is not None
-        and lines[dst][99] > 0
-        and all(t[k] > 0 for k in (0, 23, 58, 84))
-        and all(abs(t[a] - t[b]) <= 0.01 for a, b in ((1, 53), (3, 42), (4, 43)))
-    )
+    return shortfall(lines) is None
 
 
 def games(directory, season, lines, extra=()):
