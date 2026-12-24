@@ -294,6 +294,20 @@ Spot-checked against this league's own values: `3` `Passing Yards` at `0.04` is
 a point per 25 yards, `53` `Each reception` at `1.0` is full PPR, and `89`
 `0 points allowed` carries five points to a defence in its override.
 
+**Derived, December 24, 2026**, from every actual weekly line in the season
+files for 2018 through 2025. The categories for every so many yards, attempts,
+completions, or catches are the game's total divided by that size and rounded
+down, and a negative total gives none. The bands for a yardage game, points
+allowed, and yards allowed are read off the game's total. `2` is `0` less `1`,
+`41` equals `53`, `73` is `20` plus `72`, and `100` is twice `99`. Of 274,097
+such figures, the 28 that disagree are all from 2018: `73` on 20 lines, and
+`89` on the 8 shutouts, whose lines leave out `120`.
+
+From 2019 `74` is `198` plus `201`, and the same holds for attempts and misses.
+A touchdown of 50 yards or more counts in both its 40+ and its 50+ category,
+and the four shorter bands with the 40+ one account for every touchdown on
+all but 35 of 10,881 lines.
+
 #### 4.1.2 The tiebreaker settings are explained only in the client bundle
 
 **Client bundle, October 17, 2026.** The league settings page chunk,

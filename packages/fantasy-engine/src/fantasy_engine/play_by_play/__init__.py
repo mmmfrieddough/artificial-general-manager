@@ -2,7 +2,7 @@
 
 import hashlib
 from collections import Counter
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterator, Mapping
 from copy import copy
 from functools import lru_cache
 
@@ -10,11 +10,21 @@ import numpy as np
 
 from ..nfl_draws import Absences
 from ..nfl_model import Outcome, Snapshot
+from ..projection_model import DST, QB, RB, TE, WR, K
 from .allocate import Columns, allocate
 from .parameters import Array, parameters
 from .roster import Roster
 from .simulation import BLOCK, Matchup, kickoff
 from .targets import accuracy, strengths
+
+_OFFENSE = frozenset({0, 1, 3, 4, 19, 20, 23, 24, 25, 26, 42, 43, 44, 53, 58})
+SUPPLIED: Mapping[int, frozenset[int]] = {
+    **dict.fromkeys((QB, RB, WR, TE), _OFFENSE | {62, 64, 68, 72}),
+    K: frozenset({*range(74, 89), *range(198, 204), 214, 215, 216}),
+    DST: frozenset({94, 95, 96, 98, 99, 103, 104, 120, 127}),
+}
+"""The stats a draw can credit in full at each position. The return touchdowns in
+105 leave out kicks and punts, which nobody returns for one here."""
 
 
 @lru_cache(maxsize=64)
@@ -122,7 +132,7 @@ class Forecast:
     ) -> tuple[tuple[Columns, Columns], Array]:
         if not self.seconds:
             return ({self.rosters[0].dst: {}}, {self.rosters[1].dst: {}}), np.zeros(
-                (BLOCK, 2), np.int32
+                (BLOCK, 2), np.int16
             )
         plays = self.matchup.paths(self.state, self.seconds, index, seed)
         sides = []
@@ -153,7 +163,7 @@ class Forecast:
         if runs.step != 1 or runs.start < 0:
             raise ValueError("Expected consecutive nonnegative run IDs")
         stats: Columns = {}
-        drives = np.empty((len(runs), 2), np.int32)
+        drives = np.empty((len(runs), 2), np.int16)
         for index in range(runs.start // BLOCK, (runs.stop + BLOCK - 1) // BLOCK):
             first = index * BLOCK
             start = max(first, runs.start)
@@ -173,7 +183,7 @@ class Forecast:
                     columns = stats.setdefault(pid, {})
                     for stat, v in line.items():
                         if stat not in columns:
-                            columns[stat] = np.zeros(len(runs), np.int32)
+                            columns[stat] = np.zeros(len(runs), np.int16)
                         columns[stat][dest] = v[source]
         return stats, drives
 

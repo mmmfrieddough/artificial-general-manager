@@ -18,7 +18,7 @@ from itertools import accumulate
 from random import Random
 from typing import Any, Self, cast
 
-from .projection_model import DST_BASE, QB, RB, TE, WR, _solve_square
+from .projection_model import DST, DST_BASE, QB, RB, TE, WR, K, _solve_square
 
 type Line = Mapping[int, float]
 """One player's stats. A stat left out has to read as zero, as in a Counter."""
@@ -33,6 +33,25 @@ PASSER, RECEIVER, RUNNER, KICKER, DEFENSE = range(5)
 # A box holds these for both teams, since e.g. a lead trades carries for
 # opposing passes.
 STATS = (0, 1, 3, 4, 20, 23, 24, 25, 64, 72, 84, 75)
+
+# For each role, the first of four consecutive IDs for touchdowns by tens of yards
+# up to 39, then the ID for 40 or more. The ID after that is for 50 or more, and a
+# touchdown that long counts in both.
+TOUCHDOWNS = {PASSER: (175, 15), RUNNER: (179, 35), RECEIVER: (183, 45)}
+_DISTANCES = frozenset(
+    stat
+    for short, long in TOUCHDOWNS.values()
+    for stat in (*range(short, short + 4), long, long + 1)
+)
+
+_OFFENSE = _DISTANCES | {0, 1, 3, 4, 20, 23, 24, 25, 42, 43, 53, 58, 64, 72}
+SUPPLIED: Mapping[int, frozenset[int]] = {
+    **dict.fromkeys((QB, RB, WR, TE), _OFFENSE),
+    K: frozenset({*range(74, 89), *range(198, 204), 214, 215, 216}),
+    DST: frozenset({95, 96, 99}),
+}
+"""The stats a draw can credit at each position. One it leaves out of a line is
+a zero if it is here, and otherwise something the model does not follow."""
 
 FORMAT = 1
 """Raise this when the fitted data's layout or the meaning of its values changes."""
@@ -159,7 +178,10 @@ def defense(lines: Team) -> int | None:
 
 def field_goal(distance: int, made: int) -> Credit:
     # Each ESPN distance bracket has consecutive make, attempt, and miss IDs.
-    stat = 74 if distance >= 50 else 77 if distance >= 40 else 80
+    # A kick of 50 or more counts in that bracket and in a narrower one.
+    brackets = [74 if distance >= 50 else 77 if distance >= 40 else 80]
+    if distance >= 50:
+        brackets.append(201 if distance >= 60 else 198)
     return (
         KICKER,
         84,
@@ -167,11 +189,24 @@ def field_goal(distance: int, made: int) -> Credit:
             (84, 1),
             (83, made),
             (85, 1 - made),
-            (stat + 1, 1),
-            (stat, made),
-            (stat + 2, 1 - made),
+            *(
+                credit
+                for stat in brackets
+                for credit in ((stat + 1, 1), (stat, made), (stat + 2, 1 - made))
+            ),
+            (216, distance),
+            (214, distance * made),
+            (215, distance * (1 - made)),
         ),
     )
+
+
+def touchdown(role: int, yards: int) -> tuple[tuple[int, int], ...]:
+    """The distance categories a touchdown counts in, beside the touchdown."""
+    short, long = TOUCHDOWNS[role]
+    if yards < 40:
+        return ((short + yards // 10, 1),)
+    return ((long, 1), (long + 1, 1)) if yards >= 50 else ((long, 1),)
 
 
 def minute(state: State) -> int:
@@ -369,7 +404,10 @@ def relocate(credits: tuple[Credit, ...], spot: int) -> Iterator[Credit]:
                 else v,
             )
             for k, v in stats
+            if k not in _DISTANCES
         )
+        if td and role in TOUCHDOWNS:
+            values += touchdown(role, spot)
         yield role, event, values
 
 

@@ -310,7 +310,6 @@ def allocate(
 
     pick_six = total(special == 103)
     recovery = total(special == 104)
-    sacks = total(kind == SACK)
     allowed = (
         6 * other[:, TD]
         + 3 * ((kind == FG) * other[:, MADE])
@@ -319,8 +318,7 @@ def allocate(
     columns[roster.dst] = {
         95: total(kind == PICK),
         96: total(other[:, LOST]),
-        99: sacks,
-        100: 2 * sacks,
+        99: total(kind == SACK),
         98: total(special == 98),
         103: pick_six,
         104: recovery,

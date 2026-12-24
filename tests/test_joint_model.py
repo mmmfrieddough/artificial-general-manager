@@ -116,6 +116,18 @@ def test_possession_changes_and_batch_order_preserve_one_shared_box(
     assert list(model.predict(live, 2, 100)) == [b.draw(i, 100) for i in range(2)]
 
 
+def test_a_moved_touchdown_counts_at_its_new_distance(game: SimpleNamespace) -> None:
+    far = dict(game.td, passing_yards="42", yardline_100="42")
+    model = game.build([far])
+    for yardline, short, long in ((38, 1, 0), (50, 0, 1)):
+        state = State(17, -7, yardline, 4, 11, 0, 0)
+        out = model.prepare(replace(game.snap, state=state, offense=0)).draw(0)
+        passer, receiver = out.lines[0][1], out.lines[0][2]
+        assert passer[3] == receiver[42] == yardline
+        assert (passer[178], passer[15], passer[16]) == (short, long, long)
+        assert (receiver[186], receiver[45], receiver[46]) == (short, long, long)
+
+
 def test_availability_and_a_finished_game(game: SimpleNamespace) -> None:
     model = game.build([game.td])
     snap = game.snap
@@ -151,8 +163,15 @@ def test_kicks_follow_current_field_and_have_misses_even_with_only_made_neighbor
         game.sc.validate(draw, live.sides)
         line = draw.lines[0][4]
         assert line[75] == line[84] == 1 and line[81] == 0
+        assert (line[199], line[202], line[216]) == (1, 0, 55)
+        assert line[74] == line[198] and line[214] == 55 * line[74]
         made.add(line[74])
     assert made == {0, 1}
+    longer = replace(live, state=replace(state, yardline=42))
+    for draw in model.predict(longer, 4, 5):
+        game.sc.validate(draw, live.sides)
+        line = draw.lines[0][4]
+        assert (line[199], line[202], line[216]) == (0, 1, 60)
     with pytest.raises(ValueError, match="support"):
         model.prepare(replace(live, state=replace(state, yardline=80)))
 

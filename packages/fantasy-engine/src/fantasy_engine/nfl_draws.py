@@ -8,7 +8,9 @@ from typing import Protocol, Self, runtime_checkable
 import numpy as np
 from numpy.typing import NDArray
 
-type Counts = NDArray[np.int32]
+from .nfl_scoring import DERIVED
+
+type Counts = NDArray[np.int16]
 type Lines = Sequence[Mapping[int, Mapping[int, int]]]
 
 
@@ -80,7 +82,8 @@ def absence_patterns(
 
 @dataclass(frozen=True, eq=False)
 class GameDraws:
-    """Full-game totals in batch run order. Missing stat columns count as zero."""
+    """Full-game totals in batch run order. Missing stat columns count as zero,
+    and none holds a category worked out from the others."""
 
     positions: Mapping[int, int]
     stats: Mapping[int, Mapping[int, Counts]]
@@ -88,6 +91,22 @@ class GameDraws:
     absent: Absences
     drives: Counts | None
     """Remaining drive counts in home, away order when the forecast supplies them."""
+
+    def count(self, player: int, stat: int) -> Counts | None:
+        """His final count of a stat, worked out from his totals where it follows
+        from them, or None where nothing it takes was recorded or drawn."""
+        line = self.stats[player]
+        if (derived := DERIVED.get(stat)) is None:
+            return line.get(stat)
+        parts = [line[k] * times for k, times in derived.terms.items() if k in line]
+        if not parts:
+            # Read as zero, a missing total would land in a band such as a shutout.
+            return None
+        total = np.sum(parts, axis=0, dtype=np.int16)
+        if derived.band is None:
+            return np.maximum(total, 0) // derived.size
+        low, high = derived.band
+        return ((low <= total) & (total <= high)).astype(np.int16)
 
     def arrays(self) -> Iterator[Counts | NDArray[np.bool_]]:
         for stats in self.stats.values():
@@ -141,7 +160,9 @@ def _draw(
             if p not in positions:
                 continue
             for stat, count in recorded.items():
-                stats[p][stat] = np.full(len(runs), count, dtype=np.int32)
+                if stat in DERIVED:
+                    continue
+                stats[p][stat] = np.full(len(runs), count, dtype=np.int16)
 
     drives = None
     if isinstance(game, BatchForecast):
@@ -160,7 +181,7 @@ def _draw(
                 result = forecast.draw(runs[index], seed)
                 if (counts := getattr(result, "drives", None)) is not None:
                     if drives is None:
-                        drives = np.zeros((len(runs), 2), dtype=np.int32)
+                        drives = np.zeros((len(runs), 2), dtype=np.int16)
                     drives[index] = counts
                 for side in result.lines:
                     for player, credits in side.items():
@@ -169,7 +190,7 @@ def _draw(
                         line = stats[player]
                         for stat, count in credits.items():
                             if stat not in line:
-                                line[stat] = np.zeros(len(runs), dtype=np.int32)
+                                line[stat] = np.zeros(len(runs), dtype=np.int16)
                             line[stat][index] += count
 
     draws = GameDraws(

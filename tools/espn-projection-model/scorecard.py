@@ -22,6 +22,8 @@ KICK = {
     84: "fg_attempts",
     83: "fg_made",
     74: "long_fg",
+    198: "fg_50s",
+    201: "fg_60s",
     85: "fg_missed",
     87: "xp_attempts",
     86: "xp_made",
@@ -47,7 +49,10 @@ PPR = {
     43: 6,
     53: 1,
     72: -2,
+    # A make of 60 or more counts in both, for the template's 6. ESPN's oldest
+    # projections have no category for 50 to 59 alone.
     74: 5,
+    201: 1,
     77: 4,
     80: 3,
     85: -1,
@@ -108,10 +113,13 @@ def validate(outcome, sides):
             ):
                 raise ValueError(f"too few opportunities for {pid}")
             # ESPN groups makes, attempts, and misses by distance, then totals.
+            # It also splits those of 50 or more at 60.
             if any(
-                line[k] + line[k + 2] != line[k + 1] for k in (74, 77, 80, 86)
+                line[k] + line[k + 2] != line[k + 1] for k in (74, 77, 80, 86, 198, 201)
             ) or any(
-                line[k] + line[k + 3] + line[k + 6] != line[k + 9] for k in (74, 75, 76)
+                line[k] + line[k + 3] + line[k + 6] != line[k + 9]
+                or line[k + 124] + line[k + 127] != line[k]
+                for k in (74, 75, 76)
             ):
                 raise ValueError(f"inconsistent kicking for {pid}")
         team = totals(lines)
