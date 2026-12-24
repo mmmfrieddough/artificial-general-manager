@@ -360,7 +360,7 @@ def test_each_designation_reads_its_own_rate(
 def test_before_the_final_report_the_injury_moves_the_chance(
     evidence: dict[str, Any], expected: float
 ) -> None:
-    known = {"injury": Injury.OTHER} | evidence
+    known: dict[str, Any] = {"injury": Injury.OTHER} | evidence
 
     assert chance("QUESTIONABLE", **known) == pytest.approx(expected, abs=0.005)
 

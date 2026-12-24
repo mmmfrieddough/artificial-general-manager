@@ -3,6 +3,7 @@ blank an injury of its own."""
 
 import json
 from datetime import UTC, date, datetime
+from typing import Any
 
 import listing_fixtures as fixtures
 import pytest
@@ -41,7 +42,9 @@ def test_a_field_espn_does_not_know_is_nothing_rather_than_its_placeholder() -> 
 
 
 def test_an_entry_that_does_not_say_who_it_is_about_is_counted_as_passed_over() -> None:
-    nameless = fixtures.entry(1, "Somebody", "Out") | {"athlete": {"links": []}}
+    nameless: dict[str, Any] = fixtures.entry(1, "Somebody", "Out") | {
+        "athlete": {"links": []}
+    }
 
     read = parse_injury_listings(fixtures.body(nameless, fixtures.NOTED))
 
