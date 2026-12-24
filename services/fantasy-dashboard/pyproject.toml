@@ -5,7 +5,7 @@ description = "Read-only dashboard for a fantasy installation."
 requires-python = ">=3.14"
 license = "MIT"
 dependencies = [
-    "cryptography>=50.0.0",
+    "cryptography>=51.0.1",
     "espn-fantasy",
     "fantasy-state",
     "httpx>=0.29.0",
