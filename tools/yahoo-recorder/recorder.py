@@ -527,20 +527,23 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
             facts.update(describe(key, market[key]))
     del market
     # No league with the default rules lists individual defenders.
-    defenders = f"game/{game}/players;position=D;start=0;count={POOL_LIMIT}"
+    listed = set(keys)
     defender_keys: list[str] = []
+
+    def defenders(suffix: str) -> dict[str, dict]:
+        path = f"game/{game}/players;position=D;start=0;count={POOL_LIMIT}"
+        found = pool(reader.read(path + suffix))
+        return {key: found[key] for key in found if key not in listed}
+
     if not specific:
-        others = pool(reader.read(defenders + ";out=" + ",".join(POOL_EXTRAS)))
+        others = defenders(";out=" + ",".join(POOL_EXTRAS))
         defender_keys = sorted(others)
-        if not set(keys).isdisjoint(others):
-            raise BadRead("a player is in both pools")
         for key, player in others.items():
             facts.update(describe(key, player))
         del others
     facts["members", 0, "league"] = sorted(keys + defender_keys)
 
-    def lines(source: dict, expected: list[str], batch: list[int]) -> None:
-        players = pool(source)
+    def lines(players: dict[str, dict], expected: list[str], batch: list[int]) -> None:
         if expected != sorted(players):
             raise BadRead("pool and weekly player lists differ")
         for key, player in players.items():
@@ -553,16 +556,17 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
         batch = weeks[start : start + BATCH]
         selection = (
             f"/stats_collection;types=week;week={','.join(map(str, batch))}"
-            ";show_projected_stats=1"
+            ";show_projected_stats=1;show_live_projected_points=1"
         )
-        lines(
-            read(players + selection + ";show_live_projected_points=1" + extra_stats),
-            keys,
-            batch,
-        )
+        lines(pool(read(players + selection + extra_stats)), keys, batch)
         if not specific:
-            lines(reader.read(defenders + selection), defender_keys, batch)
+            lines(defenders(selection), defender_keys, batch)
         for week in batch:
+            if defender_keys and not any(
+                "player_projected_stats" in facts["week", week, k]
+                for k in defender_keys
+            ):
+                raise BadRead(f"no defender projections returned for week {week}")
             for required in ("player_projected_points", "player_projected_stats"):
                 if specific and required not in PLAYER_POINTS:
                     continue

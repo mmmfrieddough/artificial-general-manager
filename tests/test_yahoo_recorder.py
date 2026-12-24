@@ -277,6 +277,46 @@ def test_the_public_pool_includes_individual_defenders(
     assert json.loads(members[0]) == [KEY, DEFENDER]
 
 
+@pytest.mark.parametrize("blank", [False, True])
+def test_defenders_without_projections_fail_the_poll(
+    recorder: SimpleNamespace,
+    db: sqlite3.Connection,
+    server: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+    blank: bool,
+) -> None:
+    whole = defender
+
+    def partial(path: str) -> Mock:
+        reply = whole(path)
+        if blank and "stats_collection" in path:
+            text = gzip.decompress(reply.read.return_value)
+            reply.read.return_value = gzip.compress(
+                text.replace(b"player_projected_stats", b"player_stats")
+            )
+        return reply
+
+    monkeypatch.setitem(globals(), "defender", partial)
+    server.getresponse.side_effect = replies()
+    assert recorder.poll(db, recorder.Reader(), PUBLIC, [16, 17]) is not blank
+    assert (db.execute("SELECT count(*) FROM versions").fetchone() == (0,)) is blank
+
+
+def test_a_player_in_both_pools_is_kept_from_the_scored_one(
+    recorder: SimpleNamespace,
+    db: sqlite3.Connection,
+    server: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(globals(), "DEFENDER", KEY)
+    server.getresponse.side_effect = replies()
+    assert recorder.poll(db, recorder.Reader(), PUBLIC, [16, 17])
+    (name,) = db.execute(
+        "SELECT json_extract(value,'$.name') FROM versions WHERE kind='player'"
+    ).fetchone()
+    assert name == "A Player"
+
+
 def test_validator_scoped_to_exact_read_and_only_after_complete_body(
     recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock
 ) -> None:
