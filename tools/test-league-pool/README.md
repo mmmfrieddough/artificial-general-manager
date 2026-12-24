@@ -31,7 +31,7 @@ and §3.6 record it:
 
 If any step after creation fails, the league is deleted rather than left
 holding the next league's name outside the pool. Late in the season ESPN
-refuses the first step: on December 15, 2026 it answered
+refuses the first step: from December 13, 2026 it answered
 `409 SEASON_LEAGUE_CREATION_NOT_ALLOWED`, "League creation is not allowed at
 this time", so work that needs a league then takes one from the pool. An autopick draft needs every
 team owned: in a league with an unowned team, one lost its schedule at its start
