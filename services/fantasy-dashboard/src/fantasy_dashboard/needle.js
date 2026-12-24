@@ -4,12 +4,16 @@
 
 const RADIUS = 132;
 const HOLE = 53;
+const TOSSUP = 0.65;
 const WEDGES = [
   [0.95, 1, "Very likely", 5],
   [0.85, 0.95, "Likely", 4],
-  [0.65, 0.85, "Leaning", 3],
+  [TOSSUP, 0.85, "Leaning", 3],
 ];
 const MARGIN_LIMIT = 60;
+const WOBBLE = 14;
+const WOBBLE_PACE = 450;
+const SWEEP = 500;
 
 function shape(tag, attributes, text) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -23,7 +27,7 @@ function point(angle, radius) {
   return [radius * Math.sin(radians), -radius * Math.cos(radians)].map(value => value.toFixed(2));
 }
 
-function wedge(from, to, className) {
+function wedge(from, to, className = "") {
   return shape("path", {
     class: className,
     d: `M${point(from, HOLE)}L${point(from, RADIUS)}A${RADIUS} ${RADIUS} 0 0 1 ${point(to, RADIUS)}`
@@ -31,9 +35,9 @@ function wedge(from, to, className) {
   });
 }
 
-function spoke(angle, from, to, className) {
+function mark(angle, from, className = "") {
   const [x1, y1] = point(angle, from);
-  const [x2, y2] = point(angle, to);
+  const [x2, y2] = point(angle, RADIUS);
   return shape("line", {x1, y1, x2, y2, class: className});
 }
 
@@ -41,11 +45,11 @@ const chanceAngle = chance => 90 - 180 * chance;
 const marginAngle = margin => -90 * Math.max(-1, Math.min(1, margin / MARGIN_LIMIT));
 
 function chanceFace() {
-  const face = [wedge(chanceAngle(0.65), chanceAngle(0.35), "tossup")];
   const label = (angle, text, className) => {
     const [x, y] = point(angle, 93);
     return shape("text", {x, y, class: className}, text);
   };
+  const face = [wedge(chanceAngle(TOSSUP), -chanceAngle(TOSSUP))];
   const labels = [label(0, "Tossup", "tossup")];
   for (const [low, high, text, shade] of WEDGES) {
     const [outer, inner] = [chanceAngle(high), chanceAngle(low)];
@@ -57,12 +61,12 @@ function chanceFace() {
 }
 
 function marginFace() {
-  const face = [wedge(-90, 90, "blank"), spoke(0, HOLE, RADIUS, "zero")];
+  const face = [wedge(-90, 90), mark(0, HOLE)];
   for (let margin = 5; margin < MARGIN_LIMIT; margin += 5) {
     for (const [sign, className] of [[1, "mine"], [-1, "theirs"]]) {
       const angle = marginAngle(sign * margin);
       const labelled = margin % 10 === 0;
-      face.push(spoke(angle, RADIUS - (labelled ? 7 : 4), RADIUS, "tick"));
+      face.push(mark(angle, RADIUS - (labelled ? 7 : 4), "tick"));
       if (!labelled) continue;
       const [x, y] = point(angle, RADIUS - 18);
       face.push(shape("text", {x, y, class: className, transform: `rotate(${angle} ${x} ${y})`}, "+" + margin));
@@ -84,86 +88,72 @@ function noise(at) {
   return sum / 7.5 - 1;
 }
 
-const WOBBLE = 14;
-const WOBBLE_PACE = 450;
-const SWEEP = 500;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-// How each dial's needle stands, kept when the page redraws so that it moves on
-// from there.
-const poses = new Map();
-let needles = [];
-let last;
 
-function turn({node, pose, target, wobble}, now, elapsed) {
-  const behind = still.matches ? 0 : Math.exp(-elapsed / SWEEP);
-  pose.rest = target + (pose.rest - target) * behind;
-  pose.wobble = wobble + (pose.wobble - wobble) * behind;
-  const angle = pose.rest + (still.matches ? 0 : pose.wobble * noise(now / WOBBLE_PACE + pose.seed));
-  node.setAttribute("transform", `rotate(${Math.max(-90, Math.min(90, angle)).toFixed(2)})`);
-}
+// Drawn once and shown again on every redraw of the page, so that its needle
+// moves on from where it was.
+class Dial {
+  rest = 0;
+  wobble = 0;
 
-function animate(now) {
-  needles = needles.filter(needle => needle.node.isConnected);
-  for (const needle of needles) turn(needle, now, now - last);
-  last = now;
-  if (needles.length) requestAnimationFrame(animate);
-}
-
-// `open` is how undecided the matchup is, from 0 to 1, and sets how far the
-// needle wobbles.
-function dial(title, face, {target, open, leader, reading, unit}) {
-  const figure = document.createElement("figure");
-  figure.className = "dial " + leader;
-  const svg = shape("svg", {viewBox: "-146 -138 292 148", "aria-hidden": "true"});
-  const node = shape("g", {class: "needle"});
-  node.append(shape("path", {d: `M-6 0L-0.8 ${-RADIUS}H0.8L6 0Z`}), shape("circle", {r: 7.5}));
-  svg.append(...face, shape("line", {x1: -140, x2: 140, class: "base"}), node);
-
-  const caption = document.createElement("figcaption");
-  for (const [tag, text] of [["b", reading], ["small", unit]]) {
-    const line = document.createElement(tag);
-    line.textContent = text;
-    caption.append(line);
+  constructor(title, unit, seed, face) {
+    this.seed = seed;
+    this.needle = shape("g", {class: "needle"});
+    this.needle.append(shape("path", {d: `M-6 0L-0.8 ${-RADIUS}H0.8L6 0Z`}), shape("circle", {r: 7.5}));
+    const svg = shape("svg", {viewBox: "-146 -138 292 148", "aria-hidden": "true"});
+    svg.append(...face, shape("line", {x1: -140, x2: 140}), this.needle);
+    this.figure = document.createElement("figure");
+    this.figure.innerHTML = "<h3></h3><figcaption><b></b><small></small></figcaption>";
+    this.figure.querySelector("h3").textContent = title;
+    this.figure.querySelector("h3").after(svg);
+    this.figure.querySelector("small").textContent = unit;
   }
-  const heading = document.createElement("h3");
-  heading.textContent = title;
-  figure.append(heading, svg, caption);
 
-  if (!needles.length) {
-    last = performance.now();
-    requestAnimationFrame(animate);
+  // `open` is how much is left to settle, from 0 to 1, and sets how far the
+  // needle wobbles.
+  show(angle, open, reading) {
+    this.angle = angle;
+    this.open = open;
+    this.figure.className = "dial " + (angle < 0 ? "mine" : angle > 0 ? "theirs" : "");
+    this.figure.querySelector("b").textContent = reading;
+    if (this.last === undefined) {
+      this.last = performance.now();
+      requestAnimationFrame(this.turn);
+    }
+    return this.figure;
   }
-  if (!poses.has(title)) poses.set(title, {rest: 0, wobble: 0, seed: poses.size * 100});
-  needles.push({node, pose: poses.get(title), target, wobble: WOBBLE * open});
-  return figure;
+
+  turn = now => {
+    const behind = still.matches ? 0 : Math.exp((this.last - now) / SWEEP);
+    this.rest = this.angle + (this.rest - this.angle) * behind;
+    this.wobble = WOBBLE * this.open + (this.wobble - WOBBLE * this.open) * behind;
+    const angle = this.rest + (still.matches ? 0 : this.wobble * noise(now / WOBBLE_PACE + this.seed));
+    this.needle.setAttribute("transform", `rotate(${Math.max(-90, Math.min(90, angle)).toFixed(2)})`);
+    if (this.figure.isConnected && !still.matches) {
+      this.last = now;
+      requestAnimationFrame(this.turn);
+    } else {
+      this.last = undefined;
+    }
+  };
 }
 
-function leading(lead, mine, other) {
-  if (lead === 0) return ["even", ""];
-  return lead > 0 ? ["mine", mine.name] : ["theirs", other.name];
-}
+const chanceDial = new Dial("Chance of winning", "ESPN forecast", 0, chanceFace());
+const marginDial = new Dial("Projected margin", "ESPN forecast, in points", 100, marginFace());
 
-export function chanceDial(mine, other) {
+export function showChance(mine, other) {
   const chance = mine.win_chance;
-  const [leader, name] = leading(chance - 0.5, mine, other);
+  const leader = chance > 0.5 ? mine : other;
   const percent = Math.round(100 * Math.max(chance, 1 - chance));
-  return dial("Chance of winning", chanceFace(), {
-    target: chanceAngle(chance), leader,
-    open: 4 * chance * (1 - chance),
-    reading: name ? `${percent}% ${name}` : "Even",
-    unit: "ESPN forecast",
-  });
+  return chanceDial.show(chanceAngle(chance), 4 * chance * (1 - chance),
+    chance === 0.5 ? "Even" : `${percent}% ${leader.name}`);
 }
 
-export function marginDial(mine, other) {
+export function showMargin(mine, other) {
   const margin = mine.projected - other.projected;
-  const [leader, name] = leading(margin, mine, other);
+  const leader = margin > 0 ? mine : other;
   const projected = mine.projected + other.projected;
-  const left = projected ? 1 - (mine.points + other.points) / projected : 0;
-  return dial("Projected margin", marginFace(), {
-    target: marginAngle(margin), leader,
-    open: Math.sqrt(Math.max(0, left)),
-    reading: name ? `${name} +${Math.abs(margin).toFixed(2)}` : "Even",
-    unit: "ESPN forecast, in points",
-  });
+  const left = Math.max(0, projected - mine.points - other.points) / (projected || 1);
+  return marginDial.show(marginAngle(margin), Math.sqrt(left),
+    margin === 0 ? "Even" : `${leader.name} +${Math.abs(margin).toFixed(2)}`);
 }
