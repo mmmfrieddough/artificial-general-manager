@@ -297,7 +297,7 @@ PLAYER_FACTS = [
         Fact(
             "players",
             (SEASON, player_id),
-            (f"Player {player_id}", club, position, "[0, 20]", "ACTIVE", None),
+            (f"Player {player_id}", club, position, "[0, 20]", "ACTIVE", None, None),
         )
         for player_id, club, position in (
             (PASSER, 1, 1),

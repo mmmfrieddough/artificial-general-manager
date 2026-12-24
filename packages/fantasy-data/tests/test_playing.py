@@ -69,6 +69,7 @@ def back(status: str | None, *, last_played: int) -> Player:
         lineup_locked=False,
         roster_locked=False,
         trade_locked=False,
+        droppable=True,
         draft_ranks={},
         percent_owned=None,
         stats=tuple(result(week, played=week <= last_played) for week in range(1, 9)),

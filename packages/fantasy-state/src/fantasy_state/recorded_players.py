@@ -68,6 +68,7 @@ def _player(
         lineup_locked=False,
         roster_locked=False,
         trade_locked=False,
+        droppable=details.droppable is not False,
         draft_ranks={},
         percent_owned=None,
         stats=tuple(stats),

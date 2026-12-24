@@ -61,7 +61,7 @@ def details(player: int, club: int, position: int, status: str | None) -> Fact:
     return Fact(
         "players",
         (SEASON, player),
-        (f"Player {player}", club, position, "[20]", status, None),
+        (f"Player {player}", club, position, "[20]", status, None, None),
     )
 
 

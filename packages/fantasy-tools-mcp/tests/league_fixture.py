@@ -759,6 +759,7 @@ def record(at: datetime, *, nfl: bool = True, locks: bool = True) -> None:
                             json.dumps(one["eligibleSlots"]),
                             one["injuryStatus"],
                             None,
+                            one["droppable"],
                         ),
                     )
                     for one in players
