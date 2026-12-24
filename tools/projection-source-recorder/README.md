@@ -13,7 +13,7 @@ python3 tools/projection-source-recorder/recorder.py ~/history.sqlite3 --weeks 1
 
 ## What it reads
 
-Every source is read every five minutes. "Ahead" says whether separate forecasts for later weeks were served on December 23, 2026.
+Every source is read every five minutes, each on its own clock, so a slow one delays only itself. "Ahead" says whether separate forecasts for later weeks were served on December 23, 2026.
 
 | Source | What it holds | Ahead |
 | --- | --- | --- |
@@ -25,22 +25,24 @@ Every source is read every five minutes. "Ahead" says whether separate forecasts
 | `edraft` | Stat lines, 60 players per position | Next week |
 | `fanduel` | numberFire's full stat lines, and a rest-of-season total | Total only |
 | `fantasypros` | Chance of playing, expert ranks, and ten projections per position | When published |
-| `fftoday`, `footballguys` | Stat lines; `footballguys` has four forecasters, 15 players per position | When published |
+| `fftoday`, `footballguys` | Stat lines; `footballguys` has four forecasters, 15 players per position, and a rest-of-season total | When published |
 | `4for4` | Stat lines, ten players per position | No: every week's address serves the current one |
 | `subvertadown`, `hashtag`, `fantasytools`, `start-or-sit`, `haber` | Stat lines, partly free for `subvertadown` | No |
 | `linestar`, `pfn`, `rtf`, `ffsimple`, `fleaflicker` | Points; `fleaflicker` adds headline stats | No |
-| `blitz` | THE BLITZ's six free rows, its update time, and which teams were reviewed by hand | No |
+| `alexandria` | Points side by side from FantasyData, CBS, Draft Sharks, FFToday, Fantasy Football Calculator, and StartWho | No |
+| `propsims` | Points and chance of playing; it was a week behind on December 23 | No |
+| `blitz` | THE BLITZ's six free rows, its update time, which teams were reviewed by hand, and which injured players it assumes active | No |
 | `yahoo-vendors` | Which vendors Yahoo lists for each period | |
 | `espn-ranks` | ESPN analysts' weekly ranks and written outlooks | When published |
-| `sleeper-lines`, `espn-props`, `bovada` | Betting lines on players, including alternate lines at Bovada | Unstarted games |
+| `sleeper-lines`, `espn-props`, `bovada`, `startwho` | Betting lines on players, including alternate lines at Bovada and several books at StartWho | Unstarted games |
 
-Check the week a page says it holds before using it: several sites answer an address for another week with the current one.
+Check the week a page says it holds before using it: several sites answer an address for another week with the current one, and FantasyPros' Week 18 projections page held the 2025 season's. FanDuel names no week, so use the opponent it gives.
 
-These are the sites' own pages and feeds, mostly undocumented, and they can change or stop. Several sites' terms bar automated reading, among them CBS, FanDuel, Sleeper, ESPN, Footballguys, and RotoGrinders. Run it only where you accept that, keep the database private, and do not republish what it holds. A site that answers 401, 403, or 429 is left alone for an hour while the others carry on. It requests nothing behind a login.
+These are the sites' own pages and feeds, mostly undocumented, and they can change or stop. Several sites' terms bar automated reading, among them CBS, FanDuel, Sleeper, ESPN, Footballguys, RotoGrinders, and StartWho. Run it only where you accept that, keep the database private, and do not republish what it holds. A site that answers 401, 403, or 429 is left alone for an hour while the others carry on. It requests nothing behind a login.
 
 ## What it records
 
-`pages` names each address read, by source. `reads` has a row for every request: when it finished, its status, the body it returned, or why it failed. `bodies` holds each response as received, gzip-compressed, and stored again only when its data changed. Reordered JSON, page tokens, and rotating advertisements do not count as a change, so a body can differ from an unrecorded later one in those parts. Times are Unix seconds.
+`pages` names each address read, by source. `reads` has a row for every request: when it finished, its status, the body it returned, or why it failed. `bodies` holds each response as received, gzip-compressed, and stored again only when its data changed. A read can have both a body and a failure, where the response came but was not what the recorder expected. Reordered JSON, page tokens, and rotating advertisements do not count as a change, so a body can differ from an unrecorded later one in those parts. Times are Unix seconds.
 
 ```sql
 SELECT source, count(DISTINCT page) AS pages, count(DISTINCT body) AS versions,
@@ -63,7 +65,7 @@ page = gzip.decompress(data)
 
 ## Running it as a service
 
-Copy `recorder.py` to `~/projection-source-recorder/` on a host that stays up, and allow several gigabytes for a month. With lingering enabled, this systemd user unit keeps it running. An optional private `env` file can set `PING_URL`, which is pinged after each poll in which more than half of the sources answered; the log names the ones that did not.
+Copy `recorder.py` to `~/projection-source-recorder/` on a host that stays up, and allow several gigabytes for a month. With lingering enabled, this systemd user unit keeps it running. An optional private `env` file can set `PING_URL`, which is pinged every five minutes until some source has gone six hours without a complete read; the log names it.
 
 ```ini
 [Unit]

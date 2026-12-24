@@ -19,6 +19,7 @@ from typing import NamedTuple
 
 INTERVAL = 300
 COOLDOWN = 3600
+STALE = 6 * 3600
 # Several sites refuse the HTTP library's own name and accept any other honest one.
 AGENT = "projection-recorder/1.0"
 # FantasyPros asks for five seconds between requests in its robots.txt.
@@ -41,18 +42,23 @@ CREATE INDEX IF NOT EXISTS by_page ON reads(page, finished);
 FANDUEL_QUERY = """query GetProjections($input: ProjectionsInput!) {
   getProjections(input: $input) {
     ... on NflSkill { player { numberFireId name position } team { abbreviation }
+      gameInfo { homeTeam { abbreviation } awayTeam { abbreviation } }
       completionsAttempts passingYards passingTouchdowns interceptionsThrown
       rushingAttempts rushingYards rushingTouchdowns receptions targets
       receivingYards receivingTouchdowns fantasy positionRank overallRank }
     ... on NflKicker { player { numberFireId name position } team { abbreviation }
+      gameInfo { homeTeam { abbreviation } awayTeam { abbreviation } }
       extraPointsAttempted extraPointsMade fieldGoalsAttempted fieldGoalsMade
       fieldGoalsMade0To19 fieldGoalsMade20To29 fieldGoalsMade30To39
       fieldGoalsMade40To49 fieldGoalsMade50Plus fantasy positionRank }
     ... on NflDefenseSt { player { numberFireId name position } team { abbreviation }
+      gameInfo { homeTeam { abbreviation } awayTeam { abbreviation } }
       pointsAllowed yardsAllowed sacks interceptions fumblesRecovered touchdowns
       fantasy positionRank }
     ... on NflDefensePlayer { player { numberFireId name position }
-      team { abbreviation } tackles sacks interceptions touchdowns passesDefended
+      team { abbreviation }
+      gameInfo { homeTeam { abbreviation } awayTeam { abbreviation } }
+      tackles sacks interceptions touchdowns passesDefended
       fumblesRecovered }
   }
 }"""
@@ -65,6 +71,7 @@ NOISE = re.compile(
     | <style[^>]*>@font-face.*?</style>
     | <div\ class="tn-a-wrapper".*?(?=</nav>)
     | main\.js\?ray=[0-9a-f]+
+    | "\]\)</script><script[^>]*>self\.__next_f\.push\(\[1,"
     | "(?:lastModified|popularity)":\s*[0-9.]+
     | (?<=Z,)[0-9T:.-]+Z(?=,false,|,true,)""",
     re.VERBOSE | re.DOTALL,
@@ -77,6 +84,8 @@ class Page(NamedTuple):
     headers: dict[str, str] | None = None
     # Finds the further pages an index lists.
     children: Callable[[bytes], list["Page"]] | None = None
+    # Matches each player's record, where the page around them never settles.
+    records: bytes | None = None
 
     @property
     def name(self) -> str:
@@ -126,7 +135,7 @@ def sources(
                 "X-Fantasy-Filter": json.dumps(
                     {
                         "players": {
-                            "limit": 600,
+                            "limit": 1500,
                             "sortPercOwned": {"sortAsc": False, "sortPriority": 1},
                             "filterRanksForScoringPeriodIds": {"value": [week]},
                             "filterStatsForTopScoringPeriodIds": {
@@ -231,6 +240,10 @@ def sources(
             w=weeks,
             p=[*skill, "pk", "td"],
             who=["", *(f"/projector/{n}" for n in FOOTBALLGUYS)],
+        )
+        + each(
+            "https://www.footballguys.com/projections/duration/rest-of-season?pos={p}",
+            p=[*skill, "pk", "td"],
         ),
         "4for4": each(
             "https://www.4for4.com/fantasy-football-projections/{p}/2026/week{w}",
@@ -255,8 +268,19 @@ def sources(
             p=[
                 "the-blitz-standard-projections-2003303",
                 "usage-adjustment-status-3935380",
+                "the-blitz-injury-report-3122141",
             ],
         ),
+        "alexandria": [
+            Page(
+                "https://www.firecrawl.dev/alexandria/fantasy"
+                f"?position={position}&scoring=PPR",
+                records=rb'\{\\"key\\":[^{}]*\\"ranks\\":\{[^}]*\}[^}]*\}',
+            )
+            for position in ("QB", "RB", "WR", "TE", "K", "DST")
+        ],
+        "startwho": [Page("https://startwho.com/nfl")],
+        "propsims": [Page("https://propsims.com/projections/")],
         "yahoo-vendors": [
             Page(
                 "https://pub-api.fantasysports.yahoo.com/fantasy/v3/projected_vendors/nfl"
@@ -301,13 +325,16 @@ def sources(
 FOOTBALLGUYS = ["Dan-Hindery", "Jason-Wood", "Maurile-Tremblay", "Sigmund-Bloom"]
 
 
-def digest(body: bytes) -> str:
+def digest(body: bytes, records: bytes | None = None) -> str:
     """Tell a changed page from the same data served in another order."""
     try:
         body = json.dumps(json.loads(body), sort_keys=True).encode()
     except ValueError:
         pass
-    return hashlib.sha256(NOISE.sub(b"", body)).hexdigest()
+    body = NOISE.sub(b"", body)
+    if records and (found := re.findall(records, body)):
+        body = b"\n".join(sorted(found))
+    return hashlib.sha256(body).hexdigest()
 
 
 def fetch(page: Page) -> tuple[int, bytes]:
@@ -331,7 +358,8 @@ def fetch(page: Page) -> tuple[int, bytes]:
 
 class Recorder:
     def __init__(self, database: str) -> None:
-        self.db = sqlite3.connect(database, check_same_thread=False)
+        self.db = sqlite3.connect(database, timeout=60, check_same_thread=False)
+        self.db.execute("PRAGMA journal_mode = WAL")
         self.db.executescript(SCHEMA)
         self.lock = threading.Lock()
         self.resume: dict[str, float] = {}
@@ -339,17 +367,18 @@ class Recorder:
     def store(
         self, source: str, page: Page, status: int | None, body: bytes, failure: str
     ) -> None:
+        key, data = (
+            (digest(body, page.records), gzip.compress(body)) if body else ("", b"")
+        )
         kept = None
-        key, data = ("", b"") if failure else (digest(body), gzip.compress(body))
         with self.lock, self.db:
             self.db.execute(
                 "INSERT OR IGNORE INTO pages(source,name) VALUES (?,?)",
                 (source, page.name),
             )
-            if not failure:
+            if body:
                 self.db.execute(
-                    "INSERT OR IGNORE INTO bodies(hash,data) VALUES (?,?)",
-                    (key, data),
+                    "INSERT OR IGNORE INTO bodies(hash,data) VALUES (?,?)", (key, data)
                 )
                 kept = self.db.execute(
                     "SELECT id FROM bodies WHERE hash=?", (key,)
@@ -363,7 +392,8 @@ class Recorder:
         """Read one source's pages in turn, stopping where the site refuses."""
         if self.resume.get(source, 0) > time.time():
             return False
-        failures = 0
+        ok = True
+        in_a_row = 0
         waiting = list(pages)
         while waiting:
             page = waiting.pop(0)
@@ -374,32 +404,49 @@ class Recorder:
                     failure = f"HTTP {status}"
                 elif page.children:
                     waiting += page.children(body)
+                elif page.data and json.loads(body).get("errors"):
+                    failure = "GraphQL errors"
             except (
                 OSError,
                 EOFError,
                 http.client.HTTPException,
                 zlib.error,
                 ValueError,
-                KeyError,
+                LookupError,
                 TypeError,
+                AttributeError,
             ) as error:
                 failure = type(error).__name__
+            # A changed index is worth keeping even when it cannot be followed.
             self.store(source, page, status, body, failure)
             # A page for a game or week not yet published answers 404.
-            failures += bool(failure) and status != 404
+            bad = bool(failure) and status != 404
+            ok &= not bad
+            in_a_row = in_a_row + 1 if bad else 0
             if status in (401, 403, 429):
                 self.resume[source] = time.time() + COOLDOWN
                 break
-            # One site timing out page after page would hold up the next poll.
-            if failures == 3:
+            if in_a_row == 3:
                 break
             time.sleep(PAUSES.get(source, 0.5))
-        return not failures
+        return ok
 
-    def poll(self, found: dict[str, list[Page]]) -> list[str]:
+    def once(self, found: dict[str, list[Page]]) -> list[str]:
         with ThreadPoolExecutor(len(found)) as pool:
             results = pool.map(lambda item: self.read(*item), found.items())
             return [name for name, ok in zip(found, results, strict=True) if not ok]
+
+    def follow(self, source: str, pages: list[Page], good: dict[str, float]) -> None:
+        while True:
+            started = time.time()
+            try:
+                if self.read(source, pages):
+                    good[source] = time.time()
+                else:
+                    print(f"{source}: incomplete", flush=True)
+            except sqlite3.Error as error:
+                print(f"{source}: {type(error).__name__}: {error}", flush=True)
+            time.sleep(max(0, started + INTERVAL - time.time()))
 
 
 def main() -> int:
@@ -415,23 +462,26 @@ def main() -> int:
     os.umask(0o077)
     recorder = Recorder(args.database)
     found = sources(args.weeks, args.mfl_league, args.fleaflicker_league)
+    if args.once:
+        failed = recorder.once(found)
+        print(f"{len(found) - len(failed)} of {len(found)} sources", *failed)
+        return 1 if failed else 0
+
+    good = dict.fromkeys(found, time.time())
+    for source, pages in found.items():
+        threading.Thread(
+            target=recorder.follow, args=(source, pages, good), daemon=True
+        ).start()
     while True:
-        started = time.time()
-        failed = recorder.poll(found)
-        print(
-            f"{len(found) - len(failed)} of {len(found)} sources in "
-            f"{time.time() - started:.0f} s"
-            + (f"; failed: {', '.join(failed)}" if failed else ""),
-            flush=True,
-        )
-        if args.once:
-            return 1 if failed else 0
-        if (url := os.getenv("PING_URL")) and len(failed) < len(found) / 2:
+        time.sleep(INTERVAL)
+        stale = [name for name, at in good.items() if at < time.time() - STALE]
+        if stale:
+            print(f"No complete read in six hours: {', '.join(stale)}", flush=True)
+        elif url := os.getenv("PING_URL"):
             try:
                 urllib.request.urlopen(url, timeout=10).close()
             except (OSError, ValueError, http.client.HTTPException):
                 print("Healthcheck failed", flush=True)
-        time.sleep(max(0, started + INTERVAL - time.time()))
 
 
 if __name__ == "__main__":

@@ -34,7 +34,7 @@ def error(code: int) -> HTTPError:
     return HTTPError("https://example.com", code, "error", Message(), None)
 
 
-def rows(recorder: Any) -> list[tuple]:
+def rows(recorder: Any) -> list[tuple[Any, ...]]:
     db: sqlite3.Connection = recorder.db
     return db.execute(
         "SELECT name,status,body,failure FROM reads JOIN pages ON pages.id=page"
@@ -128,6 +128,59 @@ def test_an_unpublished_page_is_logged_without_failing_the_source(
     pages = [tool.Page("https://a.example/1"), tool.Page("https://a.example/2")]
     assert recorder.read("a", pages)
     assert [row[3] for row in rows(recorder)] == ["HTTP 404", None]
+
+
+def test_an_index_that_cannot_be_followed_is_still_kept(
+    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    index = b'{"games": [{"game_id": null}]}'
+    monkeypatch.setattr("urllib.request.urlopen", Mock(side_effect=[reply(index)]))
+    recorder = tool.Recorder(":memory:")
+    assert not recorder.read("omnibus", tool.sources([16])["omnibus"])
+    ((_, status, body, failure),) = rows(recorder)
+    assert (status, failure) == (200, "AttributeError")
+    assert body is not None
+
+
+def test_a_graphql_error_is_a_failure(
+    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answer = b'{"errors": [{"message": "no"}], "data": null}'
+    monkeypatch.setattr("urllib.request.urlopen", Mock(side_effect=[reply(answer)]))
+    recorder = tool.Recorder(":memory:")
+    assert not recorder.read("fanduel", tool.sources([16])["fanduel"][:1])
+    assert rows(recorder)[0][3] == "GraphQL errors"
+
+
+def test_one_failing_source_leaves_the_others_recorded(
+    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def fetch(request: Any, timeout: int) -> MagicMock:
+        if "bad" in request.full_url:
+            raise error(429)
+        return reply(b"ok")
+
+    monkeypatch.setattr("urllib.request.urlopen", fetch)
+    recorder = tool.Recorder(str(tmp_path / "history.sqlite3"))
+    found = {n: [tool.Page(f"https://{n}.example")] for n in ("bad", "one", "two")}
+    assert recorder.once(found) == ["bad"]
+    assert sum(row[3] is None for row in rows(recorder)) == 2
+
+
+def test_a_board_is_compared_by_its_players(tool: SimpleNamespace) -> None:
+    pattern = tool.sources([16])["alexandria"][0].records
+
+    def board(points: str, chunk: str) -> bytes:
+        player = r"{\"key\":\"a:RB\",\"ranks\":{\"x\":1}," + chunk
+        return f'<b {chunk}>{player}\\"points\\":{{\\"x\\":{points}}}}}'.encode()
+
+    split = '"])</script><script nonce="1">self.__next_f.push([1,"'
+    assert tool.digest(board("5.6", ""), pattern) == tool.digest(
+        board("5.6", split), pattern
+    )
+    assert tool.digest(board("5.6", ""), pattern) != tool.digest(
+        board("5.7", ""), pattern
+    )
 
 
 def test_repeated_failures_stop_a_source_for_this_poll(
