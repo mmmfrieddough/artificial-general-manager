@@ -23,10 +23,9 @@ updates:
     groups:
       python:
         patterns: ["*"]
-  # OpenClaw is pinned to an exact release and moves only by deliberate work: a
-  # newer one can reject this configuration, and its state cannot be taken back
-  # to an older one. What is left for this entry is security updates to the
-  # packages beneath it that the lockfile can move without moving OpenClaw.
+  # OpenClaw moves only by deliberate work: a newer release can reject this
+  # configuration, and its state cannot be taken back to an older one. This entry
+  # covers security updates to its dependencies that leave its version alone.
   - package-ecosystem: npm
     directory: /
     schedule:
