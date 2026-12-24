@@ -1013,8 +1013,8 @@ class SqliteHistory:
         return moved, turned
 
     def play_times(self, *, season: int, game_id: int, by: float) -> Iterator[float]:
-        """When each read that gave a play of the game finished, from the latest
-        by a time back."""
+        """The finish times, latest first, of the reads up to `by` that gave a
+        play of the game."""
         for (at,) in self._connection.execute(
             "SELECT a.finished_at FROM attempts a WHERE a.finished_at <= ? AND a.id IN"
             " (SELECT attempt_id FROM plays WHERE season = ? AND game_id = ?)"

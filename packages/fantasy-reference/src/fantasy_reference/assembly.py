@@ -220,7 +220,8 @@ def _recorded(
 ) -> _Recorded:
     """The league, its standings, transactions, activity feed, schedule, and
     rosters, the NFL's schedule and news, and every player's figures, as the
-    recorder last kept them, or as of attempt `at`, with a note for each one it has not read lately."""
+    recorder last kept them, or as of attempt `at`, with a note for each one it
+    has not read lately."""
     league_datasets = (
         WAIVERS,
         PLAYER_FIGURES,

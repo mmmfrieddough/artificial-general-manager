@@ -310,7 +310,7 @@ def test_a_play_moves_its_own_game_and_the_odds(history: SqliteHistory) -> None:
     assert week._week is not None and week._kept is not None
     drawn = week._kept[1]._drawn(0)
 
-    # His own running back has the game of his life.
+    # A running back team 1 starts has the game of his life.
     push(
         history,
         EARLY + timedelta(minutes=30),

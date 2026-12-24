@@ -16,7 +16,7 @@ import sqlite3
 import sys
 import time
 from collections import Counter, defaultdict
-from contextlib import AbstractAsyncContextManager, aclosing, closing
+from contextlib import AbstractAsyncContextManager, aclosing, closing, suppress
 from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
@@ -56,6 +56,7 @@ from fantasy_state import (
 from jsonpatch import make_patch
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.asyncio.server import ServerConnection, serve
+from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Request, Response
 
 LONGEST = 45
@@ -63,6 +64,9 @@ LONGEST = 45
 
 SCORE_AFTER, STATS_AFTER = 2, 6
 """Seconds the score and the stat lines follow a play by, before the speed."""
+
+HEARTBEAT = 10
+"""Seconds between the frames that say a quiet connection is alive, as ESPN's do."""
 
 VOLUME = {1: 0, 2: 23, 3: 58, 4: 58, 5: 84}
 """The stat that ranks a club's players at each position."""
@@ -85,7 +89,10 @@ class Feed:
         await socket.send(json.dumps({"op": "H", "mid": self.latest, "pl": page}))
         self.sockets.add(socket)
         try:
-            await socket.wait_closed()
+            with suppress(ConnectionClosed):
+                while True:
+                    await asyncio.sleep(HEARTBEAT)
+                    await socket.send(json.dumps({"op": "B"}))
         finally:
             self.sockets.discard(socket)
 
@@ -237,7 +244,8 @@ class Game:
         return fields
 
     def lines(self, count: int) -> dict[int, Counter[int]]:
-        """Every player's and defense's line after so many plays, from the plays."""
+        """Every player's and defense's line after so many plays, from the plays.
+        Stats 120 and 127 are the points and yards a defense has allowed."""
         lines: defaultdict[int, Counter[int]] = defaultdict(Counter)
         sides = {club: side for side, club in enumerate(self.clubs)}
         defenses = [one for side in self.sides if (one := defense(side)) is not None]
@@ -489,6 +497,7 @@ def replay(args: argparse.Namespace, root: Path) -> None:
         for i, (_, one) in enumerate(game.plays)
         if one["period"]["number"] >= args.quarter
     )
+    # Long enough ago that a stat line is taken to have their credits already.
     for _, one in game.plays[:begin]:
         one["shown"] = datetime.fromtimestamp(time.time() - 600, UTC).isoformat()
 

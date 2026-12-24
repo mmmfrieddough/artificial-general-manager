@@ -236,6 +236,7 @@ class LiveWeek:
         self._week: _Week | None = None
         self._kept: tuple[tuple[int, int, int], KeptWeek[_Inputs]] | None = None
         self._drawn: _Week | None = None
+        """The week the kept draws were last brought up to."""
 
     def version(self) -> str:
         return _version()
@@ -298,7 +299,8 @@ class LiveWeek:
     ) -> _Week:
         """Queue the week with each changed game as it stands now. A game in
         progress that did not change stays where it was, clock included, since
-        moving it would have it drawn again."""
+        moving it would have it drawn again. One yet to start is always read
+        again, to notice a kickoff that ESPN's push never showed."""
         installation = league.installation
         starts = {}
         for game_id, game in league.games.items():
@@ -340,7 +342,8 @@ class LiveWeek:
         starts: Mapping[int, _Start],
         latest: Attempt,
     ) -> dict[str, str]:
-        """Why each game not simulated from where it stands now is not."""
+        """Each game simulated from an earlier moment than it may have reached,
+        and why."""
         at = latest.finished_at
         heard = history.last_kept(
             source=LIVE, season=league.installation.season, at=latest.attempt_id
@@ -475,6 +478,7 @@ class LiveWeek:
             points = block.replay(plan).points
             for (home, away), found in zip(league.matchups, margins, strict=True):
                 margin = points[league.period, home] - points[league.period, away]
+                # Subtracting leaves roundoff, and a level finish has to be zero.
                 found.append(margin.round(4).astype(np.float32))
             done += BLOCK
             if done >= runs or time.monotonic() >= deadline:
