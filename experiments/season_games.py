@@ -42,16 +42,12 @@ SEATS = {QB: 1, RB: 2, WR: 3, TE: 1, K: 1, DST: 1}
 RULES = {stat: ScoringRule(weight) for stat, weight in PPR.items()}
 
 
-def league(data, model):
+def slates(data):
     archive = Archive(data / "2025.json.gz")
     clubs = prepared(archive)
-    weeks = []
-    games = {}
-    teams = list(range(1, 13))
-    scores = {}
+    schedule = {}
     for week in range(14, 18):
-        games[week] = []
-        by_position = {pos: [] for pos in SEATS}
+        schedule[week] = []
         for (home, w), (away, side, _) in sorted(archive.game.items()):
             if w != week or side != 1:
                 continue
@@ -68,6 +64,21 @@ def league(data, model):
                 (0, 0),
                 ({}, {}),
             )
+            schedule[week].append((home, away, snap))
+    return archive, schedule
+
+
+def league(data, model):
+    archive, schedule = slates(data)
+    weeks = []
+    games = {}
+    teams = list(range(1, 13))
+    scores = {}
+    for week, slate in schedule.items():
+        games[week] = []
+        by_position = {pos: [] for pos in SEATS}
+        for home, away, snap in slate:
+            sides, positions = snap.sides, snap.positions
             games[week].append(model.prepare(snap))
             for club, opponent, lines in (
                 (home, away, sides[0]),
