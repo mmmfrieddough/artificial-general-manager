@@ -52,9 +52,10 @@ yet, so a statement here says what the model is to do, not what it does now.
   managers use is open to the agent, and what the system computes about the
   real league is what the model runs on simulated values. A faster stand-in
   inside the simulation is allowed only as a checked shortcut, as above.
-- The matchup win chance the agent reads comes from the model's matchup step,
-  with the lineups as set fed in, so a refinement to how matchups are played
-  reaches both.
+- The live matchup forecast runs the season model through the current week
+  and stops. The same players are locked, the same later decisions are open,
+  and the same draws give the same scores in both. To ask how the lineups
+  would do as set, fix them with overrides.
 - No simulated trades for other teams; proposals between other teams are not
   visible anyway (but see Open). Whether our offers are accepted is judged by
   the agent, not modeled. An offer made to us is the agent's decision now, made
@@ -179,6 +180,10 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
   practice reports and the inactive list, and trades processing. Each mechanic
   follows the league's settings and the rules observed in
   `knowledge/espn-mechanics/`, and managers act at the moments real ones can.
+- A live forecast starts with what has happened in every game so far. At a
+  later simulated kickoff, managers can see results of games that have ended.
+  A game still in progress keeps its final result hidden. We draw each game
+  as a unit, so managers get no simulated play updates along the way.
 - Everything from outside the league comes in three parts: what really
   happens, which nobody sees; what managers can see of it, and when; and how
   ESPN's figures react. Past data sizes all three, and the check is that what
@@ -238,11 +243,14 @@ wants variance, yet points still count through the points-for tiebreaker and
 seeding. Neither is weighed by hand. Our lineup is chosen by its title odds: a
 few candidates (the points lineup, the lineup with the best chance in the
 matchup, some between, and, where losing the matchup could help, the lineup
-with the worst chance) are each fixed for the week and compared on shared
-draws, while every lineup inside the simulation comes from the fast points
-rule, so nothing recurses. A candidate beating the points lineup is evidence
-for improving the fast rule. Telling safer and riskier lineups apart needs the
-correlation and spread work first.
+with the worst chance) are compared on shared draws. Each commits only the
+choices due at the next lock unless more are explicitly fixed. Simulated
+managers use the fast points rule for the remaining choices. Before changing
+that rule, measure how often the margin known at a later kickoff changes the
+preferred lineup, how much that affects matchup and title odds, and what it
+costs to revisit those choices.
+Telling safer and riskier lineups apart needs the correlation and spread work
+first.
 
 ## During games
 
@@ -252,11 +260,28 @@ timeouts, and what the game so far tells us about who is playing and how they
 are used. Check forecasts at successive points in a game as well as at kickoff.
 The matchup and the estimates of later projection changes use the same outcome.
 
+If several plays arrive together or while a forecast runs, account for all
+of them and use the newest state for the next live odds or decision.
+A play usually changes just one game's remaining draws this week. A fantasy
+move alone changes none. Revisit the fantasy decisions that depend on what
+changed. The season can continue from each matching run's football and league
+state, even if it uses fewer runs than the live view. Later weeks can change
+across the league as projections move.
+
 ## History
 
 - Inputs are recorded when they change, stamped with the time, and the model can
   run as of any past time every input it needs was recorded by. A question about
   the past is an as-of time plus overrides.
+- Each change in what a manager can know or do marks a moment. Two plays in
+  one read give two moments, one projection update covering many players
+  gives one, and a lineup lock gives one even without a new read. Use the
+  event time where known and keep the first observation time too.
+- Spare capacity fills in a full-season forecast with the latest model for
+  every moment that can be reconstructed, including those skipped live.
+  Cover recent gaps first, then refine estimates to a measured target. Keep
+  totals and the runs they cover so more draws can improve an estimate
+  without storing every simulated season.
 - The odds computed for the league as it stands store their headline outputs
   with the as-of time and the model version, kept only where they differ from
   the run before, and never replaced. Recomputing answers what today's model says about
@@ -273,10 +298,13 @@ The matchup and the estimates of later projection changes use the same outcome.
   waiver order, offers to us, transactions, standings, schedule, settings, and
   ESPN's own season simulation) does. Each open-air game's weather forecast
   needs none, and is kept to measure what weather does to scoring. Every
-  game's plays need none either: a play enters the timeline at its own wall
-  clock, and a later correction to it when it was seen. The injury
-  report is the evidence for whether a questionable player plays; ESPN's
-  simulation is an independent check on our odds.
+  game's plays need none either. A play enters the timeline at its own wall
+  clock even if first seen late. A correction or removal is a separate event
+  dated by the first read that shows it. Prefer ESPN's publication time if
+  it can be established. The time ESPN last republished the whole play list
+  cannot by itself date a particular edit. The injury report
+  is the evidence for whether a questionable player plays. ESPN's simulation
+  is an independent check on our odds.
 - The recorder keeps every attempt each source makes and each value a source
   gives where it changed, exactly as given, in one history for every source,
   with no derived figures such as points. Each source reads on its own and
