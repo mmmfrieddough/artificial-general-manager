@@ -1,8 +1,9 @@
 """Play a finished NFL game again as one still to come this week, from a local
 stand-in for ESPN's websocket to the matchup page.
 
-The recorder's own reader, the reference service, and the dashboard run on a
-copy of a checkout's state, so the installation it came from is not touched.
+The recorder, the reference service, and the dashboard run as installed, on a copy
+of a checkout's state. The recorder reads ESPN for everything but the live games.
+Two things are not ESPN's: what its websocket pushes, and when the game kicks off.
 """
 
 import argparse
@@ -11,30 +12,39 @@ import json
 import os
 import shutil
 import sqlite3
-import subprocess
 import sys
 import time
 from collections import Counter, defaultdict
 from contextlib import AbstractAsyncContextManager, aclosing, closing
+from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial
+from http import HTTPStatus
+from multiprocessing import get_context
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 from urllib.request import urlopen
 
+import fantasy_recorder
 import httpx
-from fantasy_data import PageClient, follow_games, live_starts, open_client, read_plays
+from fantasy_data import (
+    PageClient,
+    follow_games,
+    live_games,
+    live_starts,
+    open_client,
+    read_plays,
+)
 from fantasy_data.game_inputs import GameInput, game_inputs
 from fantasy_engine.nfl_model import defense
-from fantasy_recorder import Clients, _follow_live, _public
 from fantasy_state import (
-    LIVE,
     NFL_GAME,
     STATE_DIR_VARIABLE,
     TEMPLATE,
     Fact,
+    Reading,
     SqliteHistory,
-    credentials_path,
     league_at,
     nfl_players_at,
     nfl_schedule_at,
@@ -45,9 +55,7 @@ from fantasy_state import (
 from jsonpatch import make_patch
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.asyncio.server import ServerConnection, serve
-
-POLL = 300
-"""Seconds between the reads the recorder would make beside the live games."""
+from websockets.http11 import Request, Response
 
 LONGEST = 45
 """Seconds a gap between two plays is cut to, before the speed."""
@@ -80,11 +88,15 @@ class Feed:
         finally:
             self.sockets.discard(socket)
 
-    def page(self, request: httpx.Request) -> httpx.Response:
-        number = request.url.path.strip("/")
-        if request.url.host == "replay":
-            return httpx.Response(200, text=self.saved[int(number)])
-        return httpx.Response(200, json={"ip": "replay", "securePort": 1, "token": ""})
+    def page(self, socket: ServerConnection, request: Request) -> Response | None:
+        """The pages a follower reads over HTTP: where to connect, then a whole
+        document by its number."""
+        if "Upgrade" in request.headers:
+            return None
+        number = request.path.strip("/")
+        host = json.dumps({"ip": "replay", "securePort": 1, "token": ""})
+        text = self.saved[int(number)] if number.isdigit() else host
+        return socket.respond(HTTPStatus.OK, text)
 
     async def push(self, document: dict[str, Any]) -> None:
         text = json.dumps(document)
@@ -95,6 +107,47 @@ class Feed:
         frame = json.dumps({"op": "P", "mid": self.latest, "pl": json.dumps(body)})
         for socket in list(self.sockets):
             await socket.send(frame)
+
+
+def kicked_off(fact: Fact, game_id: int, at: float) -> Fact:
+    """The schedule's entry for the game with its kickoff moved, and any other
+    fact as it is."""
+    if fact.table != "nfl_schedule" or fact.key[1:] != (NFL_GAME, game_id):
+        return fact
+    record = json.loads(fact.values[0]) | {"date": int(at * 1000)}
+    return replace(fact, values=(json.dumps(record),))
+
+
+def record(port: int, game_id: int, kickoff: Path) -> None:
+    """The recorder's own process, following the stand-in in place of ESPN."""
+
+    async def page(request: httpx.Request) -> httpx.Response:
+        async with httpx.AsyncClient() as client:
+            return await client.get(f"http://127.0.0.1:{port}{request.url.path}")
+
+    def local(_: str) -> AbstractAsyncContextManager[ClientConnection]:
+        return connect(f"ws://127.0.0.1:{port}", max_size=None)
+
+    pages = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(page)))
+    template = fantasy_recorder.SOURCES[TEMPLATE]
+
+    async def read(clients: fantasy_recorder.Clients) -> Reading:
+        found = await template.read(clients)
+        if not kickoff.exists():
+            return found
+        at = float(kickoff.read_text())
+        return replace(
+            found, facts=tuple(kicked_off(one, game_id, at) for one in found.facts)
+        )
+
+    fantasy_recorder.SOURCES = {
+        **fantasy_recorder.SOURCES,
+        TEMPLATE: replace(template, read=read),
+    }
+    fantasy_recorder.serve = partial(
+        fantasy_recorder.serve, follow=lambda _: follow_games(pages, connect=local)
+    )
+    fantasy_recorder.main()
 
 
 class Game:
@@ -115,23 +168,23 @@ class Game:
         self.club = dict(zip(old_clubs, self.clubs, strict=True))
         self.sides = new.sides
         self.players = self._cast(plays, new, positions)
+
+        def spellings(club: int) -> tuple[str, str]:
+            one = clubs[club]
+            abbrev = live_starts._GAMEBOOK.get(one["abbrev"], one["abbrev"])
+            return abbrev, f"{one['location']} {one['name']}"
+
         spelled = {
-            live_starts._GAMEBOOK.get(clubs[was]["abbrev"], clubs[was]["abbrev"]): (
-                live_starts._GAMEBOOK.get(clubs[now]["abbrev"], clubs[now]["abbrev"])
-            )
+            before: after
             for was, now in self.club.items()
-        } | {
-            f"{clubs[was]['location']} {clubs[was]['name']}": (
-                f"{clubs[now]['location']} {clubs[now]['name']}"
-            )
-            for was, now in self.club.items()
+            for before, after in zip(spellings(was), spellings(now), strict=True)
         }
         self.plays = [
-            (int(str(play_id).replace(str(old_id), str(self.id), 1)), fields)
-            for play_id, fields in (
-                (play_id, self._relabelled(fields, spelled))
-                for play_id, fields in plays
+            (
+                int(str(play_id).replace(str(old_id), str(self.id), 1)),
+                self._relabelled(fields, spelled),
             )
+            for play_id, fields in plays
         ]
 
     def _cast(
@@ -150,11 +203,8 @@ class Game:
                 if club is not None and one["type"] in ("passer", "rusher", "receiver"):
                     if position in (1, 2, 3, 4):
                         used[club, position][one["athlete"]] += 1
-                elif one["type"] in ("kicker", "patScorer") and position == 5:
-                    # A kickoff starts with the receiving club at times.
-                    scored = club if one["type"] == "patScorer" else None
-                    if scored is not None:
-                        used[scored, 5][one["athlete"]] += 1
+                elif one["type"] == "patScorer" and position == 5 and club is not None:
+                    used[club, 5][one["athlete"]] += 1
         found = {}
         for (club, position), busy in used.items():
             side = new.sides[self.clubs.index(club)]
@@ -191,7 +241,7 @@ class Game:
         sides = {club: side for side, club in enumerate(self.clubs)}
         defenses = [one for side in self.sides if (one := defense(side)) is not None]
         for one in defenses:
-            lines[one].update({120: 0, 127: 0})
+            lines[one][127] = 0
         for _, fields in self.plays[:count]:
             for player, _, credit in (
                 *live_starts._credits(fields),
@@ -213,10 +263,34 @@ class Game:
         return int(fields["homeScore"]), int(fields["awayScore"])
 
     def document(
-        self, count: int, *, scored: int, lined: int, clock: float | None = None
+        self, count: int, *, scored: int = 0, lined: int = 0, clock: float | None = None
     ) -> dict[str, Any]:
         """The feed with `count` plays shown, the score as of `scored` of them,
-        and the stat lines as of `lined`."""
+        and the stat lines as of `lined`. The game has not begun at -1."""
+        if count < 0:
+            return {
+                "events": [
+                    {
+                        "id": str(self.id),
+                        "status": "pre",
+                        "fullStatus": {"type": {"name": "STATUS_SCHEDULED"}},
+                        "period": 0,
+                        "clock": "0:00",
+                        "percentComplete": 0.0,
+                        "competitors": [
+                            {"id": str(club), "homeAway": side, "score": ""}
+                            for club, side in zip(
+                                self.clubs, ("home", "away"), strict=True
+                            )
+                        ],
+                        "drive": {},
+                        "lastPlay": {},
+                        "recentPlays": [],
+                        "scoringPlays": [],
+                    }
+                ],
+                "statistics": {},
+            }
         shown = self.plays[:count]
         last = shown[-1][1] if shown else None
         period = last["period"]["number"] if last else 1
@@ -276,17 +350,8 @@ class Game:
     ) -> dict[str, Any]:
         copied = {
             name: fields[name]
-            for name in (
-                "sequenceNumber",
-                "text",
-                "awayScore",
-                "homeScore",
-                "scoringPlay",
-                "statYardage",
-                "start",
-                "end",
-            )
-            if name in fields
+            for name in live_games._COPIED
+            if name != "wallclock" and name in fields
         }
         # A push leaves the time off the latest play.
         at = {} if latest else {"wallclock": fields["shown"]}
@@ -311,7 +376,6 @@ class Game:
 
 
 def copy_state(source: Path, root: Path) -> None:
-    """A copy of the state, with a login that opens nothing."""
     state = root / ".run/state"
     state.mkdir(parents=True)
     with (
@@ -321,42 +385,18 @@ def copy_state(source: Path, root: Path) -> None:
         closing(sqlite3.connect(state / "history.sqlite3")) as now,
     ):
         was.backup(now)
-    shutil.copyfile(source / "espn-profile.json", state / "espn-profile.json")
+    # The recorder reads the league with the checkout's own login.
+    for name in ("espn-profile.json", "espn-credentials.json"):
+        shutil.copy(source / name, state / name)
     os.environ[STATE_DIR_VARIABLE] = str(state)
-    credentials_path().write_text('{"espn_s2": "none", "swid": "none"}')
 
 
-def poll(history: SqliteHistory, *facts: Fact) -> None:
-    """Keep each source's last read again, as a poll that found nothing new."""
-    latest = history.latest_attempt()
-    assert latest is not None
-    for source in [one.source for one in history.sources()]:
-        read = history.last_kept(
-            source=source, season=read_installation().season, at=latest.attempt_id
-        )
-        if source == LIVE or read is None:
-            continue
-        now = time.time()
-        history.record_attempt(
-            source=source,
-            started_at=now,
-            finished_at=now,
-            outcome="read",
-            season=read_installation().season,
-            scope=read.scope,
-            facts=facts if source == TEMPLATE else (),
-        )
-
-
-def choose(history: SqliteHistory, wanted: int | None) -> GameInput:
+def choose(history: SqliteHistory, wanted: int | None, at: int) -> GameInput:
     """The game of the week asked for, or the one the owner's matchup starts
     most players in, among those yet to kick off."""
     installation = read_installation()
     season = installation.season
-    latest = history.latest_attempt()
-    assert latest is not None
-    where: Any = {"season": season, "league_id": installation.league_id}
-    where["at"] = latest.attempt_id
+    where: Any = {"season": season, "league_id": installation.league_id, "at": at}
     league, schedule = league_at(history, **where), schedule_at(history, **where)
     assert league is not None and schedule is not None
     week = league.league.current_scoring_period
@@ -401,10 +441,10 @@ async def report(address: str, moments: dict[float, str]) -> None:
             one for one in moments if one <= shown.get("forecast", {}).get("at", 0)
         ]:
             what = moments.pop(at)
-            own = next(one for one in shown["matchups"] if one.get("odds"))
-            for one in shown["matchups"]:
-                if one["odds"] and (one["home"]["mine"] or one["away"]["mine"]):
-                    own = one
+            own = max(
+                (one for one in shown["matchups"] if one["odds"]),
+                key=lambda one: one["home"]["mine"] or one["away"]["mine"],
+            )
             home, away = own["home"], own["away"]
             print(
                 f"{what}\n    {home['name']} {home['points']:.1f},"
@@ -430,7 +470,7 @@ def replay(args: argparse.Namespace, root: Path) -> None:
     schedule = nfl_schedule_at(history, season=season, at=latest.attempt_id)
     assert schedule is not None
     was = next(one for one in schedule.games.values() if one.game_id == args.game)
-    upcoming = choose(history, args.as_game)
+    upcoming = choose(history, args.as_game, latest.attempt_id)
     clubs = history.nfl_schedule(season=season, kind="club", at=latest.attempt_id)
     known = nfl_players_at(
         history, season=season, week=upcoming.game.scoring_period, at=latest.attempt_id
@@ -451,36 +491,7 @@ def replay(args: argparse.Namespace, root: Path) -> None:
     for _, one in game.plays[:begin]:
         one["shown"] = datetime.fromtimestamp(time.time() - 600, UTC).isoformat()
 
-    logs = root / "services.log"
-    programs = Path(sys.executable).parent
-    with logs.open("w") as log:
-        services = [
-            subprocess.Popen(
-                [programs / "fantasy-reference-service"], cwd=root, stderr=log
-            ),
-            subprocess.Popen(
-                [programs / "fantasy-dashboard-preview"],
-                cwd=root,
-                stdout=subprocess.PIPE,
-                stderr=log,
-                text=True,
-            ),
-        ]
-    try:
-        assert services[1].stdout is not None
-        address = services[1].stdout.readline().split()[-1].rstrip("/")
-        print(f"{names[0]} at {names[1]}, played as game {args.game} was")
-        print(f"Watch {address}/matchup")
-        print(f"State and logs, until it stops: {root}", flush=True)
-        poll(history)
-        if not args.now:
-            print("Press Enter to start.", flush=True)
-            sys.stdin.readline()
-        asyncio.run(run(args, history, game, begin, address))
-    finally:
-        for service in services:
-            service.terminate()
-        history.close()
+    asyncio.run(run(args, history, game, begin, root, names))
 
 
 async def run(
@@ -488,75 +499,109 @@ async def run(
     history: SqliteHistory,
     game: Game,
     begin: int,
-    address: str,
+    root: Path,
+    names: list[str],
 ) -> None:
+    feed = Feed(game.document(-1))
+    moments: dict[float, str] = {}
+    kickoff = root / "kickoff"
+    programs = Path(sys.executable).parent
+    log = (root / "services.log").open("w")
+    async with serve(feed.serve, "127.0.0.1", 0, process_request=feed.page) as server:
+        port = next(iter(server.sockets)).getsockname()[1]
+        recorder = get_context("spawn").Process(
+            target=record, args=(port, game.id, kickoff)
+        )
+        recorder.start()
+        reference = await asyncio.create_subprocess_exec(
+            programs / "fantasy-reference-service", cwd=root, stderr=log
+        )
+        dashboard = await asyncio.create_subprocess_exec(
+            programs / "fantasy-dashboard-preview",
+            cwd=root,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=log,
+        )
+        reporting = None
+        try:
+            assert dashboard.stdout is not None
+            address = (await dashboard.stdout.readline()).decode().split()[-1]
+            address = address.rstrip("/")
+            print(f"{names[0]} at {names[1]}, played as game {args.game} was")
+            print(f"Watch {address}/matchup")
+            print(f"State and logs, until it stops: {root}")
+            print("Press Enter to kick off.", flush=True)
+            await asyncio.to_thread(sys.stdin.readline)
+            kick_off(history, game.id, kickoff)
+            reporting = asyncio.create_task(report(address, moments))
+            await feed.push(game.document(begin, scored=begin, lined=begin))
+            await play(feed, game, begin, args.speed, moments)
+            print("The game is over. Ctrl-C stops the page.", flush=True)
+            await asyncio.Event().wait()
+        finally:
+            if reporting is not None:
+                reporting.cancel()
+            recorder.terminate()
+            for service in (reference, dashboard):
+                service.terminate()
+                await service.wait()
+            recorder.join()
+            log.close()
+            history.close()
+
+
+def kick_off(history: SqliteHistory, game_id: int, kickoff: Path) -> None:
+    """Move the game's kickoff to now, which locks its players as the real one
+    would. The recorder keeps it there at each read of the schedule after."""
+    now = time.time()
+    kickoff.write_text(str(now))
     season = read_installation().season
     latest = history.latest_attempt()
     assert latest is not None
-    record = history.nfl_schedule(season=season, kind=NFL_GAME, at=latest.attempt_id)[
-        game.id
-    ]
-    # The game kicks off now, which locks its players as the real one would.
-    kickoff = json.dumps(record | {"date": int(time.time() * 1000)})
-    poll(history, Fact("nfl_schedule", (season, NFL_GAME, game.id), (kickoff,)))
+    read = history.last_kept(source=TEMPLATE, season=season, at=latest.attempt_id)
+    assert read is not None
+    games = history.nfl_schedule(season=season, kind=NFL_GAME, at=latest.attempt_id)
+    fact = Fact(
+        "nfl_schedule", (season, NFL_GAME, game_id), (json.dumps(games[game_id]),)
+    )
+    history.record_attempt(
+        source=TEMPLATE,
+        started_at=now,
+        finished_at=now,
+        outcome="read",
+        season=season,
+        scope=read.scope,
+        facts=(kicked_off(fact, game_id, now),),
+    )
 
-    feed = Feed(game.document(begin, scored=begin, lined=begin))
-    moments: dict[float, str] = {}
-    async with serve(feed.serve, "127.0.0.1", 0) as server:
-        port = next(iter(server.sockets)).getsockname()[1]
 
-        def local(_: str) -> AbstractAsyncContextManager[ClientConnection]:
-            return connect(f"ws://127.0.0.1:{port}", max_size=None)
-
-        pages = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(feed.page)))
-        clients = Clients(_public(), _public(), _public(), _public(), pages)
-        tasks = [
-            asyncio.create_task(
-                _follow_live(
-                    history, clients, lambda client: follow_games(client, connect=local)
-                )
-            ),
-            asyncio.create_task(report(address, moments)),
-        ]
-        polled = time.monotonic()
-        try:
-            for count in range(begin + 1, len(game.plays) + 1):
-                fields = game.plays[count - 1][1]
-                before = game.plays[count - 2][1] if count > 1 else fields
-                gap = seconds_between(before, fields) / args.speed
-                late = min(STATS_AFTER / args.speed, gap / 2)
-                # The clock runs down before the play, which redraws nothing.
-                await asyncio.sleep(gap / 2)
-                running = before["clock"]["value"] - 3
-                if fields["period"] == before["period"]:
-                    running = max(running, fields["clock"]["value"])
-                await feed.push(
-                    game.document(
-                        count - 1, scored=count - 1, lined=count - 1, clock=running
-                    )
-                )
-                await asyncio.sleep(gap / 2 - late)
-                fields["shown"] = datetime.now(UTC).isoformat()
-                moments[time.time()] = (
-                    f"Q{fields['period']['number']} {fields['clock'].get('value', 0) // 60:.0f}:"
-                    f"{fields['clock'].get('value', 0) % 60:02.0f}  {fields['text'][:110]}"
-                )
-                await feed.push(game.document(count, scored=count - 1, lined=count - 1))
-                await asyncio.sleep(late * SCORE_AFTER / STATS_AFTER)
-                await feed.push(game.document(count, scored=count, lined=count - 1))
-                await asyncio.sleep(late * (1 - SCORE_AFTER / STATS_AFTER))
-                await feed.push(game.document(count, scored=count, lined=count))
-                if time.monotonic() - polled > POLL:
-                    polled = time.monotonic()
-                    poll(history)
-            print("The game is over. Ctrl-C stops the page.", flush=True)
-            while True:
-                await asyncio.sleep(POLL)
-                poll(history)
-        finally:
-            for task in tasks:
-                task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+async def play(
+    feed: Feed, game: Game, begin: int, speed: float, moments: dict[float, str]
+) -> None:
+    for count in range(begin + 1, len(game.plays) + 1):
+        fields = game.plays[count - 1][1]
+        before = game.plays[count - 2][1] if count > 1 else fields
+        gap = seconds_between(before, fields) / speed
+        late = min(STATS_AFTER / speed, gap / 2)
+        # The clock runs down before the play, which redraws nothing.
+        await asyncio.sleep(gap / 2)
+        running = before["clock"]["value"] - 3
+        if fields["period"] == before["period"]:
+            running = max(running, fields["clock"]["value"])
+        past = count - 1
+        await feed.push(game.document(past, scored=past, lined=past, clock=running))
+        await asyncio.sleep(gap / 2 - late)
+        fields["shown"] = datetime.now(UTC).isoformat()
+        minutes, seconds = divmod(int(fields["clock"]["value"]), 60)
+        moments[time.time()] = (
+            f"Q{fields['period']['number']} {minutes}:{seconds:02d}"
+            f"  {fields['text'][:110]}"
+        )
+        await feed.push(game.document(count, scored=past, lined=past))
+        await asyncio.sleep(late * SCORE_AFTER / STATS_AFTER)
+        await feed.push(game.document(count, scored=count, lined=past))
+        await asyncio.sleep(late * (1 - SCORE_AFTER / STATS_AFTER))
+        await feed.push(game.document(count, scored=count, lined=count))
 
 
 def seconds_between(before: dict[str, Any], after: dict[str, Any]) -> float:
@@ -580,7 +625,6 @@ def main() -> None:
     parser.add_argument("--speed", type=float, default=10.0)
     parser.add_argument("--quarter", type=int, default=1, help="where to begin")
     parser.add_argument("--state", type=Path, default=Path(".run/state"))
-    parser.add_argument("--now", action="store_true", help="do not wait for Enter")
     try:
         with TemporaryDirectory(prefix="agm-replay-") as root:
             replay(parser.parse_args(), Path(root))

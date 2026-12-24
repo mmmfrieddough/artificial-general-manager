@@ -115,7 +115,7 @@ class Odds:
     ) -> tuple[int, Any, Any]:
         if state["play"] == 2:
             raise ValueError("a game has no projections")
-        odds = {"home": 1, "away": 2, "win_chance": 0.7, "margins": [1, 2, 3, 4, 5]}
+        odds = {"home": 1, "win_chance": 0.7, "margins": [1, 2, 3, 4, 5]}
         points = {"1": 8.5, "2": 20.0}
         held = {"B at A": "it is in overtime"} if state["play"] == 3 else {}
         return runs, [], {"matchups": [odds], "points": points, "held": held}

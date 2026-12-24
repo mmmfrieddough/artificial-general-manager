@@ -124,14 +124,13 @@ def _matchup(
 
     def shown(game: Matchup) -> dict[str, object]:
         settled = game.settled
-        found = None if settled else odds.get(game.home.team_id)
         return {
             "id": game.matchup_id,
             "bracket": game.bracket,
             "decision": game.decision,
             "home": side(game.home, settled=settled),
             "away": side(game.away, settled=settled) if game.away else None,
-            "odds": found and {key: found[key] for key in ("win_chance", "margins")},
+            "odds": None if settled else odds.get(game.home.team_id),
         }
 
     return {

@@ -260,16 +260,20 @@ def latest() -> week_runner.Week:
 def odds(result: Mapping[str, Any]) -> tuple[float, list[float]]:
     """Team 1's win chance and margins. It is the matchup's away team."""
     (one,) = result["matchups"]
-    assert (one["home"], one["away"]) == (2, 1)
+    assert one["home"] == 2
     return 1 - one["win_chance"], [-margin for margin in reversed(one["margins"])]
 
 
-def played(week: LiveWeek) -> dict[str, Any]:
-    """The answer once the queue is worked through."""
+def worked(week: LiveWeek) -> week_runner.Week:
+    """What stands once the queue is worked through."""
     week.look()
     while runner.work([week.kind]):
         pass
-    found = latest()
+    return latest()
+
+
+def played(week: LiveWeek) -> dict[str, Any]:
+    found = worked(week)
     assert found.finished and found.failure is None, found.failure
     assert found.finished.state_at == found.state_at
     result: dict[str, Any] = found.finished.result
@@ -417,11 +421,8 @@ def test_a_game_called_off_is_named_and_the_queue_goes_on(
     poll(history, BEFORE)
     called_off = state("STATUS_CANCELED", period=2, clock="7:00")
     push(history, BEFORE + timedelta(minutes=5), called_off)
-    week.look()
-    while runner.work([week.kind]):
-        pass
     reason = "C2 at C1: ESPN gives its status as STATUS_CANCELED"
-    assert latest().failure == reason
+    assert worked(week).failure == reason
     assert week._seen == 4
 
 
@@ -524,10 +525,7 @@ def test_a_period_of_two_weeks_counts_the_first_and_waits_for_the_last(
     assert behind["points"] == {"1": 0, "2": 60}
 
     poll(history, BEFORE + timedelta(minutes=10), periods={"1": [1], "2": [2, 3]})
-    week.look()
-    while runner.work([week.kind]):
-        pass
-    failure = latest().failure
+    failure = worked(week).failure
     assert failure is not None and failure.startswith("This round runs through week 3")
 
 
@@ -536,9 +534,6 @@ def test_a_game_with_no_projections_is_named_and_the_next_poll_tried(
 ) -> None:
     week = LiveWeek()
     poll(history, BEFORE, line(45, None))
-    week.look()
-    while runner.work([week.kind]):
-        pass
-    assert latest().failure == "C4 at C3: C4: no kicker is projected"
+    assert worked(week).failure == "C4 at C3: C4: no kicker is projected"
     poll(history, BEFORE + timedelta(minutes=5))
     assert 0 < odds(played(week))[0] < 1

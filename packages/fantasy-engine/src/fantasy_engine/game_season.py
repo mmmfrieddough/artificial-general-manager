@@ -18,8 +18,8 @@ from .nfl_draws import (
     Outcome,
     absence_patterns,
     draw_nfl,
+    recorded_counts,
 )
-from .nfl_scoring import DERIVED
 from .scoring import ScoringRule, score
 from .season_odds import (
     Season,
@@ -139,16 +139,7 @@ def points_so_far(
 ) -> dict[int, float]:
     """Each player's points for what a game has on record, as `ScoredBatch` scores
     it once nothing is left to draw."""
-    stats = {
-        player: {
-            stat: np.array([count], np.int16)
-            for stat, count in line.items()
-            if stat not in DERIVED
-        }
-        for side in recorded
-        for player, line in side.items()
-        if player in positions
-    }
+    stats = recorded_counts(recorded, positions, 1)
     game = GameDraws(positions, stats, {}, {}, None)
     return {p: round(float(v[0]), 10) for p, v in _score_game(game, rules, 1).items()}
 

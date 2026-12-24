@@ -27,6 +27,10 @@ SUPPLIED: Mapping[int, frozenset[int]] = {
 105 leave out kicks and punts, which nobody returns for one here."""
 
 
+_FITTED = {"LAR": "LA", "WSH": "WAS"}
+"""The clubs the fitted data abbreviates otherwise than ESPN does."""
+
+
 @lru_cache(maxsize=64)
 def _matchup(
     year: int,
@@ -45,7 +49,7 @@ def _matchup(
         goals,
         scores,
         tie,
-        np.array([float(pace.get(c, 0)) for c in clubs]),
+        np.array([float(pace.get(_FITTED.get(c, c), 0)) for c in clubs]),
         accuracy(team, fit),
         season,
         stream,

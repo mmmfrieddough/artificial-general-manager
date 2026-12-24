@@ -18,7 +18,6 @@ from fantasy_data.game_inputs import GameInput, game_inputs
 from fantasy_data.live_starts import LiveStart, live_start
 from fantasy_engine.game_season import (
     GameSeason,
-    ScoredBatch,
     points_so_far,
     tie_share,
 )
@@ -29,6 +28,7 @@ from fantasy_engine.play_by_play import SUPPLIED, Forecast
 from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_state import (
     LIVE,
+    Attempt,
     Installation,
     SqliteHistory,
     open_history,
@@ -54,9 +54,6 @@ QUIET = 120.0
 The recorder keeps one at least every half minute while a game is on."""
 
 PERCENTILES = (5, 25, 50, 75, 95)
-
-_NFLVERSE = {"LAR": "LA", "WSH": "WAS"}
-"""The clubs the game model knows by another abbreviation than ESPN's."""
 
 type _Inputs = tuple[LiveStart, tuple[str, str]]
 """A game's starting point, and its clubs with the home one first."""
@@ -97,12 +94,12 @@ class _Start:
     """Why the model cannot go on from where the game stands now."""
 
 
-@dataclass(frozen=True)
-class _Refused:
-    """A week under way that the model cannot play."""
+class _Refused(Exception):
+    """Why the model cannot play a week that is under way."""
 
-    period: int
-    reason: str
+    def __init__(self, period: int, reason: str) -> None:
+        super().__init__(reason)
+        self.period = period
 
 
 @dataclass(frozen=True)
@@ -120,7 +117,7 @@ def _moment(at: float) -> datetime:
 
 def _read_league(
     history: SqliteHistory, installation: Installation, *, attempt: int, at: float
-) -> _League | _Refused | None:
+) -> _League | None:
     """The week's matchups under way, and nothing where there are none or the
     league is not wholly read."""
     now = _moment(at)
@@ -139,15 +136,13 @@ def _read_league(
     if not matchups or week not in weeks:
         return None
     if week != max(weeks):
-        return _Refused(
+        raise _Refused(
             period,
             f"This round runs through week {max(weeks)}, and only the current week"
             " can be simulated so far.",
         )
-    reads = season_reads(recorded, now=now)
-    if isinstance(reads, str):
-        return _Refused(period, reads)
     try:
+        reads = season_reads(recorded, now=now)
         inputs = game_inputs(history, season=installation.season, week=week, now=now)
         names = {
             one.game.game_id: (
@@ -159,7 +154,7 @@ def _read_league(
         for one in inputs:
             if one.incomplete is not None:
                 home, away = names[one.game.game_id]
-                return _Refused(period, f"{away} at {home}: {one.incomplete}")
+                raise _Refused(period, f"{away} at {home}: {one.incomplete}")
         plan = game_plan(
             reads,
             lines={
@@ -170,8 +165,8 @@ def _read_league(
             },
             through=period,
         )
-    except ValueError as refused:
-        return _Refused(period, str(refused))
+    except ValueError as reason:
+        raise _Refused(period, str(reason)) from reason
     (planned,) = plan.weeks
     return _League(
         installation=installation,
@@ -219,17 +214,7 @@ def _start(
 
 @cache
 def _version() -> str:
-    code = fingerprint(
-        _read_league,
-        _start,
-        LiveWeek.advance,
-        LiveWeek._draws,
-        LiveWeek._points,
-        KeptWeek,
-        ScoredBatch,
-    )
-    parts = code, game_model_version()
-    return digest(parts)[:12]
+    return digest((fingerprint(LiveWeek), game_model_version()))[:12]
 
 
 class LiveWeek:
@@ -268,80 +253,84 @@ class LiveWeek:
             polled = history.latest_attempt(but=LIVE)
             if latest is None or polled is None:
                 return
-            settled = time.time() - polled.finished_at >= SETTLED
-            due = settled and polled.attempt_id != self._polled
             week = self._week
-            moved: set[int] = set()
-            restated: set[int] = set()
+            attempt = self._polled
+            if time.time() - polled.finished_at >= SETTLED:
+                attempt = polled.attempt_id
+            due = attempt != self._polled
+            moved: AbstractSet[int] = frozenset()
+            turned: AbstractSet[int] = frozenset()
             if week is not None and latest.attempt_id != self._seen:
-                moved, restated = history.live_changes(
+                moved, turned = history.live_changes(
                     season=installation.season,
                     game_ids=week.league.games,
                     after=self._seen,
                     until=latest.attempt_id,
                 )
-            at = latest.finished_at
-            league = None if week is None else week.league
-            attempt = self._polled
-            found: _League | _Refused | None = None
-            if due or restated:
-                # A kickoff locks its players, and a poll can change anything.
-                attempt = polled.attempt_id if settled else self._polled
-                found = _read_league(history, installation, attempt=attempt, at=at)
-                league = found if isinstance(found, _League) else league
-            if isinstance(found, _Refused):
-                self._refuse(found, installation, at)
-                week = None
-            elif league is not None and (due or moved or restated):
-                week = self._follow(history, league, moved | restated, at)
+            if due or moved or turned:
+                league = None if week is None else week.league
+                try:
+                    if due or turned:
+                        # A kickoff locks its players, and a poll can change anything.
+                        league = (
+                            _read_league(
+                                history,
+                                installation,
+                                attempt=attempt,
+                                at=latest.finished_at,
+                            )
+                            or league
+                        )
+                    if league is not None:
+                        week = self._follow(history, league, moved | turned, latest)
+                except _Refused as refused:
+                    week = None
+                    self._submit({}, installation, latest, refused.period, str(refused))
             # Last, so that a look that failed is made again.
             self._week, self._polled, self._seen = week, attempt, latest.attempt_id
-
-    def _refuse(self, refused: _Refused, installation: Installation, at: float) -> None:
-        self._submit({"refused": refused.reason}, installation, refused.period, at)
 
     def _follow(
         self,
         history: SqliteHistory,
         league: _League,
         changed: AbstractSet[int],
-        at: float,
-    ) -> _Week | None:
-        """Queue the week with each changed game as it stands at `at`. A game in
+        latest: Attempt,
+    ) -> _Week:
+        """Queue the week with each changed game as it stands now. A game in
         progress that did not change stays where it was, clock included, since
         moving it would have it drawn again."""
         installation = league.installation
-        season = installation.season
-        before = {} if self._week is None else self._week.starts
         starts = {}
         for game_id, game in league.games.items():
-            was = before.get(game_id)
-            again = (
-                was is not None
-                and game_id not in changed
-                and was.start.snapshot.state is not None
-            )
+            was = None if self._week is None else self._week.starts.get(game_id)
+            if was and (game_id in changed or was.start.snapshot.state is None):
+                was = None
+            if self._week and was and game == self._week.league.games[game_id]:
+                starts[game_id] = was
+                continue
             try:
                 start = _start(
-                    history, game, season=season, at=was.at if was and again else at
+                    history,
+                    game,
+                    season=installation.season,
+                    at=was.at if was else latest.finished_at,
                 )
             except ValueError as reason:
-                refused = _Refused(league.period, f"{league.name(game_id)}: {reason}")
-                self._refuse(refused, installation, at)
-                return None
-            starts[game_id] = replace(start, held=was.held) if was and again else start
+                named = f"{league.name(game_id)}: {reason}"
+                raise _Refused(league.period, named) from reason
+            starts[game_id] = replace(start, held=was.held) if was else start
         state = {
-            "season": season,
+            "season": installation.season,
             "league": installation.league_id,
             "team": installation.team_id,
             "attempt": league.attempt,
             "at": league.at,
             "games": {str(game_id): one.at for game_id, one in starts.items()},
-            "held": self._held(history, league, starts, at),
+            "held": self._held(history, league, starts, latest),
         }
         if self._week is not None and self._week.state == state:
             return self._week
-        self._submit(state, installation, league.period, at)
+        self._submit(state, installation, latest, league.period)
         return _Week(state, league, starts)
 
     def _held(
@@ -349,11 +338,10 @@ class LiveWeek:
         history: SqliteHistory,
         league: _League,
         starts: Mapping[int, _Start],
-        at: float,
+        latest: Attempt,
     ) -> dict[str, str]:
         """Why each game not simulated from where it stands now is not."""
-        latest = history.latest_attempt()
-        assert latest is not None
+        at = latest.finished_at
         heard = history.last_kept(
             source=LIVE, season=league.installation.season, at=latest.attempt_id
         )
@@ -374,8 +362,9 @@ class LiveWeek:
         self,
         state: Mapping[str, Any],
         installation: Installation,
+        latest: Attempt,
         period: int,
-        at: float,
+        failure: str | None = None,
     ) -> None:
         week_runner.submit(
             self.kind,
@@ -383,7 +372,8 @@ class LiveWeek:
             season=installation.season,
             league=installation.league_id,
             period=period,
-            state_at=datetime.fromtimestamp(at, UTC),
+            state_at=datetime.fromtimestamp(latest.finished_at, UTC),
+            failure=failure,
         )
 
     def _read(self, state: Mapping[str, Any]) -> _Week:
@@ -398,7 +388,7 @@ class LiveWeek:
             league = _read_league(
                 history, installation, attempt=state["attempt"], at=state["at"]
             )
-            if league is None or isinstance(league, _Refused):
+            if league is None:
                 raise ValueError("the league is no longer recorded as it was")
             starts = {
                 game_id: _start(
@@ -434,12 +424,10 @@ class LiveWeek:
             self._drawn = None
         kept = self._kept[1]
         if self._drawn is not week:
-            games = {}
-            for game_id, one in week.starts.items():
-                home, away = (
-                    _NFLVERSE.get(club, club) for club in league.clubs[game_id]
-                )
-                games[str(game_id)] = one.start, (home, away)
+            games = {
+                str(game_id): (one.start, league.clubs[game_id])
+                for game_id, one in week.starts.items()
+            }
             kept.update(games, sits=league.sits, rules=league.plan.rules)
             self._drawn = week
         return kept
@@ -475,8 +463,6 @@ class LiveWeek:
     ) -> tuple[int, Any, Any]:
         """What each run leaves for the next slice is the margin each home team
         finishes ahead by, since percentiles of slices cannot be combined."""
-        if "refused" in state:
-            raise ValueError(state["refused"])
         week = self._read(state)
         league, plan = week.league, week.league.plan
         kept = self._draws(week, seed)
@@ -503,7 +489,6 @@ class LiveWeek:
                 "matchups": [
                     {
                         "home": home,
-                        "away": away,
                         "win_chance": round(
                             float(
                                 np.mean(one > 0)

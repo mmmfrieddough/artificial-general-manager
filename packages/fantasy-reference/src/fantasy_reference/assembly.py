@@ -490,23 +490,26 @@ def _surprises(
     )
 
 
-def season_reads(recorded: _Recorded, *, now: datetime) -> SeasonReads | str:
-    """What the season model plays the league out from, or why it cannot."""
+def season_reads(recorded: _Recorded, *, now: datetime) -> SeasonReads:
+    """What the season model plays the league out from, as `recorded_league` gives
+    it. One it cannot play out is refused."""
     league, schedule, teams, nfl = (
         recorded.league,
         recorded.schedule,
         recorded.teams,
         recorded.nfl,
     )
-    if league is None or schedule is None or teams is None or nfl is None:
-        return "the league was not read"
+    assert league is not None
+    assert schedule is not None
+    assert teams is not None
+    assert nfl is not None
     refused = unsupported(league)
     if refused is not None:
-        return refused
+        raise ValueError(refused)
     if recorded.rosters is None:
-        return f"the {ROSTERS} were not read"
+        raise ValueError(f"the {ROSTERS} were not read")
     if recorded.pending is None:
-        return "the outstanding transactions were not read"
+        raise ValueError("the outstanding transactions were not read")
 
     players = [entry.player for roster in recorded.rosters for entry in roster.entries]
     health = roster_health(
@@ -567,22 +570,17 @@ def prepare(installation: Installation, history: SqliteHistory) -> None:
     recorded = recorded_league(history, installation, now=now)
     if recorded is None:
         return
-    reads = season_reads(recorded, now=now)
-    failure = reads if isinstance(reads, str) else None
-    if not isinstance(reads, str):
-        try:
-            season_runner.submit(
-                season_stages(reads).season,
-                season=installation.season,
-                league=installation.league_id,
-                observed=now,
-                attempt=recorded.attempt,
-            )
-        except ValueError as refused:
-            failure = str(refused)
-    if failure:
+    try:
+        season_runner.submit(
+            season_stages(season_reads(recorded, now=now)).season,
+            season=installation.season,
+            league=installation.league_id,
+            observed=now,
+            attempt=recorded.attempt,
+        )
+    except ValueError as refused:
         season_runner.unavailable(
-            installation.season, installation.league_id, recorded.attempt, failure
+            installation.season, installation.league_id, recorded.attempt, str(refused)
         )
 
 

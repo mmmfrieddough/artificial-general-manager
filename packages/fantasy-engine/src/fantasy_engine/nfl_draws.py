@@ -147,23 +147,32 @@ def _check_players(game: Forecast, seen: set[int]) -> None:
         raise ValueError(f"player has multiple games in week including {game.key}")
 
 
+def recorded_counts(
+    recorded: Sequence[Mapping[int, Mapping[int, float]]],
+    players: Collection[int],
+    n: int,
+) -> dict[int, dict[int, Counts]]:
+    """Each player's totals on record, the same in all of `n` runs."""
+    # Both recorded and simulated lines can include unassigned team credits.
+    stats: dict[int, dict[int, Counts]] = {p: {} for p in players}
+    for side in recorded:
+        for p, line in side.items():
+            if p not in stats:
+                continue
+            for stat, count in line.items():
+                if stat in DERIVED:
+                    continue
+                stats[p][stat] = np.full(n, count, dtype=np.int16)
+    return stats
+
+
 def _draw(
     week: int, game: Forecast, sits: Mapping[int, float], runs: range, seed: int
 ) -> GameDraws:
     positions = dict(game.positions)
     chances = {p: sits[p] for p in positions if sits.get(p)}
     out = _absences(week, chances, runs, seed)
-    # Both recorded and simulated lines can include unassigned team credits.
-    stats: dict[int, dict[int, Counts]] = {p: {} for p in positions}
-    for side in game.recorded:
-        for p, recorded in side.items():
-            if p not in positions:
-                continue
-            for stat, count in recorded.items():
-                if stat in DERIVED:
-                    continue
-                stats[p][stat] = np.full(len(runs), count, dtype=np.int16)
-
+    stats = recorded_counts(game.recorded, positions, len(runs))
     drives = None
     if isinstance(game, BatchForecast):
         remaining, drives = game.draw_batch(runs, seed, out)

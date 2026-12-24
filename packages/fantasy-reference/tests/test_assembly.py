@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 
+import pytest
 from espn_fantasy import (
     Player,
     StatKind,
@@ -66,7 +67,7 @@ def test_only_a_player_both_projected_and_scored_in_the_period_is_ranked() -> No
     ]
 
 
-def reads(pending: tuple[Transaction, ...] | None) -> SeasonReads | str:
+def reads(pending: tuple[Transaction, ...] | None) -> SeasonReads:
     recorded = assembly._Recorded(
         league=league(),
         schedule=schedule(),
@@ -85,9 +86,9 @@ def test_the_season_odds_count_the_trades_under_review() -> None:
 
     found = reads((accepted,))
 
-    assert not isinstance(found, str)
     assert found.trades == under_review((accepted,))
 
 
 def test_the_season_odds_wait_on_the_outstanding_transactions() -> None:
-    assert reads(None) == "the outstanding transactions were not read"
+    with pytest.raises(ValueError, match="outstanding transactions were not read"):
+        reads(None)

@@ -101,7 +101,7 @@ def _prepare() -> None:
 
 def _work() -> None:
     prepared = None
-    state: tuple[int | None, ...] = (None,)
+    ready = False
     look = 0.0
     week = LiveWeek()
     kinds = (season_runner.SEASON, week.kind)
@@ -109,16 +109,17 @@ def _work() -> None:
         if time.monotonic() >= look:
             look = time.monotonic() + CHECK_INTERVAL
             state = _state()
+            ready = all(part is not None for part in state)
             if state != prepared:
                 try:
-                    if all(part is not None for part in state):
+                    if ready:
                         with suppress(NotConfigured):
                             _prepare()
                     prepared = state
                 except Exception:
                     _logger.exception("season not prepared")
         try:
-            if all(part is not None for part in state):
+            if ready:
                 with suppress(NotConfigured):
                     week.look()
         except Exception:

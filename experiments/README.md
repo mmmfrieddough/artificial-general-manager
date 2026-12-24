@@ -95,9 +95,11 @@ uv run python experiments/kept_draws.py "$history" --week 16 --at 2026-12-24T04:
 
 ## Replay a finished game on the matchup page
 
-`replay_game.py` plays a finished NFL game again as one still to be played this week, so the live path can be watched without waiting for a kickoff. The old game's plays take the new game's clubs, and its busiest players become the ones projected for most at the same positions. A local stand-in for ESPN's websocket pushes them in ESPN's format to the recorder's own reader. The reference service and the dashboard preview then run as installed.
+`replay_game.py` plays a finished NFL game again as one still to be played this week, so the live path can be watched without waiting for a kickoff. The old game's plays take the new game's clubs, and its busiest players become the ones projected for most at the same positions.
 
-Run it from a checkout whose agent has recorded this week for a league (`just agent`). It works on a copy of that state in a temporary directory and leaves the original alone. By default it takes the game the owner's matchup starts most players in.
+The recorder, the reference service, and the dashboard preview each run in a process of their own, as installed, on a copy of a checkout's state in a temporary directory. The recorder reads the league, the projections, the injuries, and everything else from ESPN as usual. Two things are not ESPN's: a local stand-in takes the place of its websocket, and the game's kickoff is moved to the moment the replay starts, which locks its players. The agent and its events are left out.
+
+Run it from a checkout whose agent has recorded this week for a league (`just agent`). By default it takes the game the owner's matchup starts most players in.
 
 ```bash
 uv run python experiments/replay_game.py 401873104 --speed 10
@@ -110,7 +112,7 @@ What it cannot show:
 - **ESPN's timing.** The score follows each play by two seconds and the stat lines by six, before the speed.
 - **ESPN's stat lines.** They are rebuilt from the plays, so yards can be off on a fumble or a lateral, and a defense's yards allowed are approximate.
 - **A full slate.** One game is played. The rest of the week waits for its kickoffs.
-- **The real kickoff.** The game's kickoff is moved to the start of the replay, which locks its players then.
+- **ESPN's own totals.** ESPN has scored nothing for this game, so just after each regular read, every five minutes, the page can show its zero until the odds catch up.
 
 ## Reuse study
 

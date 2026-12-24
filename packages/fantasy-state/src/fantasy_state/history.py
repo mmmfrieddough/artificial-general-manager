@@ -980,10 +980,10 @@ class SqliteHistory:
     def live_changes(
         self, *, season: int, game_ids: Iterable[int], after: int, until: int
     ) -> tuple[set[int], set[int]]:
-        """Which of these NFL games had a play, a stat line, or a new score kept
-        after attempt `after` and up to `until`, and which changed status. A game
-        whose clock alone moved is in neither."""
-        moved, restated = set(), set()
+        """Which of these NFL games had a play, a stat line, a new score, or a
+        break in play kept after attempt `after` and up to `until`, and which
+        started or ended. A game whose clock alone moved is in neither."""
+        moved, turned = set(), set()
         for game_id in game_ids:
             if any(
                 self._connection.execute(
@@ -996,20 +996,21 @@ class SqliteHistory:
                 moved.add(game_id)
             before, now = (
                 self._connection.execute(
-                    "SELECT state ->> 'type', state ->> 'competitors'"
+                    "SELECT state ->> 'status', state ->> 'type',"
+                    " state ->> 'competitors'"
                     " FROM live_games WHERE season = ?"
                     " AND game_id = ? AND attempt_id <= ?"
                     " ORDER BY attempt_id DESC LIMIT 1",
                     (season, game_id, at),
                 ).fetchone()
-                or (None, None)
+                or (None, None, None)
                 for at in (after, until)
             )
             if before[0] != now[0]:
-                restated.add(game_id)
-            if before[1] != now[1]:
+                turned.add(game_id)
+            if before[1:] != now[1:]:
                 moved.add(game_id)
-        return moved, restated
+        return moved, turned
 
     def play_times(self, *, season: int, game_id: int, by: float) -> Iterator[float]:
         """When each read that gave a play of the game finished, from the latest

@@ -37,10 +37,8 @@ def game_plan(
     if given.projections:
         raise ValueError("point overrides cannot specify an NFL stat projection")
     rules = {**scoring(reads.league.scoring_rules), **given.scoring}
+    rostered = {e.player.player_id: e.player for r in reads.rosters for e in r.entries}
     if lines:
-        rostered = {
-            e.player.player_id: e.player for r in reads.rosters for e in r.entries
-        }
         given = replace(
             given,
             projections={
@@ -60,9 +58,7 @@ def game_plan(
     }
     # A fantasy drop leaves an NFL player's status unchanged.
     pool = {p.player_id: p for p in (*reads.figures, *reads.unrostered)}
-    pool.update(
-        {e.player.player_id: e.player for r in reads.rosters for e in r.entries}
-    )
+    pool.update(rostered)
     weeks = []
     for period, periods in reads.schedule.scoring_periods.items():
         if period < reads.schedule.current_matchup_period:
