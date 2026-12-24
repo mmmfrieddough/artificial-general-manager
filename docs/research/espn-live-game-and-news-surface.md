@@ -260,6 +260,9 @@ re-subscribes and starts again from a fresh checkpoint.
   beside each passer. They lack the list's `isPenalty`, `isTurnover`, `team`,
   `scoreValue`, and `drive`, and the last entry its `wallclock` and
   `sequenceNumber`.
+- The §2 feed's last drives for that week's 16 finished games held 11 timeouts,
+  each an entry of `playType` "Timeout" with a text such as "Timeout #2 by CLV
+  at 01:33." No field gives how many a club has left.
 - `situation` on the core API was an empty body before the game, with
   `max-age=600`.
 

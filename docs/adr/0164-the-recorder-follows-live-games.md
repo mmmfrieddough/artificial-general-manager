@@ -23,7 +23,7 @@ The reference and the events service pass over these attempts: neither uses them
 
 - A play has a pushed version and then a listed one. The attempt that kept each names its source, so completing a play is not read as a correction.
 - A clock change alone can land on the wrong game after a reorder, until the next play shows it, seconds later.
-- Timeouts have not been found in the push, and come from the play list.
+- A timeout arrives as a play naming the club that took it. Nothing in the push says how many a club has left, so a reader counts them.
 - A game adds an estimated 400 KB to the history.
 
 ## Alternatives rejected

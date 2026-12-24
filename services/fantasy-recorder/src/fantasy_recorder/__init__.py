@@ -35,6 +35,7 @@ from fantasy_data import (
     COVERED,
     SETTLED,
     VENUES,
+    GamesReordered,
     InactiveState,
     LiveGames,
     ModelRun,
@@ -852,8 +853,8 @@ HEARD_EVERY = 30
 which tell a quiet game from a lost connection."""
 
 LONGEST_PAUSE = 60.0
-"""Seconds the wait to connect again can grow to while connections fail. A
-connection that lasted this long before failing starts the wait over."""
+"""Seconds the wait to connect again can grow to while connections fail or find
+the games reordered. A connection that lasted this long starts the wait over."""
 
 
 @dataclass(slots=True)
@@ -876,8 +877,12 @@ async def _follow_live(
     pause = 1.0
     while True:
         started_at = time.time()
+        troubled = True
         try:
             await _keep_live(history, clients, follow, last)
+            troubled = False
+        except GamesReordered:
+            _logger.info("games reordered")
         except Exception as failure:
             # Whatever it is, so that a failure never ends the following.
             kind = _failure(failure)
@@ -897,13 +902,11 @@ async def _follow_live(
                     outcome="failed",
                     failure=kind,
                 )
-            if time.time() - started_at < LONGEST_PAUSE:
-                pause = min(2 * pause, LONGEST_PAUSE)
-            else:
-                pause = 1.0
-        else:
+        if not troubled or time.time() - started_at >= LONGEST_PAUSE:
             pause = 1.0
         await asyncio.sleep(pause)
+        if troubled:
+            pause = min(2 * pause, LONGEST_PAUSE)
 
 
 async def _keep_live(

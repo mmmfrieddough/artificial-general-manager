@@ -74,6 +74,7 @@ from .listings import (
     read_injury_listings,
 )
 from .live_games import (
+    GamesReordered,
     LiveGame,
     LiveGames,
     follow_games,
@@ -133,6 +134,7 @@ __all__ = [
     "DepthChart",
     "DepthSlot",
     "GamePlays",
+    "GamesReordered",
     "Headline",
     "Headlines",
     "InactiveGame",

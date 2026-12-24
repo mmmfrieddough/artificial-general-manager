@@ -13,6 +13,7 @@ import live_fixtures
 import play_fixtures
 import pytest
 from fantasy_data import (
+    GamesReordered,
     LiveGames,
     PageClient,
     SourceUnavailableError,
@@ -178,11 +179,25 @@ async def test_a_change_that_belongs_to_another_game_ends_the_connection_unread(
         live_fixtures.event(GAME, live_fixtures.catch(GAME, 330)),
         live_fixtures.event(OTHER + 1, status="pre", played=0.0),
     )
-    seen = await states(
-        document, push(11, misplaced), push(12, change("/events/1/clock", "0:01"))
-    )
+    seen = []
+    with pytest.raises(GamesReordered):
+        async for live in follow(document, push(11, misplaced)):
+            seen.append(live)
 
     assert len(seen) == 1
+
+
+async def test_a_play_without_an_id_does_not_belong_to_another_game() -> None:
+    unnamed = live_fixtures.pushed(live_fixtures.catch(GAME, 340))
+    del unnamed["playId"]
+    seen = await states(
+        live_fixtures.document(
+            live_fixtures.event(GAME, live_fixtures.catch(GAME, 330))
+        ),
+        push(11, change("/events/0/lastPlay", unnamed)),
+    )
+
+    assert [list(live.games[GAME].plays) for live in seen] == [[int(f"{GAME}330")]] * 2
 
 
 async def test_a_game_ending_renews_the_connection(

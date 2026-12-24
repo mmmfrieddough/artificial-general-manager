@@ -26,6 +26,7 @@ from websockets.exceptions import WebSocketException
 from .plays import kept_field
 from .transport import (
     PageClient,
+    SourceError,
     SourceUnavailableError,
     SourceUnreachableError,
     SourceUnreadableError,
@@ -72,7 +73,7 @@ _COPIED = (
 """The fields the pushed copy of a play spells as the game's play list does."""
 
 
-class _Reordered(Exception):
+class GamesReordered(SourceError):
     """A change meant for one game landed on another: ESPN names a game by its
     place among the week's and reorders them without saying so."""
 
@@ -212,11 +213,12 @@ def _apply(document: Any, changes: list[dict[str, Any]]) -> bool:
             or (event["status"] == "pre" and event["percentComplete"] > 0)
             # A play's id begins with its game's.
             or any(
-                not str(item.get("playId", "")).startswith(event["id"])
+                not str(play_id).startswith(event["id"])
                 for item, _ in _listed(event)
+                if (play_id := item.get("playId")) is not None
             )
         ):
-            raise _Reordered
+            raise GamesReordered(_OPERATION, "a change belongs to another game")
     return [status for status, _ in before] != [event["status"] for event in events]
 
 
@@ -246,7 +248,8 @@ async def follow_games(
 ) -> AsyncGenerator[LiveGames | None]:
     """Every game as it stands on connecting and again after each change ESPN
     pushes, and nothing for a frame that changes none, which still says the
-    last state stands. Ends when a new connection is due."""
+    last state stands. Ends when a new connection is due, and raises
+    `GamesReordered` where one is needed to tell the games apart."""
     try:
         host = json.loads(await _page(client, FASTCAST))
         address = (
@@ -305,12 +308,8 @@ async def _follow(
         # again as `R`.
         elif operation in ("P", "R") and document and frame["mid"] > message:
             sent_at, changes = _changes(frame)
-            try:
-                if _apply(document, changes):
-                    until = min(until, time.monotonic() + SETTLE)
-            except _Reordered:
-                _logger.info("games reordered")
-                return
+            if _apply(document, changes):
+                until = min(until, time.monotonic() + SETTLE)
             message = frame["mid"]
             yield parse_live_games(document, sent_at=sent_at)
         elif document is not None:
