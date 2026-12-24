@@ -204,6 +204,7 @@ def split_bovada(body: Any) -> Iterator[tuple[str, Any]]:
     for league in body:
         for event in league.pop("events"):
             for group in event.pop("displayGroups"):
+                # A market can be listed under two groups of the same event.
                 in_group = f"{event['id']}|{group['id']}"
                 for market in group.pop("markets"):
                     in_market = f"{in_group}|{market['id']}"
@@ -572,6 +573,7 @@ class Recorder:
     def __init__(self, database: str) -> None:
         self.db = sqlite3.connect(database, timeout=60, check_same_thread=False)
         self.db.executescript(SCHEMA)
+        # After the schema, whose page size SQLite ignores once in WAL mode.
         self.db.execute("PRAGMA journal_mode = WAL")
         self.lock = threading.Lock()
         self.resume: dict[str, float] = {}
@@ -604,6 +606,7 @@ class Recorder:
         with self.lock, self.db:
             key = self.page_id(source, page)
             if key not in self.held:
+                # SQLite takes `value` from the row that holds the maximum.
                 self.held[key] = {
                     item: settled(value)
                     for item, value, _ in self.db.execute(
@@ -624,6 +627,7 @@ class Recorder:
                 "INSERT INTO items VALUES (?,?,?,?)",
                 [(key, item, now, value) for item, value in changed.items()],
             )
+        # After the commit, so an item whose write failed is tried again.
         held.update({item: settled(value) for item, value in changed.items()})
         return True
 

@@ -313,7 +313,6 @@ def sleeper(value: float, picks: int = 1) -> list[Any]:
 
 def bovada(price: str, popularity: int = 1) -> list[Any]:
     outcome = {"id": "o", "price": {"american": price}}
-    # A market can be listed under two groups of the same event.
     groups = [
         {"id": group, "markets": [{"id": "m", "outcomes": [outcome]}]}
         for group in ("main", "props")
