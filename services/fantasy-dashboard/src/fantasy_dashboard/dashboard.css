@@ -94,4 +94,5 @@ progress { width: 100%; min-width: 0; height: .85rem; accent-color: currentColor
 .counted { padding: 1rem 0; border-bottom: 1px solid #e1e7ec; font-size: .88rem }
 .counted h3 { margin: 0; font-size: .8rem; font-weight: 500; color: #536275 }
 .counted div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem; margin-top: .6rem; font-variant-numeric: tabular-nums }
-.counted p { flex-basis: 100%; font-size: .8rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+.counted > p { margin-top: .25rem }
+.counted div p { flex-basis: 100%; font-size: .8rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }

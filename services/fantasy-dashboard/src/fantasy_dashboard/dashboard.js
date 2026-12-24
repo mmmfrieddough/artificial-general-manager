@@ -61,6 +61,13 @@ function timestamp(seconds) {
   return [date.format(instant), " ", clock];
 }
 
+// The date goes with it only when it is not today's.
+function moment(seconds, timeStyle = "short") {
+  const instant = new Date(seconds * 1000);
+  const today = instant.toDateString() === new Date().toDateString();
+  return instant.toLocaleString(undefined, today ? {timeStyle} : {timeStyle, dateStyle: "medium"});
+}
+
 function showSources(sources) {
   summary.textContent = "Each source the recorder has checked in this checkout.";
   const list = element("dl");
@@ -102,7 +109,7 @@ function poll(data, key, label, late) {
 
 function showForecast({forecast, no_forecast: reason}) {
   if (!forecast) return note(reason ? "No AGM forecast: " + reason : "The AGM forecast isn’t ready yet.");
-  note(`AGM forecast · ${forecast.runs.toLocaleString()} simulations · Model ${forecast.version}`, forecast.at);
+  note(`AGM forecast · ${forecast.runs.toLocaleString()} simulations · Model ${forecast.version}`);
   for (const [game, held] of Object.entries(forecast.held)) {
     note(`${game} is simulated from an earlier moment: ${held}.`, null, true);
   }
@@ -120,10 +127,13 @@ function seated({home, away, odds, ...game}) {
   return {...game, left: away, right: home, odds: flipped, won};
 }
 
-// Where the odds take each game to stand, which can be a play behind ESPN's feed.
-function countedGames(games) {
+// What the odds were run from. A play brings nothing newer from the league, so
+// each has its own time, and either can be behind what ESPN shows now.
+function counted({polled_at, at}, games) {
   const list = element("div", null, "counted");
   list.append(element("h3", "Counted in these odds"));
+  list.append(element("p", "Rosters, projections, and injuries as of " + moment(polled_at)));
+  if (games.length) list.append(element("p", "Plays through " + moment(at, "medium")));
   for (const {away, home, score, clock, last_play: play} of games) {
     const row = element("div");
     row.append(element("b", `${away} ${score[1]} at ${home} ${score[0]}`), element("span", clock), element("p", play));
@@ -170,7 +180,7 @@ function showMatchup(data) {
       const dials = element("div", null, "dials");
       dials.append(...matchupDials(left, right, odds));
       panel.append(dials);
-      if (game.games.length) panel.append(countedGames(game.games));
+      panel.append(counted(data.forecast, game.games));
     }
     for (const side of [left, right].filter(Boolean)) {
       const row = element("div", null, "team");

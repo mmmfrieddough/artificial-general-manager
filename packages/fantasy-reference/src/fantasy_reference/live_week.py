@@ -66,6 +66,10 @@ class _League:
     installation: Installation
     attempt: int
     at: float
+    polled_at: float
+    """When the poll the league was read as of finished. A play or a kickoff since
+    then moves `at` on and brings nothing newer from the league."""
+
     period: int
     week: int
     matchups: Sequence[tuple[int, int]]
@@ -168,10 +172,13 @@ def _read_league(
     except ValueError as reason:
         raise _Refused(period, str(reason)) from reason
     (planned,) = plan.weeks
+    polled = history.attempt(attempt)
+    assert polled is not None
     return _League(
         installation=installation,
         attempt=attempt,
         at=at,
+        polled_at=polled.finished_at,
         period=period,
         week=week,
         matchups=matchups,
@@ -532,6 +539,7 @@ class LiveWeek:
                 ],
                 "points": self._points(week),
                 "games": self._games(week),
+                "polled_at": league.polled_at,
                 "held": state["held"],
                 "uncovered": [
                     stat_name(stat) for stat in uncovered(plan.rules, SUPPLIED)

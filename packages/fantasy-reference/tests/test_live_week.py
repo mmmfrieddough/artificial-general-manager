@@ -343,6 +343,7 @@ def test_only_a_starting_slot_scores(history: SqliteHistory) -> None:
         line_so_far(24, {53: 9, 42: 90}),
     )
     found = played(week)
+    assert found["polled_at"] == BEFORE.timestamp()
     # The first run is worth 0.4 before a stat line has it.
     assert found["points"] == {"1": 6.4, "2": 3.5}
     # The late game has not begun.
