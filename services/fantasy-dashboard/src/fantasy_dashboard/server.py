@@ -46,7 +46,7 @@ def _data(path: str) -> Response:
         return Response(status_code=404)
     try:
         return JSONResponse(view())
-    except (sqlite3.Error, ValueError, KeyError, TypeError):
+    except sqlite3.Error:
         return Response(status_code=503)
 
 
