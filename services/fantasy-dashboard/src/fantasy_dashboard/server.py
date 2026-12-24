@@ -19,7 +19,11 @@ from .telegram import TelegramOwner
 _SOCKET = "/run/agm-dashboard/data.sock"
 _ASSETS = Path(__file__).parent
 _PAGES = {"/", "/matchup", "/season", "/sources"}
-_FILES = {"/dashboard.css": "text/css", "/dashboard.js": "text/javascript"}
+_FILES = {
+    "/dashboard.css": "text/css",
+    "/dashboard.js": "text/javascript",
+    "/needle.js": "text/javascript",
+}
 
 
 def sources() -> list[dict[str, object]]:

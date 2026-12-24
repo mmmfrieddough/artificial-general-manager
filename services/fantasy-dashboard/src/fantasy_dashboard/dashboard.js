@@ -1,3 +1,5 @@
+import {chanceDial, marginDial} from "/needle.js";
+
 const page = location.pathname === "/" ? "/matchup" : location.pathname;
 const title = {"/matchup": "Matchup", "/season": "Season odds", "/sources": "Recorded sources"}[page];
 document.title = title + " · AGM";
@@ -118,6 +120,14 @@ function showMatchup(data) {
       }
       row.append(name, points);
       panel.append(row);
+    }
+    const mine = sides.find(side => side.mine);
+    const other = sides.find(side => !side.mine);
+    if (!game.decision && other && mine.projected != null && other.projected != null) {
+      const dials = element("div", null, "dials");
+      if (mine.win_chance != null) dials.append(chanceDial(mine, other));
+      dials.append(marginDial(mine, other));
+      panel.append(dials);
     }
     if (!game.away) panel.append(element("p", "No opponent this period"));
     else if (winner) panel.append(element("p", winner.name + " won"));

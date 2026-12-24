@@ -81,6 +81,7 @@ def _matchup(
             "name": names.get(row.team_id) or f"Team {row.team_id}",
             "points": row.points,
             "projected": row.projected_points,
+            "win_chance": row.win_probability,
             "mine": row.team_id == team.team_id,
         }
 
