@@ -4,7 +4,6 @@ change to one game redraws that game alone."""
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
-from types import MappingProxyType
 
 from .game_season import ScoredBatch
 from .nfl_draws import Forecast, GameDraws, NFLBatch, draw_nfl
@@ -57,12 +56,10 @@ class KeptWeek[T]:
             chances = {p: sits[p] for p in forecast.positions if sits.get(p)}
             now[key] = _Game(inputs, forecast, chances)
         good = {key for key, game in now.items() if game == self._games.get(key)}
-        stale = rules != self._rules or good != self._games.keys()
         self._games, self._rules = now, rules
-        if stale:
-            for index in self._blocks:
-                drawn = self._drawn(index)
-                self._keep(index, {key: drawn[key] for key in drawn.keys() & good})
+        for index in self._blocks:
+            drawn = self._drawn(index)
+            self._keep(index, {key: drawn[key] for key in drawn.keys() & good})
 
     def _drawn(self, index: int) -> Mapping[str, GameDraws]:
         block = self._blocks.get(index)
@@ -70,9 +67,8 @@ class KeptWeek[T]:
 
     def _keep(self, index: int, games: Mapping[str, GameDraws]) -> None:
         runs = range(index * BLOCK, (index + 1) * BLOCK)
-        weeks = MappingProxyType({self.week: MappingProxyType(games)})
         self._blocks[index] = ScoredBatch(
-            NFLBatch(runs, self.seed, weeks),
+            NFLBatch(runs, self.seed, {self.week: games}),
             self._rules,
             previous=self._blocks.get(index),
         )

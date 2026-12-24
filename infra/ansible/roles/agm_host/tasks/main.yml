@@ -192,8 +192,9 @@
       - "--exclude=installation.json"
       # A simulator compiled where the deploy runs may need newer system
       # libraries than the host has. An exclude would also keep the host's last
-      # build, which can pass for current when the source has changed.
-      - "--filter=hide /native/snaps/build"
+      # build, which can pass for current when the source has changed. `H_` is
+      # rsync's "hide" with no space, since these options are split at spaces.
+      - "--filter=H_/native/snaps/build"
   notify:
     # The assembly is a oneshot that stays active, so a gateway restart does not
     # re-run it and workspace content copied here would sit unassembled until

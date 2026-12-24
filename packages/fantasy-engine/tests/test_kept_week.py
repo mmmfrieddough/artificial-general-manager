@@ -15,6 +15,7 @@ from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_engine.scoring import ScoringRule
 from test_nfl_model import matchup
+from test_nfl_scoring import Box
 
 FOREVER = float("inf")
 RULES = {
@@ -23,11 +24,6 @@ RULES = {
     42: ScoringRule(0.1),
     53: ScoringRule(0.5),
 }
-
-
-@dataclass(frozen=True)
-class Box:
-    lines: Lines
 
 
 @dataclass

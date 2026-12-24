@@ -12,7 +12,7 @@ from pathlib import Path
 from time import perf_counter
 
 from fantasy_data.game_inputs import game_inputs
-from fantasy_engine import Fixture, Position, Season, Starter, TeamScore
+from fantasy_engine import Fixture, Season, Starter, TeamScore
 from fantasy_engine.game_season import GameSeason, Week
 from fantasy_engine.kept_week import KeptWeek
 from fantasy_engine.nfl_model import Snapshot, State
@@ -27,6 +27,7 @@ from fantasy_state import (
     runner,
     week_runner,
 )
+from fantasy_state.engine_terms import POSITIONS
 from fantasy_state.history import open_history_store
 
 POINTS = {3: 0.04, 4: 4, 20: -2, 24: 0.1, 25: 6, 42: 0.1, 43: 6, 53: 0.5, 72: -2}
@@ -34,7 +35,6 @@ POINTS |= {77: 4, 80: 3, 86: 1, 198: 5, 201: 6}  # kicking
 POINTS |= {95: 2, 96: 2, 99: 1, 89: 5, 90: 4, 91: 3, 92: 1, 123: -1, 124: -3, 125: -5}
 RULES = {stat: ScoringRule(points) for stat, points in POINTS.items()}
 SEATS = {1: 1, 2: 2, 3: 2, 4: 1, 5: 1, 16: 1}
-PLACES = dict(zip(SEATS, Position, strict=True))
 SEED = 935
 
 
@@ -96,7 +96,7 @@ class PlayedWeek:
         rosters = {
             team: [
                 Candidate(
-                    pid, frozenset({slot}), Starter(PLACES[slot], points), sits[pid]
+                    pid, frozenset({slot}), Starter(POSITIONS[slot], points), sits[pid]
                 )
                 for pid, slot, points in roster
             ]
@@ -121,8 +121,6 @@ class PlayedWeek:
         plan = self.plan(sits)
         wins, every = saved or (0.0, "")
         for block in self.kept.ready(done):
-            if done >= runs:
-                break
             scores = block.replay(plan).points
             home, away = scores[1, 1], scores[1, 2]
             wins += float(((home > away) + 0.5 * (home == away)).sum())

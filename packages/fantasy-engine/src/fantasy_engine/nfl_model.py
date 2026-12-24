@@ -499,13 +499,9 @@ class Model:
             yield forecast.draw(run, seed)
 
 
-def fitted() -> bytes:
-    """The fitted data this release ships."""
-    return files("fantasy_engine").joinpath("nfl_model.json.xz").read_bytes()
-
-
 def load() -> Model:
-    return Model(json.loads(lzma.decompress(fitted())))
+    fitted = files("fantasy_engine").joinpath("nfl_model.json.xz").read_bytes()
+    return Model(json.loads(lzma.decompress(fitted)))
 
 
 class Roster:
