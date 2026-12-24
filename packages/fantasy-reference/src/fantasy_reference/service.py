@@ -21,6 +21,7 @@ from fantasy_state import (
     read_credentials,
     read_installation,
     reference_path,
+    runner,
     season_runner,
 )
 from fantasy_telemetry import configure, log_file
@@ -31,6 +32,14 @@ from .assembly import prepare
 CHECK_INTERVAL = 1.0
 """Seconds between looks at the history, and how long it has to hold still to
 count as settled."""
+
+IDLE_INTERVAL = 0.1
+"""Seconds between looks at an empty queue. During games a new state is what
+usually ends the wait, and every second of it shows as an older answer."""
+
+KINDS: tuple[runner.Kind, ...] = (season_runner.SEASON,)
+"""What this service plays out. It is the one process that takes every kind, so
+what a kind keeps between slices is kept here."""
 
 _logger = logging.getLogger(__name__)
 
@@ -84,30 +93,35 @@ def _written(path: Path) -> int | None:
         return None
 
 
-def _run_seasons() -> None:
+def _work() -> None:
     prepared = None
     while True:
-        try:
-            state = _state()
-            if state != prepared:
+        state = _state()
+        if state != prepared:
+            # Whether or not it works: inputs that cannot be prepared wait for
+            # the next change instead of holding up everything else queued.
+            prepared = state
+            try:
                 if all(part is not None for part in state):
                     installation = read_installation()
                     read_credentials()
                     with closing(open_history(readonly=True)) as history:
                         prepare(installation, history)
-                prepared = state
-            if season_runner.work():
-                continue
-        except NotConfigured:
-            prepared = state
+            except NotConfigured:
+                pass
+            except Exception:
+                _logger.exception("season not prepared")
+        try:
+            if not runner.work(KINDS):
+                time.sleep(IDLE_INTERVAL)
         except Exception:
-            _logger.exception("season work interrupted")
-        time.sleep(CHECK_INTERVAL)
+            _logger.exception("queued work interrupted")
+            time.sleep(CHECK_INTERVAL)
 
 
 def main() -> None:
     configure(service=SERVICE, destination=log_file(SERVICE))
-    Thread(target=_run_seasons, daemon=True).start()
+    Thread(target=_work, daemon=True).start()
     renderer = Renderer()
     while True:
         renderer.check()

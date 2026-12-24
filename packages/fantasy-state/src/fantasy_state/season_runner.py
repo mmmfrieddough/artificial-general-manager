@@ -1,7 +1,6 @@
 """Requests for the same season inputs share a stream of draws.
 Each target preserves an answer as the stream advances past it."""
 
-import hashlib
 import json
 import sqlite3
 import time
@@ -23,32 +22,11 @@ from fantasy_engine import (
 )
 from fantasy_engine.season_odds import PlayoffOpponent, SeasonTrials
 
-from .installation import model_runs_path
+from . import runner
 from .model_version import model_version
+from .runner import digest, open_work
 from .season_model import SEASON_RUNS, SEASON_SEED
-from .store import UnknownSchema, open_database
-
-_MIGRATIONS = (
-    (
-        """CREATE TABLE jobs (
-        id TEXT PRIMARY KEY, question TEXT NOT NULL, model TEXT NOT NULL,
-        inputs TEXT NOT NULL, seed TEXT NOT NULL, detail INTEGER NOT NULL,
-        observed REAL NOT NULL, seen REAL NOT NULL,
-        runs INTEGER NOT NULL DEFAULT 0, counts TEXT, answer TEXT, computed REAL,
-        claimed REAL, failure TEXT
-    )""",
-        "CREATE INDEX latest ON jobs(question, seen)",
-        """CREATE TABLE targets (
-        job TEXT NOT NULL, runs INTEGER NOT NULL, answer TEXT, computed REAL,
-        needed REAL, waiting REAL, PRIMARY KEY(job, runs)
-    )""",
-        "CREATE INDEX pending ON targets(job, runs) WHERE answer IS NULL",
-        """CREATE TABLE baseline (
-        season INTEGER, league INTEGER, attempt INTEGER, job TEXT, failure TEXT,
-        PRIMARY KEY(season, league)
-    )""",
-    ),
-)
+from .store import UnknownSchema
 
 
 def _encode(season: Season) -> dict[str, Any]:
@@ -162,17 +140,15 @@ def _changed(before: sqlite3.Row, after: sqlite3.Row) -> tuple[str, ...]:
     return tuple(changes)
 
 
-def _digest(parts: object) -> str:
-    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
+def _advance(job: runner.Job, runs: int, deadline: float) -> runner.Slice:
+    seasons = [_decode(item) for item in json.loads(job.inputs)]
+    trials = SeasonTrials(*seasons, seed=job.seed, detail=job.detail, saved=job.saved)
+    trials.advance(min(runs, job.runs + 500), deadline=deadline)
+    estimate = trials.odds() if len(seasons) == 1 else trials.comparison()
+    return runner.Slice(estimate.runs, trials.save(), json.dumps(asdict(estimate)))
 
 
-def _open(*, readonly: bool = False) -> sqlite3.Connection:
-    path = model_runs_path().with_suffix(".work.sqlite3")
-    db = open_database(path, _MIGRATIONS, readonly=readonly)
-    db.row_factory = sqlite3.Row
-    if readonly:
-        db.execute("PRAGMA busy_timeout=0")
-    return db
+SEASON = runner.Kind("season", lambda: model_version(), _advance)
 
 
 def submit(
@@ -194,55 +170,33 @@ def submit(
     from live updates. Supply an attempt to bind the reference to this job."""
     if runs < 1:
         raise ValueError("at least one run")
-    question = _digest([season, league, overrides, second is not None, seed, detail])
+    question = digest([season, league, overrides, second is not None, seed, detail])
     inputs = json.dumps(
         [_encode(first)] + ([_encode(second)] if second else []), sort_keys=True
     )
-    model = model_version()
-    job = _digest([question, model, inputs])
-    # Keep the first observation on the estimate. The most recent sighting
-    # decides which job to resume if a league returns to an earlier state.
-    seen = observed.timestamp()
-    with closing(_open()) as db, db:
+    due = needed.timestamp() if needed else None
+    targets: list[tuple[int, float | None, float | None]] = [(runs, due, waiting)]
+    # The first call can be a large manual request. Preserve the exact
+    # default prefix for the permanent series before crossing it.
+    if (
+        not overrides
+        and second is None
+        and seed == SEASON_SEED
+        and not detail
+        and runs > SEASON_RUNS
+    ):
+        targets.append((SEASON_RUNS, None, None))
+    with closing(open_work()) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        db.execute(
-            """
-            INSERT INTO jobs(id, question, model, inputs, seed, detail, observed, seen)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(id) DO UPDATE SET seen=max(seen, excluded.seen), failure=NULL
-        """,
-            (job, question, model, inputs, str(seed), detail, seen, seen),
-        )
-        due = needed.timestamp() if needed else None
-        targets = [runs]
-        # The first call can be a large manual request. Preserve the exact
-        # default prefix for the permanent series before crossing it.
-        if (
-            not overrides
-            and second is None
-            and seed == SEASON_SEED
-            and not detail
-            and runs > SEASON_RUNS
-        ):
-            targets.append(SEASON_RUNS)
-        db.executemany(
-            """
-            INSERT INTO targets(job, runs, needed, waiting)
-            SELECT id, ?, ?, ? FROM jobs WHERE id=? AND runs < ?
-            ON CONFLICT(job,runs) DO UPDATE SET
-              needed=coalesce(min(needed, excluded.needed), needed, excluded.needed),
-              waiting=coalesce(max(waiting, excluded.waiting), waiting, excluded.waiting)
-        """,
-            (
-                (
-                    target,
-                    due if target == runs else None,
-                    waiting if target == runs else None,
-                    job,
-                    target,
-                )
-                for target in targets
-            ),
+        job = runner.enqueue(
+            db,
+            SEASON,
+            question=question,
+            inputs=inputs,
+            seed=seed,
+            seen=observed.timestamp(),
+            targets=targets,
+            detail=detail,
         )
         if attempt is not None:
             _bind(db, season, league, attempt, job, None)
@@ -268,7 +222,7 @@ def _bind(
 
 
 def unavailable(season: int, league: int, attempt: int, failure: str) -> None:
-    with closing(_open()) as db:
+    with closing(open_work()) as db:
         _bind(db, season, league, attempt, None, failure)
 
 
@@ -315,14 +269,14 @@ def _read(
 
 
 def progress(job: str, runs: int) -> Progress:
-    with closing(_open(readonly=True)) as db:
+    with closing(open_work(readonly=True)) as db:
         db.execute("BEGIN")
         return _read(db, job, runs)
 
 
 def baseline(season: int, league: int, attempt: int) -> tuple[Progress | None, bool]:
     """The flag says whether the estimate applies to this recorder attempt."""
-    with closing(_open(readonly=True)) as db:
+    with closing(open_work(readonly=True)) as db:
         db.execute("BEGIN")
         row = db.execute(
             "SELECT * FROM baseline WHERE season=? AND league=?", (season, league)
@@ -344,7 +298,7 @@ def baseline(season: int, league: int, attempt: int) -> tuple[Progress | None, b
 def revision() -> tuple[int, ...]:
     """Only the reference's work can prompt another render."""
     try:
-        with closing(_open(readonly=True)) as db:
+        with closing(open_work(readonly=True)) as db:
             return tuple(
                 hash(tuple(row))
                 for row in db.execute(
@@ -358,79 +312,15 @@ def revision() -> tuple[int, ...]:
         return ()
 
 
-def _claim(db: sqlite3.Connection) -> sqlite3.Row | None:
-    now = time.time()
-    with db:
-        db.execute("BEGIN IMMEDIATE")
-        row: sqlite3.Row | None = db.execute(
-            """
-            SELECT j.*, min(t.runs) stop FROM jobs j JOIN targets t ON t.job=j.id
-            WHERE j.model=? AND j.failure IS NULL AND t.answer IS NULL
-              AND (j.claimed IS NULL OR j.claimed<?)
-              AND NOT EXISTS(SELECT 1 FROM jobs newer WHERE newer.question=j.question AND newer.seen>j.seen)
-            GROUP BY j.id
-            ORDER BY min(t.needed) IS NULL, min(t.needed), coalesce(max(t.waiting)>?,0) DESC,
-                     j.seen DESC LIMIT 1
-        """,
-            (model_version(), now - 30, now),
-        ).fetchone()
-        if row:
-            db.execute("UPDATE jobs SET claimed=? WHERE id=?", (now, row["id"]))
-        return row
-
-
 def work(*, deadline: float | None = None) -> bool:
-    """Run one slice outside the write transaction. If a lease expires,
-    only the first worker to advance the saved run count can commit."""
-    with closing(_open()) as db:
-        row = _claim(db)
-        if row is None:
-            return False
-        try:
-            seasons = [_decode(item) for item in json.loads(row["inputs"])]
-            trials = SeasonTrials(
-                *seasons,
-                seed=int(row["seed"]),
-                detail=bool(row["detail"]),
-                saved=row["counts"],
-            )
-            limit = time.monotonic() + 0.25
-            trials.advance(
-                min(row["stop"], row["runs"] + 500),
-                deadline=limit if deadline is None else min(limit, deadline),
-            )
-            estimate = trials.odds() if len(seasons) == 1 else trials.comparison()
-            counts = trials.save()
-            answer = json.dumps(asdict(estimate))
-        except ValueError as error:
-            db.execute(
-                "UPDATE jobs SET failure=?, claimed=NULL WHERE id=? AND runs=?",
-                (str(error), row["id"], row["runs"]),
-            )
-            return True
-        with db:
-            db.execute("BEGIN IMMEDIATE")
-            computed = time.time()
-            if db.execute(
-                """
-                UPDATE jobs SET runs=?, counts=?, answer=?, computed=?, claimed=NULL
-                WHERE id=? AND runs=?
-            """,
-                (estimate.runs, counts, answer, computed, row["id"], row["runs"]),
-            ).rowcount:
-                db.execute(
-                    """
-                    UPDATE targets SET answer=?, computed=?
-                    WHERE job=? AND runs>? AND runs<=?
-                """,
-                    (answer, computed, row["id"], row["runs"], estimate.runs),
-                )
-    return True
+    """Run one slice of season work."""
+    return runner.work((SEASON,), deadline=deadline)
 
 
 def wait(job: str, runs: int, deadline: float) -> Progress:
-    """Work on the shared queue while waiting, even if the service is down.
-    The deadline uses the monotonic clock."""
+    """Work on the queue's seasons while waiting, even if the service is down.
+    The deadline uses the monotonic clock. Other kinds are left to the service,
+    which holds what their slices reuse."""
     while True:
         found = progress(job, runs)
         estimate = found.current.estimate
