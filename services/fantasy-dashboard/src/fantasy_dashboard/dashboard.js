@@ -1,3 +1,5 @@
+import {matchupDials} from "/needle.js";
+
 const page = location.pathname === "/" ? "/matchup" : location.pathname;
 const title = {"/matchup": "Matchup", "/season": "Season odds", "/sources": "Recorded sources"}[page];
 document.title = title + " · AGM";
@@ -108,6 +110,13 @@ function showMatchup(data) {
     const panel = card(game.bracket ?? "Regular season");
     const sides = [game.home, game.away].filter(Boolean);
     const winner = game[game.decision?.toLowerCase()];
+    const mine = sides.find(side => side.mine);
+    const other = sides.find(side => !side.mine);
+    if (!game.decision && other) {
+      const dials = element("div", null, "dials");
+      dials.append(...matchupDials(mine, other, game.forecast));
+      panel.append(dials);
+    }
     for (const side of sides) {
       const row = element("div", null, "team");
       const name = element("div", side.name);

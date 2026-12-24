@@ -65,6 +65,7 @@ def test_previews_follow_only_their_own_checkout(tmp_path: Path) -> None:
             "/season",
             "/sources",
             "/dashboard.js",
+            "/needle.js",
             "/dashboard.css",
         ):
             assert request(one, route)[0] == 200
@@ -150,6 +151,7 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
                 "totalPoints": 0,
                 "totalPointsLive": 12.3,
                 "totalProjectedPointsLive": 86.5,
+                "winProbability": 0.31,
             },
         }
         scope = {"league_id": 12}
@@ -243,12 +245,19 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             {
                 "decision": None,
                 "bracket": "winner's bracket",
-                "home": {"mine": False, "name": "Home", "points": 0, "projected": None},
+                "home": {
+                    "mine": False,
+                    "name": "Home",
+                    "points": 0,
+                    "projected": None,
+                    "win_chance": None,
+                },
                 "away": {
                     "mine": True,
                     "name": "Away",
                     "points": 12.3,
                     "projected": 86.5,
+                    "win_chance": 0.31,
                 },
             }
         ]
