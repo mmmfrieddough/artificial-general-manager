@@ -14,9 +14,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 INTERVAL = 300
 HOUR = 3600
@@ -27,6 +27,7 @@ AGENT = "projection-recorder/1.0"
 PAUSES = {"fantasypros": 5.0}
 
 SCHEMA = """
+PRAGMA page_size = 16384;
 CREATE TABLE IF NOT EXISTS pages(
     id INTEGER PRIMARY KEY, source TEXT NOT NULL, name TEXT NOT NULL UNIQUE
 );
@@ -37,6 +38,10 @@ CREATE TABLE IF NOT EXISTS reads(
     page INTEGER NOT NULL REFERENCES pages(id), finished REAL NOT NULL,
     status INTEGER, body INTEGER REFERENCES bodies(id), failure TEXT
 );
+CREATE TABLE IF NOT EXISTS items(
+    page INTEGER NOT NULL REFERENCES pages(id), item TEXT NOT NULL,
+    finished REAL NOT NULL, value TEXT, PRIMARY KEY(page, item, finished)
+) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS by_page ON reads(page, finished);
 """
 
@@ -91,6 +96,8 @@ class Page(NamedTuple):
     # Matches each record, or its parts, where the order or the page around them
     # never settles.
     records: bytes | None = None
+    # Lists the parts of a large page, each kept again only when it changes.
+    split: Callable[[Any], Iterator[tuple[str, Any]]] | None = None
 
 
 def when(
@@ -159,6 +166,54 @@ def espn_props(scoreboard: bytes) -> list[Page]:
             )
             pages.append(Page(url + "1", children=second(url)))
     return pages
+
+
+def split_espn_ranks(body: Any) -> Iterator[tuple[str, Any]]:
+    for entry in body.pop("players"):
+        key, player = entry["id"], entry["player"]
+        for week, ranks in player.get("rankings", {}).items():
+            for rank in ranks:
+                analyst = f"{rank['rankType']}|{rank['slotId']}|{rank['rankSourceId']}"
+                yield f"{key}|rank|{week}|{analyst}", rank
+            ranks.clear()
+        weekly = player.get("outlooks", {}).get("outlooksByWeek", {})
+        for week, text in weekly.items():
+            yield f"{key}|outlook|{week}", text
+        weekly.clear()
+        if "seasonOutlook" in player:
+            yield f"{key}|outlook|season", player.pop("seasonOutlook")
+        yield f"{key}", entry
+    yield "page", body
+
+
+def split_sleeper_lines(body: Any) -> Iterator[tuple[str, Any]]:
+    if not isinstance(body, list):
+        raise TypeError("not a list")
+    for line in body:
+        key = "|".join(line[part] for part in ("game_id", "subject_id", "wager_type"))
+        for option in line.pop("options"):
+            yield f"{key}|{option['outcome']}", option
+        if "recent_performance" in line:
+            yield f"{key}|recent", line.pop("recent_performance")
+        yield key, line
+
+
+def split_bovada(body: Any) -> Iterator[tuple[str, Any]]:
+    if not isinstance(body, list):
+        raise TypeError("not a list")
+    for league in body:
+        for event in league.pop("events"):
+            for group in event.pop("displayGroups"):
+                # A market can be listed under two groups of the same event.
+                in_group = f"{event['id']}|{group['id']}"
+                for market in group.pop("markets"):
+                    in_market = f"{in_group}|{market['id']}"
+                    for outcome in market.pop("outcomes"):
+                        yield f"{in_market}|{outcome['id']}", outcome
+                    yield in_market, market
+                yield in_group, group
+            yield event["id"], event
+        yield f"league|{league['path'][0]['id']}", league
 
 
 def next_fftoday(body: bytes) -> list[Page]:
@@ -415,9 +470,15 @@ def sources(
                         }
                     )
                 },
+                split=split_espn_ranks,
             )
         ],
-        "sleeper-lines": [Page("https://api.sleeper.app/lines/available?sports[]=nfl")],
+        "sleeper-lines": [
+            Page(
+                "https://api.sleeper.app/lines/available?sports[]=nfl",
+                split=split_sleeper_lines,
+            )
+        ],
         "espn-props": [
             Page(
                 "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
@@ -431,6 +492,7 @@ def sources(
             Page(
                 "https://www.bovada.lv/services/sports/event/coupon/events/A"
                 "/description/football/nfl?lang=en",
+                split=split_bovada,
             )
         ],
     }
@@ -478,6 +540,10 @@ def digest(body: bytes, records: bytes | None) -> str:
     return hashlib.sha256(body).hexdigest()
 
 
+def settled(value: str | None) -> bytes | None:
+    return None if value is None else NOISE.sub(b"", value.encode())
+
+
 def fetch(page: Page, etag: str | None) -> tuple[int, bytes, str | None]:
     headers = {"Accept-Encoding": "gzip", "User-Agent": AGENT, **(page.headers or {})}
     if etag:
@@ -498,19 +564,72 @@ def fetch(page: Page, etag: str | None) -> tuple[int, bytes, str | None]:
 
 class Seen(NamedTuple):
     etag: str | None
-    body: int
+    # Missing for a page kept by item.
+    body: int | None
     children: list[Page]
 
 
 class Recorder:
     def __init__(self, database: str) -> None:
         self.db = sqlite3.connect(database, timeout=60, check_same_thread=False)
-        self.db.execute("PRAGMA journal_mode = WAL")
         self.db.executescript(SCHEMA)
+        # After the schema, whose page size SQLite ignores once in WAL mode.
+        self.db.execute("PRAGMA journal_mode = WAL")
         self.lock = threading.Lock()
         self.resume: dict[str, float] = {}
         self.seen: dict[str, Seen] = {}
         self.followed: dict[str, float] = {}
+        self.held: dict[int, dict[str, bytes | None]] = {}
+
+    def page_id(self, source: str, page: Page) -> int:
+        self.db.execute(
+            "INSERT OR IGNORE INTO pages(source,name) VALUES (?,?)", (source, page.url)
+        )
+        row = self.db.execute("SELECT id FROM pages WHERE name=?", (page.url,))
+        return int(row.fetchone()[0])
+
+    def keep_items(self, source: str, page: Page, body: bytes) -> bool:
+        """Keep the items that changed or went away, unless the page cannot be split."""
+        if not page.split:
+            return False
+        try:
+            found = list(page.split(json.loads(body)))
+            items: dict[str, str | None] = {
+                item: json.dumps(value, sort_keys=True, separators=(",", ":"))
+                for item, value in found
+            }
+            if len(items) != len(found):
+                raise ValueError("repeated item")
+        except (ValueError, LookupError, TypeError, AttributeError) as error:
+            print(f"{source}: kept whole: {type(error).__name__}: {error}", flush=True)
+            return False
+        with self.lock, self.db:
+            key = self.page_id(source, page)
+            if key not in self.held:
+                # SQLite takes `value` from the row that holds the maximum.
+                self.held[key] = {
+                    item: settled(value)
+                    for item, value, _ in self.db.execute(
+                        "SELECT item,value,max(finished) FROM items WHERE page=?"
+                        " GROUP BY item",
+                        (key,),
+                    )
+                }
+            held = self.held[key]
+            gone = {item: None for item in held if item not in items}
+            now = time.time()
+            changed = {
+                item: value
+                for item, value in (items | gone).items()
+                if settled(value) != held.get(item)
+            }
+            self.db.executemany(
+                "INSERT INTO items VALUES (?,?,?,?)",
+                [(key, item, now, value) for item, value in changed.items()],
+            )
+        # After the commit, so an item whose write failed is tried again.
+        held.update({item: settled(value) for item, value in changed.items()})
+        return True
 
     def keep(self, page: Page, body: bytes) -> int:
         key, data = digest(body, page.records), gzip.compress(body)
@@ -531,12 +650,8 @@ class Recorder:
     ) -> None:
         with self.lock, self.db:
             self.db.execute(
-                "INSERT OR IGNORE INTO pages(source,name) VALUES (?,?)",
-                (source, page.url),
-            )
-            self.db.execute(
-                "INSERT INTO reads SELECT id,?,?,?,? FROM pages WHERE name=?",
-                (time.time(), status, body, failure, page.url),
+                "INSERT INTO reads VALUES (?,?,?,?,?)",
+                (self.page_id(source, page), time.time(), status, body, failure),
             )
 
     def read(self, source: str, pages: list[Page]) -> bool:
@@ -555,7 +670,8 @@ class Recorder:
                 status, body, etag = fetch(page, before and before.etag)
                 if status == 200:
                     # Kept first: a body that cannot be followed is still data.
-                    kept = self.keep(page, body)
+                    if not self.keep_items(source, page, body):
+                        kept = self.keep(page, body)
                     children = page.children(body) if page.children else []
                     self.seen[page.url] = Seen(etag, kept, children)
                 elif status == 304 and before:
