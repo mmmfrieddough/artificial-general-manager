@@ -15,6 +15,7 @@ from fantasy_engine.game_season import (
     game_odds,
 )
 from fantasy_engine.nfl_draws import draw_nfl
+from fantasy_engine.nfl_model import Model, Snapshot
 from fantasy_engine.position import Position
 from fantasy_engine.scoring import ScoringRule, score
 from fantasy_engine.season_odds import (
@@ -31,8 +32,8 @@ from fantasy_state.engine_terms import POSITIONS
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "tools/espn-projection-model")
 )
-from game_cases import Snapshot, player_ids
-from joint import Model
+from game_cases import player_ids
+from joint import fit
 from model import DST, QB, RB, TE, WR, K
 from model import Season as Archive
 from replay import prepared, usable
@@ -161,7 +162,7 @@ def main():
     args = parser.parse_args()
     before = perf_counter()
     plan, alternative, games = league(
-        args.data, Model(args.data, player_ids(args.players))
+        args.data, Model(fit(args.data, player_ids(args.players)))
     )
     prepared = perf_counter()
     original = season_odds(plan.season, runs=args.runs, seed=3242, detail=True)

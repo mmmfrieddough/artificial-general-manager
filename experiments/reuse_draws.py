@@ -6,7 +6,7 @@ from pathlib import Path
 from time import perf_counter
 
 import numpy as np
-from season_games import RULES, Model, ScoredBatch, draw_nfl, league, player_ids
+from season_games import RULES, Model, ScoredBatch, draw_nfl, fit, league, player_ids
 
 SEED = 905
 SHARD = 4096
@@ -14,7 +14,7 @@ SHARD = 4096
 
 def prepare(data, players):
     global forecasts
-    _, _, forecasts = league(data, Model(data, player_ids(players)))
+    _, _, forecasts = league(data, Model(fit(data, player_ids(players))))
 
 
 def generate(path):

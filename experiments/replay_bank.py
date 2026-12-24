@@ -8,7 +8,7 @@ from time import perf_counter
 import numpy as np
 from fantasy_engine.nfl_draws import GameDraws, NFLBatch, draw_nfl
 from fantasy_engine.playing_chance import Health, miss_chance
-from season_games import POSITIONS, Model, player_ids, slates
+from season_games import POSITIONS, Model, fit, player_ids, slates
 
 SEED = 1905
 SIZE = 5000
@@ -77,7 +77,7 @@ def read(root, start, keys):
 
 def prepare(data, players):
     global games, sits
-    model = Model(data, player_ids(players))
+    model = Model(fit(data, player_ids(players)))
     _, schedule = slates(data)
     sits = chances(schedule)
     games = {

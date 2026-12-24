@@ -248,6 +248,9 @@ Responsibilities:
 - waiver order model resolution, waiver period including the "no waivers"
   setting, current league-wide order, post-claim position, and computable need
   signals for the teams that can take a player before a claim executes;
+- the NFL game model: one shared box score for the rest of an NFL game, from
+  kickoff or a live down, drawn from fitted data shipped in the package
+  (ADR 0163);
 - the backup estimate: the figure ESPN can be expected to give a starter's
   likely replacement if he is ruled out, rebuilt on ESPN's projection
   arithmetic from the requested week's lines and the club's last completed

@@ -185,10 +185,11 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
   including unrostered players for every week. A lineup change can then
   reuse the draws even for a player the search adds later. Keep a player's
   chance of playing separate from his projected stats if he plays.
-- Fit offline. The release needs both the fitted parameters and the indexed
-  historical plays the draw still samples. Use the same prediction code and
-  versioned data in evaluation and on the host. Changing either changes the
-  model version for stored runs.
+- The model is fitted offline, and the engine package ships the result: the
+  fitted parameters and the indexed historical plays the draw samples.
+  Evaluation and the host run the same prediction code, and the game model's
+  version covers both the code and the data (ADR 0163). Nothing installed
+  draws from it yet.
 - Count recorded stats once. Keep the individual plays' credits for bonuses
   such as a long touchdown. Derive game yardage bonuses and defensive bands
   from final totals. Check every category the league scores, including
