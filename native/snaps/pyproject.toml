@@ -1,0 +1,18 @@
+[project]
+name = "fantasy-snaps"
+version = "0.1.0"
+requires-python = ">=3.14"
+license = "MIT"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = []
+ext-modules = [
+    {name = "_fantasy_snaps", sources = ["snap.cpp"], language = "c++", extra-compile-args = ["-std=c++17", "-O3"], depends = ["clock.hpp", "hurry.hpp", "normal.hpp", "budget.hpp", "close.hpp"]},
+]
+
+[tool.uv]
+cache-keys = [{file = "pyproject.toml"}, {file = "*.hpp"}, {file = "*.cpp"}]

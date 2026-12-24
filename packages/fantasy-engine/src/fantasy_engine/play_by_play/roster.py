@@ -1,0 +1,187 @@
+"""Estimate player shares from projections and usage so far."""
+
+from collections import Counter
+from collections.abc import Mapping
+
+import numpy as np
+
+from ..nfl_model import Snapshot, defense, reconcile
+from ..projection_model import QB, RB, TE, WR, K
+from .parameters import Array, Fit, expit
+from .simulation import BLOCK
+
+
+def shares(base: Array, volume: Array, fraction: Array, shift: Array) -> Array:
+    base[:, base.sum(0) == 0] = volume[:, None]
+    prob = base / base.sum(0) * (1 - fraction)
+    prob[-1] = fraction
+    z = np.maximum(prob, 1e-9) * np.exp(shift.clip(-60, 60))
+    return np.asarray(z / z.sum(0))
+
+
+def rushing(p: Array, pos: Array, fit: Fit) -> Array:
+    a, b, c = p[:, [23, 24, 25]].T
+    group = (pos[:, None] == [QB, RB, WR, TE]).astype(float)
+    x = np.c_[
+        group,
+        np.arange(len(a)) == 0,
+        a / 10,
+        (a / 10) ** 2,
+        group * (a / 10)[:, None],
+        np.clip(b / a.clip(0.001), 0, 8) / 4,
+        c / 0.5,
+        p[:, 58] / 4,
+        pos == 0,
+    ]
+    return shares(np.maximum(np.c_[a - c, c], 0), a, fit["run_base"], x @ fit["run"])
+
+
+def receiving(p: Array, pos: Array, fit: Fit) -> Array:
+    target, catch, yards, td = p[:, [58, 53, 42, 43]].T
+    group = (pos[:, None] == [RB, WR, TE]).astype(float)
+    ypc = (yards / catch.clip(0.01)).clip(4, 23)
+    level = target / 5
+    x = np.c_[
+        group,
+        level,
+        level**2,
+        (ypc - 11) / 4,
+        (catch / target.clip(0.01) - 0.65) * 5,
+        td / 0.3,
+        level[:, None] * group,
+        pos == 0,
+    ]
+    x[-1, :-1] = 0
+    return shares(
+        np.maximum(np.c_[target - catch, catch - td, td], 0),
+        target,
+        fit["rec_base"],
+        x @ fit["rec"],
+    )
+
+
+def short_yardage(p: Array, pos: Array, fit: Fit) -> Array:
+    # The prior for a roster with no recorded one-yard history.
+    a, b, d = p[:, [23, 24, 25]].T
+    group = np.eye(5)[np.where(pos <= 4, pos, 0)]
+    rate = np.log(0.4 / 3.6)
+    x = np.c_[
+        np.ones(len(pos)),
+        group,
+        np.log1p(a),
+        np.clip(b / a.clip(0.2), 0, 9) / 4,
+        d / a.clip(0.2),
+        d,
+        np.full((len(pos), 2), rate),
+        np.zeros(len(pos)),
+        group * rate,
+        group * np.log1p(a[:, None]),
+        np.zeros(len(pos)),
+    ]
+    result = np.empty((2, 2, len(pos)))
+    for td in (0, 1):
+        chance = expit(x @ fit[f"yard{td}"]).clip(0.002, 0.98)
+        base = fit[f"base{td}"]
+        result[td] = [(1 - chance) / (1 - base), chance / base]
+    return result
+
+
+def usage(p: Array, pos: Array, counts: Array, fit: Fit) -> Array:
+    pr = p[:, [58, 23, 0]].copy()
+    pr[-1] = [1.2, 1.0, 0.5]
+    prior = pr / pr.sum(0).clip(0.1)
+    expected = prior * counts.sum(0)
+    smooth = np.array([24, 12, 10]) * prior + 0.25
+    z = np.log((counts + smooth) / (expected + smooth))
+    factors = np.ones((2, len(p)))
+    for kind in (0, 1):
+        x = np.c_[
+            z[:, kind],
+            z[:, 1 - kind],
+            (counts[:, kind] == 0) * np.minimum(expected[:, kind], 4),
+            (counts.sum(1) == 0) * np.minimum(expected.sum(1), 4),
+            z[:, kind] * (pos == RB),
+            z[:, kind] * (pos == QB),
+        ]
+        factors[kind] = np.exp((x @ fit["usage"][kind, [0, 1, 2, 3, 6, 7]]).clip(-3, 2))
+    factors[:, -1] = 1
+    return factors
+
+
+class Roster:
+    def __init__(self, snapshot: Snapshot, side: int, fit: Fit):
+        lines = reconcile(
+            {pid: Counter(dict(line)) for pid, line in snapshot.sides[side].items()}
+        )
+        dst = defense(lines)
+        if dst is None:
+            raise ValueError("Each side needs a defense")
+        self.dst = dst
+        ids = sorted(
+            (pid for pid in lines if pid > 0),
+            key=lambda pid: (-lines[pid][0], -lines[pid][23], pid),
+        )
+        # Row zero is the projected starter at QB. Index -1 always resolves
+        # to the unlisted player, represented by the placeholder ID zero.
+        self.ids = np.array([*ids, 0], dtype=int)
+        self.pos = np.array([snapshot.positions.get(pid, 0) for pid in self.ids])
+        p = self.projections = np.zeros((len(self.ids), 218))
+        for i, pid in enumerate(ids):
+            for stat, value in lines[pid].items():
+                if 0 <= stat < 218:
+                    p[i, stat] = value
+        self.defense = np.array([lines[dst][k] for k in range(218)], float)
+        self.team = p.sum(0)
+        if (
+            not np.isfinite(p).all()
+            or not np.isfinite(self.defense).all()
+            or (p[:, [0, 23, 58]] < 0).any()
+            or (self.team[[0, 23, 58]] <= 0).any()
+        ):
+            raise ValueError(
+                "Need finite projections and positive pass, rush, and target totals"
+            )
+        self.qbs = np.flatnonzero((self.pos == QB) | (p[:, 0] > 0))
+        self.kickers = np.flatnonzero((self.pos == K) | (p[:, 84] > 0))
+        self.kickers = self.kickers[np.argsort(-p[self.kickers, 84], kind="stable")]
+        self.runners = np.r_[
+            np.flatnonzero((p[:, 23] > 0) | (np.arange(len(p)) == 0)), -1
+        ]
+        self.receivers = np.r_[np.flatnonzero(p[:, 58] > 0), -1]
+        self.rush = rushing(p[self.runners], self.pos[self.runners], fit)
+        self.catch = receiving(p[self.receivers], self.pos[self.receivers], fit)
+        self.short = short_yardage(p[self.runners], self.pos[self.runners], fit)
+        recorded = snapshot.recorded[side]
+        counts = np.array(
+            [
+                [recorded.get(int(pid), {}).get(k, 0) for k in [58, 23, 0]]
+                for pid in self.ids
+            ]
+        )
+        self.change = usage(p, self.pos, counts, fit)
+        recent = snapshot.recent_passers[side]
+        if len(recent) >= 2 and recent[-1] == recent[-2] and recent[-1] in ids:
+            active = ids.index(recent[-1])
+            self.qbs = np.r_[active, self.qbs[self.qbs != active]]
+        self.starters = np.zeros(len(p), int)
+        for group, n, stat, role in [(RB, 1, 23, 1), (WR, 2, 58, 2), (TE, 1, 58, 2)]:
+            eligible = np.flatnonzero((self.pos == group) & (p[:, stat] > 0))
+            self.starters[eligible[np.argsort(-p[eligible, stat])[:n]]] = role
+        self.starters[0] = 3
+        # Fitted full-game shares already include late substitutions.
+        # Restore the starter's share while he is still playing.
+        lost = np.r_[0.0, fit["exposure"], 0.0][self.starters[self.receivers]]
+        multiplier = 1 / (1 - lost)
+        mix = self.catch @ np.array([0.34, 0.61, 0.05])
+        reserves = lost == 0
+        multiplier[reserves] = max(
+            0.5, 1 - ((multiplier - 1) @ mix) / mix[reserves].sum()
+        )
+        self.change[0, self.receivers] *= multiplier
+
+    def available(self, absent: Mapping[int, Array]) -> Array:
+        out = np.ones((BLOCK, len(self.ids)), bool)
+        for i, pid in enumerate(self.ids[:-1]):
+            if pid in absent:
+                out[:, i] = ~absent[pid]
+        return out

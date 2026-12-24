@@ -1,0 +1,151 @@
+"""The box score must not depend on how many runs a consumer asks for at once."""
+
+from collections import Counter
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from fantasy_engine.nfl_draws import draw_nfl
+from fantasy_engine.nfl_model import State, totals
+from fantasy_engine.play_by_play import Forecast
+from fantasy_engine.play_by_play.simulation import BLOCK, HALF
+from test_nfl_model import matchup
+
+
+@pytest.fixture(scope="module")
+def prepared() -> Forecast:
+    return Forecast(matchup(), season=2026, week=10)
+
+
+def test_complete_game_credits_and_overtime(prepared: Forecast) -> None:
+    results = list(prepared.outcomes(range(BLOCK), 11))
+    assert len(results) == BLOCK
+    assert len({x.drives for x in results}) > 1
+    for draw in results:
+        home, away = map(totals, draw.lines)
+        for offense, defense in ((home, away), (away, home)):
+            assert offense[1] == offense[53] <= offense[58] <= offense[0]
+            assert offense[3] == offense[42]
+            assert offense[4] == offense[43]
+            assert offense[19] == offense[44]
+            assert offense[20] == defense[95]
+            assert offense[72] == defense[96]
+            assert offense[64] == defense[99]
+            assert offense[83] + offense[85] == offense[84]
+            assert offense[74] + offense[77] + offense[80] == offense[83]
+            assert offense[86] + offense[88] == offense[87]
+            assert offense[214] + offense[215] == offense[216]
+    assert 55 < sum(totals(t)[0] for r in results for t in r.lines) / BLOCK < 80
+    for regulation in [True, False]:
+        f = Forecast(matchup(), season=2025, week=9, overtime=not regulation)
+        _, z = f.matchup.paths(f.state, f.seconds, 0, 3242)
+        assert (z[:, HALF].max() == 1) == regulation
+
+
+def test_arbitrary_slices_and_absences_match_one_bank(prepared: Forecast) -> None:
+    sits = {10: {1: 0.14, 2: 0.48, 3: 0.3, 12: 0.05}}
+    bank = draw_nfl({10: [prepared]}, runs=2 * BLOCK, seed=22, sits=sits)
+    whole = bank.weeks[10]["game"]
+    assert whole.drives is not None
+    assert not whole.drives.flags.writeable
+    assert whole.absent[2].any() and not whole.absent[2].all()
+    assert not whole.stats[2][58][whole.absent[2]].any()
+    for start, end in ((0, 91), (91, 273), (273, 2 * BLOCK)):
+        piece = draw_nfl(
+            {10: [prepared]}, runs=end - start, start=start, seed=22, sits=sits
+        ).weeks[10]["game"]
+        np.testing.assert_array_equal(piece.drives, whole.drives[start:end])
+        for p, line in whole.stats.items():
+            for stat, values in line.items():
+                np.testing.assert_array_equal(
+                    piece.stats[p].get(stat, 0), values[start:end]
+                )
+    run = BLOCK + 5
+    absent = frozenset(pid for pid, out in whole.absent.items() if out[run])
+    single = prepared.without(absent).draw(run, 22)
+    np.testing.assert_array_equal(single.drives, whole.drives[run])
+    for side in single.lines:
+        for pid, stats in side.items():
+            if pid:
+                assert stats == Counter(
+                    {k: int(v[run]) for k, v in whole.stats[pid].items()}
+                )
+
+
+def test_live_stats_are_counted_once_and_an_absence_preserves_plays() -> None:
+    snap = matchup(State(2, -3, 18, 4, 8, 0, 1))
+    snap.recorded = ({2: Counter({53: 5, 42: 55, 58: 8})}, {})
+    forecast = Forecast(snap, season=2025, week=18, overtime=False)
+    draws = draw_nfl({18: [forecast]}, runs=BLOCK, seed=88, sits={18: {2: 1.0}})
+    game = draws.weeks[18]["game"]
+    np.testing.assert_array_equal(game.stats[2][42], 55)
+    assert game.stats[15][84].mean() > 0.95
+    assert game.stats[15][83].mean() > 0.7
+    assert game.stats[15][83].mean() < 1.0
+    assert game.drives is not None and not game.drives.any()
+    assert snap.state is not None
+    final = Forecast(
+        replace(snap, state=replace(snap.state, seconds=0)),
+        season=2025,
+        week=18,
+    )
+    updated = draws.replace_game(18, final).weeks[18]["game"]
+    np.testing.assert_array_equal(updated.stats[2][42], 55)
+    assert not updated.stats[15]
+    assert game.stats[15][84].mean() > 0.95
+
+
+def test_turning_off_a_receiver_does_not_redraw_the_opponent(
+    prepared: Forecast,
+) -> None:
+    played = prepared.draw(7, 3)
+    out = prepared.without({2}).draw(7, 3)
+    assert 2 not in out.lines[0]
+    assert played.lines[1] == out.lines[1]
+    assert played.drives == out.drives
+    assert totals(played.lines[0])[42] == totals(out.lines[0])[42]
+
+
+def test_invalid_down_is_rejected_before_table_lookup() -> None:
+    with pytest.raises(ValueError, match="state"):
+        Forecast(matchup(State(300, -3, 18, 0, 8, 0, 1)), season=2026, week=18).draw(0)
+
+
+def test_no_snap_when_the_game_clock_can_expire() -> None:
+    snap = matchup(State(38, 3, 60, 4, 10, 1, 0))
+    snap.offense = 0
+    f = Forecast(snap, season=2026, week=10, running=True, play_clock=40)
+    game = draw_nfl({10: [f]}, runs=BLOCK, seed=0).weeks[10]["game"]
+    assert game.drives is not None and not game.drives.any()
+    assert not any(x.any() for x in game.arrays())
+
+
+def test_overtime_reply_does_not_voluntarily_concede() -> None:
+    from fantasy_engine.play_by_play.simulation import FG, KIND, LEAD, PUNT
+
+    snap = matchup(State(1, 0, 70, 1, 10, 0, 0))
+    snap.score = (10, 10)
+    f = Forecast(snap, season=2026, week=10, running=True)
+    _, snaps, _ = f.matchup.raw(1536, f.state, 0, 0)
+    replies = snaps[(snaps[:, HALF] == 2) & (snaps[:, LEAD] < 0)]
+    assert (replies[:, LEAD] < -3).any()
+    assert not (replies[:, KIND] == PUNT).any()
+    assert not ((replies[:, KIND] == FG) & (replies[:, LEAD] < -3)).any()
+
+
+def test_opening_down_after_touchback_excludes_the_current_possession() -> None:
+    from fantasy_engine.play_by_play.simulation import DRIVE, KIND, TEAM, TRY
+
+    snap = matchup(State(3600, 0, 65, 1, 10, 3, 3))
+    snap.score = (0, 0)
+    f = Forecast(snap, season=2026, week=10)
+    run, snaps = f.matchup.paths(f.state, f.seconds, 0, 11)
+    first = snaps[(run == 0) & (snaps[:, KIND] != TRY)]
+    drives = f.draw(0, 11).drives
+    for side in (0, 1):
+        assert drives[side] == len(set(first[first[:, TEAM] == side, DRIVE]) - {1})
+
+
+def test_batch_requires_consecutive_runs(prepared: Forecast) -> None:
+    with pytest.raises(ValueError, match="consecutive"):
+        prepared.draw_batch(range(20, 10, -1), 11, {})
