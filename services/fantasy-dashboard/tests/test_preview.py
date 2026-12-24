@@ -115,7 +115,9 @@ class Odds:
     ) -> tuple[int, Any, Any]:
         if state["play"] == 2:
             raise ValueError("a game has no projections")
-        return runs, [], {"win_chance": 0.7}
+        odds = {"home": 1, "away": 2, "win_chance": 0.7, "margins": [1, 2, 3, 4, 5]}
+        points = {"1": 8.5, "2": 20.0}
+        return runs, [], {"matchups": [odds], "points": points, "held": {}}
 
 
 ODDS = week_runner.week_kind(Odds())
@@ -224,7 +226,9 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
                     {
                         1: game,
                         2: dict(game, id=2, matchupPeriodId=15),
-                        3: dict(game, id=3, away=None),
+                        3: dict(
+                            game, id=3, home={"teamId": 3, "totalPoints": 0}, away=None
+                        ),
                     },
                 ),
             )
@@ -272,24 +276,17 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         matchup, season = (json.loads(body) for _, body in views.values())
         assert matchup["period"] == 16
         assert matchup["weeks"] == [16, 17]
-        assert matchup["matchups"] == [
-            {
-                "decision": None,
-                "bracket": "winner's bracket",
-                "home": {
-                    "mine": False,
-                    "name": "Home",
-                    "points": 0,
-                    "projected": None,
-                },
-                "away": {
-                    "mine": True,
-                    "name": "Away",
-                    "points": 12.3,
-                    "projected": 86.5,
-                },
-            }
-        ]
+        # The owner's is the away team's, and another matchup is shown as is.
+        owners, others = matchup["matchups"]
+        assert owners == {
+            "id": 1,
+            "bracket": "winner's bracket",
+            "decision": None,
+            "home": {"name": "Home", "points": 0, "projected": None, "mine": False},
+            "away": {"name": "Away", "points": 12.3, "projected": 86.5, "mine": True},
+            "odds": None,
+        }
+        assert (others["home"]["name"], others["away"]) == ("Team 3", None)
         assert not (state / "model-runs.work.sqlite3").exists()
         assert matchup["polls"][MATCHUPS] == {"read": 14, "failed": 18}
         assert matchup["late"] is True
@@ -309,22 +306,30 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             assert request(port, path) == view
         assert before == {path: path.read_bytes() for path in state.glob("*.sqlite3")}
 
-        def forecast(play: int) -> dict[str, object]:
-            """What the matchup shows of its odds once a state is worked on."""
+        def after(play: int) -> Any:
+            """The page's data once a state is worked on."""
             submit_week(play)
             assert runner.work([ODDS])
-            game = json.loads(request(port, "/api/matchup")[1])["matchups"][0]
-            return {key: game[key] for key in game.keys() - before_odds}
+            return json.loads(request(port, "/api/matchup")[1])
 
-        before_odds = matchup["matchups"][0].keys()
-        shown = {
-            "win_chance": 0.7,
+        found = after(1)
+        assert found["forecast"] == {
+            "held": {},
             "at": 101.0,
             "runs": 10,
             "version": "week-model",
         }
-        assert forecast(1) == {"forecast": shown}
-        assert forecast(2) == {"no_forecast": "a game has no projections"}
+        (owners, others) = found["matchups"]
+        assert owners["odds"] == {"win_chance": 0.7, "margins": [1, 2, 3, 4, 5]}
+        assert (owners["home"]["points"], owners["away"]["points"]) == (8.5, 20.0)
+        assert others["odds"] is None
+
+        found = after(2)
+        assert found["no_forecast"] == "a game has no projections"
+        assert "forecast" not in found
+        assert found["matchups"][0]["odds"] is None
+        assert found["matchups"][0]["away"]["points"] == 12.3
+        after(3)
 
         now = time.time()
         with closing(open_history()) as history:
@@ -339,7 +344,8 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             )
         matchup = json.loads(request(port, "/api/matchup")[1])
         assert matchup["matchups"][0]["decision"] == "AWAY"
-        assert matchup["matchups"][0].keys() == before_odds
+        assert matchup["matchups"][0]["odds"] is None
+        assert matchup["matchups"][0]["away"]["points"] == 12.3
         assert matchup["late"] is False
 
         (state / "history.sqlite3").write_bytes(b"invalid database")

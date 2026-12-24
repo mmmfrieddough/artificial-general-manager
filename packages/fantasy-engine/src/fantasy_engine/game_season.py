@@ -19,6 +19,7 @@ from .nfl_draws import (
     absence_patterns,
     draw_nfl,
 )
+from .nfl_scoring import DERIVED
 from .scoring import ScoringRule, score
 from .season_odds import (
     Season,
@@ -43,6 +44,7 @@ __all__ = (
     "compare_scores",
     "draw_scores",
     "game_odds",
+    "points_so_far",
     "tie_share",
 )
 
@@ -128,6 +130,27 @@ def _score_game(
         total.flags.writeable = False
         points[player] = total
     return MappingProxyType(points)
+
+
+def points_so_far(
+    recorded: Sequence[Mapping[int, Mapping[int, float]]],
+    positions: Mapping[int, int],
+    rules: Mapping[int, ScoringRule],
+) -> dict[int, float]:
+    """Each player's points for what a game has on record, as `ScoredBatch` scores
+    it once nothing is left to draw."""
+    stats = {
+        player: {
+            stat: np.array([count], np.int16)
+            for stat, count in line.items()
+            if stat not in DERIVED
+        }
+        for side in recorded
+        for player, line in side.items()
+        if player in positions
+    }
+    game = GameDraws(positions, stats, {}, {}, None)
+    return {p: round(float(v[0]), 10) for p, v in _score_game(game, rules, 1).items()}
 
 
 class ScoredBatch:

@@ -1,6 +1,6 @@
-// Dials in the style of the New York Times' 2016 election needle. The owner's
-// side is the blue left half and the opponent's the red right half. An angle is
-// in degrees from straight up, negative to the left.
+// Dials in the style of the New York Times' 2016 election needle. One team's side
+// is the blue left half and the other's the red right half. An angle is in degrees
+// from straight up, negative to the left.
 
 const RADIUS = 132;
 const HOLE = 53;
@@ -55,8 +55,8 @@ function chanceFace() {
   for (const [low, high, text, shade] of WEDGES) {
     const [outer, inner] = [chanceAngle(high), chanceAngle(low)];
     const middle = (outer + inner) / 2;
-    face.push(wedge(outer, inner, "mine shade" + shade), wedge(-inner, -outer, "theirs shade" + shade));
-    labels.push(label(middle, text, "mine"), label(-middle, text, "theirs"));
+    face.push(wedge(outer, inner, "left shade" + shade), wedge(-inner, -outer, "right shade" + shade));
+    labels.push(label(middle, text, "left"), label(-middle, text, "right"));
   }
   return [...face, ...labels];
 }
@@ -66,15 +66,15 @@ const bands = shape("g", {class: "bands"});
 // Each side's part of the middle nine in ten outcomes, then of the middle half.
 function shade([p5, p25, , p75, p95]) {
   return [[p5, p95], [p25, p75]].flatMap(([low, high]) => [
-    wedge(marginAngle(Math.max(0, high)), marginAngle(Math.max(0, low)), "mine"),
-    wedge(marginAngle(Math.min(0, high)), marginAngle(Math.min(0, low)), "theirs"),
+    wedge(marginAngle(Math.max(0, high)), marginAngle(Math.max(0, low)), "left"),
+    wedge(marginAngle(Math.min(0, high)), marginAngle(Math.min(0, low)), "right"),
   ]);
 }
 
 function marginFace() {
   const face = [wedge(-90, 90), bands, mark(0, HOLE)];
   for (let margin = 5; margin < MARGIN_LIMIT; margin += 5) {
-    for (const [sign, className] of [[1, "mine"], [-1, "theirs"]]) {
+    for (const [sign, className] of [[1, "left"], [-1, "right"]]) {
       const angle = marginAngle(sign * margin);
       const labelled = margin % 10 === 0;
       face.push(mark(angle, RADIUS - (labelled ? 7 : 4), "tick"));
@@ -124,7 +124,7 @@ class Dial {
   show(angle, reach, reading, unit) {
     this.angle = angle;
     this.reach = reach;
-    this.figure.className = "dial " + (angle < 0 ? "mine" : angle > 0 ? "theirs" : "");
+    this.figure.className = "dial " + (angle < 0 ? "left" : angle > 0 ? "right" : "");
     this.figure.querySelector("b").textContent = reading;
     this.figure.querySelector("small").textContent = unit;
     if (this.last === undefined) {
@@ -157,18 +157,18 @@ function wobbleWithin([, p25, , p75]) {
   return WOBBLE_SHARE * 90 * (p75 - p25) / 2 / MARGIN_LIMIT;
 }
 
-// The forecast holds the owner's `win_chance` and, as `margins`, the 5th, 25th,
-// 50th, 75th, and 95th percentiles of the points the owner finishes ahead by.
-export function matchupDials(mine, other, {win_chance: chance, margins}) {
+// The odds hold the left team's `win_chance` and, as `margins`, the 5th, 25th,
+// 50th, 75th, and 95th percentiles of the points it finishes ahead by.
+export function matchupDials(left, right, {win_chance: chance, margins}) {
   const percent = Math.round(100 * Math.max(chance, 1 - chance));
   const margin = margins[2];
   bands.replaceChildren(...shade(margins));
   return [
     // The wobble is widest at an even chance and none at a certain one.
     chanceDial.show(chanceAngle(chance), WOBBLE * 4 * chance * (1 - chance),
-      percent === 50 ? "Even" : `${percent}% ${(chance > 0.5 ? mine : other).name}`, "AGM forecast"),
+      percent === 50 ? "Even" : `${percent}% ${(chance > 0.5 ? left : right).name}`, "AGM forecast"),
     marginDial.show(marginAngle(margin), wobbleWithin(margins),
-      margin === 0 ? "Even" : `${(margin > 0 ? mine : other).name} +${Math.abs(margin).toFixed(2)}`,
+      margin === 0 ? "Even" : `${(margin > 0 ? left : right).name} +${Math.abs(margin).toFixed(2)}`,
       "AGM forecast, in points"),
   ];
 }

@@ -2,11 +2,12 @@
 by the season model on simulated NFL games."""
 
 import time
-from collections.abc import Mapping
+from base64 import b64decode, b64encode
+from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import closing
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from itertools import chain
 from typing import Any
@@ -15,8 +16,14 @@ import numpy as np
 from espn_fantasy import stat_name
 from fantasy_data.game_inputs import GameInput, game_inputs
 from fantasy_data.live_starts import LiveStart, live_start
-from fantasy_engine.game_season import GameSeason, tie_share
+from fantasy_engine.game_season import (
+    GameSeason,
+    ScoredBatch,
+    points_so_far,
+    tie_share,
+)
 from fantasy_engine.kept_week import KeptWeek
+from fantasy_engine.nfl_model import Next
 from fantasy_engine.nfl_scoring import uncovered
 from fantasy_engine.play_by_play import SUPPLIED, Forecast
 from fantasy_engine.play_by_play.simulation import BLOCK
@@ -42,6 +49,10 @@ PASSING = 60.0
 """Seconds a game can stand still before it is named. The moments between two
 plays that the model cannot go on from pass sooner."""
 
+QUIET = 120.0
+"""Seconds without a word from ESPN's push before the games in progress are named.
+The recorder keeps one at least every half minute while a game is on."""
+
 PERCENTILES = (5, 25, 50, 75, 95)
 
 _NFLVERSE = {"LAR": "LA", "WSH": "WAS"}
@@ -60,7 +71,12 @@ class _League:
     at: float
     period: int
     week: int
-    opponent: int
+    matchups: Sequence[tuple[int, int]]
+    """The home and away team of each one still undecided."""
+
+    starters: Mapping[int, Sequence[int]]
+    """Who each team has in a starting slot, whose points count for it."""
+
     plan: GameSeason
     games: Mapping[int, GameInput]
     clubs: Mapping[int, tuple[str, str]]
@@ -83,7 +99,7 @@ class _Start:
 
 @dataclass(frozen=True)
 class _Refused:
-    """A matchup under way that the model cannot play."""
+    """A week under way that the model cannot play."""
 
     period: int
     reason: str
@@ -96,38 +112,36 @@ class _Week:
     starts: Mapping[int, _Start]
 
 
+def _moment(at: float) -> datetime:
+    """The time an attempt finished, for a read as of it. A datetime holds whole
+    microseconds, and rounded down it would leave the attempt itself out."""
+    return datetime.fromtimestamp(at, UTC) + timedelta(microseconds=1)
+
+
 def _read_league(
     history: SqliteHistory, installation: Installation, *, attempt: int, at: float
 ) -> _League | _Refused | None:
-    """The bound team's matchup under way, and nothing where it has none or the
+    """The week's matchups under way, and nothing where there are none or the
     league is not wholly read."""
-    now = datetime.fromtimestamp(at, UTC)
+    now = _moment(at)
     recorded = recorded_league(history, installation, now=now, at=attempt)
     if recorded is None:
         return None
     schedule, league, nfl = recorded.schedule, recorded.league, recorded.nfl
     assert schedule is not None and league is not None and nfl is not None
     period, week = schedule.current_matchup_period, league.current_scoring_period
-    opponent = next(
-        (
-            other.team_id
-            for matchup in schedule.current()
-            if matchup.away is not None and not matchup.settled
-            for side, other in (
-                (matchup.home, matchup.away),
-                (matchup.away, matchup.home),
-            )
-            if side.team_id == installation.team_id
-        ),
-        None,
-    )
+    matchups = [
+        (matchup.home.team_id, matchup.away.team_id)
+        for matchup in schedule.current()
+        if matchup.away is not None and not matchup.settled
+    ]
     weeks = schedule.scoring_periods[period]
-    if opponent is None or week not in weeks:
+    if not matchups or week not in weeks:
         return None
     if week != max(weeks):
         return _Refused(
             period,
-            f"This matchup runs through week {max(weeks)}, and only the current week"
+            f"This round runs through week {max(weeks)}, and only the current week"
             " can be simulated so far.",
         )
     reads = season_reads(recorded, now=now)
@@ -165,7 +179,15 @@ def _read_league(
         at=at,
         period=period,
         week=week,
-        opponent=opponent,
+        matchups=matchups,
+        starters={
+            roster.team_id: [
+                entry.player.player_id
+                for entry in roster.entries
+                if entry.lineup_slot_id in plan.seats
+            ]
+            for roster in reads.rosters
+        },
         plan=plan,
         games={one.game.game_id: one for one in inputs},
         clubs=names,
@@ -188,9 +210,7 @@ def _start(
     )
     held = None
     for moment in moments:
-        found = live_start(
-            history, game, season=season, now=datetime.fromtimestamp(moment, UTC)
-        )
+        found = live_start(history, game, season=season, now=_moment(moment))
         if isinstance(found, LiveStart):
             return _Start(moment, found, held)
         held = held or found
@@ -199,7 +219,16 @@ def _start(
 
 @cache
 def _version() -> str:
-    parts = fingerprint(_read_league, _start, LiveWeek.advance), game_model_version()
+    code = fingerprint(
+        _read_league,
+        _start,
+        LiveWeek.advance,
+        LiveWeek._draws,
+        LiveWeek._points,
+        KeptWeek,
+        ScoredBatch,
+    )
+    parts = code, game_model_version()
     return digest(parts)[:12]
 
 
@@ -253,21 +282,23 @@ class LiveWeek:
                 )
             at = latest.finished_at
             league = None if week is None else week.league
+            attempt = self._polled
+            found: _League | _Refused | None = None
             if due or restated:
                 # A kickoff locks its players, and a poll can change anything.
                 attempt = polled.attempt_id if settled else self._polled
                 found = _read_league(history, installation, attempt=attempt, at=at)
-                self._polled = attempt
-                if isinstance(found, _Refused):
-                    self._week = league = None
-                    self._submit(
-                        {"refused": found.reason}, installation, found.period, at
-                    )
-                elif found is not None:
-                    league = found
-            if league is not None and (due or moved or restated):
-                self._follow(history, league, moved | restated, at)
-            self._seen = latest.attempt_id
+                league = found if isinstance(found, _League) else league
+            if isinstance(found, _Refused):
+                self._refuse(found, installation, at)
+                week = None
+            elif league is not None and (due or moved or restated):
+                week = self._follow(history, league, moved | restated, at)
+            # Last, so that a look that failed is made again.
+            self._week, self._polled, self._seen = week, attempt, latest.attempt_id
+
+    def _refuse(self, refused: _Refused, installation: Installation, at: float) -> None:
+        self._submit({"refused": refused.reason}, installation, refused.period, at)
 
     def _follow(
         self,
@@ -275,37 +306,69 @@ class LiveWeek:
         league: _League,
         changed: AbstractSet[int],
         at: float,
-    ) -> None:
+    ) -> _Week | None:
         """Queue the week with each changed game as it stands at `at`. A game in
         progress that did not change stays where it was, clock included, since
         moving it would have it drawn again."""
-        season = league.installation.season
+        installation = league.installation
+        season = installation.season
         before = {} if self._week is None else self._week.starts
         starts = {}
         for game_id, game in league.games.items():
             was = before.get(game_id)
-            if was is None or game_id in changed or was.start.snapshot.state is None:
-                starts[game_id] = _start(history, game, season=season, at=at)
-            else:
-                again = _start(history, game, season=season, at=was.at)
-                starts[game_id] = replace(again, held=was.held)
+            again = (
+                was is not None
+                and game_id not in changed
+                and was.start.snapshot.state is not None
+            )
+            try:
+                start = _start(
+                    history, game, season=season, at=was.at if was and again else at
+                )
+            except ValueError as reason:
+                refused = _Refused(league.period, f"{league.name(game_id)}: {reason}")
+                self._refuse(refused, installation, at)
+                return None
+            starts[game_id] = replace(start, held=was.held) if was and again else start
         state = {
             "season": season,
-            "league": league.installation.league_id,
-            "team": league.installation.team_id,
+            "league": installation.league_id,
+            "team": installation.team_id,
             "attempt": league.attempt,
             "at": league.at,
             "games": {str(game_id): one.at for game_id, one in starts.items()},
-            "held": {
-                league.name(game_id): one.held
-                for game_id, one in starts.items()
-                if one.held and at - one.at > PASSING
-            },
+            "held": self._held(history, league, starts, at),
         }
         if self._week is not None and self._week.state == state:
-            return
-        self._week = _Week(state, league, starts)
-        self._submit(state, league.installation, league.period, at)
+            return self._week
+        self._submit(state, installation, league.period, at)
+        return _Week(state, league, starts)
+
+    def _held(
+        self,
+        history: SqliteHistory,
+        league: _League,
+        starts: Mapping[int, _Start],
+        at: float,
+    ) -> dict[str, str]:
+        """Why each game not simulated from where it stands now is not."""
+        latest = history.latest_attempt()
+        assert latest is not None
+        heard = history.last_kept(
+            source=LIVE, season=league.installation.season, at=latest.attempt_id
+        )
+        quiet = heard is None or at - heard.finished_at > QUIET
+        held = {}
+        for game_id, one in starts.items():
+            under_way = (
+                one.start.snapshot.state is not None
+                and one.start.up_next != Next.NOTHING
+            )
+            if one.held and at - one.at > PASSING:
+                held[league.name(game_id)] = one.held
+            elif under_way and quiet:
+                held[league.name(game_id)] = "ESPN's live feed has gone quiet"
+        return held
 
     def _submit(
         self,
@@ -381,6 +444,25 @@ class LiveWeek:
             self._drawn = week
         return kept
 
+    def _points(self, week: _Week) -> dict[int, float]:
+        """What each team has scored in the matchup period."""
+        league, plan = week.league, week.league.plan
+        scored: dict[int, float] = {}
+        for one in week.starts.values():
+            snapshot = one.start.snapshot
+            if snapshot.state is not None:
+                scored |= points_so_far(
+                    snapshot.recorded, snapshot.positions, plan.rules
+                )
+        return {
+            team: round(
+                plan.scored.get((league.period, team), 0.0)
+                + sum(scored.get(player, 0.0) for player in starters),
+                2,
+            )
+            for team, starters in league.starters.items()
+        }
+
     def advance(
         self,
         state: Mapping[str, Any],
@@ -391,7 +473,7 @@ class LiveWeek:
         runs: int,
         deadline: float,
     ) -> tuple[int, Any, Any]:
-        """What each run leaves for the next slice is the margin the bound team
+        """What each run leaves for the next slice is the margin each home team
         finishes ahead by, since percentiles of slices cannot be combined."""
         if "refused" in state:
             raise ValueError(state["refused"])
@@ -399,27 +481,42 @@ class LiveWeek:
         league, plan = week.league, week.league.plan
         kept = self._draws(week, seed)
         kept.draw(done, runs, deadline=deadline)
-        mine, theirs = (
-            (league.period, team)
-            for team in (league.installation.team_id, league.opponent)
-        )
-        margins = list(saved or ())
+        margins = [
+            [np.frombuffer(b64decode(one), np.float32)]
+            for one in saved or [""] * len(league.matchups)
+        ]
         for block in kept.ready(done):
             points = block.replay(plan).points
-            margins += np.round(points[mine] - points[theirs], 4).tolist()
+            for (home, away), found in zip(league.matchups, margins, strict=True):
+                margin = points[league.period, home] - points[league.period, away]
+                found.append(margin.round(4).astype(np.float32))
             done += BLOCK
             if done >= runs or time.monotonic() >= deadline:
                 break
-        if not margins:
+        if not done:
             return done, None, None
-        drawn = np.array(margins)
-        level = tie_share(plan.season, league.period, mine[1], theirs[1])
+        drawn = [np.concatenate(found) for found in margins]
         return (
             done,
-            margins,
+            [b64encode(one.tobytes()).decode() for one in drawn],
             {
-                "win_chance": float(np.mean((drawn > 0) + level * (drawn == 0))),
-                "margins": np.percentile(drawn, PERCENTILES).tolist(),
+                "matchups": [
+                    {
+                        "home": home,
+                        "away": away,
+                        "win_chance": round(
+                            float(
+                                np.mean(one > 0)
+                                + tie_share(plan.season, league.period, home, away)
+                                * np.mean(one == 0)
+                            ),
+                            4,
+                        ),
+                        "margins": np.percentile(one, PERCENTILES).round(2).tolist(),
+                    }
+                    for (home, away), one in zip(league.matchups, drawn, strict=True)
+                ],
+                "points": self._points(week),
                 "held": state["held"],
                 "uncovered": [
                     stat_name(stat) for stat in uncovered(plan.rules, SUPPLIED)

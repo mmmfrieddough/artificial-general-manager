@@ -93,14 +93,19 @@ def game_plan(
 
     for stat in PER_GAME_YARDS:
         rules.pop(stat, None)
-    scored = {
-        (matchup.matchup_period, side.team_id): sum(
-            points
-            for week, points in side.points_by_week.items()
-            if week < reads.league.current_scoring_period
-        )
-        for matchup in reads.schedule.current()
-        for side in (matchup.home, matchup.away)
-        if side is not None
-    }
+    period = reads.schedule.current_matchup_period
+    over = [
+        week
+        for week in reads.schedule.scoring_periods[period]
+        if week < reads.league.current_scoring_period
+    ]
+    scored = {}
+    for matchup in reads.schedule.current():
+        for side in (matchup.home, matchup.away):
+            if side is None:
+                continue
+            for week in over:
+                if week not in side.points_by_week:
+                    raise ValueError(f"ESPN gave no points for week {week}")
+            scored[period, side.team_id] = sum(side.points_by_week[w] for w in over)
     return GameSeason(stages.season, weeks, seats, rules, scored)

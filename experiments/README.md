@@ -93,6 +93,25 @@ By default the game's sit probabilities carry over. To update them, pass the ful
 uv run python experiments/kept_draws.py "$history" --week 16 --at 2026-12-24T04:00:00+00:00
 ```
 
+## Replay a finished game on the matchup page
+
+`replay_game.py` plays a finished NFL game again as one still to be played this week, so the live path can be watched without waiting for a kickoff. The old game's plays take the new game's clubs, and its busiest players become the ones projected for most at the same positions. A local stand-in for ESPN's websocket pushes them in ESPN's format to the recorder's own reader. The reference service and the dashboard preview then run as installed.
+
+Run it from a checkout whose agent has recorded this week for a league (`just agent`). It works on a copy of that state in a temporary directory and leaves the original alone. By default it takes the game the owner's matchup starts most players in.
+
+```bash
+uv run python experiments/replay_game.py 401873104 --speed 10
+```
+
+Open the address it prints, then press Enter to kick off. `--speed` divides the gaps between plays, which are cut to 45 seconds first, `--quarter 4` begins there, and `--as-game` names the game to play. For each play it prints the points and win chance the page shows and how long the page took to have them. The example ends 39 to 38, with nine touchdowns, three interceptions, and two lost fumbles. `401873113` goes to overtime.
+
+What it cannot show:
+
+- **ESPN's timing.** The score follows each play by two seconds and the stat lines by six, before the speed.
+- **ESPN's stat lines.** They are rebuilt from the plays, so yards can be off on a fumble or a lateral, and a defense's yards allowed are approximate.
+- **A full slate.** One game is played. The rest of the week waits for its kickoffs.
+- **The real kickoff.** The game's kickoff is moved to the start of the replay, which locks its players then.
+
 ## Reuse study
 
 [Sampling results and scope](../docs/research/season-sampling.md) describe the fixed four-week benchmark and the separate held-out live pairs. Run from the repository root with a fresh directory outside the checkout for intermediate player scores and block estimates. The full study uses 32 files of 4,096 seasons each, about 430 MiB total. The worker count changes elapsed time only. Lower it on smaller machines.

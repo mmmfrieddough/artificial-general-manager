@@ -9,7 +9,7 @@ The matchup page drew ESPN's win chance. The season model was to give that figur
 
 ## Decision
 
-The page shows the chance of winning and the range of margins from the season model's current week, played on simulated NFL games. ESPN's projected stat lines remain the input, and nothing replaces them as the figure for a player. What the model draws from them reaches this page as odds only, and no decision rests on it. The season odds keep their installed calculation until its replacement has been compared.
+The page shows the chance of winning and the range of margins of every matchup in the league, from the season model's current week played on simulated NFL games. ESPN's projected stat lines remain the input, and nothing replaces them as the figure for a player. What the model draws from them reaches this page as odds only, and no decision rests on it. The season odds keep their installed calculation until its replacement has been compared.
 
 ESPN's win chance is never shown in its place. Where there is no figure, the page says why. The two are different calculations, and a dial that moved from one to the other would show a change nothing in the games had caused.
 
@@ -17,10 +17,13 @@ The service that runs the queue also watches the history, and queues the week ag
 
 A game the model cannot go on from, such as one in overtime, is simulated from its last moment that it can, and named beside the figure. The other games keep moving. Withholding the figure was rejected: it would go missing in the closest finishes.
 
+The points on the page come from the same moment as the odds, scored from the live stat lines for the players each team has in a starting slot. ESPN's own total is read every five minutes, so a dial could otherwise move on a touchdown minutes before the score. ESPN's total is shown where there are no odds, and once it has settled a matchup.
+
 Lineups are chosen on the lines the games are drawn from. The season model's own projections restore a hurt player's line after ESPN has given his work to his teammates, and would start him for points the draw does not give him. He is left out even in the runs where he plays, which rates his team slightly low.
 
 ## Consequences
 
 - The page and the agent's win chance tool can disagree until both read the model.
-- A matchup of two weeks has no figure in its first, since only the current week's games have inputs.
+- A matchup of two weeks has no figure in its first, since only the current week's games have inputs. In its second it needs ESPN's points for the first, and says so if they are missing.
+- A starter swapped in ESPN counts on the page from the next read of the league.
 - The service holds the fitted game model and the week's draws in memory all week, a few hundred megabytes.

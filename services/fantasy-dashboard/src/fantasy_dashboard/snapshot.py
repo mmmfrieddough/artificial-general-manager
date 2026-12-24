@@ -1,4 +1,5 @@
-"""Read the bound team's matchup, or its two independently saved forecasts."""
+"""Read the week's matchups, or the bound team's two independently saved
+forecasts."""
 
 import sqlite3
 import time
@@ -6,7 +7,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from typing import Any
 
-from espn_fantasy import MatchupSide, simulation_odds
+from espn_fantasy import Matchup, MatchupSide, simulation_odds
 from fantasy_state import (
     CURRENT,
     LEAGUE,
@@ -66,9 +67,9 @@ def _espn(history: SqliteHistory, team: Installation) -> dict[str, float] | None
     return None
 
 
-def _forecast(team: Installation, period: int) -> dict[str, object]:
-    """The bound team's matchup as last played out, or why there is no figure.
-    A trouble with it leaves the scores to be shown."""
+def _forecast(team: Installation, period: int) -> dict[str, Any]:
+    """The week as last played out, or why there are no odds. A trouble with it
+    leaves the scores to be shown."""
     try:
         week = week_runner.latest(team.season, team.league_id, period)
     except (sqlite3.Error, UnknownSchema):
@@ -101,35 +102,40 @@ def _matchup(
     if read is None or schedule is None:
         return {}
     period = schedule.current_matchup_period
+    found = _forecast(team, period)
+    # The odds go with each matchup, and what is left speaks to all of them.
+    forecast = found.get("forecast", {})
+    odds = {one.pop("home"): one for one in forecast.pop("matchups", ())}
+    points = forecast.pop("points", {})
 
-    def side(row: MatchupSide) -> dict[str, object]:
+    def side(row: MatchupSide, *, settled: bool) -> dict[str, object]:
         return {
             "name": names.get(row.team_id) or f"Team {row.team_id}",
-            "points": row.points,
+            "points": row.points
+            if settled
+            else points.get(str(row.team_id), row.points),
             "projected": row.projected_points,
             "mine": row.team_id == team.team_id,
         }
 
+    def shown(game: Matchup) -> dict[str, object]:
+        settled = game.settled
+        found = None if settled else odds.get(game.home.team_id)
+        return {
+            "id": game.matchup_id,
+            "bracket": game.bracket,
+            "decision": game.decision,
+            "home": side(game.home, settled=settled),
+            "away": side(game.away, settled=settled) if game.away else None,
+            "odds": found and {key: found[key] for key in ("win_chance", "margins")},
+        }
+
     return {
+        **found,
         "late": time.time() - read.finished_at > MISSED * POLL_INTERVAL,
         "period": period,
         "weeks": schedule.scoring_periods.get(period, ()),
-        "matchups": [
-            {
-                "bracket": game.bracket,
-                "decision": game.decision,
-                "home": side(game.home),
-                "away": side(game.away) if game.away else None,
-                **(
-                    {}
-                    if game.decision or game.away is None
-                    else _forecast(team, period)
-                ),
-            }
-            for game in schedule.current()
-            if game.home.team_id == team.team_id
-            or (game.away and game.away.team_id == team.team_id)
-        ],
+        "matchups": [shown(game) for game in schedule.current()],
     }
 
 

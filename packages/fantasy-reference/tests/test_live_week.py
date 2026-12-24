@@ -2,6 +2,7 @@
 look as plausible as the right ones."""
 
 import json
+import sqlite3
 from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -21,7 +22,6 @@ from fantasy_state import (
     TEMPLATE,
     WEEK,
     Fact,
-    Installation,
     SqliteHistory,
     install_profile,
     open_history,
@@ -46,6 +46,7 @@ EARLY = datetime(2026, 12, 20, 18, tzinfo=UTC)
 LATE = EARLY + timedelta(hours=3)
 BEFORE = EARLY - timedelta(hours=1)
 FIRST, SECOND = 101, 102
+CLUBS = {FIRST: (1, 2), SECOND: (3, 4)}
 QB, RB, WR, WR2, K = 1, 2, 3, 4, 5
 """A club's players by the last digit of their ids."""
 
@@ -133,6 +134,10 @@ def poll(
             "matchupPeriodCount": 1,
         }
         settings["scheduleSettings"] = schedule
+    if tier != "NONE":
+        # Its regular season is the first period, which is settled.
+        schedule = SETTINGS["scheduleSettings"] | {"matchupPeriodCount": 1}
+        settings["scheduleSettings"] = schedule
     unlocked: dict[str, list[int]] = {
         "lineupLocked": [],
         "rosterLocked": [],
@@ -188,18 +193,19 @@ def state(
     score: tuple[int, int] = (0, 0),
     period: int = 1,
     clock: str = "9:55",
+    game: int = FIRST,
 ) -> Fact:
     record = {
-        "status": "post" if kind == "STATUS_FINAL" else "in",
+        "status": "post" if kind in ("STATUS_FINAL", "STATUS_CANCELED") else "in",
         "type": kind,
         "period": period,
         "clock": clock,
         "competitors": [
             {"id": club, "score": float(points)}
-            for club, points in zip((1, 2), score, strict=True)
+            for club, points in zip(CLUBS[game], score, strict=True)
         ],
     }
-    return Fact("live_games", (SEASON, FIRST), (json.dumps(record),))
+    return Fact("live_games", (SEASON, game), (json.dumps(record),))
 
 
 def play(
@@ -249,6 +255,13 @@ def latest() -> week_runner.Week:
     found = week_runner.latest(SEASON, LEAGUE_ID, 2)
     assert found is not None
     return found
+
+
+def odds(result: Mapping[str, Any]) -> tuple[float, list[float]]:
+    """Team 1's win chance and margins. It is the matchup's away team."""
+    (one,) = result["matchups"]
+    assert (one["home"], one["away"]) == (2, 1)
+    return 1 - one["win_chance"], [-margin for margin in reversed(one["margins"])]
 
 
 def played(week: LiveWeek) -> dict[str, Any]:
@@ -302,23 +315,132 @@ def test_a_play_moves_its_own_game_and_the_odds(history: SqliteHistory) -> None:
         line_so_far(12, {23: 9, 24: 180, 25: 4}),
     )
     second = played(week)
+    assert second["points"] == {"1": 42.0, "2": 0.0}
     again = week._kept[1]._drawn(0)
     assert again[str(SECOND)] is drawn[str(SECOND)]
     assert again[str(FIRST)] is not drawn[str(FIRST)]
-    assert second["win_chance"] > first["win_chance"] + 0.2
-    assert second["margins"][2] > first["margins"][2] + 20
-    assert second["margins"] == sorted(second["margins"])
+    (before, was), (after, now) = odds(first), odds(second)
+    assert after > before + 0.2
+    assert now[2] > was[2] + 20
+    assert now == sorted(now)
 
 
-def test_the_odds_are_the_bound_teams(history: SqliteHistory) -> None:
+def test_only_a_starting_slot_scores(history: SqliteHistory) -> None:
+    week = LiveWeek()
     poll(history, BEFORE)
-    mine = played(LiveWeek())
-    install_profile(Installation(season=SEASON, league_id=LEAGUE_ID, team_id=2))
-    theirs = played(LiveWeek())
-    assert mine["win_chance"] + theirs["win_chance"] == pytest.approx(1)
-    assert mine["margins"] == pytest.approx(
-        [-one for one in reversed(theirs["margins"])]
+    push(
+        history,
+        EARLY + timedelta(minutes=30),
+        state(),
+        play(1),
+        # One starts for team 1, one for team 2, and one sits on its bench.
+        line_so_far(13, {53: 3, 42: 30}),
+        line_so_far(23, {53: 2, 42: 15}),
+        line_so_far(24, {53: 9, 42: 90}),
     )
+    # The first run is worth 0.4 before a stat line has it.
+    assert played(week)["points"] == {"1": 6.4, "2": 3.5}
+
+
+def test_a_read_kept_between_two_microseconds_is_not_missed(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    week.look()
+    for number in range(1, 9):
+        at = (EARLY + timedelta(minutes=number)).timestamp() + number * 1.7e-7
+        history.record_attempt(
+            source=LIVE,
+            started_at=at,
+            finished_at=at,
+            outcome="read",
+            season=SEASON,
+            scope={},
+            facts=[state(clock="15:00"), play(number, clock=900 - 10 * number)],
+        )
+        week.look()
+        assert week._week is not None
+        now = week._week.starts[FIRST].start.snapshot.state
+        assert now is not None and now.seconds == 3600 - 10 * number
+
+
+def test_a_score_that_comes_before_its_play_queues_the_week(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    week.look()
+    scored = EARLY + timedelta(minutes=6)
+    push(history, scored, state(score=(7, 0), clock="9:20"))
+    week.look()
+    assert latest().state_at == scored
+
+
+def test_a_look_that_fails_to_queue_is_made_again(
+    history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    week = LiveWeek()
+
+    def locked(*_: object, **__: object) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    def fails_then_works(at: datetime) -> None:
+        with monkeypatch.context() as failing:
+            failing.setattr(week_runner, "submit", locked)
+            with pytest.raises(sqlite3.OperationalError):
+                week.look()
+        week.look()
+        assert latest().state_at == at
+
+    poll(history, BEFORE)
+    fails_then_works(BEFORE)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    fails_then_works(EARLY + timedelta(minutes=5))
+
+
+def test_a_feed_gone_quiet_is_named(history: SqliteHistory) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    assert played(week)["held"] == {}
+    poll(history, EARLY + timedelta(minutes=10))
+    quiet = "ESPN's live feed has gone quiet"
+    assert played(week)["held"] == {"C2 at C1": quiet}
+
+
+def test_a_game_called_off_is_named_and_the_queue_goes_on(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    called_off = state("STATUS_CANCELED", period=2, clock="7:00")
+    push(history, BEFORE + timedelta(minutes=5), called_off)
+    week.look()
+    while runner.work([week.kind]):
+        pass
+    reason = "C2 at C1: ESPN gives its status as STATUS_CANCELED"
+    assert latest().failure == reason
+    assert week._seen == 4
+
+
+@pytest.mark.parametrize(
+    ("tier", "chance"), [("NONE", 0.5), ("WINNERS_CONSOLATION_LADDER", 1.0)]
+)
+def test_a_level_playoff_matchup_goes_to_the_higher_seed(
+    history: SqliteHistory, tier: str, chance: float
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE, tier=tier)
+    # Both games over with nobody credited leaves the two level.
+    push(
+        history,
+        LATE + timedelta(hours=4),
+        state("STATUS_FINAL", period=4, clock="0:00"),
+        state("STATUS_FINAL", period=4, clock="0:00", game=SECOND),
+    )
+    assert odds(played(week)) == (chance, [0.0] * 5)
 
 
 def test_a_restart_gives_the_same_answer(history: SqliteHistory) -> None:
@@ -333,7 +455,7 @@ def test_a_restart_gives_the_same_answer(history: SqliteHistory) -> None:
     _, _, again = LiveWeek().advance(
         first._week.state, seed=0, done=0, saved=None, runs=BLOCK, deadline=float("inf")
     )
-    assert again == json.loads(json.dumps(answer))
+    assert json.loads(json.dumps(again)) == answer
 
 
 def test_a_game_the_model_cannot_go_on_from_waits_where_it_was(
@@ -361,7 +483,7 @@ def test_a_game_the_model_cannot_go_on_from_waits_where_it_was(
     for one in (week, LiveWeek()):
         found = played(one)
         assert found["held"] == {"C2 at C1": "it is in overtime"}
-        assert found["win_chance"] == before["win_chance"]
+        assert found["matchups"] == before["matchups"]
         assert one._week is not None
         assert one._week.starts[FIRST].at == last.timestamp()
 
@@ -396,16 +518,17 @@ def test_a_period_of_two_weeks_counts_the_first_and_waits_for_the_last(
     behind = played(week)
     poll(history, BEFORE + timedelta(minutes=5), periods={"1": [3], "2": [1, 2]})
     level = played(week)
-    assert behind["margins"] == pytest.approx([one - 60 for one in level["margins"]])
+    assert odds(behind)[1] == pytest.approx(
+        [one - 60 for one in odds(level)[1]], abs=0.02
+    )
+    assert behind["points"] == {"1": 0, "2": 60}
 
     poll(history, BEFORE + timedelta(minutes=10), periods={"1": [1], "2": [2, 3]})
     week.look()
     while runner.work([week.kind]):
         pass
     failure = latest().failure
-    assert failure is not None and failure.startswith(
-        "This matchup runs through week 3"
-    )
+    assert failure is not None and failure.startswith("This round runs through week 3")
 
 
 def test_a_game_with_no_projections_is_named_and_the_next_poll_tried(
@@ -418,4 +541,4 @@ def test_a_game_with_no_projections_is_named_and_the_next_poll_tried(
         pass
     assert latest().failure == "C4 at C3: C4: no kicker is projected"
     poll(history, BEFORE + timedelta(minutes=5))
-    assert 0 < played(week)["win_chance"] < 1
+    assert 0 < odds(played(week))[0] < 1
