@@ -1,6 +1,7 @@
-"""Read the bound team's matchup and the two independently saved forecasts."""
+"""Read the bound team's matchup, or its two independently saved forecasts."""
 
 import sqlite3
+import time
 from contextlib import closing
 from datetime import UTC, datetime
 from typing import Any
@@ -10,6 +11,7 @@ from fantasy_state import (
     CURRENT,
     LEAGUE,
     MATCHUPS,
+    POLL_INTERVAL,
     SIMULATION,
     Installation,
     SqliteHistory,
@@ -61,7 +63,9 @@ def _espn(history: SqliteHistory, team: Installation) -> dict[str, float] | None
     return None
 
 
-def _recorded(history: SqliteHistory, team: Installation) -> dict[str, object]:
+def _recorded(
+    history: SqliteHistory, team: Installation, source: str
+) -> dict[str, object]:
     latest = history.latest_attempt()
     if latest is None:
         return {}
@@ -71,16 +75,21 @@ def _recorded(history: SqliteHistory, team: Installation) -> dict[str, object]:
         "at": latest.attempt_id,
     }
     polls = {}
-    for source in (LEAGUE, MATCHUPS, SIMULATION):
-        attempt = history.last_attempt(source=source, at=latest.attempt_id)
-        kept = latest_read(history, source=source, **where)
-        polls[source] = {
+    for name in (LEAGUE, source):
+        attempt = history.last_attempt(source=name, at=latest.attempt_id)
+        kept = latest_read(history, source=name, **where)
+        polls[name] = {
             "read": kept.finished_at if kept else None,
             "failed": attempt.finished_at
             if attempt and attempt.outcome == "failed"
             else None,
         }
-    data: dict[str, object] = {"polls": polls, "espn": _espn(history, team)}
+    data: dict[str, object] = {"polls": polls}
+    if source == SIMULATION:
+        data["espn"] = _espn(history, team)
+    else:
+        read = polls[source]["read"]
+        data["late"] = read is not None and time.time() - read > 2 * POLL_INTERVAL
 
     settings = history.league_state(kind="settings", **where).get(0)
     if settings is None:
@@ -88,6 +97,8 @@ def _recorded(history: SqliteHistory, team: Installation) -> dict[str, object]:
     teams = history.league_state(kind="team", **where)
     names = {key: row["name"].strip() for key, row in teams.items()}
     data.update(league=settings["name"], name=names.get(team.team_id))
+    if source == SIMULATION:
+        return data
     schedule = schedule_at(history, **where)
     if schedule is None:
         return data
@@ -116,7 +127,18 @@ def _recorded(history: SqliteHistory, team: Installation) -> dict[str, object]:
     return data
 
 
-def snapshot() -> dict[str, object]:
+def matchup() -> dict[str, object]:
+    team = bound_league()
+    if team is None:
+        return {}
+    data: dict[str, object] = {"season": team.season}
+    if history_path().is_file():
+        with closing(open_history(readonly=True)) as history:
+            data.update(_recorded(history, team, MATCHUPS))
+    return data
+
+
+def season() -> dict[str, object]:
     team = bound_league()
     if team is None:
         return {}
@@ -125,7 +147,7 @@ def snapshot() -> dict[str, object]:
     if history_path().is_file():
         try:
             with closing(open_history(readonly=True)) as history:
-                data.update(_recorded(history, team))
+                data.update(_recorded(history, team, SIMULATION))
         except (sqlite3.Error, ValueError, KeyError, TypeError):
             data["history_error"] = True
     try:

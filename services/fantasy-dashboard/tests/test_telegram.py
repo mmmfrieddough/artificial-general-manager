@@ -108,19 +108,19 @@ async def test_launch_and_expiry(
         assert (await client.get(path)).status_code == 200
     sources = await client.get("/api/sources", headers=headers)
     assert sources.json() == [{"source": LEAGUE, "last_read": 2}]
-    snapshot = await client.get("/api/snapshot?league_id=13&team_id=1", headers=headers)
-    assert snapshot.json()["season"] == 2026
-    assert (
-        await client.get("/api/snapshot", headers=headers)
-    ).json() == snapshot.json()
+    season = await client.get("/api/season?league_id=13&team_id=1", headers=headers)
+    assert season.json()["season"] == 2026
+    assert (await client.get("/api/season", headers=headers)).json() == season.json()
     assert (await client.get("/leagues/13/season", headers=headers)).status_code == 404
-    for response in (sources, snapshot):
+    for response in (sources, season):
         assert response.headers["cache-control"] == "no-store"
         assert token[4:] not in response.text
         assert token[4:] not in str(response.headers)
 
-    monkeypatch.setattr(telegram, "time", lambda: _NOW + 3600)
-    assert (await client.get("/api/snapshot", headers=headers)).status_code == 401
+    monkeypatch.setattr(telegram, "time", lambda: _NOW + 24 * 3600 - 1)
+    assert (await client.get("/api/matchup", headers=headers)).status_code == 200
+    monkeypatch.setattr(telegram, "time", lambda: _NOW + 24 * 3600)
+    assert (await client.get("/api/season", headers=headers)).status_code == 401
     assert (await client.get("/api/sources", headers=headers)).status_code == 401
     assert token[4:] not in caplog.text
 
@@ -136,12 +136,12 @@ async def test_rejected_before_reading_data(
 
     monkeypatch.setattr(server, "_recorded", unexpected_read)
     valid = launch(signer)
-    for path in ("/api/snapshot", "/api/sources"):
+    for path in ("/api/matchup", "/api/season", "/api/sources"):
         assert (await client.get(path)).status_code == 401
         for token in (
             launch(signer, user=457),
             launch(signer, bot=124),
-            launch(signer, at=_NOW - 3601),
+            launch(signer, at=_NOW - 24 * 3600 - 1),
             launch(signer, at=_NOW + 60),
             valid.replace("456", "457", 1),
             valid.replace("ab%2B", "cd%2B"),
@@ -171,5 +171,5 @@ async def test_no_fallback_when_reader_is_down(
     with TemporaryDirectory(dir="/tmp") as runtime:
         monkeypatch.setattr(server, "_SOCKET", runtime + "/missing")
         headers = {"Authorization": launch(signer)}
-        for path in ("/api/snapshot", "/api/sources"):
+        for path in ("/api/matchup", "/api/season", "/api/sources"):
             assert (await client.get(path, headers=headers)).status_code == 503

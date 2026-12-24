@@ -1514,10 +1514,10 @@ installation. Opening a page sends no command or approval. Typing `/`
 still shows the curated commands. With Telegram credentials, teardown tries to
 restore the command button if the chat still points at that host.
 Each data request must carry a Telegram signature for the configured bot and
-owner less than an hour old. The backend needs the bot and owner ids, and
-never receives the bot token (ADR 0152). On a dedicated host, nginx terminates
-HTTPS at the public IPv4 address. The backend runs as a separate user and
-requests just the recorded views over a private Unix socket (ADR 0153).
+owner less than a day old. The backend needs the bot and owner ids, and
+never receives the bot token (ADR 0152, ADR 0166). On a dedicated host, nginx
+terminates HTTPS at the public IPv4 address. The backend runs as a separate
+user and requests just the recorded views over a private Unix socket (ADR 0153).
 
 #### Delivery and silence
 

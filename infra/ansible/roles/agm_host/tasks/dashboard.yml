@@ -183,7 +183,7 @@
 
 - name: Verify HTTPS and the unauthenticated data boundary
   ansible.builtin.uri:
-    url: "https://{{ agm_dashboard_ipv4 }}/api/snapshot"
+    url: "https://{{ agm_dashboard_ipv4 }}/api/matchup"
     status_code: 401
   retries: 5
   delay: 2

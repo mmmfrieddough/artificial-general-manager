@@ -52,4 +52,6 @@ h3 { margin: 1.2rem 0 .4rem; font-size: 1rem }
 .odds.espn { color: #586678 }
 progress { width: 100%; min-width: 0; height: .85rem; accent-color: currentColor }
 .note, .warning { font-size: .85rem; margin-top: .5rem }
+#stopped { position: sticky; bottom: .75rem }
+#stopped:empty { display: none }
 .warning { color: #875014; background: #fff1d9; padding: .65rem .85rem; border-radius: .5rem }
