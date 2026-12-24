@@ -570,6 +570,8 @@ def absence(
             return chance >= 1.0, chance
         if health.since == week:
             return True, None
+    # A designation speaks to this week, and a later week ESPN expects him to
+    # miss already carries no projection.
     status = espn_availability(player, observed_at=now).status
     return (
         week == current and espn_participation(status) is Participation.EXCLUDED,
@@ -583,8 +585,7 @@ def _participation(
     nfl = reads.nfl
     current = reads.league.current_scoring_period
     key = player.player_id, week
-    # A designation and ESPN's lock flag speak to this week, and a later
-    # week ESPN expects him to miss already carries no projection.
+    # ESPN's lock flag speaks to this week.
     game = player_game(
         nfl,
         player,

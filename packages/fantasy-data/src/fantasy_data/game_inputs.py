@@ -39,7 +39,8 @@ _WORK = {
     stat: ScoringRule(points=1.0)
     for stat in (ATTEMPTS, CARRIES, TARGETS, FIELD_GOAL_ATTEMPTS)
 }
-"""Sizes a line the same in every league."""
+"""Sizes a line by its volume, so whether ESPN pulled one reads the same in
+every league."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,9 +64,9 @@ class GameInput:
     ruled out during it misses the rest, at 1."""
 
     set_aside: frozenset[int]
-    """Players the season model can project for more than their line here: a hurt
-    one whose projection ESPN withdrew or cut to a token, and one ESPN ruled out
-    and left a line on, which is dropped."""
+    """Players ESPN has projected for more than their line here: a hurt one whose
+    projection it withdrew or cut to a token, and one it ruled out and left a
+    line on, which is dropped."""
 
     incomplete: str | None
     """Why the lines are not both whole teams', and nothing where they are."""

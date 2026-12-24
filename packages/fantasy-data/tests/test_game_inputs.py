@@ -42,7 +42,7 @@ projected stats."""
 
 
 EXTRA = {58: 3, 53: 2, 42: 20, 43: 0.1}
-"""A line no club needs to add up."""
+"""A receiver's line beyond what makes a club add up."""
 
 
 def defense(club: int) -> int:

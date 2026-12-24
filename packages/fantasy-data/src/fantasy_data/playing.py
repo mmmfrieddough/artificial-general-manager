@@ -728,7 +728,8 @@ def health_by_player(
         )
         if health is not None:
             found[player.player_id] = (
-                # A suspension follows no game he sat.
+                # Setting `since` leaves only the game he sat certain, and a
+                # suspension covers the next one too.
                 replace(health, since=period)
                 if sat and status != "SUSPENSION"
                 else health
