@@ -72,18 +72,43 @@ def test_cache_history_and_scope(
     assert recorder.record(db, PATH.replace("/16?", "/17?"), 300) == (False, False)
     assert fetch.call_args_list[1].args[0].get_header("If-none-match") == "abc"
     assert fetch.call_args.args[0].get_header("If-none-match") is None
-    assert db.execute("SELECT count(*) FROM bodies").fetchone() == (2,)
-    result = db.execute(
-        "SELECT data FROM reads JOIN bodies USING(hash) ORDER BY id"
-    ).fetchall()
-    assert [json.loads(gzip.decompress(data)) for (data,) in result] == [
-        lines,
-        lines,
-        lines,
-        [LINE],
-        lines,
-    ]
+    assert db.execute("SELECT count(*) FROM bodies").fetchone() == (0,)
+    # The second player left the file at the fourth read and returned at the fifth.
+    assert [
+        (subject, read, value and json.loads(value))
+        for subject, read, value in db.execute(
+            "SELECT subject,read,value FROM records ORDER BY read,subject"
+        )
+    ] == [("1", 1, lines[0]), ("2", 1, lines[1]), ("2", 4, None), ("2", 5, lines[1])]
     assert db.execute("SELECT age FROM reads WHERE id=1").fetchone() == ("71",)
+
+
+def test_only_a_changed_line_or_player_is_kept_again(
+    recorder: SimpleNamespace, db: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def row(stamp: int, points: float, status: str | None) -> dict[str, object]:
+        player = {"injury_status": status}
+        times = {"updated_at": stamp, "last_modified": stamp}
+        return {**LINE, **times, "stats": {"pts_ppr": points}, "player": player}
+
+    answers = [
+        row(1, 9.5, None),
+        row(2, 9.5, None),
+        row(3, 9.5, "Out"),
+        row(4, 0, "Out"),
+    ]
+    monkeypatch.setattr(
+        "urllib.request.urlopen", Mock(side_effect=[reply([line]) for line in answers])
+    )
+    for _ in answers:
+        assert recorder.record(db, PATH, 300) == (True, False)
+    kept = db.execute("SELECT path,read,updated FROM records ORDER BY read,path")
+    assert kept.fetchall() == [
+        ("player", 1, None),
+        (PATH, 1, 1),
+        ("player", 3, None),
+        (PATH, 4, 4),
+    ]
 
 
 def test_bad_read_does_not_poison_cache_or_other_weeks(

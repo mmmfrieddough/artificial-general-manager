@@ -33,6 +33,16 @@ PLAYER_STATS = (
     "player_live_projected_stats",
     "player_live_projected_points",
 )
+POOL_EXTRAS = (
+    "opponent",
+    "transactions",
+    "matchup_rating",
+    "player_notes",
+    "percent_owned",
+    "percent_started",
+)
+# A league scores these its own way. The stats behind them are the same in every one.
+PLAYER_POINTS = tuple(name for name in PLAYER_STATS if name.endswith("_points"))
 PAGE_FIELDS = {
     "Lock Benched Players",
     "Lock Eliminated Teams",
@@ -126,10 +136,11 @@ class Reader:
                 attempt += 1
                 last["retry_seconds"] = 10 * attempt
                 time.sleep(last["retry_seconds"])
-        league = json.loads(raw)["fantasy_content"]["league"]
-        if league.get("exceptions"):
-            raise BadRead("incomplete league response")
-        return league
+        content = json.loads(raw)["fantasy_content"]
+        found = content["league"] if "league" in content else content["game"]
+        if found.get("exceptions"):
+            raise BadRead("incomplete response")
+        return found
 
     def download(self, host: str, path: str) -> bytes:
         headers = {"Accept-Encoding": "gzip"}
@@ -238,18 +249,29 @@ def restrictions(player: dict) -> dict:
     return data
 
 
+def league_player(player: dict) -> dict:
+    """Describe the player's place in one league."""
+    data = fields(player, "primary_position eligible_positions")
+    data.update(restrictions(player))
+    if "ownership" in player:
+        data["ownership"] = fields(
+            player["ownership"],
+            "ownership_type owner_team_key waiver_date display_date",
+        )
+    return data
+
+
 def profile(player: dict) -> dict:
+    """Describe the player as every league sees him."""
     data = fields(
         player,
         "editorial_team_key editorial_team_abbr display_position primary_position "
         "eligible_positions bye_weeks status status_full injury_note player_notes_last_timestamp "
-        "percent_owned percent_started ranks player_ranks editorial_player_key "
+        "percent_owned percent_started editorial_player_key "
         "opponent opponent_points_against starting_status has_recent_player_notes",
     )
     data["name"] = player["name"]["full"]
     data.update(restrictions(player))
-    if "transactions" in player:
-        data["transactions"] = fields(player["transactions"], "adds drops trades total")
     if "matchup_rating" in player:
         data["matchup_rating"] = fields(player["matchup_rating"], "week rating")
     if "player_notes" in player:
@@ -257,12 +279,19 @@ def profile(player: dict) -> dict:
             fields(row["player_note"], "id provider time date headline")
             for row in player["player_notes"]
         ]
-    if "ownership" in player:
-        data["ownership"] = fields(
-            player["ownership"],
-            "ownership_type owner_team_key waiver_date display_date",
-        )
     return data
+
+
+def describe(key: str, player: dict) -> Facts:
+    facts: Facts = {("player", 0, key): profile(player)}
+    # Ranks and counts move far more often than the rest, and would repeat it.
+    if ranks := player.get("player_ranks"):
+        facts["ranks", 0, key] = ranks
+    if counts := player.get("transactions"):
+        facts["moves", 0, key] = [
+            counts.get(name) for name in ("adds", "drops", "trades")
+        ]
+    return facts
 
 
 def number(value: Any) -> float | None:
@@ -274,12 +303,14 @@ def number(value: Any) -> float | None:
     return result
 
 
-def weekly(player: dict, weeks: list[int]) -> dict[int, dict]:
+def weekly(
+    player: dict, weeks: list[int], kinds: tuple[str, ...] = PLAYER_STATS
+) -> dict[int, dict]:
     # An empty line supersedes any earlier projection for that player and week.
     lines: dict[int, dict] = {week: {} for week in weeks}
     for group in player["player_stats_collection"]:
         for kind, value in group.items():
-            if kind not in PLAYER_STATS:
+            if kind not in kinds:
                 continue
             week = int(value["week"])
             if (
@@ -371,17 +402,20 @@ def competition(league: dict, rosters: dict, week: int) -> Facts:
         if int(roster.get("week", week)) != week:
             raise BadRead("wrong roster week")
         facts["roster_state", week, key] = fields(roster, "is_prescoring is_editable")
-        lineup = {}
+        lineup = []
         for row in roster["players"]:
             player = row["player"]
             if int(player["selected_position"]["week"]) != week:
                 raise BadRead("wrong roster week")
-            lineup[player["player_key"]] = restrictions(player) | fields(
+            lineup.append(player["player_key"])
+            facts["slot", week, f"{key} {player['player_key']}"] = restrictions(
+                player
+            ) | fields(
                 player,
-                "selected_position opponent opponent_points_against",
-                *PLAYER_STATS,
+                "selected_position opponent_points_against",
+                *PLAYER_POINTS,
             )
-        facts["roster", week, key] = lineup
+        facts["roster", week, key] = sorted(lineup)
     if teams != roster_keys or len(teams) != int(league["num_teams"]):
         raise BadRead("incomplete team list")
     facts["draft", 0, "league"] = [
@@ -477,44 +511,67 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
         pool_extras = ["ownership", "roster_actions"]
     else:
         options = ";show_starting_status=1"
-        pool_extras = ["opponent", "transactions", "matchup_rating", "player_notes"]
-    if weeks:
-        pool_extras.extend(
-            [
-                "percent_owned",
-                "percent_started",
-                "ranks;ranks=season,projected_week,projected_season_remaining,o-rank",
-            ]
-        )
+        pool_extras = list(POOL_EXTRAS)
+        if weeks:
+            pool_extras.append(
+                "ranks;ranks=season,projected_week,projected_season_remaining,o-rank"
+            )
     market = pool(read(players + options + ";out=" + ",".join(pool_extras)))
     keys = sorted(market)
-    facts["members", 0, "league"] = keys
     for key in keys:
         if not key.startswith(game + ".p."):
             raise BadRead("wrong player season")
-        facts["player", 0, key] = profile(market[key])
+        if specific:
+            facts["player", 0, key] = league_player(market[key])
+        else:
+            facts.update(describe(key, market[key]))
     del market
+    # No league with the default rules lists individual defenders.
+    listed = set(keys)
+    defender_keys: list[str] = []
+
+    def defenders(suffix: str) -> dict[str, dict]:
+        path = f"game/{game}/players;position=D;start=0;count={POOL_LIMIT}"
+        found = pool(reader.read(path + suffix))
+        return {key: found[key] for key in found if key not in listed}
+
+    if not specific:
+        others = defenders(";out=" + ",".join(POOL_EXTRAS))
+        defender_keys = sorted(others)
+        for key, player in others.items():
+            facts.update(describe(key, player))
+        del others
+    facts["members", 0, "league"] = sorted(keys + defender_keys)
+
+    def lines(players: dict[str, dict], expected: list[str], batch: list[int]) -> None:
+        if expected != sorted(players):
+            raise BadRead("pool and weekly player lists differ")
+        for key, player in players.items():
+            kinds = PLAYER_POINTS if specific else PLAYER_STATS
+            for week, line in weekly(player, batch, kinds).items():
+                facts["week", week, key] = line
+
     extra_stats = "" if specific else f";extra_stat_ids={STAT_IDS}"
     for start in range(0, len(weeks), BATCH):
         batch = weeks[start : start + BATCH]
-        selection = ",".join(map(str, batch))
-        players_by_key = pool(
-            read(
-                players
-                + f"/stats_collection;types=week;week={selection};show_projected_stats=1;show_live_projected_points=1"
-                + extra_stats
-            )
+        selection = (
+            f"/stats_collection;types=week;week={','.join(map(str, batch))}"
+            ";show_projected_stats=1;show_live_projected_points=1"
         )
-        if keys != sorted(players_by_key):
-            raise BadRead("pool and weekly player lists differ")
-        for player, info in players_by_key.items():
-            for week, line in weekly(info, batch).items():
-                facts["week", week, player] = line
+        lines(pool(read(players + selection + extra_stats)), keys, batch)
+        if not specific:
+            lines(defenders(selection), defender_keys, batch)
         for week in batch:
+            if defender_keys and not any(
+                "player_projected_stats" in facts["week", week, k]
+                for k in defender_keys
+            ):
+                raise BadRead(f"no defender projections returned for week {week}")
             for required in ("player_projected_points", "player_projected_stats"):
+                if specific and required not in PLAYER_POINTS:
+                    continue
                 if not any(required in facts["week", week, k] for k in keys):
                     raise BadRead(f"no {required} returned for week {week}")
-        del players_by_key
     if specific:
         # The roster must match the scoreboard even when the NFL week has
         # advanced past the league's final matchup.
@@ -551,7 +608,10 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
     return facts
 
 
+# A value over about a kilobyte spills out of a 4 KB page and leaves most of
+# another empty.
 SCHEMA = """
+PRAGMA page_size = 16384;
 CREATE TABLE IF NOT EXISTS polls(
     id INTEGER PRIMARY KEY, league TEXT NOT NULL, started REAL NOT NULL, finished REAL NOT NULL,
     reads TEXT NOT NULL, players INTEGER, weeks TEXT, changes INTEGER, failure TEXT, next_poll REAL NOT NULL
