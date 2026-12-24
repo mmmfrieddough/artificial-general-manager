@@ -10,12 +10,10 @@ const WEDGES = [
   [0.85, 0.95, "Likely", 4],
   [TOSSUP, 0.85, "Leaning", 3],
 ];
-const MARGIN_LIMIT = 60;
-// Degrees, then two times in milliseconds: one step of the slowest octave of
-// noise, and the time constant of the needle's move to a new reading.
-const WOBBLE = 4;
-const WOBBLE_PACE = 450;
-const SWEEP = 500;
+const MARGIN_LIMIT = 60; // points, at either end of the dial
+const WOBBLE = 4; // degrees either way, at most
+const WOBBLE_PACE = 450; // ms per step of the slowest octave of noise
+const SWEEP = 500; // ms, the time constant of the move to a new reading
 
 function shape(tag, attributes, text) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -92,8 +90,9 @@ function noise(at) {
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-// Drawn once and shown again on every redraw of the page, so that its needle
-// moves on from where it was.
+// Keeps one figure across calls to `show`, so that its needle moves on from
+// where it was. `seed` is an offset into the shared noise, so that two dials do
+// not wobble in step.
 class Dial {
   rest = 0;
   wobble = 0;
