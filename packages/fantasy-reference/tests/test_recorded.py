@@ -949,5 +949,9 @@ def test_matchups_are_behind_until_the_read_that_follows_the_league_s(
         source=LEAGUE, started_at=at, finished_at=at, outcome="failed"
     )
     assert behind()
+    history.record_attempt(
+        source=MATCHUPS, started_at=at, finished_at=at, outcome="failed"
+    )
+    assert behind()
     read_matchups(history)
     assert not behind()

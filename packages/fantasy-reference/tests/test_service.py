@@ -15,6 +15,7 @@ from fantasy_state import (
     open_history,
     profile_path,
     reference_path,
+    season_runner,
 )
 
 
@@ -113,3 +114,15 @@ def test_a_render_that_fails_leaves_no_reference_and_the_service_running(
     settle(renderer)
 
     assert reference_path().read_text() == "reference 2\n"
+
+
+def test_a_completed_batch_prompts_a_render_without_another_poll(
+    history: SqliteHistory, builds: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    revision = 0
+    monkeypatch.setattr(season_runner, "revision", lambda: (revision,))
+    renderer = Renderer()
+    settle(renderer)
+    revision += 1
+    renderer.check()
+    assert len(builds) == 2

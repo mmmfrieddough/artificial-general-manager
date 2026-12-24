@@ -31,7 +31,6 @@ from fantasy_engine import (
     PeriodResult,
     SeasonOdds,
     largest_surprises,
-    season_odds,
 )
 from fantasy_state import (
     ACTIVITY,
@@ -47,7 +46,6 @@ from fantasy_state import (
     POSITIONS,
     ROSTERS,
     SEASON_RUNS,
-    SEASON_SEED,
     TEMPLATE,
     WAIVERS,
     Attempt,
@@ -57,7 +55,6 @@ from fantasy_state import (
     activity_at,
     latest_read,
     league_at,
-    model_version,
     nfl_schedule_at,
     pending_at,
     played_out_weeks,
@@ -66,6 +63,7 @@ from fantasy_state import (
     rosters_at,
     schedule_at,
     scoring,
+    season_runner,
     season_stages,
     teams_at,
     transactions_at,
@@ -132,12 +130,13 @@ class RecentSurprises:
 
 @dataclass(frozen=True, slots=True)
 class SeasonOutlook:
-    odds: SeasonOdds | None
     unavailable: str | None
     """Why there are no odds, and nothing where there are."""
 
-    model: str | None = None
-    """The version of the model that computed the odds."""
+    current: season_runner.Snapshot | None = None
+    previous: season_runner.Snapshot | None = None
+    changed: tuple[str, ...] = ()
+    preliminary: bool = False
 
 
 @dataclass(frozen=True)
@@ -203,6 +202,7 @@ class _Recorded(NamedTuple):
     nfl_moves: tuple[NflTransaction, ...] | None = None
     inactives: Inactives | None = None
     matchups_behind: bool = False
+    attempt: int = 0
 
 
 def _window_periods(league: League) -> range:
@@ -280,7 +280,6 @@ def _recorded(
         looked = history.last_attempt(source=INACTIVES, at=at)
         # Each read of the league is followed by one of its matchups.
         of_league = history.last_attempt(source=LEAGUE, at=at)
-        of_matchups = history.last_attempt(source=MATCHUPS, at=at)
     except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
         unshown(datasets, f"what the recorder kept could not be read: {failure!r}")
         return _Recorded()
@@ -436,9 +435,9 @@ def _recorded(
                 unreadable=looked is not None and looked.outcome == "failed",
             ),
         ),
+        attempt=at,
         matchups_behind=of_league is not None
-        and of_matchups is not None
-        and of_matchups.attempt_id < of_league.attempt_id,
+        and (scored is None or scored.attempt_id < of_league.attempt_id),
     )
 
 
@@ -498,16 +497,16 @@ def _season(
     rosters: Sequence[Roster] | None,
     pending: Sequence[Transaction] | None,
     now: datetime,
-) -> SeasonOutlook:
-    """Played out from every roster, every trade under review, and every
-    remaining week's projections."""
+    attempt: int,
+) -> str | None:
+    """Queue the baseline for this read or return why it cannot be computed."""
     refused = unsupported(league)
     if refused is not None:
-        return SeasonOutlook(None, refused)
+        return refused
     if rosters is None:
-        return SeasonOutlook(None, f"the {ROSTERS} were not read")
+        return f"the {ROSTERS} were not read"
     if pending is None:
-        return SeasonOutlook(None, "the outstanding transactions were not read")
+        return "the outstanding transactions were not read"
 
     held = [entry for roster in rosters for entry in roster.entries]
     players = [entry.player for entry in held]
@@ -518,6 +517,7 @@ def _season(
         season=league.season,
         period=league.current_scoring_period,
         now=now,
+        at=attempt,
     )
     before = lines_before_pulled(
         players,
@@ -525,6 +525,7 @@ def _season(
         season=league.season,
         weeks=played_out_weeks(schedule),
         rules=scoring(league.scoring_rules),
+        at=attempt,
     )
     try:
         stages = season_stages(
@@ -541,10 +542,78 @@ def _season(
                 trades=under_review(pending),
             )
         )
-        odds = season_odds(stages.season, runs=SEASON_RUNS, seed=SEASON_SEED)
+        season_runner.submit(
+            stages.season,
+            season=league.season,
+            league=league.league_id,
+            observed=now,
+            attempt=attempt,
+        )
     except ValueError as failure:
-        return SeasonOutlook(None, str(failure))
-    return SeasonOutlook(odds, None, model_version())
+        return str(failure)
+    return None
+
+
+def prepare(installation: Installation, history: SqliteHistory) -> None:
+    """Prepare on the worker. Even a cold lineup search leaves rendering free."""
+    now = datetime.now(UTC)
+    state = _recorded([], history, installation, now=now)
+    if (
+        state.matchups_behind
+        or state.league is None
+        or state.teams is None
+        or state.schedule is None
+        or state.nfl is None
+    ):
+        return
+    failure = _season(
+        league=state.league,
+        schedule=state.schedule,
+        teams=state.teams,
+        nfl=state.nfl,
+        rosters=state.rosters,
+        pending=state.pending,
+        now=now,
+        attempt=state.attempt,
+    )
+    if failure:
+        season_runner.unavailable(
+            installation.season,
+            installation.league_id,
+            state.attempt,
+            failure,
+        )
+
+
+def _outlook(league: League, attempt: int) -> SeasonOutlook:
+    try:
+        found, current = season_runner.baseline(
+            league.season, league.league_id, attempt
+        )
+    except sqlite3.Error:
+        found, current = None, False
+    except ValueError as failure:
+        return SeasonOutlook(str(failure))
+    pending = "no current estimate yet"
+    if found is None:
+        return SeasonOutlook(pending)
+    result = found.current
+    if not current:
+        previous = (
+            result
+            if result.estimate and result.estimate.runs >= SEASON_RUNS
+            else found.previous
+        )
+        return SeasonOutlook(pending, previous=previous)
+    odds = result.estimate
+    assert odds is None or isinstance(odds, SeasonOdds)
+    return SeasonOutlook(
+        None if odds else pending,
+        result,
+        found.previous,
+        found.changed,
+        odds is None or odds.runs < SEASON_RUNS,
+    )
 
 
 def assemble(installation: Installation, recorded: SqliteHistory | None) -> Snapshot:
@@ -570,6 +639,7 @@ def assemble(installation: Installation, recorded: SqliteHistory | None) -> Snap
         nfl_moves,
         inactives,
         matchups_behind,
+        attempt,
     ) = _recorded(notes, recorded, installation, now=run_at)
     roster = next(
         (one for one in rosters or () if one.team_id == installation.team_id), None
@@ -600,17 +670,9 @@ def assemble(installation: Installation, recorded: SqliteHistory | None) -> Snap
                 )
                 if read is None
             )
-            season = SeasonOutlook(None, f"the {missing} was not read")
+            season = SeasonOutlook(f"the {missing} was not read")
         else:
-            season = _season(
-                league=league,
-                schedule=schedule,
-                teams=teams,
-                nfl=nfl,
-                rosters=rosters,
-                pending=pending,
-                now=run_at,
-            )
+            season = _outlook(league, attempt)
 
     return Snapshot(
         run_at=run_at,

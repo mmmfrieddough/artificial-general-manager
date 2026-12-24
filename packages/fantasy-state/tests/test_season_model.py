@@ -824,3 +824,18 @@ def test_a_drop_cannot_clear_an_nfl_absence_and_a_negative_seat_stays_empty() ->
     assert dropped.weeks[0].sits[STARTER.player_id] == 1
     negative = game_plan(reads(), Overrides(scoring={SCORED: Rule(-1)}))
     assert not negative.weeks[0].rosters[1]
+
+
+def test_an_unrelated_projection_change_reuses_other_lineup_searches() -> None:
+    from fantasy_state.season_model import _starters
+
+    _starters.cache_clear()
+    before = staged()
+    misses = _starters.cache_info().misses
+    after = staged(
+        Overrides(projections={(STARTER.player_id, 4): 31.0}),
+        now=RUN_AT + timedelta(seconds=1),
+    )
+    assert before.season.scores[(4, 1)] != after.season.scores[(4, 1)]
+    assert _starters.cache_info().misses == misses + 1
+    assert _starters.cache_info().hits > 0

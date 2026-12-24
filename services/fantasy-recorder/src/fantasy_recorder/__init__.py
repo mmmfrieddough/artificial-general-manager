@@ -18,13 +18,10 @@ from functools import partial
 from typing import Any
 
 from espn_fantasy import (
-    ProjectionLine,
     SimulationRun,
-    read_nfl_schedule_records,
     read_nfl_season_schedule,
     read_season_simulation,
     read_season_state,
-    read_template_projections,
 )
 from espn_fantasy.game_summaries import read_scoreboard
 from espn_fantasy.league_state import read_feed
@@ -69,25 +66,18 @@ from fantasy_state import (
     INJURY_REPORT,
     LEAGUE,
     MATCHUPS,
-    NFL_CLUB,
-    NFL_GAME,
-    NFL_SCHEDULE,
     NFL_TRANSACTIONS,
     NFL_TRANSACTIONS_EVERY,
     PLAYS,
     POLL_INTERVAL,
-    REST_OF_SEASON,
-    SEASON,
     SIMULATION,
     TEMPLATE,
     WEATHER,
-    WEEK,
     Fact,
     Listing,
     NotConfigured,
     Reading,
     Run,
-    Split,
     SqliteHistory,
     UnknownSchema,
     failure_kind,
@@ -99,6 +89,7 @@ from fantasy_state import (
     read_bound_matchups,
     read_credentials,
     read_installation,
+    read_template,
     spelled,
 )
 from fantasy_telemetry import configure, log_file
@@ -338,83 +329,7 @@ def _failure(failure: Exception) -> str:
 
 
 async def _read_template(clients: Clients) -> Reading:
-    state = await read_season_state(clients.public)
-    season = state.season
-    template = await read_template_projections(
-        clients.anonymous, season=season, scoring_period=state.scoring_period
-    )
-    splits: dict[tuple[Split, int | None], Mapping[int, ProjectionLine]] = {
-        **{(WEEK, week): lines for week, lines in template.weeks.items()},
-        (SEASON, None): template.season,
-        (REST_OF_SEASON, None): template.rest_of_season,
-    }
-    failed: dict[str, Exception] = {}
-    clubs: tuple[Fact, ...] = ()
-    listed: tuple[Listing, ...] = ()
-    try:
-        schedule = await read_nfl_schedule_records(clients.public, season=season)
-    except PART_FAILURES as failure:
-        failed[NFL_SCHEDULE] = failure
-    else:
-        clubs = tuple(
-            Fact("pro_teams", (season, team_id), (team["abbrev"],))
-            for team_id, team in schedule.teams.items()
-        )
-        for kind, records in ((NFL_CLUB, schedule.teams), (NFL_GAME, schedule.games)):
-            facts = tuple(
-                Fact("nfl_schedule", (season, kind, key), (spelled(record),))
-                for key, record in records.items()
-            )
-            clubs += facts
-            listed += (
-                Listing(
-                    "nfl_schedule",
-                    (season, kind),
-                    frozenset(fact.key for fact in facts),
-                ),
-            )
-    return Reading(
-        season=season,
-        scope={"scoring_period": state.scoring_period},
-        entries=len(template.players),
-        failed=failed,
-        listed=listed,
-        facts=(
-            *clubs,
-            *(
-                Fact(
-                    "projections",
-                    (season, player_id, split, week),
-                    (spelled(stats),),
-                )
-                for (split, week), lines in splits.items()
-                for player_id, stats in lines.items()
-            ),
-            *(
-                Fact("results", (season, *played), (spelled(stats),))
-                for played, stats in template.results.items()
-            ),
-            *(
-                Fact(
-                    "players",
-                    (season, player_id),
-                    (
-                        player.name,
-                        player.pro_team_id,
-                        player.position_id,
-                        spelled(player.eligible_slots),
-                        player.injury_status,
-                        player.last_news_at,
-                    ),
-                )
-                for player_id, player in template.players.items()
-            ),
-            *(
-                Fact("ownership", (season, player_id), (spelled(player.ownership),))
-                for player_id, player in template.players.items()
-            ),
-        ),
-    )
+    return await read_template(clients.public, clients.anonymous)
 
 
 async def _read_simulation(clients: Clients) -> Reading:

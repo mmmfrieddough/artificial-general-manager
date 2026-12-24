@@ -8,6 +8,7 @@ import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
 
+from fantasy_engine import SeasonOdds
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -68,11 +69,15 @@ def _keep_run(installation: Installation, snapshot: Snapshot) -> None:
     """Keep the reference's season odds as what the model said then. A run that
     cannot be kept costs the record that run and the reference nothing."""
     outlook = snapshot.season
-    if outlook is None or outlook.odds is None or outlook.model is None:
+    if (
+        outlook is None
+        or outlook.current is None
+        or not isinstance(outlook.current.estimate, SeasonOdds)
+    ):
         return
     # Matchups older than the league can be from another week, which makes the
     # odds wrong, and a kept run is never replaced.
-    if snapshot.matchups_behind:
+    if snapshot.matchups_behind or outlook.preliminary:
         return
     try:
         with closing(open_model_runs()) as runs:
@@ -80,8 +85,8 @@ def _keep_run(installation: Installation, snapshot: Snapshot) -> None:
                 season=installation.season,
                 league_id=installation.league_id,
                 as_of=snapshot.run_at,
-                model=outlook.model,
-                odds=outlook.odds,
+                model=outlook.current.model,
+                odds=outlook.current.estimate,
             )
     except (OSError, UnknownSchema, sqlite3.Error) as failure:
         _logger.warning("season odds not kept", extra={"detail": str(failure)})

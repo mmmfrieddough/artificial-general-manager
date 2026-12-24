@@ -1,6 +1,6 @@
 # ADR 0158: The reference is rendered ahead of the turn
 
-**Status:** Accepted; amends ADR 0012 and ADR 0138
+**Status:** Accepted; amends ADR 0012 and ADR 0138; amended by ADR 0161
 **Date:** December 22, 2026
 
 ## Context

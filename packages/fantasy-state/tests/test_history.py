@@ -645,3 +645,32 @@ def pending(path: Path) -> dict[str, Any]:
         return dict(
             reader.league_state(season=2026, league_id=7, kind="pending", at=10)
         )
+
+
+def test_a_slower_refresh_cannot_undo_the_scoring_period(tmp_path: Path) -> None:
+    path = tmp_path / "history.sqlite3"
+    with (
+        closing(open_history_store(path)) as recorder,
+        closing(open_history_store(path)) as tool,
+    ):
+        for writer, week, start, end in ((recorder, 4, 2, 3), (tool, 3, 1, 4)):
+            writer.record_attempt(
+                source=LEAGUE,
+                started_at=start,
+                finished_at=end,
+                outcome="read",
+                season=2026,
+                scope={"league_id": 7, "scoring_period": week},
+                facts=[
+                    Fact(
+                        "league_state",
+                        (2026, 7, "status", 0),
+                        (json.dumps({"week": week}),),
+                    )
+                ],
+            )
+        found = tool.last_kept(source=LEAGUE, season=2026, at=2)
+        assert found and found.scope and found.scope["scoring_period"] == 4
+        assert tool.league_state(season=2026, league_id=7, kind="status", at=2)[0] == {
+            "week": 4
+        }

@@ -625,7 +625,11 @@ class SqliteHistory:
                     outcome,
                     failure,
                     season,
-                    None if scope is None else json.dumps(scope, sort_keys=True),
+                    # The reading period in a discarded scope would otherwise
+                    # date the newer facts with an older week.
+                    None
+                    if scope is None or superseded
+                    else json.dumps(scope, sort_keys=True),
                     entries,
                     len(changed),
                 ),
