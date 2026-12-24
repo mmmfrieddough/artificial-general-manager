@@ -680,7 +680,8 @@ Responsibilities:
   from the same reading.
 - the season model's stages, from the league as read to the season the engine
   plays out, so the reference's season odds and the agent's runs of the model
-  share a queue of resumable calculations (ADR 0161);
+  share a queue of resumable calculations (ADR 0161), which can also play out
+  the league's current week during games (ADR 0163);
 - what the season model said about the league as it stood, run by run, under
   the version of the model, a digest of the code it runs (ADR 0138).
 
@@ -783,7 +784,7 @@ Responsibilities:
   due (ADR 0126);
 - with no login, stay connected to the websocket ESPN pushes its live games
   over, keeping each play, each game's state, and each player's line so far as
-  they change, and connecting again by itself (ADR 0163); and
+  they change, and connecting again by itself (ADR 0164); and
 - read ESPN's fantasy and site hosts through the shared HTTP adapter, and
   NFL.com, Open-Meteo, and ESPN's play lists, live games, news, and NFL transactions
   through `fantasy-data`'s page client, so every read asks its source. The bound league's reads but its

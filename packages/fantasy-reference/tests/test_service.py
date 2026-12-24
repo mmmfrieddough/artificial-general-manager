@@ -2,6 +2,7 @@
 one rendered on every look keeps a small host busy for nothing."""
 
 import os
+import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from fantasy_state import (
     open_history,
     profile_path,
     reference_path,
+    runner,
     season_runner,
 )
 
@@ -136,3 +138,33 @@ def test_a_completed_batch_prompts_a_render_without_another_poll(
     revision += 1
     renderer.check()
     assert len(builds) == 2
+
+
+def test_a_season_that_cannot_be_prepared_is_tried_again_and_holds_up_nothing(
+    history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Stopped(BaseException):
+        pass
+
+    done: list[str] = []
+
+    def prepare(*_: object) -> None:
+        done.append("prepare")
+        if done.count("prepare") == 1:
+            raise sqlite3.OperationalError("database is locked")
+
+    def work(*_: object) -> bool:
+        done.append("work")
+        if done.count("work") == 3:
+            raise Stopped
+        return True
+
+    attempt(history)
+    profile_path().write_text('{"season": 2026, "league_id": 2, "team_id": 1}')
+    credentials_path().write_text('{"espn_s2": "x", "swid": "x"}')
+    monkeypatch.setattr(service, "CHECK_INTERVAL", 0)
+    monkeypatch.setattr(service, "prepare", prepare)
+    monkeypatch.setattr(runner, "work", work)
+    with pytest.raises(Stopped):
+        service._work()
+    assert done == ["prepare", "work", "prepare", "work", "work"]
