@@ -174,7 +174,8 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0158](0158-the-reference-is-rendered-ahead-of-the-turn.md) | The reference is rendered ahead of the turn | Accepted; amends ADR 0012 and ADR 0138; amended by ADR 0161 |
 | [0159](0159-season-comparisons-share-nfl-games.md) | Season comparisons share NFL games | Accepted |
 | [0160](0160-replay-fantasy-leagues.md) | Replay fantasy leagues on independent NFL draws | Accepted. Extends ADR 0159 |
-| [0161](0161-resumable-season-odds.md) | The reference and manual season runs share resumable work | Accepted. Amends ADR 0138 and ADR 0158 |
+| [0161](0161-resumable-season-odds.md) | The reference and manual season runs share resumable work | Accepted. Amends ADR 0138 and ADR 0158. Amended by ADR 0163 |
 | [0162](0162-pin-openclaw-2026-12-8.md) | OpenClaw is pinned to 2026.12.8 exactly, its compaction threshold is taken, and the check on that threshold is removed | Accepted; amends ADR 0133 |
+| [0163](0163-the-live-week-shares-the-queue.md) | The live week shares the season's queue, under one order | Accepted. Amends ADR 0161 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

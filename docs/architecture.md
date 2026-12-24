@@ -680,7 +680,8 @@ Responsibilities:
   from the same reading.
 - the season model's stages, from the league as read to the season the engine
   plays out, so the reference's season odds and the agent's runs of the model
-  share a queue of resumable calculations (ADR 0161);
+  share a queue of resumable calculations (ADR 0161), which can also play out
+  the league's current week during games (ADR 0163);
 - what the season model said about the league as it stood, run by run, under
   the version of the model, a digest of the code it runs (ADR 0138).
 

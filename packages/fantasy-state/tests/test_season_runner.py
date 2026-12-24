@@ -13,6 +13,7 @@ import pytest
 from fantasy_engine import Season, TeamScore, compare_seasons, season_odds
 from fantasy_engine.season_odds import SeasonTrials
 from fantasy_state import MODEL_RUNS_PATH_VARIABLE, season_runner, season_stages
+from fantasy_state.runner import open_work
 from season_league import RUN_AT, reads
 
 
@@ -154,7 +155,7 @@ def test_a_reclaimed_slice_can_commit_only_once(
 
     def late(self: SeasonTrials, runs: int, *, deadline: float | None = None) -> None:
         monkeypatch.setattr(SeasonTrials, "advance", advance)
-        with closing(season_runner._open()) as db:
+        with closing(open_work()) as db:
             db.execute("UPDATE jobs SET claimed=0")
         assert season_runner.work()
         advance(self, runs, deadline=0)
