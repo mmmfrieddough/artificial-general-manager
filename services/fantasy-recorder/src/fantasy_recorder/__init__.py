@@ -849,9 +849,11 @@ async def _read_plays(clients: Clients) -> Reading:
 
 HEARD_EVERY = 30
 """Seconds between attempts kept while a game is under way and nothing changes,
-which is how old the state can be before it no longer reads as current."""
+which tell a quiet game from a lost connection."""
 
 LONGEST_PAUSE = 60.0
+"""Seconds the wait to connect again can grow to while connections fail. A
+connection that lasted this long before failing starts the wait over."""
 
 
 @dataclass(slots=True)
@@ -975,8 +977,8 @@ def _live_facts(
                 # The play list already gave this, with fields a push lacks.
                 continue
             clients.pushed.setdefault(game_id, {})[play_id] = time.time()
-            # Alone, since what the list gave beside it was for the play as it
-            # was.
+            # Without the players' lines kept beside the list's copy, which were
+            # for the play as it was.
             facts.append(Fact("plays", key, (play, None)))
     last.under_way = {game_id for game_id, game in live.games.items() if game.under_way}
 

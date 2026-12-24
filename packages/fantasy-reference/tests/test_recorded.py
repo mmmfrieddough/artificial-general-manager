@@ -438,7 +438,6 @@ def test_the_league_and_its_standings_are_what_the_recorder_kept(
 def test_a_live_game_kept_after_a_poll_leaves_the_reference_on_that_poll(
     history: SqliteHistory,
 ) -> None:
-    """The season odds are prepared for one attempt and shown for the same one."""
     before = _recorded([], history, INSTALLATION, now=READ_AT)
     read_at = READ_AT.timestamp()
     history.record_attempt(

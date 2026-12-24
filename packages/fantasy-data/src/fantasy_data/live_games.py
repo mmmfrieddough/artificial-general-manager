@@ -97,7 +97,7 @@ class LiveGames:
     games: Mapping[int, LiveGame]
     stats: Mapping[tuple[int, int], Mapping[str, float]]
     """Each player's line for the game so far, by game and player, under the
-    fantasy game's stat ids. A defense has its club's negative id."""
+    fantasy game's stat ids. A defense's id is -16000 less its club's."""
 
 
 def _play(item: Mapping[str, Any], drive: int | None) -> dict[str, Any]:
@@ -127,8 +127,8 @@ def _play(item: Mapping[str, Any], drive: int | None) -> dict[str, Any]:
 
 
 def _listed(event: Mapping[str, Any]) -> Iterator[tuple[Mapping[str, Any], bool]]:
-    """Every play the event carries, and whether it is of the latest drive. One
-    is carried more than once, the freshest copy last."""
+    """Every play the event carries, and whether it is of the latest drive. The
+    same play can come more than once, its freshest copy last."""
     for name in ("scoringPlays", "recentPlays"):
         for item in event.get(name) or ():
             yield item, False
@@ -256,6 +256,7 @@ async def follow_games(
         async with connect(address) as socket:
             async for games in _follow(client, socket):
                 yield games
+    # A silent connection's `TimeoutError` is an `OSError`.
     except (WebSocketException, OSError) as failure:
         raise SourceUnreachableError(_OPERATION, type(failure).__name__) from failure
     except (
@@ -295,6 +296,8 @@ async def _follow(
         if operation == "C":
             await socket.send(json.dumps({"op": "S", "sid": frame["sid"], "tc": TOPIC}))
         elif operation == "H":
+            # The payload is the document's address, and `mid` the last message
+            # the document already holds.
             document = json.loads(await _page(client, frame["pl"]))
             message = frame["mid"]
             yield parse_live_games(document)

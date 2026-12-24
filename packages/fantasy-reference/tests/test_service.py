@@ -70,8 +70,6 @@ def test_a_change_in_the_history_is_rendered_and_no_change_is_not(
 def test_a_push_from_a_live_game_is_not_rendered(
     history: SqliteHistory, builds: list[str]
 ) -> None:
-    """One comes every few seconds during games, and a render for each would
-    never stop, nor the season odds be prepared from the same inputs twice."""
     renderer = Renderer()
     settle(renderer)
     attempt(history, LIVE)

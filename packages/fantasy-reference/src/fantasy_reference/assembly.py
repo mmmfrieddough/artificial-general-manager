@@ -258,8 +258,8 @@ def _recorded(
         return _Recorded()
     season = installation.season
     try:
-        # As the service looks, or the season odds prepared for one attempt
-        # would read as another's once a live game is kept after it.
+        # The season odds are shown only for the attempt they were prepared
+        # for, which a live game kept since does not replace.
         latest = history.latest_attempt(but=LIVE)
         at = 0 if latest is None else latest.attempt_id
         where: dict[str, Any] = {
