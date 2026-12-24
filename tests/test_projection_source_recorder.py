@@ -1,6 +1,7 @@
 """Exercise the projection source recorder without network access."""
 
 import gzip
+import itertools
 import json
 import runpy
 import sqlite3
@@ -274,3 +275,144 @@ def test_every_page_has_its_own_name(tool: SimpleNamespace) -> None:
     assert len(names) == len(set(names))
     assert {"fantasysharks", "fleaflicker"} <= found.keys()
     assert not {"fantasysharks", "fleaflicker"} & tool.sources([16]).keys()
+
+
+def espn(rank: int, owned: float = 50.0, outlook: str = "Start him.") -> list[Any]:
+    ranked = {"rankType": "PPR", "slotId": 2, "rankSourceId": 7, "rank": rank}
+    return [
+        {
+            "id": 1,
+            "status": "ONTEAM",
+            "player": {
+                "fullName": "A Player",
+                "ownership": {"percentOwned": owned},
+                "rankings": {"16": [ranked]},
+                "outlooks": {"outlooksByWeek": {"16": outlook}},
+                "seasonOutlook": "A long season.",
+            },
+        }
+    ]
+
+
+def sleeper(value: float, picks: int = 1, stamp: int = 1) -> list[Any]:
+    return [
+        {
+            "game_id": "g",
+            "subject_id": "1",
+            "wager_type": "receptions",
+            "updated_at": stamp,
+            "pick_stats": {"counts": {"over": picks}},
+            "recent_performance": {"values": [4]},
+            "options": [
+                {"outcome": "over", "outcome_value": value},
+                {"outcome": "under", "outcome_value": 4.5},
+            ],
+        }
+    ]
+
+
+def bovada(price: str, popularity: int = 1) -> list[Any]:
+    outcome = {"id": "o", "price": {"american": price}}
+    # A market can be listed under two groups of the same event.
+    groups = [
+        {"id": group, "markets": [{"id": "m", "outcomes": [dict(outcome)]}]}
+        for group in ("main", "props")
+    ]
+    event = {"id": "e", "popularity": popularity, "displayGroups": groups}
+    return [{"path": [{"id": "241"}], "events": [event]}]
+
+
+def polled(
+    tool: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    bodies: list[Any],
+    recorder: Any = None,
+) -> Any:
+    replies = [reply(json.dumps(body).encode()) for body in bodies]
+    monkeypatch.setattr("urllib.request.urlopen", Mock(side_effect=replies))
+    monkeypatch.setattr("time.time", Mock(side_effect=itertools.count(1000)))
+    recorder = recorder or tool.Recorder(":memory:")
+    for _ in bodies:
+        assert recorder.read(source, tool.sources([16])[source])
+    return recorder
+
+
+def versions(recorder: Any) -> dict[str, list[Any]]:
+    found: dict[str, list[Any]] = {}
+    for item, value in recorder.db.execute(
+        "SELECT item,value FROM items ORDER BY finished"
+    ):
+        found.setdefault(item, []).append(value and json.loads(value))
+    return found
+
+
+@pytest.mark.parametrize(
+    ("source", "bodies", "moved", "still"),
+    [
+        (
+            "espn-ranks",
+            [{"players": espn(3)}, {"players": espn(3, 51)}, {"players": espn(5, 52)}],
+            {"1|rank|16|PPR|2|7"},
+            {"1", "1|outlook|16", "1|outlook|season"},
+        ),
+        (
+            "sleeper-lines",
+            [sleeper(5.5), sleeper(5.5, picks=9), sleeper(6.5, picks=12)],
+            {"g|1|receptions|over"},
+            {"g|1|receptions", "g|1|receptions|under", "g|1|receptions|recent"},
+        ),
+        (
+            "bovada",
+            [bovada("-110"), bovada("-110", 2), bovada("-120", 3)],
+            {"e|main|m|o", "e|props|m|o"},
+            {"league|241", "e", "e|main", "e|props", "e|main|m", "e|props|m"},
+        ),
+    ],
+)
+def test_a_split_page_keeps_only_the_items_that_changed(
+    tool: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    source: str,
+    bodies: list[Any],
+    moved: set[str],
+    still: set[str],
+) -> None:
+    recorder = polled(tool, monkeypatch, source, bodies)
+    kept = versions(recorder)
+    assert {item for item, values in kept.items() if len(values) == 2} == moved
+    assert {item for item, values in kept.items() if len(values) == 1} == still
+    assert recorder.db.execute("SELECT count(*) FROM bodies").fetchone() == (0,)
+    assert [row[1:] for row in rows(recorder)] == [(200, None, None)] * 3
+
+
+def test_an_item_that_leaves_and_returns_is_kept_each_time(
+    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    line = sleeper(5.5)
+    recorder = polled(tool, monkeypatch, "sleeper-lines", [line, [], [], line])
+    first, gone, back = versions(recorder)["g|1|receptions|over"]
+    assert gone is None
+    assert first == back == {"outcome": "over", "outcome_value": 5.5}
+
+
+def test_a_restart_compares_with_the_items_already_held(
+    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    history = str(tmp_path / "history.sqlite3")
+    lines = [sleeper(5.5), []]
+    polled(tool, monkeypatch, "sleeper-lines", lines, tool.Recorder(history))
+    again = polled(tool, monkeypatch, "sleeper-lines", [[]], tool.Recorder(history))
+    assert {len(values) for values in versions(again).values()} == {2}
+
+
+@pytest.mark.parametrize(
+    "body", [sleeper(5.5) * 2, [{"game_id": "g"}], {"error": "moved"}]
+)
+def test_a_page_that_cannot_be_split_is_kept_whole(
+    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, body: Any
+) -> None:
+    recorder = polled(tool, monkeypatch, "sleeper-lines", [body])
+    (data,) = recorder.db.execute("SELECT data FROM bodies").fetchone()
+    assert json.loads(gzip.decompress(data)) == body
+    assert versions(recorder) == {}

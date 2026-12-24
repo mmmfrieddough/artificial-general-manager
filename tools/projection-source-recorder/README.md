@@ -48,10 +48,10 @@ These are the sites' own pages and feeds, mostly undocumented, and they can chan
 
 ## What it records
 
-`pages` names each address read, by source. `reads` has a row for every request: when it finished, its status, the body it returned, or why it failed. Status 304 repeats the body already held. Pages skipped because their small file had not changed have no row, so take their freshness from that file. `bodies` holds each response as received, gzip-compressed, and stored again only when its data changed. A read can have both a body and a failure, where the response came but was not what the recorder expected. Reordered records, page tokens, clocks, rotating advertisements, Sleeper's pick counts, LineStar's news and vote counts, the ownership beside ESPN's ranks, the ranks beside `alexandria`'s points, and everything on ESPN's scoreboard but games, their state, spread, and total do not count as a change, so a body can differ from an unrecorded later one in those parts. Times are Unix seconds.
+`pages` names each address read, by source. `reads` has a row for every request: when it finished, its status, the body it returned, or why it failed. Status 304 repeats the body already held. Pages skipped because their small file had not changed have no row, so take their freshness from that file. `bodies` holds each response as received, gzip-compressed, and stored again only when its data changed. `espn-ranks`, `sleeper-lines`, and `bovada` are large pages of which a few parts change at a time, so they are kept in `items` instead: one row for each rank, outlook, or price, added when it changes, with a null value once it leaves the page. The rows for a player, line, market, or event hold everything else the page says about it. Their reads have no body, unless the page could not be split, which keeps it whole and is printed to the log. A read can have both a body and a failure, where the response came but was not what the recorder expected. Reordered records, page tokens, clocks, rotating advertisements, Sleeper's pick counts, LineStar's news and vote counts, the ownership beside ESPN's ranks, the ranks beside `alexandria`'s points, and everything on ESPN's scoreboard but games, their state, spread, and total do not count as a change, so a body or an item can differ from an unrecorded later one in those parts. Times are Unix seconds.
 
 ```sql
-SELECT source, count(DISTINCT page) AS pages, count(DISTINCT body) AS versions,
+SELECT source, count(DISTINCT page) AS pages, count(DISTINCT body) AS bodies,
        sum(failure IS NOT NULL) AS failures, datetime(max(finished), 'unixepoch') AS last
 FROM reads JOIN pages ON pages.id = page GROUP BY source;
 ```
@@ -68,6 +68,17 @@ data = db.execute(
 ).fetchone()[0]
 page = gzip.decompress(data)
 ```
+
+For a page kept by item, take each item's last row by then and leave out the null ones:
+
+```sql
+SELECT item, value FROM (
+    SELECT item, value, max(items.finished) FROM items JOIN pages ON pages.id=page
+    WHERE name=? AND items.finished<=? GROUP BY item
+) WHERE value IS NOT NULL;
+```
+
+An item's name leads from the whole to the part: player, `rank` or `outlook`, week, and the analyst's rank type, slot, and source for `espn-ranks`; game, player, wager, and side for `sleeper-lines`; event, group, market, and outcome for `bovada`.
 
 ## Running it as a service
 
