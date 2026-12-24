@@ -305,6 +305,13 @@ pool. The league is usable once that draft has run, a few minutes after it
 starts. A league created mid-season plays from the current week, and the weeks
 before it are on its schedule unscored.
 
+**ESPN stops creating leagues late in the season.** In 2026 one was created on
+December 3, and every attempt since December 13 has been refused with
+`SEASON_LEAGUE_CREATION_NOT_ALLOWED`. From then until ESPN opens the next
+season, do not try `create`. When every league is held, remove a checkout whose
+pull request has merged, once it holds nothing uncommitted and nothing is
+running from it, and claim the league it returns.
+
 The pool lives outside the repository beside the credentials, at
 `${XDG_CONFIG_HOME:-$HOME/.config}/agm/test-leagues/`: a file per league named
 by its number and holding its ESPN league id, and a `<number>.claim` file naming
