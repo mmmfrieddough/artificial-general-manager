@@ -110,9 +110,11 @@ def test_props_are_read_only_for_games_still_to_start(tool: SimpleNamespace) -> 
             {"id": "2", "status": {"type": {"state": "in"}}},
         ]
     }
-    pages = tool.espn_props(json.dumps(board).encode())
-    assert len(pages) == 2
-    assert all("/events/1/" in page.url for page in pages)
+    (first,) = tool.espn_props(json.dumps(board).encode())
+    assert "/events/1/" in first.url
+    assert first.children(b'{"pageCount": 1}') == []
+    (second,) = first.children(b'{"pageCount": 2}')
+    assert second.url.endswith("page=2")
 
 
 def test_a_refusal_rests_that_source_and_no_other(
@@ -152,14 +154,52 @@ def test_an_index_that_cannot_be_followed_is_still_kept(
     assert body is not None
 
 
-def test_a_graphql_error_is_a_failure(
+def test_an_unchanged_answer_keeps_the_body_already_held(
     tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    answer = b'{"errors": [{"message": "no"}], "data": null}'
-    monkeypatch.setattr("urllib.request.urlopen", Mock(side_effect=[reply(answer)]))
+    first = reply(b"8.1 carries")
+    first.headers["ETag"] = "abc"
+    fetch = Mock(side_effect=[first, error(304)])
+    monkeypatch.setattr("urllib.request.urlopen", fetch)
     recorder = tool.Recorder(":memory:")
-    assert not recorder.read("fanduel", tool.sources([16])["fanduel"][:1])
-    assert rows(recorder)[0][3] == "GraphQL errors"
+    for _ in range(2):
+        assert recorder.read("site", [tool.Page("https://example.com")])
+    assert fetch.call_args.args[0].get_header("If-none-match") == "abc"
+    (_, _, before, _), (_, status, after, failure) = rows(recorder)
+    assert (status, after, failure) == (304, before, None)
+
+
+def test_a_signal_page_saves_its_pages_until_it_changes(
+    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    signal = tool.Page(
+        "https://a.example/run",
+        children=tool.always(["https://a.example/data"]),
+        signal=True,
+    )
+    answers = [b"run 1", b"data", b"run 1", b"run 2", b"data 2"]
+    fetch = Mock(side_effect=[reply(body) for body in answers])
+    monkeypatch.setattr("urllib.request.urlopen", fetch)
+    recorder = tool.Recorder(":memory:")
+    for _ in range(3):
+        assert recorder.read("a", [signal])
+    assert fetch.call_count == len(answers)
+
+
+def test_a_signal_is_followed_again_after_its_pages_fail(
+    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    signal = tool.Page(
+        "https://a.example/run",
+        children=tool.always(["https://a.example/data"]),
+        signal=True,
+    )
+    fetch = Mock(side_effect=[reply(b"run"), error(500), reply(b"run"), reply(b"data")])
+    monkeypatch.setattr("urllib.request.urlopen", fetch)
+    recorder = tool.Recorder(":memory:")
+    assert not recorder.read("a", [signal])
+    assert recorder.read("a", [signal])
+    assert fetch.call_count == 4
 
 
 def test_one_failing_source_leaves_the_others_recorded(
@@ -177,20 +217,29 @@ def test_one_failing_source_leaves_the_others_recorded(
     assert sum(row[3] is None for row in rows(recorder)) == 2
 
 
-def test_a_board_is_compared_by_its_players(tool: SimpleNamespace) -> None:
-    pattern = tool.sources([16])["alexandria"][0].records
+def test_records_are_compared_whatever_their_order(tool: SimpleNamespace) -> None:
+    pattern = tool.sources([16])["cbs"][0].records
+    one = b'<player id="1">\n<stat>8.1</stat>\n<stat>3.0</stat>\n</player>'
+    swapped = b'<player id="1">\n<stat>3.0</stat>\n<stat>8.1</stat>\n</player>'
+    two = b'<player id="2">\n<stat>5.0</stat>\n</player>'
+    assert tool.digest(one + two, pattern) == tool.digest(two + swapped, pattern)
+    assert tool.digest(one, pattern) != tool.digest(two, pattern)
 
-    def board(points: str, chunk: str) -> bytes:
-        player = r"{\"key\":\"a:RB\",\"ranks\":{\"x\":1}," + chunk
-        return f'<b {chunk}>{player}\\"points\\":{{\\"x\\":{points}}}}}'.encode()
 
-    split = '"])</script><script nonce="1">self.__next_f.push([1,"'
-    assert tool.digest(board("5.6", ""), pattern) == tool.digest(
-        board("5.6", split), pattern
+@pytest.mark.parametrize(
+    ("title", "rows", "posted"),
+    [("Week 17", '{"id":1}', 5), ("Week 17", "", 0), ("2025 Week 18", '{"id":1}', 0)],
+)
+def test_fantasypros_positions_are_read_only_for_a_posted_week(
+    tool: SimpleNamespace, title: str, rows: str, posted: int
+) -> None:
+    quarterbacks = next(
+        page for page in tool.sources([17])["fantasypros"] if page.children
     )
-    assert tool.digest(board("5.6", ""), pattern) != tool.digest(
-        board("5.7", ""), pattern
+    body = (
+        f'{{"title":"Fantasy Football Projections - {title}","rows":[{rows}]}}'.encode()
     )
+    assert len(quarterbacks.children(body)) == posted
 
 
 def test_repeated_failures_stop_a_source_for_this_poll(
@@ -206,7 +255,7 @@ def test_repeated_failures_stop_a_source_for_this_poll(
 
 def test_every_page_has_its_own_name(tool: SimpleNamespace) -> None:
     found = tool.sources([16, 17, 18], "1", "2")
-    names = [page.name for pages in found.values() for page in pages]
+    names = [page.url for pages in found.values() for page in pages]
     assert len(names) == len(set(names))
     assert {"fantasysharks", "fleaflicker"} <= found.keys()
     assert not {"fantasysharks", "fleaflicker"} & tool.sources([16]).keys()
