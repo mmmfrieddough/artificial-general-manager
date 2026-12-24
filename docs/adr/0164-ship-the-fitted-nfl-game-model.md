@@ -1,6 +1,6 @@
 # ADR 0164: A release ships the NFL game model already fitted
 
-**Status:** Accepted. Amends ADR 0159
+**Status:** Accepted. Amends ADR 0159. Amended by ADR 0167
 **Date:** December 24, 2026
 
 ## Context

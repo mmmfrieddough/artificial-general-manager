@@ -20,8 +20,6 @@ dev = [
     # plugin ships without dependencies. This is what holds that parser honest.
     "pyyaml>=6.0.4",
     "types-pyyaml>=6.0.12.20261206",
-    "numpy>=2.5.5",
-    "fantasy-snaps",
 ]
 
 [tool.pytest.ini_options]

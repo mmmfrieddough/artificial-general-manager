@@ -60,7 +60,8 @@ class Job:
 @dataclass(frozen=True)
 class Slice:
     runs: int
-    """How many runs are finished in all, this slice's included."""
+    """How many runs are finished in all, this slice's included. Where that is no
+    more than before, nothing else here is kept."""
 
     saved: str
     answer: str
@@ -72,8 +73,9 @@ class Kind:
     version: Callable[[], str]
     advance: Callable[[Job, int, float], Slice]
     """Carry a job on toward a run count, stopping at a reading of
-    `time.monotonic()` once at least one more run is finished. A ValueError
-    says the job cannot be computed, and ends it."""
+    `time.monotonic()` once some of the work is done. Every call has to bring
+    the next run closer, or the job is never finished. A ValueError says the
+    job cannot be computed, and ends it."""
 
 
 def digest(parts: object) -> str:
@@ -201,6 +203,12 @@ def work(kinds: Sequence[Kind], *, deadline: float | None = None) -> bool:
             db.execute(
                 "UPDATE jobs SET failure=?, claimed=NULL WHERE id=? AND runs=?",
                 (str(error), row["id"], row["runs"]),
+            )
+            return True
+        if done.runs == row["runs"]:
+            db.execute(
+                "UPDATE jobs SET claimed=NULL WHERE id=? AND runs=?",
+                (row["id"], row["runs"]),
             )
             return True
         with db:

@@ -1,12 +1,9 @@
 """The NFL game model as a release ships it, with nothing but the package."""
 
-import json
-import lzma
 from collections import Counter
 
 import pytest
-from fantasy_engine import nfl_model
-from fantasy_engine.nfl_model import Model, Snapshot, State, load
+from fantasy_engine.nfl_model import FORMAT, Model, Snapshot, State, load
 from fantasy_engine.projection_model import DST, QB, RB, TE, WR, K
 
 
@@ -61,8 +58,6 @@ def test_a_ruled_out_receiver_leaves_the_football_as_it_was(model: Model) -> Non
         assert played.lines[0][1][3] == sat.lines[0][1][3]
 
 
-def test_data_of_another_format_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    packed = lzma.compress(json.dumps({"format": nfl_model.FORMAT + 1}).encode())
-    monkeypatch.setattr(nfl_model, "fitted", lambda: packed)
+def test_data_of_another_format_is_refused() -> None:
     with pytest.raises(ValueError, match="format"):
-        load()
+        Model({"format": FORMAT + 1})
