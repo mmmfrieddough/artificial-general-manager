@@ -11,8 +11,8 @@ const WEDGES = [
   [TOSSUP, 0.85, "Leaning", 3],
 ];
 const MARGIN_LIMIT = 60; // points, at either end of the dial
-const WOBBLE = 4; // degrees either way, at most, without a range of outcomes
-const WOBBLE_SHARE = 1 / 8; // of the middle half of outcomes, with one
+const WOBBLE = 4; // degrees either way, at most, where no range of outcomes sets it
+const WOBBLE_SHARE = 1 / 8; // of the middle half of outcomes, where one does
 const WOBBLE_PACE = 450; // ms per step of the slowest octave of noise
 const SWEEP = 500; // ms, the time constant of the move to a new reading
 
@@ -153,8 +153,8 @@ class Dial {
 const chanceDial = new Dial("Chance of winning", 0, chanceFace());
 const marginDial = new Dial("Projected margin", 100, marginFace());
 
-// How far the needle wobbles without a range of outcomes. The spread of a sum of
-// scores grows with the square root of its size.
+// How far the needle wobbles without a range of outcomes. The spread of the points
+// still to come grows with the square root of how many there are.
 function wobbleLeft(mine, other) {
   const projected = mine.projected + other.projected;
   return WOBBLE * Math.sqrt(Math.max(0, projected - mine.points - other.points) / (projected || 1));
@@ -175,6 +175,7 @@ export function matchupDials(mine, other, forecast) {
   const chance = (forecast ?? mine).win_chance;
   if (chance != null) {
     const percent = Math.round(100 * Math.max(chance, 1 - chance));
+    // The wobble is widest at an even chance and none at a certain one.
     dials.push(chanceDial.show(chanceAngle(chance), WOBBLE * 4 * chance * (1 - chance),
       chance === 0.5 ? "Even" : `${percent}% ${(chance > 0.5 ? mine : other).name}`, source));
   }
