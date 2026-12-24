@@ -93,6 +93,16 @@ def test_an_index_leads_to_its_games(
     ]
 
 
+def test_forecasters_are_read_only_once_their_week_is_posted(
+    tool: SimpleNamespace,
+) -> None:
+    consensus = tool.sources([17])["footballguys"][0]
+    assert consensus.children(b"<p>No estimates yet</p>") == []
+    posted = consensus.children(b'<tr data-playerid="GibbJa00">')
+    assert len(posted) == 4
+    assert all("week=17&year=2026&pos=qb" in page.url for page in posted)
+
+
 def test_props_are_read_only_for_games_still_to_start(tool: SimpleNamespace) -> None:
     board = {
         "events": [

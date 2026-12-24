@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS reads(
 CREATE INDEX IF NOT EXISTS by_page ON reads(page, finished);
 """
 
+FOOTBALLGUYS = "https://www.footballguys.com/projections/duration/weekly"
+
 FANDUEL_QUERY = """query GetProjections($input: ProjectionsInput!) {
   getProjections(input: $input) {
     ... on NflSkill { player { numberFireId name position } team { abbreviation }
@@ -104,6 +106,26 @@ def omnibus_games(index: bytes) -> list[Page]:
         )
         for game in json.loads(index)["games"]
     ]
+
+
+def footballguys_forecasters(week: int, position: str) -> Callable[[bytes], list[Page]]:
+    def pages(consensus: bytes) -> list[Page]:
+        # A week not yet posted is a page without players, for every forecaster.
+        if b"data-playerid" not in consensus:
+            return []
+        return [
+            Page(
+                f"{FOOTBALLGUYS}/projector/{name}?week={week}&year=2026&pos={position}"
+            )
+            for name in (
+                "Dan-Hindery",
+                "Jason-Wood",
+                "Maurile-Tremblay",
+                "Sigmund-Bloom",
+            )
+        ]
+
+    return pages
 
 
 def espn_props(scoreboard: bytes) -> list[Page]:
@@ -214,24 +236,14 @@ def sources(
             w=weeks,
             p=[*skill, "k", "dst"],
         ),
-        "footballguys": each(
-            "https://www.footballguys.com/projections/duration/weekly{who}"
-            "?week={w}&year=2026&pos={p}",
-            w=weeks,
-            p=[*skill, "pk", "td"],
-            who=[
-                "",
-                *(
-                    f"/projector/{n}"
-                    for n in (
-                        "Dan-Hindery",
-                        "Jason-Wood",
-                        "Maurile-Tremblay",
-                        "Sigmund-Bloom",
-                    )
-                ),
-            ],
-        )
+        "footballguys": [
+            Page(
+                f"{FOOTBALLGUYS}?week={week}&year=2026&pos={position}",
+                children=footballguys_forecasters(week, position),
+            )
+            for week in weeks
+            for position in (*skill, "pk", "td")
+        ]
         + each(
             "https://www.footballguys.com/projections/duration/rest-of-season?pos={p}",
             p=[*skill, "pk", "td"],

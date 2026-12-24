@@ -25,7 +25,7 @@ Every source is read every five minutes, each on its own clock, so a slow one de
 | `edraft` | Stat lines, 60 players per position | Next week |
 | `fanduel` | numberFire's full stat lines, and a rest-of-season total | Total only |
 | `fantasypros` | Chance of playing, expert ranks, and ten projections per position | When published |
-| `fftoday`, `footballguys` | Stat lines; `footballguys` has four forecasters, 15 players per position, and a rest-of-season total | When published |
+| `fftoday`, `footballguys` | Stat lines; `footballguys` has four forecasters, 15 players per position, and a rest-of-season total; the forecasters' own pages are read once a week is posted | When published |
 | `4for4` | Stat lines, ten players per position | No: every week's address serves the current one |
 | `subvertadown`, `hashtag`, `fantasytools`, `start-or-sit`, `haber` | Stat lines, partly free for `subvertadown` | No |
 | `linestar`, `pfn`, `rtf`, `ffsimple`, `fleaflicker` | Points; `fleaflicker` adds headline stats | No |
