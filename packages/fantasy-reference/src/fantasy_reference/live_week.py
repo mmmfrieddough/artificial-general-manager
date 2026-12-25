@@ -174,21 +174,28 @@ def _read_league(
     except ValueError as reason:
         raise _Refused(period, str(reason)) from reason
     (planned,) = plan.weeks
-    gaps = {
-        club: "{1} at {0}: {2}".format(*names[one.game.game_id], one.incomplete)
-        for one in inputs
-        if one.incomplete is not None
-        for club in (one.game.home_team_id, one.game.away_team_id)
-    }
+    stuck: dict[int, str] = {}
+    for one in inputs:
+        if one.incomplete is None:
+            continue
+        reason = "{1} at {0}: {2}".format(*names[one.game.game_id], one.incomplete)
+        clubs = one.game.home_team_id, one.game.away_team_id
+        # One who has since changed clubs stays in the game he had a line for.
+        stuck |= {
+            player.player_id: reason
+            for roster in planned.rosters.values()
+            for player in roster
+            if player.player_id in one.positions or player.starter.club in clubs
+        }
     unplayed = {
-        team: gaps[player.starter.club]
+        team: stuck[player.player_id]
         for team, roster in planned.rosters.items()
         for player in roster
-        if player.starter.club in gaps and (player.locked or player.sits < 1)
+        if player.player_id in stuck and (player.locked or player.sits < 1)
     }
     # Nobody left in such a game can count, and a replay needs everyone's points.
     rosters = {
-        team: [player for player in roster if player.starter.club not in gaps]
+        team: [player for player in roster if player.player_id not in stuck]
         for team, roster in planned.rosters.items()
         if team not in unplayed
     }

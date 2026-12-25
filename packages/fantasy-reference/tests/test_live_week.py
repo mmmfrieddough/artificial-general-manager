@@ -573,6 +573,21 @@ def test_a_game_that_cannot_be_simulated_costs_only_its_own_matchups(
     assert 0 < odds(played(week))[0] < 1
 
 
+def test_a_player_who_changed_clubs_stays_in_the_game_that_cannot_be_simulated(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE, line(15, None))
+    poll(
+        history,
+        EARLY + timedelta(minutes=5),
+        line(15, None),
+        details(14, 3, 3),
+        rosters={1: [held(31, 0), held(32, 2), held(33, 4), held(14, 20)], 2: []},
+    )
+    assert played(week)["unplayed"] == {"1": "C2 at C1: C1: no kicker is projected"}
+
+
 def test_a_game_with_uneven_projections_is_simulated_and_named(
     history: SqliteHistory,
 ) -> None:

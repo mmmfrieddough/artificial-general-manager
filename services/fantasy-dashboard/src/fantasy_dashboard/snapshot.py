@@ -135,7 +135,7 @@ def _matchup(
             "away": side(game.away, settled=settled) if game.away else None,
             "odds": None if settled else odds.get(game.home.team_id),
             "no_odds": None
-            if settled
+            if settled or not game.away
             else next((unplayed[str(t)] for t in teams if str(t) in unplayed), None),
             "games": [
                 {key: one[key] for key in one if key != "teams"}
