@@ -2,8 +2,9 @@
 FantasyCast page's data over, which needs no login.
 
 A subscriber is given the address of a whole document, then changes to it as
-JSON Patch operations. Changes missed while disconnected cannot be asked for,
-so a new connection starts from a new document.
+JSON Patch operations. Every few changes ESPN saves the document as it then
+stands and says so, which is how a copy gone wrong is put right without leaving
+the connection.
 """
 
 import asyncio
@@ -26,7 +27,6 @@ from websockets.exceptions import WebSocketException
 from .plays import kept_field
 from .transport import (
     PageClient,
-    SourceError,
     SourceUnavailableError,
     SourceUnreachableError,
     SourceUnreadableError,
@@ -44,13 +44,16 @@ SILENCE = 45.0
 """Seconds without a frame a connection is given up after. ESPN sends a
 heartbeat every ten or twenty."""
 
-RENEW = 1800.0
-"""Seconds a connection is kept, which bounds how long a held document could
-have drifted from ESPN's unnoticed."""
+RENEW = 86400.0
+"""Seconds a connection is kept while no game is under way, since whoever follows
+one reads the season as it begins."""
 
-SETTLE = 5.0
-"""Seconds a connection is kept once a game starts or ends, which is when ESPN
-reorders its games. Games that start together then share one new connection."""
+SAVED_WITHIN = 10
+"""Changes passed over for want of a whole document before the connection is given
+up. ESPN saves one after three at most."""
+
+SET_BACK = 3.0
+"""How far, in percent of a game, a correction can put its clock back."""
 
 _OPERATION = "follow_games"
 
@@ -73,9 +76,9 @@ _COPIED = (
 """The fields the pushed copy of a play spells as the game's play list does."""
 
 
-class GamesReordered(SourceError):
-    """A change meant for one game landed on another: ESPN names a game by its
-    place among the week's and reorders them without saying so."""
+class _Misplaced(Exception):
+    """A change meant for one game landed on another. ESPN names a game by its
+    place among the week's, and has been seen to reorder them without saying so."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,16 +130,23 @@ def _play(item: Mapping[str, Any], drive: int | None) -> dict[str, Any]:
     return fields
 
 
+def _provisional(item: Mapping[str, Any]) -> bool:
+    """Whether this is the entry ESPN gives an extra point at first, with a negative
+    id and the score after it, until it joins the touchdown's own play."""
+    return str(item.get("playId", "")).startswith("-")
+
+
 def _listed(event: Mapping[str, Any]) -> Iterator[tuple[Mapping[str, Any], bool]]:
     """Every play the event carries, and whether it is of the latest drive. The
     same play can come more than once, its freshest copy last."""
-    for name in ("scoringPlays", "recentPlays"):
-        for item in event.get(name) or ():
-            yield item, False
-    for item in (event.get("drive") or {}).get("plays") or ():
-        yield item, True
-    if event.get("lastPlay"):
-        yield event["lastPlay"], False
+    for item, of_drive in (
+        *((item, False) for item in event.get("scoringPlays") or ()),
+        *((item, False) for item in event.get("recentPlays") or ()),
+        *((item, True) for item in (event.get("drive") or {}).get("plays") or ()),
+        (event.get("lastPlay") or {}, False),
+    ):
+        if item and not _provisional(item):
+            yield item, of_drive
 
 
 def _game(event: Mapping[str, Any]) -> LiveGame:
@@ -176,7 +186,9 @@ def _game(event: Mapping[str, Any]) -> LiveGame:
                 "teamId": int(drive["teamId"]) if drive.get("teamId") else None,
                 "over": bool(drive.get("end")),
             },
-            "lastPlay": int(last["playId"]) if last.get("playId") else None,
+            "lastPlay": int(last["playId"])
+            if last.get("playId") and not _provisional(last)
+            else None,
         },
         plays=plays,
     )
@@ -198,7 +210,7 @@ def _apply(document: Any, changes: list[dict[str, Any]]) -> bool:
     """Change the document in place, returning whether a game started or
     ended."""
     events = document["events"]
-    before = [(event["status"], event["percentComplete"]) for event in events]
+    before = [(one["id"], one["status"], one["percentComplete"]) for one in events]
     apply_patch(document, changes, in_place=True)
     changed: dict[int, set[str]] = {}
     for change in changes:
@@ -206,10 +218,12 @@ def _apply(document: Any, changes: list[dict[str, Any]]) -> bool:
             changed.setdefault(int(found[1]), set()).add(found[2])
     for index, names in changed.items():
         event = events[index]
-        status, played = before[index]
+        game_id, status, played = before[index]
+        # Where the change names the game itself, ESPN has moved it here.
+        stayed = event["id"] == game_id
         if (
-            (status == "post" and names & _PROGRESS)
-            or event["percentComplete"] < played
+            (stayed and status == "post" and names & _PROGRESS)
+            or (stayed and event["percentComplete"] < played - SET_BACK)
             or (event["status"] == "pre" and event["percentComplete"] > 0)
             # A play's id begins with its game's.
             or any(
@@ -218,8 +232,10 @@ def _apply(document: Any, changes: list[dict[str, Any]]) -> bool:
                 if (play_id := item.get("playId")) is not None
             )
         ):
-            raise GamesReordered(_OPERATION, "a change belongs to another game")
-    return [status for status, _ in before] != [event["status"] for event in events]
+            raise _Misplaced(f"{sorted(names)} of game {event['id']}")
+    return {one["id"]: one["status"] for one in events} != {
+        game_id: status for game_id, status, _ in before
+    }
 
 
 def _changes(frame: Mapping[str, Any]) -> tuple[float | None, list[dict[str, Any]]]:
@@ -248,8 +264,7 @@ async def follow_games(
 ) -> AsyncGenerator[LiveGames | None]:
     """Every game as it stands on connecting and again after each change ESPN
     pushes, and nothing for a frame that changes none, which still says the
-    last state stands. Ends when a new connection is due, and raises
-    `GamesReordered` where one is needed to tell the games apart."""
+    last state stands. Ends once a day, between games."""
     try:
         host = json.loads(await _page(client, FASTCAST))
         address = (
@@ -285,10 +300,23 @@ async def _follow(
     client: PageClient, socket: ClientConnection
 ) -> AsyncGenerator[LiveGames | None]:
     await socket.send(json.dumps({"op": "C"}))
-    until = time.monotonic() + RENEW
+    began = time.monotonic()
     document: Any = None
+    address, first = "", 0
+    """Where the first whole document was, and the message it was saved at."""
+
     message = 0
-    while time.monotonic() < until:
+    due = False
+    """Whether to take the next whole document ESPN saves."""
+
+    missed = 0
+    """The changes passed over since one could not be placed, that one included."""
+
+    while (
+        document is None
+        or time.monotonic() - began < RENEW
+        or any(event["status"] == "in" for event in document["events"])
+    ):
         async with asyncio.timeout(SILENCE):
             frame = json.loads(await socket.recv())
         operation = frame.get("op")
@@ -301,16 +329,46 @@ async def _follow(
         elif operation == "H":
             # The payload is the document's address, and `mid` the last message
             # the document already holds.
-            document = json.loads(await _page(client, frame["pl"]))
-            message = frame["mid"]
+            address, first = frame["pl"], frame["mid"]
+            message = first
+            document = json.loads(await _page(client, address))
             yield parse_live_games(document)
+        elif operation == "I" and document is not None:
+            # A document now stands saved with every change before this message.
+            lost = frame["mid"] != message + 1
+            message = frame["mid"]
+            if due or lost:
+                before, after = address.split(f"/{first}/")
+                latest = f"{before}/{message}/{after}"
+                document = json.loads(await _page(client, latest))
+                due, missed = False, 0
+                yield parse_live_games(document)
+            else:
+                yield None
         # What was pushed between the document and the subscription is sent
         # again as `R`.
         elif operation in ("P", "R") and document and frame["mid"] > message:
             sent_at, changes = _changes(frame)
-            if _apply(document, changes):
-                until = min(until, time.monotonic() + SETTLE)
+            # Messages are numbered without a gap, so a gap is a change lost.
+            lost = frame["mid"] != message + 1
             message = frame["mid"]
-            yield parse_live_games(document, sent_at=sent_at)
-        elif document is not None:
+            if not missed and not lost:
+                try:
+                    due |= _apply(document, changes)
+                except (
+                    _Misplaced,
+                    LookupError,
+                    JsonPatchException,
+                    JsonPointerException,
+                ) as failure:
+                    _logger.info("change not placed", extra={"detail": repr(failure)})
+                else:
+                    yield parse_live_games(document, sent_at=sent_at)
+                    continue
+            # The document can no longer be trusted, so it says nothing more.
+            due = True
+            missed += 1
+            if missed > SAVED_WITHIN:
+                raise ValueError("no whole document was saved to start again from")
+        elif document is not None and not missed:
             yield None

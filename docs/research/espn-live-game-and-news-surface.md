@@ -266,6 +266,24 @@ re-subscribes and starts again from a fresh checkpoint.
 - `situation` on the core API was an empty body before the game, with
   `max-age=600`.
 
+**Observed December 24 and 25, 2026**, on one connection to the §2 topic held
+from before `401873140` to the second quarter of the next day's game, with one
+game live at a time.
+
+- **An `I` announces a saved checkpoint.** All 639 came after three `P` frames or
+  fewer, with the next message id, and the checkpoint URL with that id answered
+  `200` each time. A document held from the first checkpoint and only patched
+  since matched every one.
+- After a touchdown the extra point first came as a play of its own, with a
+  negative `playId` such as `-558283`, a text such as "(Ka'imi Fairbairn Kick)",
+  and the score after it. Within about 35 seconds the kick was part of the
+  touchdown's own play and the entry was gone.
+- A clock was corrected back by one second, which took `percentComplete` down
+  with it.
+- Finished `401873140` moved down `events` in a patch that said so, with `move`
+  operations and the fields that differ, `id` among them. The unannounced
+  reorder above did not recur.
+
 ### 1.5 When the client connects
 
 From the page bundle, with `Y` at `9e5` and `Q` at `864e5`:

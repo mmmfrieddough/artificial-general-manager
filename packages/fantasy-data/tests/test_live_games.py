@@ -4,8 +4,9 @@ another, and a dead connection would leave the last state looking current."""
 import base64
 import json
 import zlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -13,7 +14,6 @@ import live_fixtures
 import play_fixtures
 import pytest
 from fantasy_data import (
-    GamesReordered,
     LiveGames,
     PageClient,
     SourceUnavailableError,
@@ -30,12 +30,15 @@ from websockets.asyncio.server import ServerConnection, serve
 pytestmark = pytest.mark.anyio
 
 GAME, OTHER = play_fixtures.GAME, 401873110
-CHECKPOINT = "https://fcast.espncdn.com/checkpoint"
 
 
 @pytest.fixture
 def anyio_backend() -> str:
     return "asyncio"
+
+
+def address(message: int) -> str:
+    return f"https://fcast.espncdn.com/topic/games/message/{message}/checkpoint"
 
 
 def change(path: str, value: Any, op: str = "replace") -> dict[str, Any]:
@@ -52,25 +55,39 @@ def push(message: int, *changes: dict[str, Any], op: str = "P") -> dict[str, Any
 
 
 async def follow(
-    document: Any, *frames: dict[str, Any], subscribed: int = 200, hang: bool = False
+    document: Any,
+    *frames: dict[str, Any],
+    first: int = 10,
+    saved: Mapping[int, Any] | None = None,
+    asked: list[str] | None = None,
+    subscribed: int = 200,
+    hang: bool = False,
+    closes: bool = True,
 ) -> AsyncIterator[LiveGames | None]:
-    """What a connection gives when ESPN answers with `document`, saved at
-    message 10, and then sends `frames`, closing after them unless `hang`."""
+    """What a connection gives when ESPN answers with `document`, saved at message
+    `first`, and then sends `frames`, with a whole document at each message of
+    `saved`. It then closes, or with `hang` says nothing more. Without `closes`,
+    its closing ends the states and does not raise."""
+    whole = {address(at): one for at, one in {first: document, **(saved or {})}.items()}
 
     async def espn(socket: ServerConnection) -> None:
         assert json.loads(await socket.recv()) == {"op": "C"}
         await socket.send(json.dumps({"op": "C", "rc": 200, "sid": "s"}))
         assert json.loads(await socket.recv())["sid"] == "s"
         await socket.send(json.dumps({"op": "S", "rc": subscribed}))
-        await socket.send(json.dumps({"op": "H", "mid": 10, "pl": CHECKPOINT}))
+        opening = {"op": "H", "mid": first, "pl": address(first)}
+        await socket.send(json.dumps(opening))
         for frame in frames:
             await socket.send(json.dumps(frame))
         if hang:
             await socket.wait_closed()
 
     def pages(request: httpx.Request) -> httpx.Response:
-        if str(request.url) == CHECKPOINT:
-            return httpx.Response(200, json=document)
+        url = str(request.url)
+        if url in whole:
+            if asked is not None:
+                asked.append(url)
+            return httpx.Response(200, json=whole[url])
         return httpx.Response(200, json={"ip": "host", "securePort": 1, "token": "t"})
 
     async with serve(espn, "localhost", 0) as server:
@@ -80,8 +97,12 @@ async def follow(
             return connect(f"ws://localhost:{port}")
 
         client = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(pages)))
-        async for games in follow_games(client, connect=local):
-            yield games
+        try:
+            async for games in follow_games(client, connect=local):
+                yield games
+        except SourceUnreachableError:
+            if closes:
+                raise
 
 
 async def states(*args: Any, **options: Any) -> list[LiveGames]:
@@ -147,11 +168,11 @@ async def test_changes_apply_from_the_message_the_document_was_saved_at() -> Non
     assert seen[1].sent_at == 1_789_846_903.276
 
 
-@pytest.mark.parametrize(
+MISPLACED = pytest.mark.parametrize(
     "misplaced",
     [
         change("/events/0/percentComplete", 97.13),
-        change("/events/1/percentComplete", 3.0),
+        change("/events/1/percentComplete", 40.0),
         change(
             "/events/1/lastPlay",
             live_fixtures.pushed(live_fixtures.catch(OTHER, 400)),
@@ -162,6 +183,7 @@ async def test_changes_apply_from_the_message_the_document_was_saved_at() -> Non
             "add",
         ),
         change("/events/2/percentComplete", 97.13),
+        change("/events/7/clock", "1:00"),
     ],
     ids=[
         "a-final-game",
@@ -169,22 +191,73 @@ async def test_changes_apply_from_the_message_the_document_was_saved_at() -> Non
         "another-game-s-play",
         "another-game-s-score",
         "a-game-not-started",
+        "no-such-game",
     ],
 )
-async def test_a_change_that_belongs_to_another_game_ends_the_connection_unread(
-    misplaced: dict[str, Any],
-) -> None:
-    document = live_fixtures.document(
+
+
+def week(clock: str = "14:09") -> dict[str, Any]:
+    return live_fixtures.document(
         live_fixtures.event(OTHER, status="post", played=100.0),
-        live_fixtures.event(GAME, live_fixtures.catch(GAME, 330)),
+        live_fixtures.event(
+            GAME, live_fixtures.catch(GAME, 330), clock=clock, played=50.0
+        ),
         live_fixtures.event(OTHER + 1, status="pre", played=0.0),
     )
-    seen = []
-    with pytest.raises(GamesReordered):
-        async for live in follow(document, push(11, misplaced)):
-            seen.append(live)
 
-    assert len(seen) == 1
+
+@MISPLACED
+async def test_a_change_out_of_place_waits_for_the_next_whole_document(
+    misplaced: dict[str, Any],
+) -> None:
+    asked: list[str] = []
+    seen = await states(
+        week(),
+        push(11, misplaced),
+        push(12, change("/events/1/clock", "13:59")),
+        {"op": "I", "mid": 13},
+        push(14, change("/events/1/clock", "13:40")),
+        saved={13: week("13:58")},
+        asked=asked,
+    )
+
+    assert [live.games[GAME].state["clock"] for live in seen] == [
+        "14:09",
+        "13:58",
+        "13:40",
+    ]
+    assert asked == [address(10), address(13)]
+
+
+async def test_a_lost_change_is_made_good_from_the_next_whole_document() -> None:
+    seen = await states(
+        week(),
+        push(12, change("/events/1/clock", "13:59")),
+        {"op": "I", "mid": 13},
+        saved={13: week("13:58")},
+    )
+    assert [live.games[GAME].state["clock"] for live in seen] == ["14:09", "13:58"]
+
+
+async def test_a_change_lost_just_before_a_whole_document_is_noticed() -> None:
+    seen = await states(week(), {"op": "I", "mid": 12}, saved={12: week("13:58")})
+    assert [live.games[GAME].state["clock"] for live in seen] == ["14:09", "13:58"]
+
+
+async def test_nothing_says_a_doubted_state_still_stands() -> None:
+    given = [
+        live
+        async for live in follow(
+            week(),
+            push(11, change("/events/0/percentComplete", 97.13)),
+            {"op": "B"},
+            {"op": "I", "mid": 12},
+            {"op": "B"},
+            saved={12: week()},
+            closes=False,
+        )
+    ]
+    assert [live is None for live in given] == [False, False, True]
 
 
 async def test_a_play_without_an_id_does_not_belong_to_another_game() -> None:
@@ -200,38 +273,80 @@ async def test_a_play_without_an_id_does_not_belong_to_another_game() -> None:
     assert [list(live.games[GAME].plays) for live in seen] == [[int(f"{GAME}330")]] * 2
 
 
-async def test_a_game_ending_renews_the_connection(
+async def test_a_game_ending_brings_a_whole_document_on_the_same_connection() -> None:
+    seen = await states(
+        week(),
+        push(11, change("/events/1/status", "post")),
+        push(12, change("/events/1/summary", "Final", "add")),
+        {"op": "I", "mid": 13},
+        {"op": "I", "mid": 14},
+        saved={13: week("0:00")},
+    )
+
+    clocks = [live.games[GAME].state["clock"] for live in seen]
+    assert clocks == ["14:09"] * 3 + ["0:00"]
+
+
+async def test_a_connection_ends_after_a_day_unless_a_game_is_under_way(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(live_games, "SETTLE", 0.0)
-    seen = [
-        live
-        async for live in follow(
-            live_fixtures.document(live_fixtures.event(GAME)),
-            push(11, change("/events/0/status", "post")),
-            push(12, change("/events/0/summary", "Final")),
-            hang=True,
-        )
-        if live is not None
-    ]
+    monkeypatch.setattr(live_games, "RENEW", 0.0)
+    ending = push(11, change("/events/1/status", "post"))
+    given = [live async for live in follow(week(), {"op": "B"}, ending, closes=False)]
+    assert len(given) == 3
 
-    assert [live.games[GAME].under_way for live in seen] == [True, False]
+
+RECORDED = Path(__file__).parent / "recorded_feed"
+
+
+@pytest.mark.parametrize("name", [one.stem for one in sorted(RECORDED.glob("*.json"))])
+async def test_what_espn_really_sent_is_followed_without_a_new_document(
+    name: str,
+) -> None:
+    """Clips of the feed on December 24, 2026, cut down to the fields read here:
+    an extra point listed under a negative id, a clock put back a second, and a
+    finished game moved down the list."""
+    clip = json.loads((RECORDED / f"{name}.json").read_text())
+    frames = [
+        push(one["mid"], *one["changes"])
+        if "changes" in one
+        else {"op": "I", "mid": one["mid"]}
+        for one in clip["messages"]
+    ]
+    whole: dict[str, Any] = {"statistics": {}}
+    asked: list[str] = []
+    seen = await states(
+        clip["document"] | whole, *frames, first=clip["saved_at"], asked=asked
+    )
+
+    assert asked == [address(clip["saved_at"])]
+    assert seen[-1].games == parse_live_games(clip["ends_on"] | whole).games
+    assert all(
+        str(play).startswith(str(game_id))
+        for live in seen
+        for game_id, game in live.games.items()
+        for play in game.plays
+    )
 
 
 @pytest.mark.parametrize(
     ("options", "frames", "failure"),
     [
         ({"subscribed": 404}, (), SourceUnavailableError),
-        ({}, (push(11, change("/events/7/clock", "1:00")),), SourceUnreadableError),
+        (
+            {},
+            [push(at, change("/events/7/clock", "1:00")) for at in range(11, 25)],
+            SourceUnreadableError,
+        ),
         ({}, ({"op": "P", "mid": 11, "pl": "<html>"},), SourceUnreadableError),
         ({"hang": True}, (), SourceUnreachableError),
     ],
-    ids=["no-topic", "unappliable", "garbled", "silent"],
+    ids=["no-topic", "never-put-right", "garbled", "silent"],
 )
 async def test_a_connection_that_cannot_be_followed_fails(
     monkeypatch: pytest.MonkeyPatch,
     options: dict[str, Any],
-    frames: tuple[dict[str, Any], ...],
+    frames: Sequence[dict[str, Any]],
     failure: type[Exception],
 ) -> None:
     monkeypatch.setattr(live_games, "SILENCE", 0.2)

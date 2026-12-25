@@ -1,6 +1,6 @@
 # ADR 0165: The recorder follows live games as ESPN pushes them
 
-**Status:** Accepted; amends ADR 0114 and ADR 0126
+**Status:** Accepted; amends ADR 0114 and ADR 0126; amended by ADR 0171
 **Date:** December 24, 2026
 
 ## Context
