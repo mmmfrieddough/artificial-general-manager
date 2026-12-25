@@ -13,7 +13,7 @@ python3 tools/projection-source-recorder/recorder.py ~/history.sqlite3 --weeks 1
 
 ## What it reads
 
-Every source is read every five minutes, each on its own clock, so a slow one delays only itself. "Ahead" says whether separate forecasts for later weeks were served on December 23, 2026.
+Every source is read every five minutes, each on its own clock, so a slow one delays only itself. A source's requests are spaced evenly over about four of those minutes, since some sites refuse a burst. FantasyPros asks for at least five seconds between requests, which this keeps to for up to three weeks. Its pages are therefore not from one moment: where a site changes in between, one round holds both old and new, and a player who moves between two pages of a list can be missing or repeated until the next. `--once` takes as long as one such round. "Ahead" says whether separate forecasts for later weeks were served on December 23, 2026.
 
 | Source | What it holds | Read from | Ahead |
 | --- | --- | --- | --- |

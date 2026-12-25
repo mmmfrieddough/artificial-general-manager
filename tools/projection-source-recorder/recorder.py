@@ -19,12 +19,12 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, NamedTuple
 
 INTERVAL = 300
+# How long one source's requests are spread over, leaving room for slow replies.
+SPREAD = 240
 HOUR = 3600
 STALE = 6 * HOUR
 # Several sites refuse the HTTP library's own name and accept any other honest one.
 AGENT = "projection-recorder/1.0"
-# FantasyPros asks for five seconds between requests in its robots.txt.
-PAUSES = {"fantasypros": 5.0}
 
 SCHEMA = """
 PRAGMA page_size = 16384;
@@ -580,6 +580,8 @@ class Recorder:
         self.seen: dict[str, Seen] = {}
         self.followed: dict[str, float] = {}
         self.held: dict[int, dict[str, bytes | None]] = {}
+        # The most requests each source has needed in one round.
+        self.most: dict[str, int] = {}
 
     def page_id(self, source: str, page: Page) -> int:
         self.db.execute(
@@ -662,8 +664,11 @@ class Recorder:
         in_a_row = 0
         signals = []
         waiting = list(pages)
+        count = 0
         while waiting:
+            started = time.time()
             page = waiting.pop(0)
+            count += 1
             before = self.seen.get(page.url)
             status = kept = failure = None
             try:
@@ -710,7 +715,10 @@ class Recorder:
                 break
             if in_a_row == 3:
                 break
-            time.sleep(PAUSES.get(source, 0.5))
+            if waiting:
+                self.most[source] = max(self.most.get(source, 0), count + len(waiting))
+                gap = SPREAD / self.most[source]
+                time.sleep(max(0, started + gap - time.time()))
         # A signal whose pages were not all read is followed again next time.
         self.followed.update(dict.fromkeys(signals, time.time() if whole else 0))
         return ok
