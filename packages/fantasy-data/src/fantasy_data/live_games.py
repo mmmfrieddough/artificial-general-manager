@@ -45,8 +45,8 @@ SILENCE = 45.0
 heartbeat every ten or twenty."""
 
 RENEW = 86400.0
-"""Seconds a connection is kept while no game is under way, since whoever follows
-one reads the season as it begins."""
+"""Seconds a connection is kept, and past them until no game is under way. Ending
+it lets what was read as it began be read afresh."""
 
 DOUBTED = 60.0
 """Seconds a connection is kept without a document to trust. ESPN saves one after
@@ -220,7 +220,8 @@ def _apply(document: Any, changes: list[dict[str, Any]]) -> bool:
     for index, names in changed.items():
         event = events[index]
         game_id, status, played = before[index]
-        # Where the change names the game itself, ESPN has moved it here.
+        # ESPN moves a game by rewriting the entries it passes, ids included, so
+        # with a new id `before` is another game's.
         stayed = event["id"] == game_id
         if (
             (stayed and status == "post" and names & _PROGRESS)
@@ -336,7 +337,8 @@ async def _follow(
             doubted_at = None
             yield parse_live_games(document)
         elif operation == "I" and document is not None:
-            # A document now stands saved with every change before this message.
+            # A document now stands saved with every change before this message,
+            # at the first one's address with this message's number.
             lost = frame["mid"] != message + 1
             message = frame["mid"]
             if due or lost:
@@ -356,6 +358,7 @@ async def _follow(
             message = frame["mid"]
             if doubted_at is None and not lost:
                 try:
+                    # ESPN can reorder its games, unannounced, as one starts or ends.
                     due |= _apply(document, changes)
                 except (
                     _Misplaced,

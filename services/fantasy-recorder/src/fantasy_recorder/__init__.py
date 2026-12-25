@@ -880,8 +880,8 @@ async def _follow_live(
         try:
             await _keep_live(history, clients, follow, last)
         except Exception as failure:
-            failed = True
             # Whatever it is, so that a failure never ends the following.
+            failed = True
             kind = _failure(failure)
             _logger.warning(
                 "read failed",

@@ -114,7 +114,7 @@ async def follow(
 
 
 async def states(*args: Any, **options: Any) -> list[LiveGames]:
-    """Every state before the connection ended, however it did."""
+    """Every state given before the connection closed."""
     given = follow(*args, closes=False, **options)
     return [games async for games in given if games is not None]
 
@@ -302,9 +302,9 @@ RECORDED = Path(__file__).parent / "recorded_feed"
 async def test_what_espn_really_sent_is_followed_without_a_new_document(
     name: str,
 ) -> None:
-    """Clips of the feed on December 24, 2026, cut down to the fields read here:
-    an extra point listed under a negative id, a clock put back a second, and a
-    finished game moved down the list."""
+    """Clips of the feed cut down to the fields read here: an extra point listed
+    under a negative id, a clock put back a second, and a finished game moved
+    down the list."""
     clip = json.loads((RECORDED / f"{name}.json").read_text())
     frames = [
         push(one["mid"], *one["changes"])
