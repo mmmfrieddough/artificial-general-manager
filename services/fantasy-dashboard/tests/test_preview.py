@@ -121,6 +121,8 @@ class Odds:
         game = {"home": "PHI", "away": "HOU", "clock": "Q1 8:46"}
         games = [game | {"teams": [2]}, game | {"teams": [4]}]
         answer = {"matchups": [odds], "points": points, "held": held, "games": games}
+        if state["play"] == 4:
+            answer |= {"matchups": [], "points": {}, "unplayed": {"2": "no kicker"}}
         return runs, [], answer
 
 
@@ -289,6 +291,7 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             "home": {"name": "Home", "points": 0, "projected": None, "mine": False},
             "away": {"name": "Away", "points": 12.3, "projected": 86.5, "mine": True},
             "odds": None,
+            "no_odds": None,
             "games": [],
         }
         assert (others["home"]["name"], others["away"]) == ("Team 3", None)
@@ -342,6 +345,11 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         found = after(3)
         assert found["matchups"][0]["odds"]["win_chance"] == 0.7
         assert found["matchups"][0]["away"]["points"] == 12.3
+
+        # Only the matchup of a team with somebody in the game says why.
+        owners, others = after(4)["matchups"]
+        assert (owners["odds"], owners["no_odds"]) == (None, "no kicker")
+        assert (owners["away"]["points"], others["no_odds"]) == (12.3, None)
 
         now = time.time()
         with closing(open_history()) as history:

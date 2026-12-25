@@ -12,9 +12,10 @@ from espn_fantasy import NflGame, Player
 from espn_fantasy.nfl_games import FREE_AGENT_TEAM
 from fantasy_engine.nfl_lines import (
     FIELD_GOAL_ATTEMPTS,
+    lacking,
     leftover,
     recover,
-    shortfall,
+    uneven,
 )
 from fantasy_engine.nfl_model import Team
 from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, GAMES, TARGETS
@@ -69,7 +70,12 @@ class GameInput:
     line on, which is dropped."""
 
     incomplete: str | None
-    """Why the lines are not both whole teams', and nothing where they are."""
+    """Who either club has nobody projected as, without whom the game cannot be
+    simulated."""
+
+    uneven: bool = False
+    """A club's receivers are projected for more or less than its passers, as when
+    ESPN has moved a player's work and not yet the rest. The lines are as given."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,7 +295,7 @@ def game_inputs(
         short = [
             f"{schedule.teams[club].abbrev}: {reason}"
             for club, side in ((game.home_team_id, home), (game.away_team_id, away))
-            if (reason := shortfall(side)) is not None
+            if (reason := lacking(side)) is not None
         ]
         inputs.append(
             GameInput(
@@ -307,6 +313,7 @@ def game_inputs(
                 set_aside=frozenset(player_id for player_id, _ in withdrawn)
                 | (read.leftovers & roster.keys()),
                 incomplete="; ".join(short) or None,
+                uneven=uneven(home) or uneven(away),
             )
         )
     return tuple(inputs)

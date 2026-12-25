@@ -73,13 +73,19 @@ class _League:
     period: int
     week: int
     matchups: Sequence[tuple[int, int]]
-    """The home and away team of each one still undecided."""
+    """The home and away team of each one still undecided that can be played."""
+
+    unplayed: Mapping[int, str]
+    """Why a team's matchup has no odds: somebody who could count for it is in a
+    game that cannot be simulated."""
 
     starters: Mapping[int, Sequence[int]]
     """Who each team has in a starting slot, whose points count for it."""
 
     plan: GameSeason
     games: Mapping[int, GameInput]
+    """Those that can be simulated."""
+
     clubs: Mapping[int, tuple[str, str]]
     sits: Mapping[int, float]
 
@@ -155,10 +161,6 @@ def _read_league(
             )
             for one in inputs
         }
-        for one in inputs:
-            if one.incomplete is not None:
-                home, away = names[one.game.game_id]
-                raise _Refused(period, f"{away} at {home}: {one.incomplete}")
         plan = game_plan(
             reads,
             lines={
@@ -172,6 +174,24 @@ def _read_league(
     except ValueError as reason:
         raise _Refused(period, str(reason)) from reason
     (planned,) = plan.weeks
+    gaps = {
+        club: "{1} at {0}: {2}".format(*names[one.game.game_id], one.incomplete)
+        for one in inputs
+        if one.incomplete is not None
+        for club in (one.game.home_team_id, one.game.away_team_id)
+    }
+    unplayed = {
+        team: gaps[player.starter.club]
+        for team, roster in planned.rosters.items()
+        for player in roster
+        if player.starter.club in gaps and (player.locked or player.sits < 1)
+    }
+    # Nobody left in such a game can count, and a replay needs everyone's points.
+    rosters = {
+        team: [player for player in roster if player.starter.club not in gaps]
+        for team, roster in planned.rosters.items()
+        if team not in unplayed
+    }
     polled = history.attempt(attempt)
     assert polled is not None
     return _League(
@@ -181,7 +201,8 @@ def _read_league(
         polled_at=polled.finished_at,
         period=period,
         week=week,
-        matchups=matchups,
+        matchups=[pair for pair in matchups if not unplayed.keys() & set(pair)],
+        unplayed=unplayed,
         starters={
             roster.team_id: [
                 entry.player.player_id
@@ -190,8 +211,8 @@ def _read_league(
             ]
             for roster in reads.rosters
         },
-        plan=plan,
-        games={one.game.game_id: one for one in inputs},
+        plan=replace(plan, weeks=[replace(planned, rosters=rosters)]),
+        games={one.game.game_id: one for one in inputs if one.incomplete is None},
         clubs=names,
         # The draw and the plan have to agree on who sits.
         sits={player: chance for one in inputs for player, chance in one.sits.items()}
@@ -459,6 +480,7 @@ class LiveWeek:
                 2,
             )
             for team, starters in league.starters.items()
+            if team not in league.unplayed
         }
 
     def _games(self, week: _Week) -> list[dict[str, Any]]:
@@ -541,6 +563,13 @@ class LiveWeek:
                 "games": self._games(week),
                 "polled_at": league.polled_at,
                 "held": state["held"],
+                "unplayed": league.unplayed,
+                "uneven": [
+                    league.name(game_id)
+                    for game_id, game in league.games.items()
+                    if game.uneven
+                    and week.starts[game_id].start.up_next != Next.NOTHING
+                ],
                 "uncovered": [
                     stat_name(stat) for stat in uncovered(plan.rules, SUPPLIED)
                 ],
