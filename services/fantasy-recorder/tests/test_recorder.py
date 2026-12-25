@@ -30,7 +30,6 @@ from espn_fantasy.transport import (
     TransportPolicy,
 )
 from fantasy_data import (
-    GamesReordered,
     LiveGames,
     PageClient,
     SourceUnreachableError,
@@ -2421,12 +2420,9 @@ async def test_a_quiet_connection_is_told_from_a_lost_one(
     ]
 
 
-async def test_connections_that_end_in_turn_are_followed_without_waiting_longer(
+async def test_only_connections_that_fail_in_turn_wait_longer_each_time(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A slate's games start minutes apart, each ending a connection, and a
-    wait that grew with each would miss the plays that open them. One that
-    failed or found the games reordered waits longer each time in a row."""
     waits: list[float] = []
     enough = asyncio.Event()
 
@@ -2434,10 +2430,8 @@ async def test_connections_that_end_in_turn_are_followed_without_waiting_longer(
         if len(waits) >= 5:
             enough.set()
             await asyncio.Event().wait()
-        if len(waits) == 2:
+        if len(waits) in (2, 3):
             raise SourceUnreachableError("follow_games", "ConnectionClosedError")
-        if len(waits) == 3:
-            raise GamesReordered("follow_games", "a change belongs to another game")
 
     async def sleep(seconds: float) -> None:
         waits.append(seconds)
@@ -2454,8 +2448,7 @@ async def test_connections_that_end_in_turn_are_followed_without_waiting_longer(
         await asyncio.wait([following])
 
     assert waits == [1.0, 1.0, 1.0, 2.0, 1.0]
-    # A reorder is not a failed read.
-    assert [outcome for outcome, *_ in attempts(LIVE)] == ["failed"]
+    assert [outcome for outcome, *_ in attempts(LIVE)] == ["failed"] * 2
 
 
 def league_kept(kind: str) -> list[tuple[Any, ...]]:

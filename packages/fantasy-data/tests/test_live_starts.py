@@ -3,14 +3,18 @@ still gives a forecast that looks plausible."""
 
 import json
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
+from fantasy_data import live_starts, parse_live_games
 from fantasy_data.live_starts import LiveStart, live_start
 from fantasy_engine.nfl_model import Next, State
-from fantasy_state import LIVE, NFL_CLUB, Fact, SqliteHistory
+from fantasy_state import LIVE, NFL_CLUB, Fact, LiveRecord, SqliteHistory
+from jsonpatch import apply_patch
 from test_game_inputs import EARLY, SEASON, defense, history, keep, read
+from test_live_games import RECORDED
 
 __all__ = ("history",)
 
@@ -481,3 +485,32 @@ def test_the_latest_passers_are_named_and_a_sack_is_no_pass(
     ]
     found, _ = started(history, state(), KICKOFF, *thrown)
     assert found.snapshot.recent_passers == ((QB, RB, RB), (AWAY_QB,))
+
+
+def test_every_moment_of_a_real_touchdown_says_what_comes_next(
+    history: SqliteHistory,
+) -> None:
+    clip = json.loads((RECORDED / "touchdown.json").read_text())
+    document = clip["document"] | {"statistics": {}}
+    away, home, game_id = 34, 21, 401873140
+    given = read(history, NOW)[GAME]
+    game = replace(
+        given,
+        game=replace(given.game, game_id=game_id, home_team_id=home, away_team_id=away),
+    )
+    plays: dict[int, Mapping[str, Any]] = {}
+    went = []
+    for message in clip["messages"]:
+        apply_patch(document, message.get("changes", []), in_place=True)
+        live = parse_live_games(document).games[game_id]
+        plays |= live.plays
+        record = LiveRecord(state=live.state, plays=plays, stats={})
+        clubs = {home: {"abbrev": "PHI"}, away: {"abbrev": "HOU"}}
+        found = live_starts._start(game, record, clubs=clubs, now=NOW)
+        went.append((found.up_next, found.snapshot.score))
+    assert list(dict.fromkeys(went)) == [
+        (Next.DOWN, (0, 0)),
+        (Next.TRY, (0, 6)),
+        (Next.KICKOFF, (0, 7)),
+        (Next.DOWN, (0, 7)),
+    ]
