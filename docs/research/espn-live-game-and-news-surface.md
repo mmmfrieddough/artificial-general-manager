@@ -283,6 +283,9 @@ game live at a time.
 - Finished `401873140` moved down `events` in a patch that said so, with `move`
   operations and the fields that differ, `id` among them. The unannounced
   reorder above did not recur.
+- `401873141` became final at 4:11:18 PM EST, and 3 seconds later a patch gave
+  its `drive` an `end` and an "End of Game" play. With no other game live, the
+  next `I` came over six minutes after that patch.
 
 ### 1.5 When the client connects
 
