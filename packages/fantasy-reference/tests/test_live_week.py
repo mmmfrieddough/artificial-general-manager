@@ -542,11 +542,60 @@ def test_a_period_of_two_weeks_counts_the_first_and_waits_for_the_last(
     assert failure is not None and failure.startswith("This round runs through week 3")
 
 
-def test_a_game_with_no_projections_is_named_and_the_next_poll_tried(
+def test_a_game_that_cannot_be_simulated_costs_only_its_own_matchups(
     history: SqliteHistory,
 ) -> None:
     week = LiveWeek()
     poll(history, BEFORE, line(45, None))
-    assert worked(week).failure == "C4 at C3: C4: no kicker is projected"
-    poll(history, BEFORE + timedelta(minutes=5))
+    found = played(week)
+    # Both teams have somebody in it who could start.
+    reason = "C4 at C3: C4: no kicker is projected"
+    assert found["unplayed"] == {"1": reason, "2": reason}
+    assert (found["matchups"], found["points"]) == ([], {})
+
+    # One who is out cannot count, so his game does not matter to his team.
+    rosters = {
+        1: [held(11, 0), held(12, 2), held(13, 4), held(33, 20)],
+        2: [held(21, 0), held(22, 2), held(23, 4), held(24, 20)],
+    }
+    poll(
+        history,
+        BEFORE + timedelta(minutes=5),
+        line(45, None),
+        details(33, 3, 3, "INJURY_RESERVE"),
+        rosters=rosters,
+    )
+    found = played(week)
+    assert found["unplayed"] == {}
+    assert 0 < odds(found)[0] < 1
+
+    poll(history, BEFORE + timedelta(minutes=10))
     assert 0 < odds(played(week))[0] < 1
+
+
+def test_a_player_who_changed_clubs_stays_in_the_game_that_cannot_be_simulated(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE, line(15, None))
+    poll(
+        history,
+        EARLY + timedelta(minutes=5),
+        line(15, None),
+        details(14, 3, 3),
+        rosters={1: [held(31, 0), held(32, 2), held(33, 4), held(14, 20)], 2: []},
+    )
+    assert played(week)["unplayed"] == {"1": "C2 at C1: C1: no kicker is projected"}
+
+
+def test_a_game_with_uneven_projections_is_simulated_and_named(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    assert played(week)["uneven"] == []
+    extra = {58: 3, 53: 2, 42: 20, 43: 0.1}
+    poll(history, BEFORE + timedelta(minutes=5), details(16, 1, 3), line(16, extra))
+    found = played(week)
+    assert (found["uneven"], found["unplayed"]) == (["C2 at C1"], {})
+    assert 0 < odds(found)[0] < 1

@@ -2,7 +2,7 @@
 that a player was drawn for the wrong team or left out of his own."""
 
 import pytest
-from fantasy_engine.nfl_lines import leftover, recover, shortfall
+from fantasy_engine.nfl_lines import lacking, leftover, recover, uneven, whole
 from fantasy_engine.nfl_model import Team
 
 QB, BACK, END, KICKER, DEFENSE = 1, 2, 3, 4, -16001
@@ -26,19 +26,26 @@ def without(*players: int) -> Team:
         (QB, "no passer"),
         (BACK, "no runner"),
         (KICKER, "no kicker"),
-        (END, "do not add up"),
     ],
 )
-def test_a_club_missing_anyone_it_needs_falls_short(player: int, missing: str) -> None:
-    assert shortfall(CLUB) is None
-    short = shortfall(without(player))
+def test_a_club_missing_anyone_it_needs_is_not_whole(player: int, missing: str) -> None:
+    assert whole(CLUB)
+    short = lacking(without(player))
     assert short is not None and missing in short
+    assert not whole(without(player))
+
+
+def test_a_club_whose_receivers_do_not_match_its_passers_lacks_nobody() -> None:
+    assert not uneven(CLUB)
+    assert uneven(without(END))
+    assert lacking(without(END)) is None
+    assert not whole(without(END))
 
 
 def test_a_player_under_no_club_goes_where_only_his_line_fits() -> None:
     end = CLUB[END]
-    whole = {p + 10: line for p, line in CLUB.items() if p > 0}
-    assert recover({7: without(END), 8: whole}, {END: end}) == {END: 7}
+    other = {p + 10: line for p, line in CLUB.items() if p > 0}
+    assert recover({7: without(END), 8: other}, {END: end}) == {END: 7}
     # Two clubs short of the same line, or two players with it, are a guess.
     assert recover({7: without(END), 8: without(END)}, {END: end}) == {}
     assert recover({7: without(END)}, {END: end, 9: end}) == {}

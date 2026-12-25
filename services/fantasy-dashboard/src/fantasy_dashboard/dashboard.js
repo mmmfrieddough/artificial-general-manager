@@ -113,6 +113,9 @@ function showForecast({forecast, no_forecast: reason}) {
   for (const [game, held] of Object.entries(forecast.held)) {
     note(`${game} is simulated from an earlier moment: ${held}.`, null, true);
   }
+  if (forecast.uneven?.length) {
+    note(`${forecast.uneven.join(", ")}: ESPN’s passing and receiving projections don’t match. Simulated as they are.`, null, true);
+  }
   if (forecast.uncovered.length) note("Not simulated: " + forecast.uncovered.join(", "));
 }
 
@@ -182,6 +185,7 @@ function showMatchup(data) {
       panel.append(dials);
       panel.append(counted(data.forecast, game.games));
     }
+    if (game.no_odds) panel.append(element("p", "No odds: " + game.no_odds, "warning"));
     for (const side of [left, right].filter(Boolean)) {
       const row = element("div", null, "team");
       const name = element("div", side.name);

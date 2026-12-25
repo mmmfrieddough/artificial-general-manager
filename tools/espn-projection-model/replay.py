@@ -12,7 +12,7 @@ from pathlib import Path
 from statistics import mean
 from time import perf_counter
 
-from fantasy_engine.nfl_lines import recover, shortfall
+from fantasy_engine.nfl_lines import recover, whole
 from fantasy_engine.nfl_model import (
     DEFENSE,
     KICKER,
@@ -203,7 +203,7 @@ def prepared(season):
 
 
 def usable(lines):
-    return shortfall(lines) is None
+    return whole(lines)
 
 
 def games(directory, season, lines, extra=()):

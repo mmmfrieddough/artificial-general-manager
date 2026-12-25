@@ -35,9 +35,8 @@ _PASSING = (
 """Each passing stat beside the receiving one it has to equal."""
 
 
-def shortfall(lines: Team) -> str | None:
-    """What keeps a club's lines from being a whole team's, and nothing where
-    they are one."""
+def lacking(lines: Team) -> str | None:
+    """Who a club has nobody projected as, and nothing where it has everyone."""
     dst = defense(lines)
     if dst is None or lines[dst].get(_SACKS, 0) <= 0:
         return "no defense is projected"
@@ -45,9 +44,18 @@ def shortfall(lines: Team) -> str | None:
     for stat, who in _NEEDED.items():
         if team[stat] <= 0:
             return f"no {who} is projected"
-    if any(abs(team[a] - team[b]) > 0.01 for a, b in _PASSING):
-        return "the receivers' lines do not add up to the passers'"
     return None
+
+
+def uneven(lines: Team) -> bool:
+    """Whether a club's receivers are projected for more or less than its
+    passers."""
+    team = totals(lines)
+    return any(abs(team[a] - team[b]) > 0.01 for a, b in _PASSING)
+
+
+def whole(lines: Team) -> bool:
+    return lacking(lines) is None and not uneven(lines)
 
 
 def recover(clubs: Mapping[int, Team], missing: Team) -> dict[int, int]:
@@ -75,11 +83,11 @@ def recover(clubs: Mapping[int, Team], missing: Team) -> dict[int, int]:
 def leftover(lines: Team, ruled_out: Iterable[int]) -> int | None:
     """The one player ruled out whose line alone keeps a club's from adding up,
     which is ESPN giving his work to teammates and leaving his line in place."""
-    if shortfall(lines) is None:
+    if whole(lines):
         return None
     fits = [
         out
         for out in ruled_out
-        if shortfall({p: line for p, line in lines.items() if p != out}) is None
+        if whole({p: line for p, line in lines.items() if p != out})
     ]
     return fits[0] if len(fits) == 1 else None

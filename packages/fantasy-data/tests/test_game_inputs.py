@@ -275,6 +275,14 @@ def test_a_game_that_cannot_be_completed_says_why(history: SqliteHistory) -> Non
     assert games[102].incomplete is None
 
 
+def test_a_club_espn_left_uneven_can_still_be_simulated(history: SqliteHistory) -> None:
+    keep(history, BEFORE, details(15, 1, 3, "ACTIVE"), line(15, EXTRA))
+    games = read(history, BEFORE)
+    assert (games[101].incomplete, games[101].uneven) == (None, True)
+    assert games[101].sides[0][15] == EXTRA
+    assert not games[102].uneven
+
+
 def test_a_game_that_began_before_the_record_has_no_lines(tmp_path: Path) -> None:
     history = open_history_store(tmp_path / "history.sqlite3")
     under_way = EARLY + timedelta(minutes=30)
