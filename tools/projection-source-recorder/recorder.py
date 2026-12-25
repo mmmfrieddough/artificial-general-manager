@@ -255,22 +255,7 @@ def sources(
         "fanduel": [fanduel()],
         "fantasypros": [
             *(
-                Page(
-                    f"{partners}/player-injuries.php?sport=NFL&year=2026&week={week}"
-                    "&include_probabilities=true"
-                )
-                for week in weeks
-            ),
-            *(
-                Page(
-                    f"{partners}/consensus-rankings.php?sport=NFL&year=2026"
-                    f"&week={week}&position={position}&type=weekly&scoring=PPR"
-                    "&experts=available"
-                )
-                for week in weeks
-                for position in ("QB", "RB", "WR", "TE", "K", "DST")
-            ),
-            *(
+                # First, so their further pages are counted in the first round's spacing.
                 # An unposted week has no rows or shows last season's.
                 Page(
                     f"{fantasypros}/qb.php?week={week}&scoring=PPR",
@@ -286,6 +271,22 @@ def sources(
                     records=table,
                 )
                 for week in weeks
+            ),
+            *(
+                Page(
+                    f"{partners}/player-injuries.php?sport=NFL&year=2026&week={week}"
+                    "&include_probabilities=true"
+                )
+                for week in weeks
+            ),
+            *(
+                Page(
+                    f"{partners}/consensus-rankings.php?sport=NFL&year=2026"
+                    f"&week={week}&position={position}&type=weekly&scoring=PPR"
+                    "&experts=available"
+                )
+                for week in weeks
+                for position in ("QB", "RB", "WR", "TE", "K", "DST")
             ),
         ],
         "draftsharks": [
