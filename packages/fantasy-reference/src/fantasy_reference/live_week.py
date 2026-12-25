@@ -178,11 +178,11 @@ def _read_league(
     for one in inputs:
         if one.incomplete is None:
             continue
-        reason = "{1} at {0}: {2}".format(*names[one.game.game_id], one.incomplete)
+        gap = "{1} at {0}: {2}".format(*names[one.game.game_id], one.incomplete)
         clubs = one.game.home_team_id, one.game.away_team_id
         # One who has since changed clubs stays in the game he had a line for.
         stuck |= {
-            player.player_id: reason
+            player.player_id: gap
             for roster in planned.rosters.values()
             for player in roster
             if player.player_id in one.positions or player.starter.club in clubs
