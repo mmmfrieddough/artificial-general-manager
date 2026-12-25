@@ -1,6 +1,7 @@
 """A held document drifting from ESPN's would put one game's clock or play on
 another, and a dead connection would leave the last state looking current."""
 
+import asyncio
 import base64
 import json
 import zlib
@@ -62,12 +63,15 @@ async def follow(
     asked: list[str] | None = None,
     subscribed: int = 200,
     hang: bool = False,
+    opens: bool = True,
+    beats: bool = False,
     closes: bool = True,
 ) -> AsyncIterator[LiveGames | None]:
     """What a connection gives when ESPN answers with `document`, saved at message
     `first`, and then sends `frames`, with a whole document at each message of
-    `saved`. It then closes, or with `hang` says nothing more. Without `closes`,
-    its closing ends the states and does not raise."""
+    `saved`. It then closes, or with `hang` says nothing more, or with `beats` only
+    that it is still there. Without `opens` it never gives `document`. Without
+    `closes`, its closing ends the states and does not raise."""
     whole = {address(at): one for at, one in {first: document, **(saved or {})}.items()}
 
     async def espn(socket: ServerConnection) -> None:
@@ -76,9 +80,13 @@ async def follow(
         assert json.loads(await socket.recv())["sid"] == "s"
         await socket.send(json.dumps({"op": "S", "rc": subscribed}))
         opening = {"op": "H", "mid": first, "pl": address(first)}
-        await socket.send(json.dumps(opening))
+        if opens:
+            await socket.send(json.dumps(opening))
         for frame in frames:
             await socket.send(json.dumps(frame))
+        while beats:
+            await socket.send(json.dumps({"op": "B"}))
+            await asyncio.sleep(0.01)
         if hang:
             await socket.wait_closed()
 
@@ -333,15 +341,10 @@ async def test_what_espn_really_sent_is_followed_without_a_new_document(
     ("options", "frames", "failure"),
     [
         ({"subscribed": 404}, (), SourceUnavailableError),
-        (
-            {},
-            [push(at, change("/events/7/clock", "1:00")) for at in range(11, 25)],
-            SourceUnreadableError,
-        ),
         ({}, ({"op": "P", "mid": 11, "pl": "<html>"},), SourceUnreadableError),
         ({"hang": True}, (), SourceUnreachableError),
     ],
-    ids=["no-topic", "never-put-right", "garbled", "silent"],
+    ids=["no-topic", "garbled", "silent"],
 )
 async def test_a_connection_that_cannot_be_followed_fails(
     monkeypatch: pytest.MonkeyPatch,
@@ -355,3 +358,14 @@ async def test_a_connection_that_cannot_be_followed_fails(
         async for _ in follow(document, *frames, **options):
             pass
     assert raised.type is failure
+
+
+@pytest.mark.parametrize("opens", [True, False], ids=["doubted", "never-given"])
+async def test_a_connection_without_a_document_to_trust_is_given_up(
+    monkeypatch: pytest.MonkeyPatch, opens: bool
+) -> None:
+    monkeypatch.setattr(live_games, "DOUBTED", 0.05)
+    lost = push(12, change("/events/1/clock", "13:59"))
+    with pytest.raises(SourceUnavailableError):
+        async for _ in follow(week(), lost, opens=opens, beats=True):
+            pass

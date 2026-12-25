@@ -48,11 +48,12 @@ RENEW = 86400.0
 """Seconds a connection is kept while no game is under way, since whoever follows
 one reads the season as it begins."""
 
-SAVED_WITHIN = 10
-"""Changes passed over for want of a whole document before the connection is given
-up. ESPN saves one after three at most."""
+DOUBTED = 60.0
+"""Seconds a connection is kept without a document to trust. ESPN saves one after
+three changes at most, which can take minutes when little happens, while a new
+connection is given the last saved at once."""
 
-SET_BACK = 3.0
+SET_BACK = 1.0
 """How far, in percent of a game, a correction can put its clock back."""
 
 _OPERATION = "follow_games"
@@ -301,6 +302,9 @@ async def _follow(
 ) -> AsyncGenerator[LiveGames | None]:
     await socket.send(json.dumps({"op": "C"}))
     began = time.monotonic()
+    doubted_at: float | None = began
+    """Since when there has been no document to trust."""
+
     document: Any = None
     address, first = "", 0
     """Where the first whole document was, and the message it was saved at."""
@@ -309,9 +313,6 @@ async def _follow(
     due = False
     """Whether to take the next whole document ESPN saves."""
 
-    missed = 0
-    """The changes passed over since one could not be placed, that one included."""
-
     while (
         document is None
         or time.monotonic() - began < RENEW
@@ -319,6 +320,8 @@ async def _follow(
     ):
         async with asyncio.timeout(SILENCE):
             frame = json.loads(await socket.recv())
+        if doubted_at is not None and time.monotonic() - doubted_at > DOUBTED:
+            raise SourceUnavailableError(_OPERATION, "no document to trust")
         operation = frame.get("op")
         if operation in ("C", "S") and frame.get("rc") != 200:
             raise SourceUnavailableError(
@@ -332,6 +335,7 @@ async def _follow(
             address, first = frame["pl"], frame["mid"]
             message = first
             document = json.loads(await _page(client, address))
+            doubted_at = None
             yield parse_live_games(document)
         elif operation == "I" and document is not None:
             # A document now stands saved with every change before this message.
@@ -341,7 +345,7 @@ async def _follow(
                 before, after = address.split(f"/{first}/")
                 latest = f"{before}/{message}/{after}"
                 document = json.loads(await _page(client, latest))
-                due, missed = False, 0
+                due, doubted_at = False, None
                 yield parse_live_games(document)
             else:
                 yield None
@@ -352,7 +356,7 @@ async def _follow(
             # Messages are numbered without a gap, so a gap is a change lost.
             lost = frame["mid"] != message + 1
             message = frame["mid"]
-            if not missed and not lost:
+            if doubted_at is None and not lost:
                 try:
                     due |= _apply(document, changes)
                 except (
@@ -366,9 +370,6 @@ async def _follow(
                     yield parse_live_games(document, sent_at=sent_at)
                     continue
             # The document can no longer be trusted, so it says nothing more.
-            due = True
-            missed += 1
-            if missed > SAVED_WITHIN:
-                raise ValueError("no whole document was saved to start again from")
-        elif document is not None and not missed:
+            due, doubted_at = True, doubted_at or time.monotonic()
+        elif doubted_at is None:
             yield None
