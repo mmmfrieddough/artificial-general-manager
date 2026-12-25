@@ -415,3 +415,62 @@ def test_a_page_that_cannot_be_split_is_kept_whole(
     (data,) = recorder.db.execute("SELECT data FROM bodies").fetchone()
     assert json.loads(gzip.decompress(data)) == body
     assert versions(recorder) == {}
+
+
+def test_requests_are_spaced_evenly_however_many_there_are(
+    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock, asked = [0.0], []
+
+    def answer(request: Any, timeout: int) -> MagicMock:
+        asked.append(clock[0])
+        # A slow reply takes from the wait after it.
+        clock[0] += 2
+        return reply(b"{}")
+
+    monkeypatch.setattr("time.time", lambda: clock[0])
+    monkeypatch.setattr(
+        "time.sleep", lambda wait: clock.__setitem__(0, clock[0] + wait)
+    )
+    monkeypatch.setattr("urllib.request.urlopen", answer)
+    recorder = tool.Recorder(":memory:")
+    more = [f"https://example.com/{number}" for number in range(9)]
+    pages = [tool.Page("https://example.com", children=tool.always(more))]
+
+    assert recorder.read("site", pages)
+    assert {after - before for before, after in itertools.pairwise(asked)} == {24}
+
+    asked.clear()
+    assert recorder.read("alone", [tool.Page("https://example.com/alone")])
+    assert clock[0] == asked[0] + 2
+
+
+def test_an_index_that_grows_does_not_stretch_the_round(
+    tool: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr("time.time", lambda: clock[0])
+    monkeypatch.setattr(
+        "time.sleep", lambda wait: clock.__setitem__(0, clock[0] + wait)
+    )
+    sizes = iter([1, 1, 47, 1])
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda request, timeout: reply(
+            json.dumps(
+                next(sizes) if request.full_url.endswith("index") else 0
+            ).encode()
+        ),
+    )
+    recorder = tool.Recorder(":memory:")
+    page = tool.Page(
+        "https://example.com/index",
+        children=lambda body: [
+            tool.Page(f"https://example.com/{number}")
+            for number in range(json.loads(body))
+        ],
+    )
+    for _ in range(4):
+        before = clock[0]
+        assert recorder.read("site", [page])
+        assert clock[0] - before < 240
