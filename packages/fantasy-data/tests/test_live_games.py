@@ -303,8 +303,8 @@ async def test_what_espn_really_sent_is_followed_without_a_new_document(
     name: str,
 ) -> None:
     """Clips of the feed cut down to the fields read here: an extra point listed
-    under a negative id, a clock put back a second, and a finished game moved
-    down the list."""
+    under a negative id, a clock put back a second, a finished game moved down
+    the list, and one given its last drive's end."""
     clip = json.loads((RECORDED / f"{name}.json").read_text())
     frames = [
         push(one["mid"], *one["changes"])

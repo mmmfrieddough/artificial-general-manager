@@ -61,7 +61,7 @@ _OPERATION = "follow_games"
 _logger = logging.getLogger(__name__)
 
 _FIELD = re.compile(r"/events/(\d+)/(\w+)")
-_PROGRESS = frozenset({"clock", "period", "percentComplete", "lastPlay", "drive"})
+_PROGRESS = frozenset({"clock", "period", "percentComplete"})
 
 _COPIED = (
     "sequenceNumber",
