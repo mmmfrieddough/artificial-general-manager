@@ -5,7 +5,7 @@ import asyncio
 import base64
 import json
 import zlib
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping
 from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 from typing import Any
@@ -115,14 +115,8 @@ async def follow(
 
 async def states(*args: Any, **options: Any) -> list[LiveGames]:
     """Every state before the connection ended, however it did."""
-    seen = []
-    try:
-        async for games in follow(*args, **options):
-            if games is not None:
-                seen.append(games)
-    except SourceUnreachableError:
-        pass
-    return seen
+    given = follow(*args, closes=False, **options)
+    return [games async for games in given if games is not None]
 
 
 def test_a_pushed_play_is_spelled_as_its_games_list_spells_it() -> None:
@@ -176,7 +170,17 @@ async def test_changes_apply_from_the_message_the_document_was_saved_at() -> Non
     assert seen[1].sent_at == 1_789_846_903.276
 
 
-MISPLACED = pytest.mark.parametrize(
+def week(clock: str = "14:09") -> dict[str, Any]:
+    return live_fixtures.document(
+        live_fixtures.event(OTHER, status="post", played=100.0),
+        live_fixtures.event(
+            GAME, live_fixtures.catch(GAME, 330), clock=clock, played=50.0
+        ),
+        live_fixtures.event(OTHER + 1, status="pre", played=0.0),
+    )
+
+
+@pytest.mark.parametrize(
     "misplaced",
     [
         change("/events/0/percentComplete", 97.13),
@@ -202,19 +206,6 @@ MISPLACED = pytest.mark.parametrize(
         "no-such-game",
     ],
 )
-
-
-def week(clock: str = "14:09") -> dict[str, Any]:
-    return live_fixtures.document(
-        live_fixtures.event(OTHER, status="post", played=100.0),
-        live_fixtures.event(
-            GAME, live_fixtures.catch(GAME, 330), clock=clock, played=50.0
-        ),
-        live_fixtures.event(OTHER + 1, status="pre", played=0.0),
-    )
-
-
-@MISPLACED
 async def test_a_change_out_of_place_waits_for_the_next_whole_document(
     misplaced: dict[str, Any],
 ) -> None:
@@ -349,7 +340,7 @@ async def test_what_espn_really_sent_is_followed_without_a_new_document(
 async def test_a_connection_that_cannot_be_followed_fails(
     monkeypatch: pytest.MonkeyPatch,
     options: dict[str, Any],
-    frames: Sequence[dict[str, Any]],
+    frames: tuple[dict[str, Any], ...],
     failure: type[Exception],
 ) -> None:
     monkeypatch.setattr(live_games, "SILENCE", 0.2)

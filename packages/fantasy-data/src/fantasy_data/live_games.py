@@ -284,8 +284,6 @@ async def follow_games(
         TypeError,
         ValueError,
         zlib.error,
-        JsonPatchException,
-        JsonPointerException,
     ) as failure:
         raise SourceUnreadableError(_OPERATION, repr(failure)) from failure
 
