@@ -631,6 +631,8 @@ class LiveWeek:
                 for game in drawn.values():
                     if game not in source and player in game.positions:
                         rest[team] = rest[team] - block.points[game][player]
+            # Subtracting leaves roundoff that depends on the other games' draws.
+            rest = {team: values.round(10) for team, values in rest.items()}
             self._open[index : index + 1] = [(source, rest)]
         return True
 
@@ -742,8 +744,9 @@ class LiveWeek:
                 whole = self._replay(league, kept, deadline=deadline)
             held = kept.held().values()
             ready = sum(held) // len(held)
-            if not whole:
-                ready = min(ready, runs - 1)
+            if not whole or min(held) < week_runner.WEEK_MOST_RUNS:
+                # The last answer has to count every run of every game.
+                ready = min(ready, week_runner.WEEK_MOST_RUNS - 1)
             if ready < min(done + STEP, runs) or ready <= done:
                 return done, None, None
         return (

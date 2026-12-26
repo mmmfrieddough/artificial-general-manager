@@ -620,8 +620,10 @@ def test_a_play_is_first_shown_beside_every_run_of_the_games_it_left_alone(
 def test_every_game_is_refined_once_all_have_their_first_runs(
     history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 12 * BLOCK)
+    # Not a whole number of blocks, as in use.
+    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 12 * BLOCK - 200)
     monkeypatch.setattr(live_week, "STEP", BLOCK)
+    monkeypatch.setattr(runner, "SLICE_SECONDS", 0)
     week = LiveWeek()
     poll(history, BEFORE)
     played(week)
@@ -639,6 +641,25 @@ def test_every_game_is_refined_once_all_have_their_first_runs(
     found = latest().finished
     assert found and found.runs == 12 * BLOCK
     assert found.result == drawn_afresh(week, 12 * BLOCK)
+
+
+@pytest.mark.usefixtures("refining")
+def test_a_new_lineup_is_answered_before_all_its_runs_are_played(
+    history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 12 * BLOCK)
+    week = LiveWeek()
+    poll(history, BEFORE)
+    before = played(week)
+    monkeypatch.setattr(runner, "SLICE_SECONDS", 0)
+    poll(history, BEFORE + timedelta(minutes=5), rosters=ROSTERS | {1: ROSTERS[1][1:]})
+    week.look()
+    assert runner.work([week.kind])
+    found = latest()
+    assert found.finished and found.finished.state_at == found.state_at
+    assert found.finished.result["matchups"] != before["matchups"]
+    assert found.runs < week_runner.WEEK_MOST_RUNS
+    assert played(week) == drawn_afresh(week, 12 * BLOCK)
 
 
 @pytest.mark.usefixtures("refining")
