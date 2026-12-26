@@ -72,11 +72,11 @@ LEVEL = 1e-6
 
 STEP = 1_000
 """How many more runs a game, on average, make it worth counting the odds again once
-every game has its first ones."""
+every game has `WEEK_REFINED_RUNS`."""
 
 SPREAD = 512
 """How many outcomes of each part of a margin, evenly spaced by rank, its
-percentiles are taken from. Pairing 10,000 with 10,000 would be a hundred million."""
+percentiles are taken from. Pairing 100,000 with 100,000 would be ten billion."""
 
 type _Inputs = tuple[LiveStart, tuple[str, str]]
 """A game's starting point, and its clubs with the home one first."""
@@ -346,8 +346,8 @@ class LiveWeek:
         """The week the kept draws were last brought up to."""
 
         self._open: list[tuple[frozenset[GameDraws], Mapping[int, np.ndarray]]] = []
-        """By block, what each team scores outside the games where everyone is
-        locked, after the draws that came from."""
+        """By block, the draws of the games where somebody is not locked, and what
+        each team scores outside the games where everyone is."""
 
         self._plan: GameSeason | None = None
         """The lineups `_open` was played with."""
@@ -475,7 +475,7 @@ class LiveWeek:
 
     def _enough(self, starts: Mapping[int, _Start]) -> int:
         """How many runs a new state's first answer takes: fewer where some game has
-        all of its runs and no more than half changed since the week last drawn."""
+        `WEEK_REFINED_RUNS` and no more than half changed since the week last drawn."""
         if self._kept is None or self._drawn is None:
             return week_runner.WEEK_RUNS
         kept = self._kept[1]
@@ -599,9 +599,9 @@ class LiveWeek:
         self, league: _League, kept: KeptWeek[_Inputs], *, deadline: float
     ) -> bool:
         """Play the lineups out over the games that still have some to be set, for as
-        many runs as those games have. Past `deadline` it stops, but not before every
-        game's first runs are played or without a block more. Returns whether it got
-        through them all."""
+        many runs as all of those games have, or up to `WEEK_REFINED_RUNS`, as many as
+        any of them has. Past `deadline` it stops, but only after those first runs and
+        one block more. Returns whether it got through them all."""
         (week,) = league.plan.weeks
         if self._plan != league.plan:
             self._open.clear()

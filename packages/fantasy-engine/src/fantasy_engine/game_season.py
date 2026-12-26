@@ -184,6 +184,7 @@ class ScoredBatch:
     def without_stats(self) -> Self:
         """The same scores without the stat lines behind them, which are most of what
         a batch holds. Other rules can no longer score it."""
+        # Games compare by identity, so one with nothing to drop stays the same object.
         slim = {
             game: replace(game, stats=MappingProxyType({}), drives=None)
             if game.stats
