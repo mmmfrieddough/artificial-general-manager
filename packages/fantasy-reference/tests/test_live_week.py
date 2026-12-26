@@ -8,9 +8,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from fantasy_engine.play_by_play.simulation import BLOCK
-from fantasy_reference.live_week import LiveWeek
+from fantasy_reference.live_week import LiveWeek, _odds
 from fantasy_state import (
     LEAGUE,
     LIVE,
@@ -467,8 +468,8 @@ def first_shown(week: LiveWeek) -> week_runner.Answer:
     return found.finished
 
 
-def alone(week: LiveWeek, runs: int) -> tuple[float, list[float]]:
-    """The odds from the first `runs` runs with nothing to compare them with."""
+def drawn_afresh(week: LiveWeek, runs: int) -> dict[str, Any]:
+    """What a process that has drawn nothing gives for the same state."""
     assert week._week is not None
     _, _, result = LiveWeek().advance(
         week._week.state,
@@ -478,7 +479,7 @@ def alone(week: LiveWeek, runs: int) -> tuple[float, list[float]]:
         runs=runs,
         deadline=float("inf"),
     )
-    return odds(result)
+    return json.loads(json.dumps(result))  # type: ignore[no-any-return]
 
 
 @pytest.fixture
@@ -489,25 +490,24 @@ def refining(history: SqliteHistory, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.usefixtures("refining")
-def test_a_play_first_moves_the_settled_odds_by_its_change_on_the_same_runs(
+def test_a_play_is_first_shown_beside_every_run_of_the_games_it_left_alone(
     history: SqliteHistory,
 ) -> None:
     week = LiveWeek()
     poll(history, BEFORE)
-    settled, before = odds(played(week)), alone(week, BLOCK)
-    assert settled != before
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    settled = played(week)
+    rest = [part for _, part in week._open.values()]
 
-    at = EARLY + timedelta(minutes=5)
-    push(history, at, state(), play(1), line_so_far(12, {23: 2, 24: 30}))
+    push(history, EARLY + timedelta(minutes=6), state(clock="9:20"), play(2))
     shown = first_shown(week)
-    after = alone(week, BLOCK)
     assert shown.runs == BLOCK
-    chance, margins = odds(shown.result)
-    assert chance == pytest.approx(settled[0] + after[0] - before[0], abs=2e-4)
-    moved = [a + b - c for a, b, c in zip(settled[1], after[1], before[1], strict=True)]
-    assert margins == pytest.approx(moved, abs=0.02)
+    assert len(rest) == len(week._open) == 4
+    assert all(week._open[n][1] is part for n, part in enumerate(rest))
+    assert shown.result["matchups"] != settled["matchups"]
+    assert shown.result != drawn_afresh(week, BLOCK)
 
-    assert odds(played(week)) == alone(week, 4 * BLOCK)
+    assert played(week) == drawn_afresh(week, 4 * BLOCK)
 
 
 @pytest.mark.usefixtures("refining")
@@ -516,36 +516,13 @@ def test_odds_that_nothing_changed_stay_where_they_settled(
 ) -> None:
     week = LiveWeek()
     poll(history, BEFORE)
-    settled = odds(played(week))
+    settled = played(week)["matchups"]
     poll(history, BEFORE + timedelta(minutes=5))
-    shown = first_shown(week)
-    assert shown.runs == BLOCK
-    assert odds(shown.result) == settled != alone(week, BLOCK)
+    assert first_shown(week).result["matchups"] == settled
 
 
 @pytest.mark.usefixtures("refining")
-def test_a_matchup_that_is_over_is_not_moved_by_earlier_luck(
-    history: SqliteHistory,
-) -> None:
-    week = LiveWeek()
-    poll(history, BEFORE)
-    played(week)
-    push(
-        history,
-        LATE + timedelta(hours=4),
-        state("STATUS_FINAL", period=4, clock="0:00"),
-        state("STATUS_FINAL", period=4, clock="0:00", game=SECOND),
-        line_so_far(12, {23: 2, 24: 30}),
-    )
-    shown = first_shown(week)
-    assert shown.runs == BLOCK
-    chance, margins = odds(shown.result)
-    assert chance in (0, 1)
-    assert len(set(margins)) == 1
-
-
-@pytest.mark.usefixtures("refining")
-def test_odds_with_nothing_settled_before_them_take_more_runs(
+def test_the_first_answer_after_a_restart_takes_more_runs(
     history: SqliteHistory,
 ) -> None:
     poll(history, BEFORE)
@@ -554,7 +531,23 @@ def test_odds_with_nothing_settled_before_them_take_more_runs(
     restarted = LiveWeek()
     shown = first_shown(restarted)
     assert shown.runs == 2 * BLOCK
-    assert odds(shown.result) == alone(restarted, 2 * BLOCK)
+    assert shown.result == drawn_afresh(restarted, 2 * BLOCK)
+
+
+def test_the_odds_are_those_of_every_pairing() -> None:
+    draws = np.random.default_rng(1)
+    rest, live = draws.normal(2, 20, 700).round(1), draws.normal(0, 8, 300).round(1)
+    every = np.add.outer(rest, live).round(1)
+    found = _odds(rest, live, 0.25)
+    chance = np.mean(every > 0) + 0.25 * np.mean(every == 0)
+    assert np.any(every == 0)
+    assert found["win_chance"] == pytest.approx(chance, abs=1e-4)
+    percentiles = np.percentile(every, [5, 25, 50, 75, 95])
+    assert found["margins"] == pytest.approx(percentiles, abs=0.2)
+    assert _odds(np.zeros(4), np.full(4, 6.0), 0.5) == {
+        "win_chance": 1.0,
+        "margins": [6.0] * 5,
+    }
 
 
 def test_a_restart_gives_the_same_answer(history: SqliteHistory) -> None:

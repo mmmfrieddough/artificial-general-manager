@@ -19,12 +19,11 @@ from .runner import digest, open_work
 from .season_model import SEASON_SEED
 
 WEEK_RUNS = 4_000
-"""How many runs make an answer by themselves."""
+"""How many runs make an answer where no game has all of its own yet."""
 
 WEEK_CHANGED_RUNS = 2_000
-"""How many make one that moves a fully refined answer by what changed since. Few
-enough to be done before the next play, and enough to put a play's effect on a win
-chance mostly within half a point."""
+"""How many of the games that changed make one where the others have all of theirs.
+Few enough to be done before the next play."""
 
 WEEK_REFINED_RUNS = 10_000
 """How many it is extended to while no newer state arrives."""
@@ -34,9 +33,9 @@ _logger = logging.getLogger(__name__)
 
 class Forecast(Protocol):
     """Plays out what is left of the week. A fully refined answer depends on the
-    state, the seed, and the run numbers alone, and one on the way there can also
-    lean on the last fully refined one. Draws a forecast keeps between slices save
-    time, and it draws them again when they are gone."""
+    state and the seed alone, and one on the way there also on what the forecast had
+    drawn before. Draws it keeps between slices save time, and it draws them again
+    when they are gone."""
 
     def version(self) -> str: ...
 

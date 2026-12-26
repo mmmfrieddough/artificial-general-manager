@@ -2,8 +2,7 @@
 by the season model on simulated NFL games."""
 
 import time
-from base64 import b64decode, b64encode
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import closing
 from dataclasses import dataclass, replace
@@ -54,6 +53,13 @@ QUIET = 120.0
 The recorder keeps one at least every half minute while a game is on."""
 
 PERCENTILES = (5, 25, 50, 75, 95)
+
+LEVEL = 1e-6
+"""Margins closer to zero than this are level. Subtracting leaves roundoff."""
+
+SPREAD = 512
+"""Evenly spaced outcomes of each part of a margin that its percentiles are taken
+from. Every pairing of all of them would be a hundred million."""
 
 type _Inputs = tuple[LiveStart, tuple[str, str]]
 """A game's starting point, and its clubs with the home one first."""
@@ -247,26 +253,21 @@ def _start(
     raise ValueError(held)
 
 
-def _figures(margins: np.ndarray, tie: float) -> np.ndarray:
-    """The home team's chance of winning, then the margin's percentiles."""
-    chance = np.mean(margins > 0) + tie * np.mean(margins == 0)
-    return np.array([chance, *np.percentile(margins, PERCENTILES)])
-
-
-def _odds(
-    margins: np.ndarray, settled: np.ndarray | None, tie: float
-) -> dict[str, Any]:
-    """The matchup's odds. With fewer runs than the settled odds had, they are those
-    odds moved by what changed over the same runs. A run draws the same random
-    numbers in every state, so its luck drops out. A matchup that is over has none
-    to drop."""
-    found = _figures(margins, tie)
-    over = np.ptp(margins) == 0
-    if settled is not None and len(margins) < len(settled) and not over:
-        found += _figures(settled, tie) - _figures(settled[: len(margins)], tie)
+def _odds(open_: np.ndarray, locked: np.ndarray, tie: float) -> dict[str, Any]:
+    """The home team's odds with every outcome of the one part of its margin
+    beside every outcome of the other."""
+    open_, locked = np.sort(open_), np.sort(locked)
+    below = np.searchsorted(open_, -locked - LEVEL, "left")
+    reached = np.searchsorted(open_, -locked + LEVEL, "right")
+    wins = len(open_) - reached + tie * (reached - below)
+    thin = [
+        part[((np.arange(SPREAD) + 0.5) * len(part) / SPREAD).astype(int)]
+        for part in (open_, locked)
+    ]
+    margins = np.add.outer(*thin)
     return {
-        "win_chance": round(float(np.clip(found[0], 0, 1)), 4),
-        "margins": found[1:].round(2).tolist(),
+        "win_chance": round(float(np.mean(wins) / len(open_)), 4),
+        "margins": np.percentile(margins, PERCENTILES).round(2).tolist(),
     }
 
 
@@ -278,8 +279,8 @@ def _version() -> str:
 class LiveWeek:
     """Follows the week for the queue, and plays it out when its turn comes.
 
-    A state holds the moments to read the history at, so with all its runs it
-    gives the same answer in another process.
+    A state holds the moments to read the history at, so it gives the same
+    answer in another process.
     """
 
     def __init__(self) -> None:
@@ -296,9 +297,8 @@ class LiveWeek:
         self._drawn: _Week | None = None
         """The week the kept draws were last brought up to."""
 
-        self._settled: tuple[_League, Mapping[tuple[int, int], np.ndarray]] | None
-        self._settled = None
-        """Each matchup's margins from the last state to have all its runs."""
+        self._open: dict[int, tuple[tuple[object, ...], list[np.ndarray]]] = {}
+        """The open part of each matchup's margin by block, and what it came from."""
 
     def version(self) -> str:
         return _version()
@@ -394,25 +394,21 @@ class LiveWeek:
         }
         if self._week is not None and self._week.state == state:
             return self._week
-        compared = league.matchups and self._margins(league).keys() >= set(
-            league.matchups
-        )
         self._submit(
-            state,
-            installation,
-            latest,
-            league.period,
-            runs=week_runner.WEEK_CHANGED_RUNS if compared else week_runner.WEEK_RUNS,
+            state, installation, latest, league.period, runs=self._enough(league)
         )
         return _Week(state, league, starts)
 
-    def _margins(self, league: _League) -> Mapping[tuple[int, int], np.ndarray]:
-        """The settled margins that this week's can be compared with."""
-        if self._settled is None:
-            return {}
-        then, margins = self._settled
-        same = (then.installation, then.week) == (league.installation, league.week)
-        return margins if same else {}
+    def _enough(self, league: _League) -> int:
+        """How many runs a new state's first answer takes: fewer once there are
+        games with all of theirs to set the changed ones beside."""
+        if self._kept is not None:
+            (season, week, _), kept = self._kept
+            if (season, week) == (league.installation.season, league.week) and max(
+                kept.held().values(), default=0
+            ) >= week_runner.WEEK_REFINED_RUNS:
+                return week_runner.WEEK_CHANGED_RUNS
+        return week_runner.WEEK_RUNS
 
     def _held(
         self,
@@ -508,6 +504,7 @@ class LiveWeek:
 
             self._kept = key, KeptWeek(league.week, seed=seed, prepare=prepare)
             self._drawn = None
+            self._open.clear()
         kept = self._kept[1]
         if self._drawn is not week:
             games = {
@@ -517,6 +514,47 @@ class LiveWeek:
             kept.update(games, sits=league.sits, rules=league.plan.rules)
             self._drawn = week
         return kept
+
+    def _margins(
+        self, league: _League, kept: KeptWeek[_Inputs]
+    ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+        """By how much each home team finishes ahead, run by run and in two parts:
+        from the games that still have a lineup to be set, and from the others. The
+        first holds through a play in a game where everyone is locked."""
+        (week,) = league.plan.weeks
+        free, seated = set(), {}
+        for team, roster in week.rosters.items():
+            for one in roster:
+                if not one.locked:
+                    free.add(one.player_id)
+                elif one.slots:
+                    seated[one.player_id] = team
+        opened, locked = [], []
+        for index, block in enumerate(kept.filled()):
+            games = block.nfl.weeks[week.week].values()
+            still = [game for game in games if free & game.positions.keys()]
+            scored = {team: np.zeros(BLOCK) for team in week.rosters}
+            for game in games:
+                if game not in still:
+                    for player in seated.keys() & game.positions.keys():
+                        scored[seated[player]] += block.points[game][player]
+            locked.append([scored[a] - scored[b] for a, b in league.matchups])
+            source = (league.plan, *still)
+            if index not in self._open or self._open[index][0] != source:
+                points = block.replay(league.plan).points
+                rest = [
+                    points[league.period, home] - points[league.period, away] - part
+                    for (home, away), part in zip(
+                        league.matchups, locked[-1], strict=True
+                    )
+                ]
+                self._open[index] = source, rest
+            opened.append(self._open[index][1])
+        for n in range(len(league.matchups)):
+            yield (
+                np.concatenate([block[n] for block in opened]),
+                np.concatenate([block[n] for block in locked]),
+            )
 
     def _points(self, week: _Week) -> dict[int, float]:
         """What each team has scored in the matchup period."""
@@ -573,45 +611,29 @@ class LiveWeek:
         runs: int,
         deadline: float,
     ) -> tuple[int, Any, Any]:
-        """What each run leaves for the next slice is the margin each home team
-        finishes ahead by, since percentiles of slices cannot be combined."""
+        """Nothing is left for the next slice, since the draws are kept."""
         week = self._read(state)
         league, plan = week.league, week.league.plan
         kept = self._draws(week, seed)
-        kept.draw(done, runs, deadline=deadline)
-        margins = [
-            [np.frombuffer(b64decode(one), np.float32)]
-            for one in saved or [""] * len(league.matchups)
-        ]
-        for block in kept.ready(done):
-            points = block.replay(plan).points
-            for (home, away), found in zip(league.matchups, margins, strict=True):
-                margin = points[league.period, home] - points[league.period, away]
-                # Subtracting leaves roundoff, and a level finish has to be zero.
-                found.append(margin.round(4).astype(np.float32))
-            done += BLOCK
-            if done >= runs or time.monotonic() >= deadline:
-                break
-        if not done:
+        kept.draw(0, runs, deadline=deadline)
+        ready = min(kept.held().values())
+        if ready <= done:
             return done, None, None
-        drawn = [np.concatenate(found) for found in margins]
-        settled = self._margins(league)
-        if done >= week_runner.WEEK_REFINED_RUNS:
-            self._settled = league, dict(zip(league.matchups, drawn, strict=True))
         return (
-            done,
-            [b64encode(one.tobytes()).decode() for one in drawn],
+            ready,
+            None,
             {
                 "matchups": [
                     {
                         "home": home,
                         **_odds(
-                            one,
-                            settled.get((home, away)),
+                            *parts,
                             tie_share(plan.season, league.period, home, away),
                         ),
                     }
-                    for (home, away), one in zip(league.matchups, drawn, strict=True)
+                    for (home, away), parts in zip(
+                        league.matchups, self._margins(league, kept), strict=True
+                    )
                 ],
                 "points": self._points(week),
                 "games": self._games(week),
