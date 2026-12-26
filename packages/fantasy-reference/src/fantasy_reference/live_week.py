@@ -48,8 +48,8 @@ SETTLED = 1.0
 poll keeps a dozen reads one after the other."""
 
 STANDS = 1800.0
-"""Seconds a read of the league can be gone on with while nothing it uses is kept.
-Who might sit also follows from how long ago he was last reported on."""
+"""Seconds a read of the league is reused for while nothing it uses is kept. Time
+alone can change it: a player's chance of sitting turns on how near his kickoff is."""
 
 UNUSED = (LIVE, PLAYS, SIMULATION, WEATHER)
 """The sources nothing in a read of the league comes from. Each game's own starting
@@ -85,12 +85,12 @@ class _League:
     """The poll it was read as of."""
 
     polled: Attempt
-    """The latest poll it stands for: that one, or a later one that kept nothing it
+    """The latest poll it stands for: `read`, or a later one that kept nothing it
     uses."""
 
     at: float
-    """A play or a kickoff since the poll moves this on and brings nothing newer from
-    the league."""
+    """When the latest attempt of any source finished, which can be a play later than
+    the poll."""
 
     period: int
     week: int
@@ -306,10 +306,11 @@ class LiveWeek:
         """The latest attempt looked at."""
 
         self._polled = 0
-        """The poll the league was last read as of, whatever came of it."""
+        """The poll the league was last brought up to, whatever came of it."""
 
         self._owed = False
-        """Whether the last read of the league found it not wholly kept."""
+        """Whether the last read of the league gave nothing, which leaves an older one
+        in use."""
 
         self._week: _Week | None = None
         self._kept: tuple[tuple[int, int, int], KeptWeek[_Inputs]] | None = None

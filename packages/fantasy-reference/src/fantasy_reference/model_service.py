@@ -50,8 +50,7 @@ def main() -> None:
             look = time.monotonic() + CHECK_INTERVAL
             before, seen = seen, recorded_state()
             ready = all(part is not None for part in seen)
-            # A poll keeps a dozen reads one after the other, and each would
-            # otherwise be prepared for on its own.
+            # Held still for a look, so that a poll's many reads are prepared for once.
             if seen == before and seen != prepared:
                 try:
                     if ready:

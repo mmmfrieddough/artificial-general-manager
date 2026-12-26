@@ -1,9 +1,10 @@
 """Play a finished NFL game again as one still to come this week, from a local
 stand-in for ESPN's websocket to the matchup page.
 
-The recorder, the reference and model services, and the dashboard run as installed, on a copy
-of a checkout's state. The recorder reads ESPN for everything but the live games.
-Two things are not ESPN's: what its websocket pushes, and when the game kicks off.
+The recorder, the reference and model services, and the dashboard run as installed,
+on a copy of a checkout's state. The recorder reads ESPN for everything but the live
+games. Two things are not ESPN's: what its websocket pushes, and when the game kicks
+off.
 """
 
 import argparse

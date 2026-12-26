@@ -13,7 +13,7 @@ The live odds also stood still at each poll. The league was read again after eve
 
 The runner has a service of its own. The queue, its order, and its answers are in a database both already share, so nothing else changes between them.
 
-The live week goes on with the league as last read until something it uses is kept, a game starts or ends, or half an hour has passed, since who might sit also follows from how long ago he was last reported on. The season odds are prepared once a poll has settled, not after each of its reads.
+The live week goes on with the league as last read until something it uses is kept, a game starts or ends, or half an hour has passed, since a player's chance of sitting also turns on how near his kickoff is. The season odds are prepared once a poll has settled, not after each of its reads.
 
 ## Consequences
 
