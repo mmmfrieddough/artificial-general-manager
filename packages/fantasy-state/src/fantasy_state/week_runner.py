@@ -19,7 +19,11 @@ from .runner import digest, open_work
 from .season_model import SEASON_SEED
 
 WEEK_RUNS = 4_000
-"""How many runs make an answer."""
+"""How many runs make a first answer where most games have to be drawn."""
+
+WEEK_CHANGED_RUNS = 2_000
+"""How many make one where at least half the games keep the draws they had. Few
+enough to be done before the next play."""
 
 WEEK_REFINED_RUNS = 10_000
 """How many it is extended to while no newer state arrives."""
@@ -28,9 +32,10 @@ _logger = logging.getLogger(__name__)
 
 
 class Forecast(Protocol):
-    """Plays out what is left of the week. An answer depends on the state, the
-    seed, and the run numbers alone. Draws a forecast keeps between slices save
-    time, and it draws them again when they are gone."""
+    """Plays out what is left of the week. A fully refined answer depends on the
+    state and the seed alone, and one on the way there also on what the forecast had
+    drawn before. Draws it keeps between slices save time, and it draws them again
+    when they are gone."""
 
     def version(self) -> str: ...
 
@@ -122,8 +127,8 @@ def submit(
     league: int,
     period: int,
     state_at: datetime,
-    runs: int = WEEK_RUNS,
-    refined: int = WEEK_REFINED_RUNS,
+    runs: int,
+    refined: int,
     failure: str | None = None,
 ) -> None:
     """Queue the week as it stands, or with `failure`, record why it cannot be

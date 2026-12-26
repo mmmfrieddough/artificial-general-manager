@@ -95,6 +95,28 @@ class KeptWeek[T]:
                 (draws,) = batch.weeks[self.week].values()
                 self._keep(index, {**drawn, key: draws})
 
+    def held(self) -> dict[str, int]:
+        """How many runs each game is drawn for, from the first on."""
+        blocks = dict.fromkeys(self._games, 0)
+        for key in blocks:
+            while key in self._drawn(blocks[key]):
+                blocks[key] += 1
+        return {key: count * BLOCK for key, count in blocks.items()}
+
+    def filled(self) -> Iterator[ScoredBatch]:
+        """Each block up to the most runs any game is drawn for, where a game with
+        fewer repeats its own. Games are drawn apart from one another, so any run of
+        one can stand beside any run of the rest."""
+        blocks = {key: runs // BLOCK for key, runs in self.held().items()}
+        for index in range(max(blocks.values()) if all(blocks.values()) else 0):
+            runs = range(index * BLOCK, (index + 1) * BLOCK)
+            games = {key: self._drawn(index % n)[key] for key, n in blocks.items()}
+            yield ScoredBatch(
+                NFLBatch(runs, self.seed, {self.week: games}),
+                self._rules,
+                previous=self._blocks.get(index),
+            )
+
     def ready(self, start: int) -> Iterator[ScoredBatch]:
         """Each block from run `start` on, up to the first with a game missing."""
         if start % BLOCK:

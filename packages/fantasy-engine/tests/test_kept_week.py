@@ -159,6 +159,23 @@ def test_a_restart_carries_on_from_the_runs_already_counted() -> None:
         list(week.ready(1))
 
 
+def test_a_game_with_fewer_runs_repeats_its_own_beside_the_others() -> None:
+    week = kept()
+    before = slate(Game("1"), Game("2"))
+    week.update(before, sits={}, rules=RULES)
+    assert not list(week.filled())
+    week.draw(0, 4 * BLOCK, deadline=FOREVER)
+    after = before | slate(Game("2", 5))
+    week.update(after, sits={}, rules=RULES)
+    assert not list(week.filled())
+    week.draw(0, 2 * BLOCK, deadline=FOREVER)
+    assert week.held() == {"1": 4 * BLOCK, "2": 2 * BLOCK}
+    assert points(list(week.filled())) == {
+        1: afresh(before, 4 * BLOCK)[1],
+        2: 2 * afresh(after, 2 * BLOCK)[2],
+    }
+
+
 def test_new_rules_score_the_same_draws_and_a_dropped_game_leaves() -> None:
     week = kept()
     week.update(slate(Game("1"), Game("2")), sits={}, rules=RULES)

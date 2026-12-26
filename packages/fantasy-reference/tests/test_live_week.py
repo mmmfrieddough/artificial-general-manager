@@ -8,9 +8,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from fantasy_engine.play_by_play.simulation import BLOCK
-from fantasy_reference.live_week import LiveWeek
+from fantasy_reference.live_week import LiveWeek, _odds
 from fantasy_state import (
     LEAGUE,
     LIVE,
@@ -28,6 +29,7 @@ from fantasy_state import (
     runner,
     week_runner,
 )
+from fantasy_state.season_model import SEASON_SEED
 from test_recorded import (
     INSTALLATION,
     LEAGUE_ID,
@@ -241,10 +243,9 @@ def line_so_far(player: int, stats: Mapping[int, float]) -> Fact:
 def history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SqliteHistory]:
     monkeypatch.setenv(STATE_DIR_VARIABLE, str(tmp_path))
     monkeypatch.setenv(MODEL_RUNS_PATH_VARIABLE, str(tmp_path / "runs.sqlite3"))
-    # One block of runs shows all these tests look for.
-    monkeypatch.setattr(
-        week_runner.submit, "__kwdefaults__", {"runs": BLOCK, "refined": BLOCK}
-    )
+    # One block of runs shows all that most of these tests look for.
+    for runs in ("WEEK_RUNS", "WEEK_CHANGED_RUNS", "WEEK_REFINED_RUNS"):
+        monkeypatch.setattr(week_runner, runs, BLOCK)
     install_profile(INSTALLATION)
     opened = open_history()
     yield opened
@@ -457,6 +458,110 @@ def test_a_level_playoff_matchup_goes_to_the_higher_seed(
     assert odds(played(week)) == (chance, [0.0] * 5)
 
 
+def first_shown(week: LiveWeek) -> week_runner.Answer:
+    """The first answer given for the state as it now stands."""
+    week.look()
+    while (found := latest()).finished is None or (
+        found.finished.state_at != found.state_at
+    ):
+        assert runner.work([week.kind])
+    return found.finished
+
+
+def drawn_afresh(week: LiveWeek, runs: int) -> dict[str, Any]:
+    """What a process that has drawn nothing gives for the same state."""
+    assert week._week is not None
+    _, _, result = LiveWeek().advance(
+        week._week.state,
+        seed=SEASON_SEED,
+        done=0,
+        saved=None,
+        runs=runs,
+        deadline=float("inf"),
+    )
+    return json.loads(json.dumps(result))  # type: ignore[no-any-return]
+
+
+@pytest.fixture
+def refining(history: SqliteHistory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Shows an answer before it settles. Takes `history` to override its runs."""
+    monkeypatch.setattr(week_runner, "WEEK_RUNS", 2 * BLOCK)
+    monkeypatch.setattr(week_runner, "WEEK_REFINED_RUNS", 4 * BLOCK)
+
+
+@pytest.mark.usefixtures("refining")
+def test_a_play_is_first_shown_beside_every_run_of_the_games_it_left_alone(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    settled = played(week)
+    rest = [part for _, part in week._open.values()]
+
+    push(history, EARLY + timedelta(minutes=6), state(clock="9:20"), play(2))
+    shown = first_shown(week)
+    assert shown.runs == BLOCK
+    assert len(rest) == len(week._open) == 4
+    assert all(week._open[n][1] is part for n, part in enumerate(rest))
+    assert shown.result["matchups"] != settled["matchups"]
+    assert shown.result != drawn_afresh(week, BLOCK)
+
+    assert played(week) == drawn_afresh(week, 4 * BLOCK)
+
+
+@pytest.mark.usefixtures("refining")
+def test_odds_that_nothing_changed_stay_where_they_settled(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    settled = played(week)["matchups"]
+    poll(history, BEFORE + timedelta(minutes=5))
+    assert first_shown(week).result["matchups"] == settled
+
+
+@pytest.mark.usefixtures("refining")
+def test_a_poll_that_changes_every_game_takes_more_runs(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    played(week)
+    changed = [line(player, {23: 9, 24: 90}) for player in (12, 32)]
+    poll(history, BEFORE + timedelta(minutes=5), *changed)
+    assert first_shown(week).runs == 2 * BLOCK
+
+
+@pytest.mark.usefixtures("refining")
+def test_the_first_answer_after_a_restart_takes_more_runs(
+    history: SqliteHistory,
+) -> None:
+    poll(history, BEFORE)
+    played(LiveWeek())
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    restarted = LiveWeek()
+    shown = first_shown(restarted)
+    assert shown.runs == 2 * BLOCK
+    assert shown.result == drawn_afresh(restarted, 2 * BLOCK)
+
+
+def test_the_odds_are_those_of_every_pairing() -> None:
+    draws = np.random.default_rng(1)
+    rest, live = draws.normal(2, 20, 700).round(1), draws.normal(0, 8, 300).round(1)
+    every = np.add.outer(rest, live).round(1)
+    found = _odds(rest, live, 0.25)
+    chance = np.mean(every > 0) + 0.25 * np.mean(every == 0)
+    assert np.any(every == 0)
+    assert found["win_chance"] == pytest.approx(chance, abs=1e-4)
+    percentiles = np.percentile(every, [5, 25, 50, 75, 95])
+    assert found["margins"] == pytest.approx(percentiles, abs=0.2)
+    assert _odds(np.zeros(4), np.full(4, 6.0), 0.5) == {
+        "win_chance": 1.0,
+        "margins": [6.0] * 5,
+    }
+
+
 def test_a_restart_gives_the_same_answer(history: SqliteHistory) -> None:
     poll(history, BEFORE)
     push(history, EARLY + timedelta(minutes=5), state(), play(1))
@@ -465,11 +570,7 @@ def test_a_restart_gives_the_same_answer(history: SqliteHistory) -> None:
     # The history has moved on, and the state still names its own moments.
     poll(history, EARLY + timedelta(minutes=6), line(33, {58: 40, 53: 35, 42: 400}))
     push(history, EARLY + timedelta(minutes=7), state(), play(2, yards=60))
-    assert first._week is not None
-    _, _, again = LiveWeek().advance(
-        first._week.state, seed=0, done=0, saved=None, runs=BLOCK, deadline=float("inf")
-    )
-    assert json.loads(json.dumps(again)) == answer
+    assert drawn_afresh(first, BLOCK) == answer
 
 
 def test_a_game_the_model_cannot_go_on_from_waits_where_it_was(
