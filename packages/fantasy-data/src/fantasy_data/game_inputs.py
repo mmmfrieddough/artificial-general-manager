@@ -87,7 +87,6 @@ class GameInput:
 
     @property
     def simulated(self) -> tuple[Team, Team]:
-        """The lines the game is simulated on."""
         home, away = (
             {player: self.typical.get(player, line) for player, line in side.items()}
             for side in self.sides
@@ -327,8 +326,8 @@ def game_inputs(
         for club, side in ((game.home_team_id, home), (game.away_team_id, away)):
             kickers = [p for p in side if roster[p].default_position_id == K]
             if read.kicking and kickers and totals(side)[FIELD_GOAL_ATTEMPTS] <= 0:
-                # A designation stands after the kickoff, where a chance of sitting
-                # does not.
+                # The designation is as of the read, so the choice holds through the
+                # game. A chance of sitting keeps changing during it.
                 _, likeliest = min(
                     (_designated(read.players[p]).value, p) for p in kickers
                 )
