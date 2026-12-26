@@ -2,7 +2,7 @@
 by the season model on simulated NFL games."""
 
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from contextlib import closing
 from dataclasses import dataclass, replace
@@ -400,26 +400,24 @@ class LiveWeek:
             installation,
             latest,
             league.period,
-            runs=self._enough(league, starts),
+            runs=self._enough(starts),
         )
         return _Week(state, league, starts)
 
-    def _enough(self, league: _League, starts: Mapping[int, _Start]) -> int:
+    def _enough(self, starts: Mapping[int, _Start]) -> int:
         """How many runs a new state's first answer takes: fewer where it changed
         no more than half the games since some last had all their runs."""
         if self._kept is None or self._drawn is None:
             return week_runner.WEEK_RUNS
-        (season, week, _), kept = self._kept
+        kept = self._kept[1]
         before = self._drawn.starts
         changed = sum(
             game_id not in before or one.start != before[game_id].start
             for game_id, one in starts.items()
         )
-        if (
-            (season, week) == (league.installation.season, league.week)
-            and max(kept.held().values()) >= week_runner.WEEK_REFINED_RUNS
-            and 2 * changed <= len(starts)
-        ):
+        if max(
+            kept.held().values()
+        ) >= week_runner.WEEK_REFINED_RUNS and 2 * changed <= len(starts):
             return week_runner.WEEK_CHANGED_RUNS
         return week_runner.WEEK_RUNS
 
@@ -528,12 +526,12 @@ class LiveWeek:
             self._drawn = week
         return kept
 
-    def _margins(
+    def _matchups(
         self, league: _League, kept: KeptWeek[_Inputs]
-    ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
-        """By how much each home team finishes ahead, run by run and in two parts:
-        from the games that still have a lineup to be set, and from the others. The
-        first holds through a play in a game where everyone is locked."""
+    ) -> list[dict[str, Any]]:
+        """Each matchup's odds. By how much its home team finishes ahead is taken in
+        two parts: from the games that still have a lineup to be set, and from the
+        others. The first holds through a play in a game where everyone is locked."""
         (week,) = league.plan.weeks
         free, seated = set(), {}
         for team, roster in week.rosters.items():
@@ -545,14 +543,14 @@ class LiveWeek:
         opened, locked = [], []
         for index, block in enumerate(kept.filled()):
             games = block.nfl.weeks[week.week].values()
-            still = [game for game in games if free & game.positions.keys()]
+            still = frozenset(g for g in games if free & g.positions.keys())
             scored = {team: np.zeros(BLOCK) for team in week.rosters}
             for game in games:
                 if game not in still:
                     for player in seated.keys() & game.positions.keys():
                         scored[seated[player]] += block.points[game][player]
             locked.append(scored)
-            source = league.plan, frozenset(still)
+            source = league.plan, still
             if index not in self._open or self._open[index][0] != source:
                 points = block.replay(league.plan).points
                 rest = {
@@ -561,11 +559,17 @@ class LiveWeek:
                 }
                 self._open[index] = source, rest
             opened.append(self._open[index][1])
-        for home, away in league.matchups:
-            yield (
-                np.concatenate([block[home] - block[away] for block in opened]),
-                np.concatenate([block[home] - block[away] for block in locked]),
-            )
+        return [
+            {
+                "home": home,
+                **_odds(
+                    np.concatenate([block[home] - block[away] for block in opened]),
+                    np.concatenate([block[home] - block[away] for block in locked]),
+                    tie_share(league.plan.season, league.period, home, away),
+                ),
+            }
+            for home, away in league.matchups
+        ]
 
     def _points(self, week: _Week) -> dict[int, float]:
         """What each team has scored in the matchup period."""
@@ -634,18 +638,7 @@ class LiveWeek:
             ready,
             None,
             {
-                "matchups": [
-                    {
-                        "home": home,
-                        **_odds(
-                            *parts,
-                            tie_share(plan.season, league.period, home, away),
-                        ),
-                    }
-                    for (home, away), parts in zip(
-                        league.matchups, self._margins(league, kept), strict=True
-                    )
-                ],
+                "matchups": self._matchups(league, kept),
                 "points": self._points(week),
                 "games": self._games(week),
                 "polled_at": league.polled_at,

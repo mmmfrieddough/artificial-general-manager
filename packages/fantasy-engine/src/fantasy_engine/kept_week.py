@@ -109,10 +109,6 @@ class KeptWeek[T]:
         one can stand beside any run of the rest."""
         blocks = {key: runs // BLOCK for key, runs in self.held().items()}
         for index in range(max(blocks.values()) if all(blocks.values()) else 0):
-            drawn = self._drawn(index)
-            if drawn.keys() == blocks.keys():
-                yield self._blocks[index]
-                continue
             runs = range(index * BLOCK, (index + 1) * BLOCK)
             games = {key: self._drawn(index % n)[key] for key, n in blocks.items()}
             yield ScoredBatch(

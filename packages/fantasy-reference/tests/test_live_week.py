@@ -570,11 +570,7 @@ def test_a_restart_gives_the_same_answer(history: SqliteHistory) -> None:
     # The history has moved on, and the state still names its own moments.
     poll(history, EARLY + timedelta(minutes=6), line(33, {58: 40, 53: 35, 42: 400}))
     push(history, EARLY + timedelta(minutes=7), state(), play(2, yards=60))
-    assert first._week is not None
-    _, _, again = LiveWeek().advance(
-        first._week.state, seed=0, done=0, saved=None, runs=BLOCK, deadline=float("inf")
-    )
-    assert json.loads(json.dumps(again)) == answer
+    assert drawn_afresh(first, BLOCK) == answer
 
 
 def test_a_game_the_model_cannot_go_on_from_waits_where_it_was(
