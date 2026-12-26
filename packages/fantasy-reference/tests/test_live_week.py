@@ -28,6 +28,7 @@ from fantasy_state import (
     runner,
     week_runner,
 )
+from fantasy_state.season_model import SEASON_SEED
 from test_recorded import (
     INSTALLATION,
     LEAGUE_ID,
@@ -242,9 +243,8 @@ def history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SqliteH
     monkeypatch.setenv(STATE_DIR_VARIABLE, str(tmp_path))
     monkeypatch.setenv(MODEL_RUNS_PATH_VARIABLE, str(tmp_path / "runs.sqlite3"))
     # One block of runs shows all these tests look for.
-    monkeypatch.setattr(
-        week_runner.submit, "__kwdefaults__", {"runs": BLOCK, "refined": BLOCK}
-    )
+    for runs in ("WEEK_RUNS", "WEEK_CHANGED_RUNS", "WEEK_REFINED_RUNS"):
+        monkeypatch.setattr(week_runner, runs, BLOCK)
     install_profile(INSTALLATION)
     opened = open_history()
     yield opened
@@ -455,6 +455,85 @@ def test_a_level_playoff_matchup_goes_to_the_higher_seed(
         state("STATUS_FINAL", period=4, clock="0:00", game=SECOND),
     )
     assert odds(played(week)) == (chance, [0.0] * 5)
+
+
+def first_shown(week: LiveWeek) -> week_runner.Answer:
+    """The first answer given for the state as it now stands."""
+    week.look()
+    while (found := latest()).finished is None or (
+        found.finished.state_at != found.state_at
+    ):
+        assert runner.work([week.kind])
+    return found.finished
+
+
+def alone(week: LiveWeek, runs: int) -> tuple[float, list[float]]:
+    """The odds from the first `runs` runs with nothing to compare them with."""
+    assert week._week is not None
+    _, _, result = LiveWeek().advance(
+        week._week.state,
+        seed=SEASON_SEED,
+        done=0,
+        saved=None,
+        runs=runs,
+        deadline=float("inf"),
+    )
+    return odds(result)
+
+
+@pytest.fixture
+def refining(history: SqliteHistory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """After `history`, which has every answer take one block."""
+    monkeypatch.setattr(week_runner, "WEEK_RUNS", 2 * BLOCK)
+    monkeypatch.setattr(week_runner, "WEEK_REFINED_RUNS", 4 * BLOCK)
+
+
+@pytest.mark.usefixtures("refining")
+def test_a_play_first_moves_the_settled_odds_by_its_change_on_the_same_runs(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    settled, before = odds(played(week)), alone(week, BLOCK)
+    assert settled != before
+
+    at = EARLY + timedelta(minutes=5)
+    push(history, at, state(), play(1), line_so_far(12, {23: 2, 24: 30}))
+    shown = first_shown(week)
+    after = alone(week, BLOCK)
+    assert shown.runs == BLOCK
+    chance, margins = odds(shown.result)
+    assert chance == pytest.approx(settled[0] + after[0] - before[0], abs=2e-4)
+    moved = [a + b - c for a, b, c in zip(settled[1], after[1], before[1], strict=True)]
+    assert margins == pytest.approx(moved, abs=0.02)
+
+    assert odds(played(week)) == alone(week, 4 * BLOCK)
+
+
+@pytest.mark.usefixtures("refining")
+def test_odds_that_nothing_changed_stay_where_they_settled(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    settled = odds(played(week))
+    poll(history, BEFORE + timedelta(minutes=5))
+    shown = first_shown(week)
+    assert shown.runs == BLOCK
+    assert odds(shown.result) == settled != alone(week, BLOCK)
+
+
+@pytest.mark.usefixtures("refining")
+def test_odds_with_nothing_settled_before_them_take_more_runs(
+    history: SqliteHistory,
+) -> None:
+    poll(history, BEFORE)
+    played(LiveWeek())
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    restarted = LiveWeek()
+    shown = first_shown(restarted)
+    assert shown.runs == 2 * BLOCK
+    assert odds(shown.result) == alone(restarted, 2 * BLOCK)
 
 
 def test_a_restart_gives_the_same_answer(history: SqliteHistory) -> None:

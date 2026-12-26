@@ -247,6 +247,27 @@ def _start(
     raise ValueError(held)
 
 
+def _figures(margins: np.ndarray, tie: float) -> np.ndarray:
+    """The home team's chance of winning, then the margin's percentiles."""
+    chance = np.mean(margins > 0) + tie * np.mean(margins == 0)
+    return np.array([chance, *np.percentile(margins, PERCENTILES)])
+
+
+def _odds(
+    margins: np.ndarray, settled: np.ndarray | None, tie: float
+) -> dict[str, Any]:
+    """The matchup's odds. Until there are as many runs as the last settled odds
+    had, they are those odds moved by the difference between these runs and the
+    same ones then. The runs' own luck is in both and drops out."""
+    found = _figures(margins, tie)
+    if settled is not None and len(margins) < len(settled):
+        found += _figures(settled, tie) - _figures(settled[: len(margins)], tie)
+    return {
+        "win_chance": round(float(np.clip(found[0], 0, 1)), 4),
+        "margins": found[1:].round(2).tolist(),
+    }
+
+
 @cache
 def _version() -> str:
     return digest((fingerprint(LiveWeek), game_model_version()))[:12]
@@ -272,6 +293,10 @@ class LiveWeek:
         self._kept: tuple[tuple[int, int, int], KeptWeek[_Inputs]] | None = None
         self._drawn: _Week | None = None
         """The week the kept draws were last brought up to."""
+
+        self._settled: tuple[_League, Mapping[tuple[int, int], np.ndarray]] | None
+        self._settled = None
+        """Each matchup's margins from the last state to have all its runs."""
 
     def version(self) -> str:
         return _version()
@@ -367,8 +392,25 @@ class LiveWeek:
         }
         if self._week is not None and self._week.state == state:
             return self._week
-        self._submit(state, installation, latest, league.period)
+        compared = league.matchups and self._margins(league).keys() >= set(
+            league.matchups
+        )
+        self._submit(
+            state,
+            installation,
+            latest,
+            league.period,
+            runs=week_runner.WEEK_CHANGED_RUNS if compared else week_runner.WEEK_RUNS,
+        )
         return _Week(state, league, starts)
+
+    def _margins(self, league: _League) -> Mapping[tuple[int, int], np.ndarray]:
+        """The settled margins that this week's can be compared with."""
+        if self._settled is None:
+            return {}
+        then, margins = self._settled
+        same = (then.installation, then.week) == (league.installation, league.week)
+        return margins if same else {}
 
     def _held(
         self,
@@ -403,6 +445,8 @@ class LiveWeek:
         latest: Attempt,
         period: int,
         failure: str | None = None,
+        *,
+        runs: int = week_runner.WEEK_RUNS,
     ) -> None:
         week_runner.submit(
             self.kind,
@@ -411,6 +455,8 @@ class LiveWeek:
             league=installation.league_id,
             period=period,
             state_at=datetime.fromtimestamp(latest.finished_at, UTC),
+            runs=runs,
+            refined=week_runner.WEEK_REFINED_RUNS,
             failure=failure,
         )
 
@@ -547,6 +593,9 @@ class LiveWeek:
         if not done:
             return done, None, None
         drawn = [np.concatenate(found) for found in margins]
+        settled = self._margins(league)
+        if done >= week_runner.WEEK_REFINED_RUNS:
+            self._settled = league, dict(zip(league.matchups, drawn, strict=True))
         return (
             done,
             [b64encode(one.tobytes()).decode() for one in drawn],
@@ -554,15 +603,11 @@ class LiveWeek:
                 "matchups": [
                     {
                         "home": home,
-                        "win_chance": round(
-                            float(
-                                np.mean(one > 0)
-                                + tie_share(plan.season, league.period, home, away)
-                                * np.mean(one == 0)
-                            ),
-                            4,
+                        **_odds(
+                            one,
+                            settled.get((home, away)),
+                            tie_share(plan.season, league.period, home, away),
                         ),
-                        "margins": np.percentile(one, PERCENTILES).round(2).tolist(),
                     }
                     for (home, away), one in zip(league.matchups, drawn, strict=True)
                 ],
