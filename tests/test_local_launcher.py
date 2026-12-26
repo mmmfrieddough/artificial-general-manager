@@ -67,7 +67,7 @@ def test_without_one_the_configured_model_runs(
 
 @pytest.mark.parametrize(
     ("mode", "count"),
-    [("checkout", 5), ("installed", 4), ("gateway-only", 1), ("missing", 4)],
+    [("checkout", 6), ("installed", 5), ("gateway-only", 1), ("missing", 5)],
 )
 def test_preview_belongs_to_the_development_process_group(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, count: int
