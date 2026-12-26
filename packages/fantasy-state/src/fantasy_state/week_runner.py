@@ -128,8 +128,8 @@ def submit(
     league: int,
     period: int,
     state_at: datetime,
-    runs: int = WEEK_RUNS,
-    refined: int = WEEK_REFINED_RUNS,
+    runs: int,
+    refined: int,
     failure: str | None = None,
 ) -> None:
     """Queue the week as it stands, or with `failure`, record why it cannot be
