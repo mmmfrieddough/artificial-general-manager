@@ -2,6 +2,7 @@
 
 import random
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Self
@@ -179,6 +180,29 @@ class ScoredBatch:
                     else _score_game(game, self.rules, len(nfl.runs))
                 )
         self.points = MappingProxyType(points)
+
+    def without_stats(self) -> Self:
+        """The same scores without the stat lines behind them, which are most of what
+        a batch holds. Other rules can no longer score it."""
+        # Games compare by identity, so one with nothing to drop stays the same object.
+        slim = {
+            game: replace(game, stats=MappingProxyType({}), drives=None)
+            if game.stats
+            else game
+            for game in self.points
+        }
+        batch = copy(self)
+        batch.nfl = replace(
+            self.nfl,
+            weeks={
+                week: {key: slim[game] for key, game in games.items()}
+                for week, games in self.nfl.weeks.items()
+            },
+        )
+        batch.points = MappingProxyType(
+            {slim[game]: scored for game, scored in self.points.items()}
+        )
+        return batch
 
     def replay(self, plan: GameSeason) -> Scores:
         """Seat each team's players on the same runs that determined NFL usage."""

@@ -209,10 +209,11 @@ def test_the_order_of_decisions_the_week_and_the_background(season: Season) -> N
         "asked again",
         "waited on",
         "week",
-        "week",
         "long past",
         "tomorrow",
         "background",
+        # Only its first answer goes ahead of the rest.
+        "week",
     ]
 
 

@@ -26,7 +26,10 @@ WEEK_CHANGED_RUNS = 1_000
 enough to be done before the next play."""
 
 WEEK_REFINED_RUNS = 10_000
-"""How many it is extended to while no newer state arrives."""
+"""How many every game is brought to before any is given more."""
+
+WEEK_MOST_RUNS = 100_000
+"""How many each game is given in the end, while nothing else is waiting."""
 
 _logger = logging.getLogger(__name__)
 
@@ -84,6 +87,8 @@ class Answer:
     state_at: datetime
     computed: datetime
     runs: int
+    """How many each game has, or on average once all have `WEEK_REFINED_RUNS`."""
+
     model: str
     result: Any
 
