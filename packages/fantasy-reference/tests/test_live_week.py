@@ -852,25 +852,3 @@ def test_a_game_with_uneven_projections_is_simulated_and_named(
     found = played(week)
     assert (found["uneven"], found["unplayed"]) == (["C2 at C1"], {})
     assert 0 < odds(found)[0] < 1
-
-
-def test_a_club_with_no_kicker_projected_is_simulated_with_a_typical_one_and_named(
-    history: SqliteHistory,
-) -> None:
-    week = LiveWeek()
-    rosters = {**ROSTERS, 1: [*ROSTERS[1], held(45, 20)]}
-    poll(history, BEFORE, line(45, None), rosters=rosters)
-    found = played(week)
-    assert (found["typical_kicker"], found["unplayed"]) == (["C4 at C3"], {})
-    assert 0 < odds(found)[0] < 1
-    assert week._week is not None
-    league = week._week.league
-    # Only the simulation has the line. His team still chooses him at zero.
-    assert league.games[SECOND].simulated[1][45][84] > 0
-    projected = {
-        one.player_id: one.starter.projection for one in league.plan.weeks[0].rosters[1]
-    }
-    assert projected.get(45, 0) == 0
-
-    poll(history, BEFORE + timedelta(minutes=5), rosters=rosters)
-    assert played(week)["typical_kicker"] == []

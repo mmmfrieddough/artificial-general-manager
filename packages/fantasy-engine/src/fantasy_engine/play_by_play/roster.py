@@ -6,9 +6,12 @@ from collections.abc import Mapping
 import numpy as np
 
 from ..nfl_model import Snapshot, defense, reconcile
-from ..projection_model import QB, RB, TE, WR, K
+from ..projection_model import QB, RB, TE, WR, K, kicker_line
 from .parameters import Array, Fit, expit
 from .simulation import BLOCK
+
+AVERAGE_KICKER = kicker_line(2.1, 0.97, 2.3)
+"""What ESPN projected for a club's kicker on average in weeks 4 to 17 of 2026."""
 
 
 def shares(base: Array, volume: Array, fraction: Array, shift: Array) -> Array:
@@ -144,6 +147,11 @@ class Roster:
         self.qbs = np.flatnonzero((self.pos == QB) | (p[:, 0] > 0))
         self.kickers = np.flatnonzero((self.pos == K) | (p[:, 84] > 0))
         self.kickers = self.kickers[np.argsort(-p[self.kickers, 84], kind="stable")]
+        if self.team[84] <= 0:
+            # Whoever kicks is not known, so the unlisted player does.
+            self.kickers = self.kickers[:0]
+            for stat, value in AVERAGE_KICKER.items():
+                self.team[stat] = value
         self.runners = np.r_[
             np.flatnonzero((p[:, 23] > 0) | (np.arange(len(p)) == 0)), -1
         ]

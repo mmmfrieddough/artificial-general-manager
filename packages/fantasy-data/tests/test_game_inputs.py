@@ -278,54 +278,17 @@ def test_a_game_that_cannot_be_completed_says_why(history: SqliteHistory) -> Non
 def test_a_kicker_listed_under_no_club_is_placed(history: SqliteHistory) -> None:
     keep(history, BEFORE, details(24, 0, 5, "ACTIVE"), details(25, 2, 5, "ACTIVE"))
     game = read(history, BEFORE)[101]
-    assert (game.incomplete, game.typical) == (None, {})
     assert (game.sides[1][24], game.sides[1][25]) == ({84: 2}, {})
 
 
-def test_a_kicker_nobody_projects_is_simulated_with_a_typical_line(
+def test_a_club_with_no_kicker_projected_can_still_be_simulated(
     history: SqliteHistory,
 ) -> None:
-    keep(
-        history,
-        BEFORE,
-        line(24, None),
-        line(14, {84: 1}),
-        details(20, 2, 5, "QUESTIONABLE"),
-    )
-    games = read(history, BEFORE)
-    game = games[101]
-    assert game.incomplete is None
-    # The other three clubs' kickers are projected for 1, 2, and 2.
-    assert game.simulated[1][24][84] == pytest.approx(5 / 3)
-    assert (game.sides[1][24], game.simulated[1][20]) == ({}, {})
-    assert game.simulated[0] == game.sides[0]
-    assert games[102].typical == {}
-
-    # Another kicker's projection changes after kickoff.
-    under_way = EARLY + timedelta(minutes=30)
-    keep(history, under_way, line(34, {84: 4}))
-    assert read(history, under_way)[101].typical == game.typical
-
-
-def test_a_line_left_on_a_player_ruled_out_is_dropped_from_a_club_with_no_kicker(
-    history: SqliteHistory,
-) -> None:
-    keep(
-        history,
-        BEFORE,
-        line(14, None),
-        details(15, 1, 3, "OUT"),
-        line(15, EXTRA),
-    )
+    keep(history, BEFORE, line(14, None), details(15, 1, 3, "OUT"), line(15, EXTRA))
     game = read(history, BEFORE)[101]
-    assert (game.sides[0][15], set(game.typical), game.uneven) == ({}, {14}, False)
-
-
-def test_a_club_that_lists_no_kicker_cannot_be_simulated(
-    history: SqliteHistory,
-) -> None:
-    keep(history, BEFORE, line(24, None), details(24, 0, 5, "ACTIVE"))
-    assert read(history, BEFORE)[101].incomplete == "C2: no kicker is projected"
+    assert (game.incomplete, game.sides[0][14]) == (None, {})
+    # A line left on a player ruled out is still dropped.
+    assert (game.sides[0][15], game.uneven) == ({}, False)
 
 
 def test_a_club_espn_left_uneven_can_still_be_simulated(history: SqliteHistory) -> None:

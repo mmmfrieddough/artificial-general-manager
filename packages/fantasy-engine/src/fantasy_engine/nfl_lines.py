@@ -5,8 +5,7 @@ ESPN's ids."""
 from collections import Counter
 from collections.abc import Iterable, Mapping
 
-from .nfl_model import SUPPLIED, Line, Team, defense, totals
-from .projection_model import K
+from .nfl_model import Team, defense, totals
 from .promoted_line import (
     ATTEMPTS,
     CARRIES,
@@ -30,7 +29,6 @@ _NEEDED = {
     ATTEMPTS: "passer",
     CARRIES: "runner",
     TARGETS: "receiver",
-    FIELD_GOAL_ATTEMPTS: "kicker",
 }
 _PASSING = (
     (COMPLETIONS, RECEPTIONS),
@@ -41,7 +39,8 @@ _PASSING = (
 
 
 def lacking(lines: Team) -> str | None:
-    """Who a club has nobody projected as, and nothing where it has everyone."""
+    """Who a club has nobody projected as, and nothing where it has everyone. The
+    game model needs no kicker."""
     dst = defense(lines)
     if dst is None or lines[dst].get(_SACKS, 0) <= 0:
         return "no defense is projected"
@@ -60,7 +59,11 @@ def uneven(lines: Team) -> bool:
 
 
 def whole(lines: Team) -> bool:
-    return lacking(lines) is None and not uneven(lines)
+    return (
+        lacking(lines) is None
+        and totals(lines)[FIELD_GOAL_ATTEMPTS] > 0
+        and not uneven(lines)
+    )
 
 
 def recover(clubs: Mapping[int, Team], missing: Team) -> dict[int, int]:
@@ -115,22 +118,6 @@ def recover_kickers(clubs: Mapping[int, Team], missing: Team) -> dict[int, int]:
     return found
 
 
-def typical_kicking(clubs: Iterable[Team]) -> Line | None:
-    """The average kicking line of the clubs with somebody projected to kick, and
-    nothing where none has."""
-    kicking = [
-        team for lines in clubs if (team := totals(lines))[FIELD_GOAL_ATTEMPTS] > 0
-    ]
-    if not kicking:
-        return None
-    return Counter(
-        {
-            stat: sum(team[stat] for team in kicking) / len(kicking)
-            for stat in SUPPLIED[K]
-        }
-    )
-
-
 def leftover(lines: Team, ruled_out: Iterable[int]) -> int | None:
     """The one player ruled out whose line alone keeps a club's from adding up,
     which is ESPN giving his work to teammates and leaving his line in place."""
@@ -139,6 +126,6 @@ def leftover(lines: Team, ruled_out: Iterable[int]) -> int | None:
     fits = []
     for out in ruled_out:
         rest = {p: line for p, line in lines.items() if p != out}
-        if not uneven(rest) and lacking(rest) == lacking(lines):
+        if lacking(rest) is None and not uneven(rest):
             fits.append(out)
     return fits[0] if len(fits) == 1 else None

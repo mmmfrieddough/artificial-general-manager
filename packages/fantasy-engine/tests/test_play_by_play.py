@@ -1,14 +1,16 @@
 """The box score must not depend on how many runs a consumer asks for at once."""
 
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import pytest
 from fantasy_engine.nfl_draws import draw_nfl
 from fantasy_engine.nfl_model import Next, State, totals
 from fantasy_engine.play_by_play import Forecast
+from fantasy_engine.play_by_play.roster import AVERAGE_KICKER
 from fantasy_engine.play_by_play.simulation import BLOCK, HALF
 from test_nfl_model import matchup
 
@@ -105,6 +107,25 @@ def test_turning_off_a_receiver_does_not_redraw_the_opponent(
     assert played.lines[1] == out.lines[1]
     assert played.drives == out.drives
     assert totals(played.lines[0])[42] == totals(out.lines[0])[42]
+
+
+def test_a_club_with_no_kicker_projected_gets_an_average_one_who_is_nobody() -> None:
+    def forecast(kicks: Mapping[int, float]) -> Forecast:
+        snap = matchup()
+        home = {**snap.sides[0], 5: Counter(cast(Any, kicks))}
+        return Forecast(
+            replace(snap, sides=(home, snap.sides[1])), season=2026, week=10
+        )
+
+    average, nobody = forecast(AVERAGE_KICKER), forecast({})
+    kicked = 0.0
+    for run in range(20):
+        named, unnamed = average.draw(run, 3), nobody.draw(run, 3)
+        assert named.drives == unnamed.drives
+        assert totals(named.lines[0]) == totals(unnamed.lines[0])
+        assert 5 not in unnamed.lines[0]
+        kicked += totals(unnamed.lines[0])[84]
+    assert kicked > 0
 
 
 def test_invalid_down_is_rejected_before_table_lookup() -> None:

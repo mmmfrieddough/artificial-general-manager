@@ -189,6 +189,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0173](0173-the-model-runs-in-a-process-of-its-own.md) | The model runs in a process of its own | Accepted; amends ADR 0161 and ADR 0163 |
 | [0174](0174-a-play-is-first-shown-at-a-thousand-runs.md) | A play is first shown at 1,000 runs | Accepted; amends ADR 0172 |
 | [0175](0175-quiet-time-goes-to-the-games-that-stay-as-they-are.md) | Quiet time goes to the games that stay as they are | Accepted; amends ADR 0163 and ADR 0172 |
-| [0176](0176-an-unlisted-kicker-is-matched-to-his-club.md) | An unlisted kicker is matched to his club, and a missing one is stood in for | Accepted; amends ADR 0170 |
+| [0176](0176-an-unlisted-kicker-is-matched-to-his-club.md) | An unlisted kicker is matched to his club, and a missing one is average | Accepted; amends ADR 0170 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

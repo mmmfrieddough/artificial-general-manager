@@ -7,7 +7,6 @@ from fantasy_engine.nfl_lines import (
     leftover,
     recover,
     recover_kickers,
-    typical_kicking,
     uneven,
     whole,
 )
@@ -33,7 +32,6 @@ def without(*players: int) -> Team:
         (DEFENSE, "no defense"),
         (QB, "no passer"),
         (BACK, "no runner"),
-        (KICKER, "no kicker"),
     ],
 )
 def test_a_club_missing_anyone_it_needs_is_not_whole(player: int, missing: str) -> None:
@@ -41,6 +39,11 @@ def test_a_club_missing_anyone_it_needs_is_not_whole(player: int, missing: str) 
     short = lacking(without(player))
     assert short is not None and missing in short
     assert not whole(without(player))
+
+
+def test_a_club_with_no_kicker_is_not_whole_and_can_be_simulated() -> None:
+    assert lacking(without(KICKER)) is None
+    assert not whole(without(KICKER))
 
 
 def test_a_club_whose_receivers_do_not_match_its_passers_lacks_nobody() -> None:
@@ -74,19 +77,10 @@ def test_kickers_under_no_club_go_where_their_extra_points_fit() -> None:
     assert recover_kickers(clubs, {END: CLUB[END]}) == {}
 
 
-def test_a_typical_kicking_line_averages_the_clubs_that_have_one() -> None:
-    other = {**without(KICKER), KICKER: {84: 3, 87: 2}}
-    line = typical_kicking([CLUB, other, without(KICKER)])
-    assert line is not None
-    assert (line[84], line[87], line.get(0, 0)) == (2.5, 1, 0)
-    assert typical_kicking([without(KICKER)]) is None
-
-
 def test_only_a_ruled_out_line_the_club_adds_up_without_is_left_over() -> None:
     out = {58: 3, 53: 2, 42: 20, 43: 0.1}
     assert leftover({**CLUB, 9: out}, [9]) == 9
     assert leftover({**CLUB, 9: out}, []) is None
     # His work has not been given to anyone yet, so the club needs his line.
     assert leftover(CLUB, [END]) is None
-    # A club can be short of a kicker as well.
     assert leftover({**without(KICKER), 9: out}, [9]) == 9

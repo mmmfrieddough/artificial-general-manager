@@ -4,7 +4,7 @@ sits. Nothing here depends on a fantasy league."""
 
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -16,11 +16,9 @@ from fantasy_engine.nfl_lines import (
     leftover,
     recover,
     recover_kickers,
-    typical_kicking,
     uneven,
 )
-from fantasy_engine.nfl_model import Line, Team, totals
-from fantasy_engine.projection_model import K
+from fantasy_engine.nfl_model import Team
 from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, GAMES, TARGETS
 from fantasy_engine.scoring import ScoringRule
 from fantasy_state import (
@@ -80,19 +78,6 @@ class GameInput:
     """A club's receivers are projected for more or less than its passers, as when
     ESPN has moved a player's work and not yet the rest. The lines are as given."""
 
-    typical: Mapping[int, Line] = field(default_factory=dict)
-    """The average kicking line of the week's other clubs, by the kicker it stands in
-    for where ESPN projects nobody to kick for his club. It is no projection of him,
-    so only the simulation uses it."""
-
-    @property
-    def simulated(self) -> tuple[Team, Team]:
-        home, away = (
-            {player: self.typical.get(player, line) for player, line in side.items()}
-            for side in self.sides
-        )
-        return home, away
-
 
 @dataclass(frozen=True, slots=True)
 class _Read:
@@ -103,13 +88,6 @@ class _Read:
     players: Mapping[int, PlayerDetails]
     clubs: Mapping[int, Team]
     leftovers: frozenset[int]
-    kicking: Line | None
-    """What a club is projected to kick on average."""
-
-
-def _designated(player: PlayerDetails) -> Participation:
-    stated = espn_participation(espn_status(player.injury_status))
-    return stated or Participation.UNKNOWN
 
 
 def _read(
@@ -148,7 +126,8 @@ def _read(
         ruled_out = [
             player_id
             for player_id in lines
-            if _designated(players[player_id]) is Participation.EXCLUDED
+            if espn_participation(espn_status(players[player_id].injury_status))
+            is Participation.EXCLUDED
         ]
         if (extra := leftover(lines, ruled_out)) is not None:
             del lines[extra]
@@ -161,7 +140,6 @@ def _read(
         players,
         clubs,
         frozenset(leftovers),
-        typical_kicking(clubs.values()),
     )
 
 
@@ -321,20 +299,11 @@ def game_inputs(
             }
             for club in (game.home_team_id, game.away_team_id)
         )
-        typical = {}
-        short = []
-        for club, side in ((game.home_team_id, home), (game.away_team_id, away)):
-            kickers = [p for p in side if roster[p].default_position_id == K]
-            if read.kicking and kickers and totals(side)[FIELD_GOAL_ATTEMPTS] <= 0:
-                # The designation is as of the read, so the choice holds through the
-                # game. A chance of sitting keeps changing during it.
-                _, likeliest = min(
-                    (_designated(read.players[p]).value, p) for p in kickers
-                )
-                typical[likeliest] = read.kicking
-                side = {**side, likeliest: read.kicking}
-            if (reason := lacking(side)) is not None:
-                short.append(f"{schedule.teams[club].abbrev}: {reason}")
+        short = [
+            f"{schedule.teams[club].abbrev}: {reason}"
+            for club, side in ((game.home_team_id, home), (game.away_team_id, away))
+            if (reason := lacking(side)) is not None
+        ]
         inputs.append(
             GameInput(
                 game=game,
@@ -352,7 +321,6 @@ def game_inputs(
                 | (read.leftovers & roster.keys()),
                 incomplete="; ".join(short) or None,
                 uneven=uneven(home) or uneven(away),
-                typical=typical,
             )
         )
     return tuple(inputs)

@@ -116,9 +116,6 @@ function showForecast({forecast, no_forecast: reason}) {
   if (forecast.uneven?.length) {
     note(`${forecast.uneven.join(", ")}: ESPN’s passing and receiving projections don’t match. Simulated as they are.`, null, true);
   }
-  if (forecast.typical_kicker?.length) {
-    note(`${forecast.typical_kicker.join(", ")}: ESPN projects no kicker for a team. Simulated with a typical one.`, null, true);
-  }
   if (forecast.uncovered.length) note("Not simulated: " + forecast.uncovered.join(", "));
 }
 

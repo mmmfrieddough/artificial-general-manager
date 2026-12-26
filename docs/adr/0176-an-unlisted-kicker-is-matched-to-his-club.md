@@ -1,4 +1,4 @@
-# ADR 0176: An unlisted kicker is matched to his club, and a missing one is stood in for
+# ADR 0176: An unlisted kicker is matched to his club, and a missing one is average
 
 **Status:** Accepted. Amends ADR 0170
 **Date:** December 26, 2026
@@ -15,12 +15,12 @@ Three times ESPN projected nobody for a club at all, for up to about a day and a
 
 A kicker projected under no club is that week's kicker for a club with none, on ESPN's own projection. Where several are unlisted, or the numbers differ, the closest fits go first, judged by each kicker's extra points against each club's touchdowns. On two clubs' kickers taken away together, this put both back 94% of the time.
 
-Where a club still has nobody projected, the kicker it lists who is likeliest to play is simulated with the average kicking line of the week's other clubs, and the page names the game. This is not a projection of him: lineups are chosen with him at zero, and nothing outside the simulation reads it. Simulating the club with no line was rejected, since it makes about a third fewer field goals.
+Where a club still has nobody projected, its game is simulated with an average kicker who is nobody in particular. He makes the club's scoring come out right, and no fantasy team has him. Giving the line to a kicker the club lists was rejected: in all three cases the man listed was hurt or had lost his job, and a fantasy team that had him would have been given the points.
 
-A club that lists no kicker either is still not simulated, as ADR 0170 has it.
+The page says nothing about either, since the game plays out as it should.
 
 ## Consequences
 
+- A missing kicker no longer costs any matchup its odds.
 - Two unlisted kickers whose clubs expect similar touchdowns can be swapped, which gives each the other's attempts.
 - A fantasy team's unlisted kicker still counts for nothing in its odds until ESPN lists his club, since he has no game until then.
-- A fantasy team whose only kicker is one being stood in for is given the points he is simulated to score, though ESPN projects him for nothing. He may be on his way out: at one of the three clubs with nobody projected, the kicker listed had lost his job.
