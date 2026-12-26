@@ -1,7 +1,7 @@
 """Experimental season scores from supplied NFL forecasts, batched over runs."""
 
 import random
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Self
@@ -154,7 +154,7 @@ class ScoredBatch:
         nfl: NFLBatch,
         rules: Mapping[int, ScoringRule],
         *,
-        previous: Self | None = None,
+        previous: Iterable[Self] = (),
     ) -> None:
         self.nfl = nfl
         self.rules = MappingProxyType(
@@ -163,12 +163,13 @@ class ScoredBatch:
                 for stat, rule in rules.items()
             }
         )
-        # A game object survives a single-game update only if its draws did.
-        known = (
-            previous.points
-            if previous is not None and previous.rules == self.rules
-            else {}
-        )
+        # The same game object is the same draws, wherever they were scored.
+        known = {
+            game: scored
+            for batch in previous
+            if batch.rules == self.rules
+            for game, scored in batch.points.items()
+        }
         points = {}
         for games in nfl.weeks.values():
             for game in games.values():

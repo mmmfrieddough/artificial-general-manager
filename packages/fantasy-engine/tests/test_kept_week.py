@@ -7,6 +7,7 @@ from typing import Any, Self
 
 import numpy as np
 import pytest
+from fantasy_engine import game_season
 from fantasy_engine.game_season import ScoredBatch
 from fantasy_engine.kept_week import KeptWeek
 from fantasy_engine.nfl_draws import Lines
@@ -159,7 +160,9 @@ def test_a_restart_carries_on_from_the_runs_already_counted() -> None:
         list(week.ready(1))
 
 
-def test_a_game_with_fewer_runs_repeats_its_own_beside_the_others() -> None:
+def test_a_game_with_fewer_runs_repeats_its_own_beside_the_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     week = kept()
     before = slate(Game("1"), Game("2"))
     week.update(before, sits={}, rules=RULES)
@@ -170,10 +173,17 @@ def test_a_game_with_fewer_runs_repeats_its_own_beside_the_others() -> None:
     assert not list(week.filled())
     week.draw(0, 2 * BLOCK, deadline=FOREVER)
     assert week.held() == {"1": 4 * BLOCK, "2": 2 * BLOCK}
-    assert points(list(week.filled())) == {
+    expected = {
         1: afresh(before, 4 * BLOCK)[1],
         2: 2 * afresh(after, 2 * BLOCK)[2],
     }
+
+    # With several games live, scoring the repeats again would hold up the odds.
+    def scored_again(*_: Any) -> None:
+        raise AssertionError
+
+    monkeypatch.setattr(game_season, "_score_game", scored_again)
+    assert points(list(week.filled())) == expected
 
 
 def test_new_rules_score_the_same_draws_and_a_dropped_game_leaves() -> None:

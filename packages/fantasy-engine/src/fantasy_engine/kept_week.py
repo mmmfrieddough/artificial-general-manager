@@ -70,7 +70,7 @@ class KeptWeek[T]:
         self._blocks[index] = ScoredBatch(
             NFLBatch(runs, self.seed, {self.week: games}),
             self._rules,
-            previous=self._blocks.get(index),
+            previous=[self._blocks[index]] if index in self._blocks else [],
         )
 
     def draw(self, start: int, runs: int, *, deadline: float) -> None:
@@ -114,7 +114,7 @@ class KeptWeek[T]:
             yield ScoredBatch(
                 NFLBatch(runs, self.seed, {self.week: games}),
                 self._rules,
-                previous=self._blocks.get(index),
+                previous=[self._blocks[index % n] for n in set(blocks.values())],
             )
 
     def ready(self, start: int) -> Iterator[ScoredBatch]:
