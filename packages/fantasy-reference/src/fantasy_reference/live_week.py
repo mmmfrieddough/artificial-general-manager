@@ -585,7 +585,6 @@ class LiveWeek:
             self._kept = key, KeptWeek(league.week, seed=seed, prepare=prepare)
             self._drawn = None
             self._open.clear()
-            self._plan = None
         kept = self._kept[1]
         if self._drawn is not week:
             games = {
@@ -747,7 +746,7 @@ class LiveWeek:
             if not whole or min(held) < week_runner.WEEK_MOST_RUNS:
                 # The last answer has to count every run of every game.
                 ready = min(ready, week_runner.WEEK_MOST_RUNS - 1)
-            if ready < min(done + STEP, runs) or ready <= done:
+            if ready < min(done + STEP, runs):
                 return done, None, None
         return (
             ready,
