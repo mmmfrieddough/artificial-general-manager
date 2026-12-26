@@ -673,6 +673,11 @@ class LiveWeek:
         ready = min(kept.held().values())
         if ready <= done:
             return done, None, None
+        unfinished = [
+            (league.name(game_id), game)
+            for game_id, game in league.games.items()
+            if week.starts[game_id].start.up_next != Next.NOTHING
+        ]
         return (
             ready,
             None,
@@ -683,18 +688,8 @@ class LiveWeek:
                 "polled_at": league.polled.finished_at,
                 "held": state["held"],
                 "unplayed": league.unplayed,
-                "uneven": [
-                    league.name(game_id)
-                    for game_id, game in league.games.items()
-                    if game.uneven
-                    and week.starts[game_id].start.up_next != Next.NOTHING
-                ],
-                "typical_kicker": [
-                    league.name(game_id)
-                    for game_id, game in league.games.items()
-                    if game.typical
-                    and week.starts[game_id].start.up_next != Next.NOTHING
-                ],
+                "uneven": [name for name, game in unfinished if game.uneven],
+                "typical_kicker": [name for name, game in unfinished if game.typical],
                 "uncovered": [
                     stat_name(stat) for stat in uncovered(plan.rules, SUPPLIED)
                 ],

@@ -104,13 +104,13 @@ class _Read:
     players: Mapping[int, PlayerDetails]
     clubs: Mapping[int, Team]
     leftovers: frozenset[int]
+    kicking: Line | None
+    """What a club is projected to kick on average."""
 
 
-def _doubt(player: PlayerDetails) -> int:
-    """How far his designation puts a player's game in doubt. Unlike his chance of
-    sitting, it is the same after a kickoff as before."""
+def _designated(player: PlayerDetails) -> Participation:
     stated = espn_participation(espn_status(player.injury_status))
-    return (stated or Participation.UNKNOWN).value
+    return stated or Participation.UNKNOWN
 
 
 def _read(
@@ -149,8 +149,7 @@ def _read(
         ruled_out = [
             player_id
             for player_id in lines
-            if espn_participation(espn_status(players[player_id].injury_status))
-            is Participation.EXCLUDED
+            if _designated(players[player_id]) is Participation.EXCLUDED
         ]
         if (extra := leftover(lines, ruled_out)) is not None:
             del lines[extra]
@@ -163,6 +162,7 @@ def _read(
         players,
         clubs,
         frozenset(leftovers),
+        typical_kicking(clubs.values()),
     )
 
 
@@ -322,16 +322,18 @@ def game_inputs(
             }
             for club in (game.home_team_id, game.away_team_id)
         )
-        players = read.players
-        kicking = typical_kicking(read.clubs.values())
         typical = {}
         short = []
         for club, side in ((game.home_team_id, home), (game.away_team_id, away)):
             kickers = [p for p in side if roster[p].default_position_id == K]
-            if kicking and kickers and totals(side)[FIELD_GOAL_ATTEMPTS] <= 0:
-                likeliest = min(kickers, key=lambda p: (_doubt(players[p]), p))
-                typical[likeliest] = kicking
-                side = {**side, likeliest: kicking}
+            if read.kicking and kickers and totals(side)[FIELD_GOAL_ATTEMPTS] <= 0:
+                # A designation stands after the kickoff, where a chance of sitting
+                # does not.
+                _, likeliest = min(
+                    (_designated(read.players[p]).value, p) for p in kickers
+                )
+                typical[likeliest] = read.kicking
+                side = {**side, likeliest: read.kicking}
             if (reason := lacking(side)) is not None:
                 short.append(f"{schedule.teams[club].abbrev}: {reason}")
         inputs.append(

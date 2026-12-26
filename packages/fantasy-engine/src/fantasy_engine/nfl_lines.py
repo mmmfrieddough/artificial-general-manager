@@ -16,13 +16,14 @@ from .promoted_line import (
     RECEIVING_TDS,
     RECEIVING_YARDS,
     RECEPTIONS,
+    RUSHING_TDS,
     TARGETS,
 )
 
 FIELD_GOAL_ATTEMPTS = 84
 _EXTRA_POINT_ATTEMPTS = 87
 _SACKS = 99
-_TOUCHDOWNS = (PASSING_TDS, 25, 105)
+_TOUCHDOWNS = (PASSING_TDS, RUSHING_TDS, 105)
 """Passing, rushing, and by the defense and returns."""
 
 _NEEDED = {
