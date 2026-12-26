@@ -1,4 +1,4 @@
-# ADR 0175: An unlisted kicker is matched to his club, and a missing one is stood in for
+# ADR 0176: An unlisted kicker is matched to his club, and a missing one is stood in for
 
 **Status:** Accepted. Amends ADR 0170
 **Date:** December 26, 2026

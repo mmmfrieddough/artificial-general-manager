@@ -166,13 +166,12 @@ def test_a_game_with_fewer_runs_repeats_its_own_beside_the_others(
     week = kept()
     before = slate(Game("1"), Game("2"))
     week.update(before, sits={}, rules=RULES)
-    assert not list(week.filled())
     week.draw(0, 4 * BLOCK, deadline=FOREVER)
     after = before | slate(Game("2", 5))
     week.update(after, sits={}, rules=RULES)
-    assert not list(week.filled())
     week.draw(0, 2 * BLOCK, deadline=FOREVER)
-    assert week.held() == {"1": 4 * BLOCK, "2": 2 * BLOCK}
+    held = week.held()
+    assert held == {"1": 4 * BLOCK, "2": 2 * BLOCK}
     expected = {
         1: afresh(before, 4 * BLOCK)[1],
         2: 2 * afresh(after, 2 * BLOCK)[2],
@@ -183,20 +182,42 @@ def test_a_game_with_fewer_runs_repeats_its_own_beside_the_others(
         raise AssertionError
 
     monkeypatch.setattr(game_season, "_score_game", scored_again)
-    assert points(list(week.filled())) == expected
+    assert points([week.scored(index, held) for index in range(4)]) == expected
+    [first, second] = week.scores("2")
+    assert [*first[2], *second[2]] == expected[2][: 2 * BLOCK]
 
 
-def test_new_rules_score_the_same_draws_and_a_dropped_game_leaves() -> None:
+def test_the_longest_unchanged_game_is_extended_first() -> None:
     week = kept()
-    week.update(slate(Game("1"), Game("2")), sits={}, rules=RULES)
+    games = slate(Game("1"), Game("2"), Game("3"))
+    week.update(games, sits={}, rules=RULES)
     week.draw(0, BLOCK, deadline=FOREVER)
+    for changed in (Game("1", 5), Game("2", 5)):
+        games |= slate(changed)
+        week.update(games, sits={}, rules=RULES)
+        week.draw(0, BLOCK, deadline=FOREVER)
     drawn.clear()
+    week.extend(3 * BLOCK, deadline=0)
+    assert week.held() == {"1": BLOCK, "2": BLOCK, "3": 2 * BLOCK}
+    week.extend(3 * BLOCK, deadline=FOREVER)
+    assert list(dict.fromkeys(player for player, _, _ in drawn)) == [3, 1, 2]
+    assert set(week.held().values()) == {3 * BLOCK}
+    assert points(list(week.ready(0))) == afresh(games, 3 * BLOCK)
+
+
+def test_new_rules_draw_again_and_a_dropped_game_leaves() -> None:
+    week = kept()
+    games = slate(Game("1"), Game("2"))
+    week.update(games, sits={}, rules=RULES)
+    week.draw(0, BLOCK, deadline=FOREVER)
     half = points(list(week.ready(0)))
-    week.update(slate(Game("1"), Game("2")), sits={}, rules={53: ScoringRule(1)})
+    week.update(games, sits={}, rules={53: ScoringRule(1)})
+    week.draw(0, BLOCK, deadline=FOREVER)
     full = points(list(week.ready(0)))
     assert full == {p: [2 * v for v in values] for p, values in half.items()}
-    week.update(slate(Game("1")), sits={}, rules=RULES)
-    assert points(list(week.ready(0))) == {1: half[1]}
+    drawn.clear()
+    week.update(slate(Game("1")), sits={}, rules={53: ScoringRule(1)})
+    assert points(list(week.ready(0))) == {1: full[1]}
     assert not drawn
 
 
@@ -219,7 +240,7 @@ def test_play_by_play_games_match_a_fresh_week_after_a_play() -> None:
             array
             for block in week.ready(0)
             for key in ("game", "other")
-            for array in block.nfl.weeks[9][key].arrays()
+            for array in block.points[block.nfl.weeks[9][key]].values()
         ]
 
     sits = {2: 0.4, 104: 0.5}
