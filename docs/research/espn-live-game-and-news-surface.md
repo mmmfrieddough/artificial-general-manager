@@ -184,8 +184,8 @@ patch failed to apply to its document. The fresh checkpoint taken at 7:28:17
 had moved that game and its neighbour from indexes 0 and 1 to 11 and 12.
 Neither capture holds any `move`, `add` or `remove` on `/events` itself, so a
 held document assigns values to the wrong game from the reorder until
-something forces a new checkpoint. **Untested:** whether the server announces a
-reorder in any frame the client can see.
+something forces a new checkpoint. The frame that announces a reorder, observed
+since, is below.
 
 **Observed.** Each player's `statistics` entry carries an `injury` object with
 ESPN's note (`shortComment`: "The Dolphins ruled Achane (knee) out for the
@@ -286,6 +286,13 @@ game live at a time.
 - `401873141` became final at 4:11:18 PM EST, and 3 seconds later a patch gave
   its `drive` an `end` and an "End of Game" play. With no other game live, the
   next `I` came over six minutes after that patch.
+- **A reorder is announced by a `P` that holds no patch.** Its `pl` is
+  `{"useCDN":true,"eventId":"2345266","edgeUrl":"…/message/2345266/checkpoint"}`,
+  the address of the checkpoint the `I` just before it saved. It came at 7:56:45
+  and 8:26:45 PM EST on December 25, twice in 3,079 `P` frames. Each time the
+  checkpoint held the same 16 games in another order and nothing else had
+  changed, and the patches after it apply to that checkpoint. It is sent again as
+  an `R` to a client that connects before the next `I`.
 
 ### 1.5 When the client connects
 

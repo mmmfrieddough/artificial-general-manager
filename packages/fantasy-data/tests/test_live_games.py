@@ -60,6 +60,7 @@ async def follow(
     *frames: dict[str, Any],
     first: int = 10,
     saved: Mapping[int, Any] | None = None,
+    pages: Mapping[str, Any] | None = None,
     asked: list[str] | None = None,
     subscribed: int = 200,
     hang: bool = False,
@@ -69,10 +70,11 @@ async def follow(
 ) -> AsyncIterator[LiveGames | None]:
     """What a connection gives when ESPN answers with `document`, saved at message
     `first`, and then sends `frames`, with a whole document at each message of
-    `saved`. It then closes, or with `hang` says nothing more, or with `beats` only
+    `saved` and at each address of `pages`. It then closes, or with `hang` says nothing more, or with `beats` only
     that it is still there. Without `opens` it never gives `document`. Without
     `closes`, its closing ends the states and does not raise."""
     whole = {address(at): one for at, one in {first: document, **(saved or {})}.items()}
+    whole |= pages or {}
 
     async def espn(socket: ServerConnection) -> None:
         assert json.loads(await socket.recv()) == {"op": "C"}
@@ -299,27 +301,33 @@ RECORDED = Path(__file__).parent / "recorded_feed"
 
 
 @pytest.mark.parametrize("name", [one.stem for one in sorted(RECORDED.glob("*.json"))])
-async def test_what_espn_really_sent_is_followed_without_a_new_document(
-    name: str,
-) -> None:
+async def test_what_espn_really_sent_is_followed_on_one_connection(name: str) -> None:
     """Clips of the feed cut down to the fields read here: an extra point listed
-    under a negative id, a clock put back a second, a finished game moved down
-    the list, and one given its last drive's end."""
+    under a negative id, a clock put back a second, a finished game moved down the
+    list and one given its last drive's end, and the games reordered, for which
+    alone ESPN points at a whole document."""
     clip = json.loads((RECORDED / f"{name}.json").read_text())
-    frames = [
-        push(one["mid"], *one["changes"])
-        if "changes" in one
-        else {"op": "I", "mid": one["mid"]}
-        for one in clip["messages"]
-    ]
-    whole: dict[str, Any] = {"statistics": {}}
+    stats: dict[str, Any] = {"statistics": {}}
+    frames, pages = [], {}
+    for one in clip["messages"]:
+        if pointer := one.get("points_at"):
+            pages[pointer["edgeUrl"]] = one["document"] | stats
+            frames.append({"op": "P", "mid": one["mid"], "pl": json.dumps(pointer)})
+        elif "changes" in one:
+            frames.append(push(one["mid"], *one["changes"]))
+        else:
+            frames.append({"op": "I", "mid": one["mid"]})
     asked: list[str] = []
     seen = await states(
-        clip["document"] | whole, *frames, first=clip["saved_at"], asked=asked
+        clip["document"] | stats,
+        *frames,
+        first=clip["saved_at"],
+        pages=pages,
+        asked=asked,
     )
 
-    assert asked == [address(clip["saved_at"])]
-    assert seen[-1].games == parse_live_games(clip["ends_on"] | whole).games
+    assert asked == [address(clip["saved_at"]), *pages]
+    assert seen[-1].games == parse_live_games(clip["ends_on"] | stats).games
     assert all(
         str(play).startswith(str(game_id))
         for live in seen

@@ -79,7 +79,7 @@ _COPIED = (
 
 class _Misplaced(Exception):
     """A change meant for one game landed on another. ESPN names a game by its
-    place among the week's, and has been seen to reorder them without saying so."""
+    place among the week's, which changes when it reorders them."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,8 +240,9 @@ def _apply(document: Any, changes: list[dict[str, Any]]) -> bool:
     }
 
 
-def _changes(frame: Mapping[str, Any]) -> tuple[float | None, list[dict[str, Any]]]:
-    envelope = json.loads(frame["pl"])
+def _changes(
+    envelope: Mapping[str, Any],
+) -> tuple[float | None, list[dict[str, Any]]]:
     payload = envelope["pl"]
     if envelope.get("~c"):
         payload = zlib.decompress(base64.b64decode(payload))
@@ -352,13 +353,22 @@ async def _follow(
         # What was pushed between the document and the subscription is sent
         # again as `R`.
         elif operation in ("P", "R") and document and frame["mid"] > message:
-            sent_at, changes = _changes(frame)
+            envelope = json.loads(frame["pl"])
+            if "edgeUrl" in envelope:
+                # In place of changes, the address of a whole document to go on
+                # from. ESPN reorders its games this way.
+                message = frame["mid"]
+                document = json.loads(await _page(client, envelope["edgeUrl"]))
+                due, doubted_at = False, None
+                yield parse_live_games(document)
+                continue
+            sent_at, changes = _changes(envelope)
             # Messages are numbered without a gap, so a gap is a change lost.
             lost = frame["mid"] != message + 1
             message = frame["mid"]
             if doubted_at is None and not lost:
                 try:
-                    # ESPN can reorder its games, unannounced, as one starts or ends.
+                    # ESPN reorders its games after one starts or ends.
                     due |= _apply(document, changes)
                 except (
                     _Misplaced,
