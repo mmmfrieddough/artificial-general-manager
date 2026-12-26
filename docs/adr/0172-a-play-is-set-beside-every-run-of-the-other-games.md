@@ -15,7 +15,7 @@ Each matchup's margin is taken in two parts: from the games where every fantasy 
 
 A game with players still to be locked stays with the others like it, because who sits in one can decide who starts from another.
 
-The first answer is shown at 2,000 runs of the games that changed. As after a restart, where no game has all its runs, it takes 4,000.
+The first answer is shown at 2,000 runs of the games that changed. After a restart, or a read of the league that changed most games, it takes 4,000.
 
 ## Consequences
 

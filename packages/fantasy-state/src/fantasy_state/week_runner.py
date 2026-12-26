@@ -19,11 +19,11 @@ from .runner import digest, open_work
 from .season_model import SEASON_SEED
 
 WEEK_RUNS = 4_000
-"""How many runs make an answer where no game has all of its own yet."""
+"""How many runs make a first answer where most games have to be drawn."""
 
 WEEK_CHANGED_RUNS = 2_000
-"""How many of the games that changed make one where the others have all of theirs.
-Few enough to be done before the next play."""
+"""How many make one where at least half the games keep the draws they had. Few
+enough to be done before the next play."""
 
 WEEK_REFINED_RUNS = 10_000
 """How many it is extended to while no newer state arrives."""

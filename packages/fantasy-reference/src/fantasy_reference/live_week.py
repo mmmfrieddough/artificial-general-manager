@@ -58,8 +58,8 @@ LEVEL = 1e-6
 """Margins closer to zero than this are level. Subtracting leaves roundoff."""
 
 SPREAD = 512
-"""Evenly spaced outcomes of each part of a margin that its percentiles are taken
-from. Every pairing of all of them would be a hundred million."""
+"""How many outcomes of each part of a margin, evenly spaced by rank, its
+percentiles are taken from. Pairing 10,000 with 10,000 would be a hundred million."""
 
 type _Inputs = tuple[LiveStart, tuple[str, str]]
 """A game's starting point, and its clubs with the home one first."""
@@ -279,7 +279,7 @@ def _version() -> str:
 class LiveWeek:
     """Follows the week for the queue, and plays it out when its turn comes.
 
-    A state holds the moments to read the history at, so it gives the same
+    A state holds the moments to read the history at, so it settles on the same
     answer in another process.
     """
 
@@ -298,8 +298,8 @@ class LiveWeek:
         """The week the kept draws were last brought up to."""
 
         self._open: dict[int, tuple[object, Mapping[int, np.ndarray]]] = {}
-        """What each team scores in the games still open, by block, and what it
-        came from."""
+        """By block, what each team scores outside the games where everyone is
+        locked, after the plan and the draws that came from."""
 
     def version(self) -> str:
         return _version()
@@ -405,8 +405,8 @@ class LiveWeek:
         return _Week(state, league, starts)
 
     def _enough(self, starts: Mapping[int, _Start]) -> int:
-        """How many runs a new state's first answer takes: fewer where it changed
-        no more than half the games since some last had all their runs."""
+        """How many runs a new state's first answer takes: fewer where some game has
+        all of its runs and no more than half changed since the week last drawn."""
         if self._kept is None or self._drawn is None:
             return week_runner.WEEK_RUNS
         kept = self._kept[1]
@@ -529,9 +529,9 @@ class LiveWeek:
     def _matchups(
         self, league: _League, kept: KeptWeek[_Inputs]
     ) -> list[dict[str, Any]]:
-        """Each matchup's odds. By how much its home team finishes ahead is taken in
-        two parts: from the games that still have a lineup to be set, and from the
-        others. The first holds through a play in a game where everyone is locked."""
+        """Each matchup's odds, from its margin in two parts: what the games where
+        everyone is locked add, and the rest. Only the rest needs lineups set, so it
+        is kept through a play in one of those games."""
         (week,) = league.plan.weeks
         free, seated = set(), {}
         for team, roster in week.rosters.items():
@@ -626,7 +626,8 @@ class LiveWeek:
         runs: int,
         deadline: float,
     ) -> tuple[int, Any, Any]:
-        """Nothing is left for the next slice, since the draws are kept."""
+        """Draws from the first run whatever `done` is, since a restart loses the
+        draws it counts. Nothing is left for the next slice, since they are kept."""
         week = self._read(state)
         league, plan = week.league, week.league.plan
         kept = self._draws(week, seed)
