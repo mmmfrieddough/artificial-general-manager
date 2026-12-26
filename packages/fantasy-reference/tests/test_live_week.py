@@ -522,6 +522,18 @@ def test_odds_that_nothing_changed_stay_where_they_settled(
 
 
 @pytest.mark.usefixtures("refining")
+def test_a_poll_that_changes_every_game_takes_more_runs(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    played(week)
+    changed = [line(player, {23: 9, 24: 90}) for player in (12, 32)]
+    poll(history, BEFORE + timedelta(minutes=5), *changed)
+    assert first_shown(week).runs == 2 * BLOCK
+
+
+@pytest.mark.usefixtures("refining")
 def test_the_first_answer_after_a_restart_takes_more_runs(
     history: SqliteHistory,
 ) -> None:

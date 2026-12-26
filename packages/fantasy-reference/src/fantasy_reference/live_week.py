@@ -297,8 +297,9 @@ class LiveWeek:
         self._drawn: _Week | None = None
         """The week the kept draws were last brought up to."""
 
-        self._open: dict[int, tuple[tuple[object, ...], list[np.ndarray]]] = {}
-        """The open part of each matchup's margin by block, and what it came from."""
+        self._open: dict[int, tuple[object, Mapping[int, np.ndarray]]] = {}
+        """What each team scores in the games still open, by block, and what it
+        came from."""
 
     def version(self) -> str:
         return _version()
@@ -395,19 +396,31 @@ class LiveWeek:
         if self._week is not None and self._week.state == state:
             return self._week
         self._submit(
-            state, installation, latest, league.period, runs=self._enough(league)
+            state,
+            installation,
+            latest,
+            league.period,
+            runs=self._enough(league, starts),
         )
         return _Week(state, league, starts)
 
-    def _enough(self, league: _League) -> int:
-        """How many runs a new state's first answer takes: fewer once there are
-        games with all of theirs to set the changed ones beside."""
-        if self._kept is not None:
-            (season, week, _), kept = self._kept
-            if (season, week) == (league.installation.season, league.week) and max(
-                kept.held().values(), default=0
-            ) >= week_runner.WEEK_REFINED_RUNS:
-                return week_runner.WEEK_CHANGED_RUNS
+    def _enough(self, league: _League, starts: Mapping[int, _Start]) -> int:
+        """How many runs a new state's first answer takes: fewer where it changed
+        no more than half the games since some last had all their runs."""
+        if self._kept is None or self._drawn is None:
+            return week_runner.WEEK_RUNS
+        (season, week, _), kept = self._kept
+        before = self._drawn.starts
+        changed = sum(
+            game_id not in before or one.start != before[game_id].start
+            for game_id, one in starts.items()
+        )
+        if (
+            (season, week) == (league.installation.season, league.week)
+            and max(kept.held().values()) >= week_runner.WEEK_REFINED_RUNS
+            and 2 * changed <= len(starts)
+        ):
+            return week_runner.WEEK_CHANGED_RUNS
         return week_runner.WEEK_RUNS
 
     def _held(
@@ -538,22 +551,20 @@ class LiveWeek:
                 if game not in still:
                     for player in seated.keys() & game.positions.keys():
                         scored[seated[player]] += block.points[game][player]
-            locked.append([scored[a] - scored[b] for a, b in league.matchups])
-            source = (league.plan, *still)
+            locked.append(scored)
+            source = league.plan, frozenset(still)
             if index not in self._open or self._open[index][0] != source:
                 points = block.replay(league.plan).points
-                rest = [
-                    points[league.period, home] - points[league.period, away] - part
-                    for (home, away), part in zip(
-                        league.matchups, locked[-1], strict=True
-                    )
-                ]
+                rest = {
+                    team: points[league.period, team] - part
+                    for team, part in scored.items()
+                }
                 self._open[index] = source, rest
             opened.append(self._open[index][1])
-        for n in range(len(league.matchups)):
+        for home, away in league.matchups:
             yield (
-                np.concatenate([block[n] for block in opened]),
-                np.concatenate([block[n] for block in locked]),
+                np.concatenate([block[home] - block[away] for block in opened]),
+                np.concatenate([block[home] - block[away] for block in locked]),
             )
 
     def _points(self, week: _Week) -> dict[int, float]:
