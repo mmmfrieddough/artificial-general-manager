@@ -42,7 +42,6 @@ def _prepare() -> None:
 def main() -> None:
     configure(service=SERVICE, destination=log_file(SERVICE))
     seen = prepared = None
-    ready = False
     look = 0.0
     week = LiveWeek()
     kinds = (season_runner.SEASON, week.kind)

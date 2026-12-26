@@ -26,16 +26,13 @@ from fantasy_engine.nfl_scoring import uncovered
 from fantasy_engine.play_by_play import SUPPLIED, Forecast
 from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_state import (
-    LEAGUE,
     LIVE,
-    MATCHUPS,
     PLAYS,
     SIMULATION,
     WEATHER,
     Attempt,
     Installation,
     SqliteHistory,
-    latest_read,
     open_history,
     read_installation,
     week_runner,
@@ -44,7 +41,7 @@ from fantasy_state.game_season import game_plan
 from fantasy_state.model_version import fingerprint, game_model_version
 from fantasy_state.runner import digest
 
-from .assembly import recorded_league, season_reads
+from .assembly import recorded_league, scores_behind, season_reads
 
 SETTLED = 1.0
 """Seconds since the last poll kept anything before the league is read again. A
@@ -85,14 +82,15 @@ class _League:
 
     installation: Installation
     read: Attempt
-    """The poll it was read as of. Later ones that kept nothing it uses move only
-    `attempt`, `at`, and `polled_at` on."""
+    """The poll it was read as of."""
 
-    attempt: int
+    polled: Attempt
+    """The latest poll it stands for: that one, or a later one that kept nothing it
+    uses."""
+
     at: float
-    polled_at: float
-    """When the poll the league was read as of finished. A play or a kickoff since
-    then moves `at` on and brings nothing newer from the league."""
+    """A play or a kickoff since the poll moves this on and brings nothing newer from
+    the league."""
 
     period: int
     week: int
@@ -228,9 +226,8 @@ def _read_league(
     return _League(
         installation=installation,
         read=polled,
-        attempt=attempt,
+        polled=polled,
         at=at,
-        polled_at=polled.finished_at,
         period=period,
         week=week,
         matchups=[pair for pair in matchups if not unplayed.keys() & set(pair)],
@@ -362,12 +359,7 @@ class LiveWeek:
                         and not turned
                         and self._stands(league, history, polled)
                     ):
-                        league = replace(
-                            league,
-                            attempt=attempt,
-                            at=latest.finished_at,
-                            polled_at=polled.finished_at,
-                        )
+                        league = replace(league, polled=polled, at=latest.finished_at)
                     elif due or turned:
                         # A kickoff locks its players.
                         found = _read_league(
@@ -389,24 +381,13 @@ class LiveWeek:
 
     def _stands(self, league: _League, history: SqliteHistory, polled: Attempt) -> bool:
         """Whether reading the league as of this poll would give it as it is."""
-        asked = history.last_attempt(source=LEAGUE, at=polled.attempt_id)
-        scored = latest_read(
-            history,
-            source=MATCHUPS,
-            season=league.installation.season,
-            league_id=league.installation.league_id,
-            at=polled.attempt_id,
-        )
         return (
             not self._owed
             and polled.finished_at - league.read.finished_at < STANDS
             and not history.kept_between(
                 league.read.attempt_id, polled.attempt_id, but=UNUSED
             )
-            # A poll without its matchups cannot be read.
-            and asked is not None
-            and scored is not None
-            and asked.attempt_id < scored.attempt_id
+            and not scores_behind(history, league.installation, at=polled.attempt_id)
         )
 
     def _follow(
@@ -444,7 +425,7 @@ class LiveWeek:
             "season": installation.season,
             "league": installation.league_id,
             "team": installation.team_id,
-            "attempt": league.attempt,
+            "attempt": league.polled.attempt_id,
             "at": league.at,
             "games": {str(game_id): one.at for game_id, one in starts.items()},
             "held": self._held(history, league, starts, latest),
@@ -698,7 +679,7 @@ class LiveWeek:
                 "matchups": self._matchups(league, kept),
                 "points": self._points(week),
                 "games": self._games(week),
-                "polled_at": league.polled_at,
+                "polled_at": league.polled.finished_at,
                 "held": state["held"],
                 "unplayed": league.unplayed,
                 "uneven": [

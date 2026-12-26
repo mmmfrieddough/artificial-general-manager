@@ -281,8 +281,7 @@ def _recorded(
         # Whatever came of it: most of the week there is no list to read, and
         # those kept stand whether or not the latest look read another.
         looked = history.last_attempt(source=INACTIVES, at=at)
-        # Each read of the league is followed by one of its matchups.
-        of_league = history.last_attempt(source=LEAGUE, at=at)
+        behind = scores_behind(history, installation, at=at)
     except (sqlite3.Error, KeyError, TypeError, ValueError) as failure:
         unshown(datasets, f"what the recorder kept could not be read: {failure!r}")
         return _Recorded()
@@ -439,8 +438,7 @@ def _recorded(
             ),
         ),
         attempt=at,
-        matchups_behind=of_league is not None
-        and (scored is None or scored.attempt_id < of_league.attempt_id),
+        matchups_behind=behind,
     )
 
 
@@ -541,6 +539,24 @@ def season_reads(recorded: _Recorded, *, now: datetime) -> SeasonReads:
         if_plays={key: week.stats for key, week in before.items()},
         health=health,
         trades=under_review(recorded.pending),
+    )
+
+
+def scores_behind(
+    history: SqliteHistory, installation: Installation, *, at: int
+) -> bool:
+    """Whether the league was asked for since its matchups were last read. Each read
+    of the league is followed by one of its matchups."""
+    asked = history.last_attempt(source=LEAGUE, at=at)
+    scored = latest_read(
+        history,
+        source=MATCHUPS,
+        season=installation.season,
+        league_id=installation.league_id,
+        at=at,
+    )
+    return asked is not None and (
+        scored is None or scored.attempt_id < asked.attempt_id
     )
 
 

@@ -164,6 +164,7 @@ def test_a_season_that_cannot_be_prepared_is_tried_again_and_holds_up_nothing(
     credentials_path().write_text('{"espn_s2": "x", "swid": "x"}')
     monkeypatch.setattr(model_service, "CHECK_INTERVAL", 0)
     monkeypatch.setattr(model_service, "prepare", prepare)
+    monkeypatch.setattr(model_service, "configure", lambda **_: None)
     monkeypatch.setattr(runner, "work", work)
     with pytest.raises(Stopped):
         model_service.main()
