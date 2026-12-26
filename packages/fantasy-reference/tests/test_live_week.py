@@ -524,6 +524,27 @@ def test_odds_that_nothing_changed_stay_where_they_settled(
 
 
 @pytest.mark.usefixtures("refining")
+def test_a_matchup_that_is_over_is_not_moved_by_earlier_luck(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    played(week)
+    push(
+        history,
+        LATE + timedelta(hours=4),
+        state("STATUS_FINAL", period=4, clock="0:00"),
+        state("STATUS_FINAL", period=4, clock="0:00", game=SECOND),
+        line_so_far(12, {23: 2, 24: 30}),
+    )
+    shown = first_shown(week)
+    assert shown.runs == BLOCK
+    chance, margins = odds(shown.result)
+    assert chance in (0, 1)
+    assert len(set(margins)) == 1
+
+
+@pytest.mark.usefixtures("refining")
 def test_odds_with_nothing_settled_before_them_take_more_runs(
     history: SqliteHistory,
 ) -> None:

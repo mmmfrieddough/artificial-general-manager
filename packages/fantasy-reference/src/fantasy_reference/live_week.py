@@ -258,9 +258,11 @@ def _odds(
 ) -> dict[str, Any]:
     """The matchup's odds. Until there are as many runs as the last settled odds
     had, they are those odds moved by the difference between these runs and the
-    same ones then. The runs' own luck is in both and drops out."""
+    same ones then. The runs' own luck is in both and drops out. A matchup that is
+    over has no luck left in it, and stands as it is."""
     found = _figures(margins, tie)
-    if settled is not None and len(margins) < len(settled):
+    over = np.ptp(margins) == 0
+    if settled is not None and len(margins) < len(settled) and not over:
         found += _figures(settled, tie) - _figures(settled[: len(margins)], tie)
     return {
         "win_chance": round(float(np.clip(found[0], 0, 1)), 4),
