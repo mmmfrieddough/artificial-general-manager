@@ -246,7 +246,12 @@ def history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SqliteH
     monkeypatch.setenv(STATE_DIR_VARIABLE, str(tmp_path))
     monkeypatch.setenv(MODEL_RUNS_PATH_VARIABLE, str(tmp_path / "runs.sqlite3"))
     # One block of runs shows all that most of these tests look for.
-    for runs in ("WEEK_RUNS", "WEEK_CHANGED_RUNS", "WEEK_REFINED_RUNS"):
+    for runs in (
+        "WEEK_RUNS",
+        "WEEK_CHANGED_RUNS",
+        "WEEK_REFINED_RUNS",
+        "WEEK_MOST_RUNS",
+    ):
         monkeypatch.setattr(week_runner, runs, BLOCK)
     install_profile(INSTALLATION)
     opened = open_history()
@@ -587,6 +592,7 @@ def refining(history: SqliteHistory, monkeypatch: pytest.MonkeyPatch) -> None:
     """Shows an answer before it settles. Takes `history` to override its runs."""
     monkeypatch.setattr(week_runner, "WEEK_RUNS", 2 * BLOCK)
     monkeypatch.setattr(week_runner, "WEEK_REFINED_RUNS", 4 * BLOCK)
+    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 4 * BLOCK)
 
 
 @pytest.mark.usefixtures("refining")
@@ -597,7 +603,7 @@ def test_a_play_is_first_shown_beside_every_run_of_the_games_it_left_alone(
     poll(history, BEFORE)
     push(history, EARLY + timedelta(minutes=5), state(), play(1))
     settled = played(week)
-    rest = [part for _, part in week._open.values()]
+    rest = [part for _, part in week._open]
 
     push(history, EARLY + timedelta(minutes=6), state(clock="9:20"), play(2))
     shown = first_shown(week)
@@ -608,6 +614,31 @@ def test_a_play_is_first_shown_beside_every_run_of_the_games_it_left_alone(
     assert shown.result != drawn_afresh(week, BLOCK)
 
     assert played(week) == drawn_afresh(week, 4 * BLOCK)
+
+
+@pytest.mark.usefixtures("refining")
+def test_every_game_is_refined_once_all_have_their_first_runs(
+    history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 12 * BLOCK)
+    monkeypatch.setattr(live_week, "STEP", BLOCK)
+    week = LiveWeek()
+    poll(history, BEFORE)
+    played(week)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    assert first_shown(week).runs == BLOCK
+    assert week._kept is not None
+    kept = week._kept[1]
+    seen = []
+    while runner.work([week.kind]):
+        seen.append((latest().runs, *(kept.held()[str(g)] for g in (FIRST, SECOND))))
+    # The one the play left alone keeps all of its runs throughout.
+    assert {second for *_, second in seen} == {12 * BLOCK}
+    assert [runs for runs, *_ in seen] == sorted(runs for runs, *_ in seen)
+    assert seen[-1] == (12 * BLOCK, 12 * BLOCK, 12 * BLOCK)
+    found = latest().finished
+    assert found and found.runs == 12 * BLOCK
+    assert found.result == drawn_afresh(week, 12 * BLOCK)
 
 
 @pytest.mark.usefixtures("refining")

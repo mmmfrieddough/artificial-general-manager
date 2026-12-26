@@ -294,6 +294,17 @@ def test_refresh_changes_only_one_game_and_matches_a_fresh_run() -> None:
     assert game_odds(after, detail=True) == game_odds(expected, detail=True)
 
 
+def test_scores_stay_the_same_without_their_stat_lines() -> None:
+    p = plan(0.4)
+    whole = ScoredBatch(
+        draw_nfl(games(), runs=24, seed=3, sits=p.availability), p.rules
+    )
+    slim = whole.without_stats()
+    assert not any(game.stats for game in slim.points)
+    for key, values in whole.replay(p).points.items():
+        np.testing.assert_array_equal(slim.replay(p).points[key], values)
+
+
 def test_changed_sit_chance_applies_to_unrostered_teammates_too() -> None:
     nfl = draw_nfl(games(), runs=2, seed=5)
     revised = nfl.replace_game(1, Game("1"), sits={11: 1})

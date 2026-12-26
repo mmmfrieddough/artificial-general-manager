@@ -5,7 +5,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 
-from .game_season import ScoredBatch
+from .game_season import ScoredBatch, Vector
 from .nfl_draws import Forecast, GameDraws, NFLBatch, draw_nfl
 from .play_by_play.simulation import BLOCK
 from .scoring import ScoringRule
@@ -33,6 +33,11 @@ class KeptWeek[T]:
         self._blocks: dict[int, ScoredBatch] = {}
         """What is drawn of each block, by the block's place in the run order."""
 
+        self._changed: dict[str, int] = {}
+        """The update each game last changed in."""
+
+        self._updates = 0
+
     def update(
         self,
         games: Mapping[str, T],
@@ -55,11 +60,21 @@ class KeptWeek[T]:
             )
             chances = {p: sits[p] for p in forecast.positions if sits.get(p)}
             now[key] = _Game(inputs, forecast, chances)
-        good = {key for key, game in now.items() if game == self._games.get(key)}
+        # Without their stat lines, draws cannot be scored by other rules.
+        good = {
+            key
+            for key, game in now.items()
+            if game == self._games.get(key) and rules == self._rules
+        }
         self._games, self._rules = now, rules
+        self._updates += 1
+        self._changed = {
+            key: self._changed[key] if key in good else self._updates for key in now
+        }
         for index in self._blocks:
             drawn = self._drawn(index)
-            self._keep(index, {key: drawn[key] for key in drawn.keys() & good})
+            if drawn.keys() - good:
+                self._keep(index, {key: drawn[key] for key in drawn.keys() & good})
 
     def _drawn(self, index: int) -> Mapping[str, GameDraws]:
         block = self._blocks.get(index)
@@ -71,7 +86,19 @@ class KeptWeek[T]:
             NFLBatch(runs, self.seed, {self.week: games}),
             self._rules,
             previous=[self._blocks[index]] if index in self._blocks else [],
+        ).without_stats()
+
+    def _draw(self, index: int, key: str) -> None:
+        game = self._games[key]
+        batch = draw_nfl(
+            {self.week: [game.forecast]},
+            runs=BLOCK,
+            start=index * BLOCK,
+            seed=self.seed,
+            sits={self.week: game.sits},
         )
+        (draws,) = batch.weeks[self.week].values()
+        self._keep(index, {**self._drawn(index), key: draws})
 
     def draw(self, start: int, runs: int, *, deadline: float) -> None:
         """Draw what is missing from run `start` until `runs` are ready. Past
@@ -79,21 +106,25 @@ class KeptWeek[T]:
         first, so every call makes progress."""
         first = True
         for index in range(start // BLOCK, -(-runs // BLOCK)):
-            for key, game in self._games.items():
-                if key in (drawn := self._drawn(index)):
+            for key in self._games:
+                if key in self._drawn(index):
                     continue
                 if not first and time.monotonic() >= deadline:
                     return
                 first = False
-                batch = draw_nfl(
-                    {self.week: [game.forecast]},
-                    runs=BLOCK,
-                    start=index * BLOCK,
-                    seed=self.seed,
-                    sits={self.week: game.sits},
-                )
-                (draws,) = batch.weeks[self.week].values()
-                self._keep(index, {**drawn, key: draws})
+                self._draw(index, key)
+
+    def extend(self, runs: int, *, deadline: float) -> None:
+        """Draw as `draw` does, but one game at a time up to `runs`, the longest
+        unchanged first, since what is drawn of it is the likeliest to be kept."""
+        first = True
+        held = self.held()
+        for key in sorted(self._games, key=self._changed.__getitem__):
+            for index in range(held[key] // BLOCK, -(-runs // BLOCK)):
+                if not first and time.monotonic() >= deadline:
+                    return
+                first = False
+                self._draw(index, key)
 
     def held(self) -> dict[str, int]:
         """How many runs each game is drawn for, from the first on."""
@@ -103,19 +134,33 @@ class KeptWeek[T]:
                 blocks[key] += 1
         return {key: count * BLOCK for key, count in blocks.items()}
 
-    def filled(self) -> Iterator[ScoredBatch]:
-        """Each block up to the most runs any game is drawn for, where a game with
-        fewer repeats its own. Games are drawn apart from one another, so any run of
-        one can stand beside any run of the rest."""
-        blocks = {key: runs // BLOCK for key, runs in self.held().items()}
-        for index in range(max(blocks.values()) if all(blocks.values()) else 0):
-            runs = range(index * BLOCK, (index + 1) * BLOCK)
-            games = {key: self._drawn(index % n)[key] for key, n in blocks.items()}
-            yield ScoredBatch(
-                NFLBatch(runs, self.seed, {self.week: games}),
-                self._rules,
-                previous=[self._blocks[index % n] for n in set(blocks.values())],
-            )
+    def scores(self, key: str) -> list[Mapping[int, Vector]]:
+        """Every player's points in one game, block by block."""
+        blocks = (self._blocks[i] for i in range(self.held()[key] // BLOCK))
+        return [block.points[block.nfl.weeks[self.week][key]] for block in blocks]
+
+    def filled(self, index: int, held: Mapping[str, int]) -> dict[str, GameDraws]:
+        """A block of every game, where one with fewer runs than that repeats its own.
+        `held` is how many each has. Games are drawn apart from one another, so any
+        run of one can stand beside any run of the rest."""
+        return {
+            key: self._drawn(index % (runs // BLOCK))[key] for key, runs in held.items()
+        }
+
+    def scored(self, index: int, held: Mapping[str, int]) -> ScoredBatch:
+        """The block `filled` gives, with its points."""
+        return ScoredBatch(
+            NFLBatch(
+                range(index * BLOCK, (index + 1) * BLOCK),
+                self.seed,
+                {self.week: self.filled(index, held)},
+            ),
+            self._rules,
+            previous=[
+                self._blocks[index % n]
+                for n in {runs // BLOCK for runs in held.values()}
+            ],
+        )
 
     def ready(self, start: int) -> Iterator[ScoredBatch]:
         """Each block from run `start` on, up to the first with a game missing."""

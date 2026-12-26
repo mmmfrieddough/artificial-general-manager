@@ -176,7 +176,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0160](0160-replay-fantasy-leagues.md) | Replay fantasy leagues on independent NFL draws | Accepted. Extends ADR 0159 |
 | [0161](0161-resumable-season-odds.md) | The reference and manual season runs share resumable work | Accepted. Amends ADR 0138 and ADR 0158. Amended by ADR 0163 and ADR 0173 |
 | [0162](0162-pin-openclaw-2026-12-8.md) | OpenClaw is pinned to 2026.12.8 exactly, its compaction threshold is taken, and the check on that threshold is removed | Accepted; amends ADR 0133 |
-| [0163](0163-the-live-week-shares-the-queue.md) | The live week shares the season's queue, under one order | Accepted. Amends ADR 0161. Amended by ADR 0173 |
+| [0163](0163-the-live-week-shares-the-queue.md) | The live week shares the season's queue, under one order | Accepted. Amends ADR 0161. Amended by ADR 0173 and ADR 0175 |
 | [0164](0164-ship-the-fitted-nfl-game-model.md) | A release ships the NFL game model already fitted | Accepted; amends ADR 0159; amended by ADR 0167 |
 | [0165](0165-the-recorder-follows-live-games.md) | The recorder follows live games as ESPN pushes them | Accepted; amends ADR 0114 and ADR 0126; amended by ADR 0171 |
 | [0166](0166-the-open-matchup-page-polls.md) | An open matchup page keeps asking, for up to a day | Accepted; amends ADR 0152 |
@@ -185,8 +185,9 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0169](0169-the-matchup-page-shows-our-own-odds.md) | The matchup page shows the season model's odds on simulated games | Accepted; amends ADR 0011 and ADR 0156; amended by ADR 0170 and ADR 0172 |
 | [0170](0170-one-nfl-game-costs-only-its-own-matchups.md) | An NFL game that cannot be simulated costs only its own matchups their odds | Accepted; amends ADR 0169 |
 | [0171](0171-the-live-feed-is-put-right-without-leaving-it.md) | The live feed is put right without leaving the connection | Accepted; amends ADR 0165 |
-| [0172](0172-a-play-is-set-beside-every-run-of-the-other-games.md) | A play is set beside every run of the other games | Accepted; amends ADR 0169; amended by ADR 0174 |
+| [0172](0172-a-play-is-set-beside-every-run-of-the-other-games.md) | A play is set beside every run of the other games | Accepted; amends ADR 0169; amended by ADR 0174 and ADR 0175 |
 | [0173](0173-the-model-runs-in-a-process-of-its-own.md) | The model runs in a process of its own | Accepted; amends ADR 0161 and ADR 0163 |
 | [0174](0174-a-play-is-first-shown-at-a-thousand-runs.md) | A play is first shown at 1,000 runs | Accepted; amends ADR 0172 |
+| [0175](0175-quiet-time-goes-to-the-games-that-stay-as-they-are.md) | Quiet time goes to the games that stay as they are | Accepted; amends ADR 0163 and ADR 0172 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -137,7 +137,8 @@ def enqueue(
 
 def _claim(db: sqlite3.Connection, kinds: Sequence[Kind]) -> sqlite3.Row | None:
     """Take the job that matters most: a requested run that is due or waited on,
-    then the live week, then other requested runs, then the background odds.
+    then the live week until it has an answer, then other requested runs, then the
+    background odds, and last the rest of the live week.
 
     A job whose question has a newer state is passed over, however far it got,
     so a slice is the longest a new state waits behind an old one. Two states of
@@ -158,7 +159,9 @@ def _claim(db: sqlite3.Connection, kinds: Sequence[Kind]) -> sqlite3.Row | None:
             GROUP BY j.id
             ORDER BY CASE
                        WHEN max(t.needed BETWEEN ? AND ?) OR max(t.waiting)>? THEN 0
-                       WHEN j.kind='week' THEN 1
+                       WHEN j.kind='week' AND NOT EXISTS(SELECT 1 FROM targets
+                         WHERE job=j.id AND answer IS NOT NULL) THEN 1
+                       WHEN j.kind='week' THEN 4
                        WHEN max(t.needed) IS NOT NULL OR max(t.waiting) IS NOT NULL THEN 2
                        ELSE 3 END,
                      min(t.needed) IS NULL, min(t.needed), coalesce(max(t.waiting)>?,0) DESC,

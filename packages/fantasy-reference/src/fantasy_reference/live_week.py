@@ -17,10 +17,12 @@ from fantasy_data.game_inputs import GameInput, game_inputs
 from fantasy_data.live_starts import LiveStart, live_start
 from fantasy_engine.game_season import (
     GameSeason,
+    Week,
     points_so_far,
     tie_share,
 )
 from fantasy_engine.kept_week import KeptWeek
+from fantasy_engine.nfl_draws import GameDraws
 from fantasy_engine.nfl_model import Next
 from fantasy_engine.nfl_scoring import uncovered
 from fantasy_engine.play_by_play import SUPPLIED, Forecast
@@ -67,6 +69,10 @@ PERCENTILES = (5, 25, 50, 75, 95)
 
 LEVEL = 1e-6
 """Margins closer to zero than this are level. Subtracting leaves roundoff."""
+
+STEP = 1_000
+"""How many more runs a game, on average, make it worth counting the odds again once
+every game has its first ones."""
 
 SPREAD = 512
 """How many outcomes of each part of a margin, evenly spaced by rank, its
@@ -269,6 +275,28 @@ def _start(
     raise ValueError(held)
 
 
+def _unlocked(week: Week, games: Mapping[str, GameDraws]) -> list[str]:
+    """The games with a player whose team has yet to settle on starting him."""
+    free = {
+        one.player_id
+        for roster in week.rosters.values()
+        for one in roster
+        if not one.locked
+    }
+    return [key for key, game in games.items() if free & game.positions.keys()]
+
+
+def _seated(week: Week) -> list[tuple[int, int]]:
+    """Each team's players locked into its lineup, whose points count whatever else
+    happens."""
+    return [
+        (team, one.player_id)
+        for team, roster in week.rosters.items()
+        for one in roster
+        if one.locked and one.slots
+    ]
+
+
 def _odds(open_: np.ndarray, locked: np.ndarray, tie: float) -> dict[str, Any]:
     """The home team's odds with every outcome of the one part of its margin
     beside every outcome of the other."""
@@ -317,9 +345,12 @@ class LiveWeek:
         self._drawn: _Week | None = None
         """The week the kept draws were last brought up to."""
 
-        self._open: dict[int, tuple[object, Mapping[int, np.ndarray]]] = {}
+        self._open: list[tuple[frozenset[GameDraws], Mapping[int, np.ndarray]]] = []
         """By block, what each team scores outside the games where everyone is
-        locked, after the plan and the draws that came from."""
+        locked, after the draws that came from."""
+
+        self._plan: GameSeason | None = None
+        """The lineups `_open` was played with."""
 
     def version(self) -> str:
         return _version()
@@ -503,7 +534,7 @@ class LiveWeek:
             period=period,
             state_at=datetime.fromtimestamp(latest.finished_at, UTC),
             runs=runs,
-            refined=week_runner.WEEK_REFINED_RUNS,
+            refined=week_runner.WEEK_MOST_RUNS,
             failure=failure,
         )
 
@@ -554,6 +585,7 @@ class LiveWeek:
             self._kept = key, KeptWeek(league.week, seed=seed, prepare=prepare)
             self._drawn = None
             self._open.clear()
+            self._plan = None
         kept = self._kept[1]
         if self._drawn is not week:
             games = {
@@ -564,6 +596,44 @@ class LiveWeek:
             self._drawn = week
         return kept
 
+    def _replay(
+        self, league: _League, kept: KeptWeek[_Inputs], *, deadline: float
+    ) -> bool:
+        """Play the lineups out over the games that still have some to be set, for as
+        many runs as those games have. Past `deadline` it stops, but not before every
+        game's first runs are played or without a block more. Returns whether it got
+        through them all."""
+        (week,) = league.plan.weeks
+        if self._plan != league.plan:
+            self._open.clear()
+        self._plan = league.plan
+        held = kept.held()
+        still = _unlocked(week, kept.filled(0, held))
+        runs = [held[key] for key in still] or [BLOCK]
+        first = min(max(runs), week_runner.WEEK_REFINED_RUNS)
+        blocks = -(-max(min(runs), first) // BLOCK)
+        del self._open[blocks:]
+        more = False
+        for index in range(blocks):
+            drawn = kept.filled(index, held)
+            source = frozenset(drawn[key] for key in still)
+            if index < len(self._open) and self._open[index][0] == source:
+                continue
+            if index * BLOCK >= first:
+                if more and time.monotonic() >= deadline:
+                    del self._open[index:]
+                    return False
+                more = True
+            block = kept.scored(index, held)
+            points = block.replay(league.plan).points
+            rest = {team: points[league.period, team] for team in week.rosters}
+            for team, player in _seated(week):
+                for game in drawn.values():
+                    if game not in source and player in game.positions:
+                        rest[team] = rest[team] - block.points[game][player]
+            self._open[index : index + 1] = [(source, rest)]
+        return True
+
     def _matchups(
         self, league: _League, kept: KeptWeek[_Inputs]
     ) -> list[dict[str, Any]]:
@@ -571,38 +641,28 @@ class LiveWeek:
         everyone is locked add, and the rest. Only the rest needs lineups set, so it
         is kept through a play in one of those games."""
         (week,) = league.plan.weeks
-        free, seated = set(), {}
-        for team, roster in week.rosters.items():
-            for one in roster:
-                if not one.locked:
-                    free.add(one.player_id)
-                elif one.slots:
-                    seated[one.player_id] = team
-        opened, locked = [], []
-        for index, block in enumerate(kept.filled()):
-            games = block.nfl.weeks[week.week].values()
-            still = frozenset(g for g in games if free & g.positions.keys())
-            scored = {team: np.zeros(BLOCK) for team in week.rosters}
-            for game in games:
-                if game not in still:
-                    for player in seated.keys() & game.positions.keys():
-                        scored[seated[player]] += block.points[game][player]
-            locked.append(scored)
-            source = league.plan, still
-            if index not in self._open or self._open[index][0] != source:
-                points = block.replay(league.plan).points
-                rest = {
-                    team: points[league.period, team] - part
-                    for team, part in scored.items()
-                }
-                self._open[index] = source, rest
-            opened.append(self._open[index][1])
+        games = kept.filled(0, kept.held())
+        still = _unlocked(week, games)
+        parts: dict[int, list[np.ndarray]] = {team: [] for team in week.rosters}
+        for key in games.keys() - set(still):
+            blocks = kept.scores(key)
+            for team, player in _seated(week):
+                if player in games[key].positions:
+                    scored = np.concatenate([block[player] for block in blocks])
+                    # A game that is over says the same in every run.
+                    parts[team].append(scored if np.ptp(scored) else scored[:1])
+        runs = max((len(one) for found in parts.values() for one in found), default=1)
+        locked = {
+            team: sum((np.resize(one, runs) for one in found), np.zeros(runs))
+            for team, found in parts.items()
+        }
+        rest = [part for _, part in self._open]
         return [
             {
                 "home": home,
                 **_odds(
-                    np.concatenate([block[home] - block[away] for block in opened]),
-                    np.concatenate([block[home] - block[away] for block in locked]),
+                    np.concatenate([block[home] - block[away] for block in rest]),
+                    locked[home] - locked[away],
                     tie_share(league.plan.season, league.period, home, away),
                 ),
             }
@@ -669,10 +729,23 @@ class LiveWeek:
         week = self._read(state)
         league, plan = week.league, week.league.plan
         kept = self._draws(week, seed)
-        kept.draw(0, runs, deadline=deadline)
+        kept.draw(0, min(runs, week_runner.WEEK_REFINED_RUNS), deadline=deadline)
         ready = min(kept.held().values())
-        if ready <= done:
-            return done, None, None
+        if ready < week_runner.WEEK_REFINED_RUNS:
+            if ready <= done:
+                return done, None, None
+            self._replay(league, kept, deadline=deadline)
+        else:
+            whole = self._replay(league, kept, deadline=deadline)
+            if whole:
+                kept.extend(runs, deadline=deadline)
+                whole = self._replay(league, kept, deadline=deadline)
+            held = kept.held().values()
+            ready = sum(held) // len(held)
+            if not whole:
+                ready = min(ready, runs - 1)
+            if ready < min(done + STEP, runs) or ready <= done:
+                return done, None, None
         return (
             ready,
             None,

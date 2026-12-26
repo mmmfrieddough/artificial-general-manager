@@ -1,6 +1,6 @@
 # ADR 0172: A play is set beside every run of the other games
 
-**Status:** Accepted. Amends ADR 0169. Amended by ADR 0174
+**Status:** Accepted. Amends ADR 0169. Amended by ADR 0174 and ADR 0175
 **Date:** December 25, 2026
 
 ## Context
