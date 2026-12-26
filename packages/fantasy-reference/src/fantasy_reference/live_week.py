@@ -27,6 +27,9 @@ from fantasy_engine.play_by_play import SUPPLIED, Forecast
 from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_state import (
     LIVE,
+    PLAYS,
+    SIMULATION,
+    WEATHER,
     Attempt,
     Installation,
     SqliteHistory,
@@ -38,11 +41,19 @@ from fantasy_state.game_season import game_plan
 from fantasy_state.model_version import fingerprint, game_model_version
 from fantasy_state.runner import digest
 
-from .assembly import recorded_league, season_reads
+from .assembly import recorded_league, scores_behind, season_reads
 
 SETTLED = 1.0
 """Seconds since the last poll kept anything before the league is read again. A
 poll keeps a dozen reads one after the other."""
+
+STANDS = 1800.0
+"""Seconds a read of the league is reused for while nothing it uses is kept. Time
+alone can change it: a player's chance of sitting turns on how near his kickoff is."""
+
+UNUSED = (LIVE, PLAYS, SIMULATION, WEATHER)
+"""The sources nothing in a read of the league comes from. Each game's own starting
+point has the plays and the live state."""
 
 PASSING = 60.0
 """Seconds a game can stand still before it is named. The moments between two
@@ -70,11 +81,16 @@ class _League:
     """What a poll or a kickoff can change, as against a play."""
 
     installation: Installation
-    attempt: int
+    read: Attempt
+    """The poll it was read as of."""
+
+    polled: Attempt
+    """The latest poll it stands for: `read`, or a later one that kept nothing it
+    uses."""
+
     at: float
-    polled_at: float
-    """When the poll the league was read as of finished. A play or a kickoff since
-    then moves `at` on and brings nothing newer from the league."""
+    """When the latest attempt of any source finished, which can be a play later than
+    the poll."""
 
     period: int
     week: int
@@ -209,9 +225,9 @@ def _read_league(
     assert polled is not None
     return _League(
         installation=installation,
-        attempt=attempt,
+        read=polled,
+        polled=polled,
         at=at,
-        polled_at=polled.finished_at,
         period=period,
         week=week,
         matchups=[pair for pair in matchups if not unplayed.keys() & set(pair)],
@@ -290,7 +306,11 @@ class LiveWeek:
         """The latest attempt looked at."""
 
         self._polled = 0
-        """The poll the league was last read as of, whatever came of it."""
+        """The poll the league was last brought up to, whatever came of it."""
+
+        self._owed = False
+        """Whether the last read of the league gave nothing, which leaves an older one
+        in use."""
 
         self._week: _Week | None = None
         self._kept: tuple[tuple[int, int, int], KeptWeek[_Inputs]] | None = None
@@ -318,7 +338,7 @@ class LiveWeek:
             if latest is None or polled is None:
                 return
             week = self._week
-            attempt = self._polled
+            attempt, owed = self._polled, self._owed
             if time.time() - polled.finished_at >= SETTLED:
                 attempt = polled.attempt_id
             due = attempt != self._polled
@@ -334,17 +354,23 @@ class LiveWeek:
             if due or moved or turned:
                 league = None if week is None else week.league
                 try:
-                    if due or turned:
-                        # A kickoff locks its players, and a poll can change anything.
-                        league = (
-                            _read_league(
-                                history,
-                                installation,
-                                attempt=attempt,
-                                at=latest.finished_at,
-                            )
-                            or league
+                    if (
+                        due
+                        and league
+                        and not turned
+                        and self._stands(league, history, polled)
+                    ):
+                        league = replace(league, polled=polled, at=latest.finished_at)
+                    elif due or turned:
+                        # A kickoff locks its players.
+                        found = _read_league(
+                            history,
+                            installation,
+                            attempt=attempt,
+                            at=latest.finished_at,
                         )
+                        owed = found is None
+                        league = found or league
                     if league is not None:
                         week = self._follow(history, league, moved | turned, latest)
                 except _Refused as refused:
@@ -352,6 +378,18 @@ class LiveWeek:
                     self._submit({}, installation, latest, refused.period, str(refused))
             # Last, so that a look that failed is made again.
             self._week, self._polled, self._seen = week, attempt, latest.attempt_id
+            self._owed = owed
+
+    def _stands(self, league: _League, history: SqliteHistory, polled: Attempt) -> bool:
+        """Whether reading the league as of this poll would give it as it is."""
+        return (
+            not self._owed
+            and polled.finished_at - league.read.finished_at < STANDS
+            and not history.kept_between(
+                league.read.attempt_id, polled.attempt_id, but=UNUSED
+            )
+            and not scores_behind(history, league.installation, at=polled.attempt_id)
+        )
 
     def _follow(
         self,
@@ -388,7 +426,7 @@ class LiveWeek:
             "season": installation.season,
             "league": installation.league_id,
             "team": installation.team_id,
-            "attempt": league.attempt,
+            "attempt": league.polled.attempt_id,
             "at": league.at,
             "games": {str(game_id): one.at for game_id, one in starts.items()},
             "held": self._held(history, league, starts, latest),
@@ -642,7 +680,7 @@ class LiveWeek:
                 "matchups": self._matchups(league, kept),
                 "points": self._points(week),
                 "games": self._games(week),
-                "polled_at": league.polled_at,
+                "polled_at": league.polled.finished_at,
                 "held": state["held"],
                 "unplayed": league.unplayed,
                 "uneven": [

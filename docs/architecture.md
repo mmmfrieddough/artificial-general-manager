@@ -856,6 +856,7 @@ Persistent systemd services:
   fantasy-events.service
   fantasy-recorder.service
   fantasy-reference.service
+  fantasy-model.service
 
 OpenClaw-owned stdio children:
   espn-fantasy-mcp
@@ -874,7 +875,9 @@ their delivery channel and recipient. `fantasy-recorder.service` is installed
 and starts the same way, but polls from the start, since the template it reads
 needs no league or credentials, and reads ESPN's season simulation once a league
 is bound. `fantasy-reference.service` is installed and starts the same way, and
-renders what is known before a league is bound too. Shared server
+renders what is known before a league is bound too. `fantasy-model.service`
+plays the runner's jobs, the season odds and the live week, in a process of its
+own, and waits until a league is bound. Shared server
 scaffolding is encouraged so long as the services retain distinct tool
 namespaces and responsibilities.
 
@@ -1953,8 +1956,8 @@ Configuration management owns what is host-level:
   lockfile, with the workspace's console-script entry points reachable on
   `PATH`;
 - service users/groups, installation-state paths, and secret paths;
-- the OpenClaw, Fantasy Events, Fantasy Recorder, and Fantasy Reference
-  systemd services and their dependency/restart behavior;
+- the OpenClaw, Fantasy Events, Fantasy Recorder, Fantasy Reference, and Fantasy
+  Model systemd services and their dependency/restart behavior;
 - child-process lifecycle expectations for the stdio MCP adapters;
 - journal and log-file retention, which is the §10.5 activity record's second
   half only; the session store's own retention is portable configuration;

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run an installation of the agent.
 
-`agm` starts the Gateway, Fantasy Events, Fantasy Recorder, and Fantasy
-Reference in the foreground and stops them all when any one ends.
+`agm` starts the Gateway, Fantasy Events, Fantasy Recorder, Fantasy Reference,
+and Fantasy Model in the foreground and stops them all when any one ends.
 `agm openclaw ...` runs an `openclaw` command against the installation rather
 than against `~/.openclaw`.
 
@@ -253,6 +253,7 @@ def serve(env: dict[str, str], port: int) -> int:
             processes.append(subprocess.Popen(["fantasy-events"], env=env))
             processes.append(subprocess.Popen(["fantasy-recorder"], env=env))
             processes.append(subprocess.Popen(["fantasy-reference-service"], env=env))
+            processes.append(subprocess.Popen(["fantasy-model-service"], env=env))
             if PREFIX == SOURCE / ".run":
                 # The preview reads history under .run in its working
                 # directory. It needs no installation secrets.

@@ -1,6 +1,6 @@
 # ADR 0163: The live week shares the season's queue, under one order
 
-**Status:** Accepted. Amends ADR 0161
+**Status:** Accepted. Amends ADR 0161. Amended by ADR 0173
 **Date:** December 24, 2026
 
 ## Context

@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from fantasy_reference import service
+from fantasy_reference import model_service, service
 from fantasy_reference.service import Renderer
 from fantasy_state import (
     LIVE,
@@ -155,16 +155,17 @@ def test_a_season_that_cannot_be_prepared_is_tried_again_and_holds_up_nothing(
 
     def work(*_: object) -> bool:
         done.append("work")
-        if done.count("work") == 3:
+        if done.count("work") == 4:
             raise Stopped
         return True
 
     attempt(history)
     profile_path().write_text('{"season": 2026, "league_id": 2, "team_id": 1}')
     credentials_path().write_text('{"espn_s2": "x", "swid": "x"}')
-    monkeypatch.setattr(service, "CHECK_INTERVAL", 0)
-    monkeypatch.setattr(service, "prepare", prepare)
+    monkeypatch.setattr(model_service, "CHECK_INTERVAL", 0)
+    monkeypatch.setattr(model_service, "prepare", prepare)
+    monkeypatch.setattr(model_service, "configure", lambda **_: None)
     monkeypatch.setattr(runner, "work", work)
     with pytest.raises(Stopped):
-        service._work()
-    assert done == ["prepare", "work", "prepare", "work", "work"]
+        model_service.main()
+    assert done == ["work", "prepare", "work", "prepare", "work", "work"]
