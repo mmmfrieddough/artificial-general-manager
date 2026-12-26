@@ -60,7 +60,7 @@ async def follow(
     *frames: dict[str, Any],
     first: int = 10,
     saved: Mapping[int, Any] | None = None,
-    pages: Mapping[str, Any] | None = None,
+    linked: Mapping[str, Any] | None = None,
     asked: list[str] | None = None,
     subscribed: int = 200,
     hang: bool = False,
@@ -70,11 +70,11 @@ async def follow(
 ) -> AsyncIterator[LiveGames | None]:
     """What a connection gives when ESPN answers with `document`, saved at message
     `first`, and then sends `frames`, with a whole document at each message of
-    `saved` and at each address of `pages`. It then closes, or with `hang` says nothing more, or with `beats` only
+    `saved` and at each address of `linked`. It then closes, or with `hang` says nothing more, or with `beats` only
     that it is still there. Without `opens` it never gives `document`. Without
     `closes`, its closing ends the states and does not raise."""
     whole = {address(at): one for at, one in {first: document, **(saved or {})}.items()}
-    whole |= pages or {}
+    whole |= linked or {}
 
     async def espn(socket: ServerConnection) -> None:
         assert json.loads(await socket.recv()) == {"op": "C"}
@@ -308,7 +308,8 @@ async def test_what_espn_really_sent_is_followed_on_one_connection(name: str) ->
     alone ESPN points at a whole document."""
     clip = json.loads((RECORDED / f"{name}.json").read_text())
     stats: dict[str, Any] = {"statistics": {}}
-    frames, pages = [], {}
+    frames: list[dict[str, Any]] = []
+    pages: dict[str, Any] = {}
     for one in clip["messages"]:
         if pointer := one.get("points_at"):
             pages[pointer["edgeUrl"]] = one["document"] | stats
@@ -322,7 +323,7 @@ async def test_what_espn_really_sent_is_followed_on_one_connection(name: str) ->
         clip["document"] | stats,
         *frames,
         first=clip["saved_at"],
-        pages=pages,
+        linked=pages,
         asked=asked,
     )
 
