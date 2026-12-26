@@ -21,7 +21,7 @@ from .season_model import SEASON_SEED
 WEEK_RUNS = 4_000
 """How many runs make a first answer where most games have to be drawn."""
 
-WEEK_CHANGED_RUNS = 2_000
+WEEK_CHANGED_RUNS = 1_000
 """How many make one where at least half the games keep the draws they had. Few
 enough to be done before the next play."""
 
