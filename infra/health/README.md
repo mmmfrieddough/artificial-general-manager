@@ -129,6 +129,7 @@ unit openclaw-gateway.service: active (running), 0 restarts
 unit fantasy-events.service: active (running), 0 restarts
 unit fantasy-recorder.service: active (running), 0 restarts
 unit fantasy-reference.service: active (running), 0 restarts
+unit fantasy-model.service: active (running), 0 restarts
 espn: bound, last read 2m ago; league 2m, teams 2m, transactions 2m
 recorder: template read 3m ago
 model: openai, renews in 8d 3h

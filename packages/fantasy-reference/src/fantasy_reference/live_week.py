@@ -27,6 +27,9 @@ from fantasy_engine.play_by_play import SUPPLIED, Forecast
 from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_state import (
     LIVE,
+    PLAYS,
+    SIMULATION,
+    WEATHER,
     Attempt,
     Installation,
     SqliteHistory,
@@ -43,6 +46,14 @@ from .assembly import recorded_league, season_reads
 SETTLED = 1.0
 """Seconds since the last poll kept anything before the league is read again. A
 poll keeps a dozen reads one after the other."""
+
+STANDS = 1800.0
+"""Seconds a read of the league can be gone on with while nothing it uses is kept.
+Who might sit also follows from how long ago he was last reported on."""
+
+UNUSED = (LIVE, PLAYS, SIMULATION, WEATHER)
+"""The sources nothing in a read of the league comes from. Each game's own starting
+point has the plays and the live state."""
 
 PASSING = 60.0
 """Seconds a game can stand still before it is named. The moments between two
@@ -292,6 +303,9 @@ class LiveWeek:
         self._polled = 0
         """The poll the league was last read as of, whatever came of it."""
 
+        self._read_as_of: Attempt | None = None
+        """The poll the league was last read from the history as of."""
+
         self._week: _Week | None = None
         self._kept: tuple[tuple[int, int, int], KeptWeek[_Inputs]] | None = None
         self._drawn: _Week | None = None
@@ -334,17 +348,25 @@ class LiveWeek:
             if due or moved or turned:
                 league = None if week is None else week.league
                 try:
-                    if due or turned:
-                        # A kickoff locks its players, and a poll can change anything.
-                        league = (
-                            _read_league(
-                                history,
-                                installation,
+                    if league and not turned and self._stands(history, polled):
+                        if due:
+                            league = replace(
+                                league,
                                 attempt=attempt,
                                 at=latest.finished_at,
+                                polled_at=polled.finished_at,
                             )
-                            or league
+                    elif due or turned:
+                        # A kickoff locks its players.
+                        found = _read_league(
+                            history,
+                            installation,
+                            attempt=attempt,
+                            at=latest.finished_at,
                         )
+                        if found is not None:
+                            league = found
+                            self._read_as_of = history.attempt(attempt)
                     if league is not None:
                         week = self._follow(history, league, moved | turned, latest)
                 except _Refused as refused:
@@ -352,6 +374,15 @@ class LiveWeek:
                     self._submit({}, installation, latest, refused.period, str(refused))
             # Last, so that a look that failed is made again.
             self._week, self._polled, self._seen = week, attempt, latest.attempt_id
+
+    def _stands(self, history: SqliteHistory, polled: Attempt) -> bool:
+        """Whether reading the league again would give what the last read did."""
+        read = self._read_as_of
+        return (
+            read is not None
+            and polled.finished_at - read.finished_at < STANDS
+            and not history.kept_between(read.attempt_id, polled.attempt_id, but=UNUSED)
+        )
 
     def _follow(
         self,

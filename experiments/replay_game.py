@@ -1,7 +1,7 @@
 """Play a finished NFL game again as one still to come this week, from a local
 stand-in for ESPN's websocket to the matchup page.
 
-The recorder, the reference service, and the dashboard run as installed, on a copy
+The recorder, the reference and model services, and the dashboard run as installed, on a copy
 of a checkout's state. The recorder reads ESPN for everything but the live games.
 Two things are not ESPN's: what its websocket pushes, and when the game kicks off.
 """
@@ -526,6 +526,9 @@ async def run(
         reference = await asyncio.create_subprocess_exec(
             programs / "fantasy-reference-service", cwd=root, stderr=log
         )
+        model = await asyncio.create_subprocess_exec(
+            programs / "fantasy-model-service", cwd=root, stderr=log
+        )
         dashboard = await asyncio.create_subprocess_exec(
             programs / "fantasy-dashboard-preview",
             cwd=root,
@@ -552,7 +555,7 @@ async def run(
             if reporting is not None:
                 reporting.cancel()
             recorder.terminate()
-            for service in (reference, dashboard):
+            for service in (reference, model, dashboard):
                 service.terminate()
                 await service.wait()
             recorder.join()

@@ -15,6 +15,7 @@ dependencies = [
 [project.scripts]
 fantasy-reference = "fantasy_reference:main"
 fantasy-reference-service = "fantasy_reference.service:main"
+fantasy-model-service = "fantasy_reference.model_service:main"
 
 [build-system]
 requires = ["hatchling"]

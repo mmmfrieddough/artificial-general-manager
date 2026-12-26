@@ -10,7 +10,7 @@ anything derived from them is worked out when they are read.
 import json
 import math
 import sqlite3
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -1222,6 +1222,17 @@ class SqliteHistory:
                 " WHERE +source = ? AND id > ? AND id <= ? ORDER BY id",
                 (source, after, until),
             )
+        )
+
+    def kept_between(self, after: int, until: int, *, but: Collection[str]) -> bool:
+        """Whether an attempt after `after` and up to `until` kept anything new,
+        passing over the sources in `but`."""
+        return bool(
+            self._connection.execute(
+                "SELECT EXISTS(SELECT 1 FROM attempts WHERE id > ? AND id <= ?"
+                f" AND changed > 0 AND source NOT IN ({', '.join('?' * len(but))}))",
+                (after, until, *but),
+            ).fetchone()[0]
         )
 
     def last_attempt(self, *, source: str, at: int) -> Attempt | None:

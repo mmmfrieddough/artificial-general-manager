@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 import pytest
 from fantasy_engine.play_by_play.simulation import BLOCK
+from fantasy_reference import live_week
 from fantasy_reference.live_week import LiveWeek, _odds
 from fantasy_state import (
     LEAGUE,
@@ -19,6 +20,7 @@ from fantasy_state import (
     MODEL_RUNS_PATH_VARIABLE,
     NFL_CLUB,
     NFL_GAME,
+    PLAYS,
     STATE_DIR_VARIABLE,
     TEMPLATE,
     WEEK,
@@ -302,6 +304,42 @@ def test_only_a_play_a_stat_a_status_or_a_poll_queues_the_week(
     assert queued(EARLY + 5 * minute, state("STATUS_HALFTIME", clock="0:00", period=2))
     poll(history, EARLY + 6 * minute)
     assert queued(EARLY + 6 * minute)
+
+
+def test_the_league_is_read_again_only_when_something_it_uses_was_kept(
+    history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reads: list[int] = []
+    inner = live_week._read_league
+
+    def counted(*args: Any, **options: Any) -> Any:
+        reads.append(options["attempt"])
+        return inner(*args, **options)
+
+    monkeypatch.setattr(live_week, "_read_league", counted)
+    week = LiveWeek()
+    minute = timedelta(minutes=1)
+    poll(history, BEFORE)
+    first = played(week)
+    assert len(reads) == 1
+
+    poll(history, BEFORE + 5 * minute)
+    read(history, PLAYS, {}, [play(1)], BEFORE + 6 * minute)
+    second = played(week)
+    assert len(reads) == 1
+    assert second["matchups"] == first["matchups"]
+    assert second["polled_at"] == (BEFORE + 6 * minute).timestamp()
+
+    poll(history, BEFORE + 10 * minute, line(12, {23: 9, 24: 90}))
+    assert played(week)["matchups"] != first["matchups"]
+    assert len(reads) == 2
+
+    poll(history, BEFORE + 39 * minute, line(12, {23: 9, 24: 90}))
+    played(week)
+    assert len(reads) == 2
+    poll(history, BEFORE + 41 * minute, line(12, {23: 9, 24: 90}))
+    played(week)
+    assert len(reads) == 3
 
 
 def test_a_play_moves_its_own_game_and_the_odds(history: SqliteHistory) -> None:
