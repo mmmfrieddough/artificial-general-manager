@@ -242,7 +242,7 @@ def test_same_nfl_draws_score_under_different_league_rules() -> None:
     base = plan()
     other = replace(base, rules={53: ScoringRule(0.5)})
     original = ScoredBatch(nfl, base.rules)
-    alternate = ScoredBatch(nfl, other.rules, previous=original)
+    alternate = ScoredBatch(nfl, other.rules, previous=[original])
     assert alternate.replay(other).points[1, 2].tolist() == [1, 2, 3]
     assert original.replay(base).points[1, 2].tolist() == [4, 8, 12]
     assert all(len(g.draws) == 3 for (g,) in forecasts.values())
@@ -272,7 +272,7 @@ def test_refresh_changes_only_one_game_and_matches_a_fresh_run() -> None:
     before = scoring.replay(p)
     updated = Game("1", recorded=({11: {53: 6}, 0: {53: 2}}, {99: {53: 1}}))
     changed = original.replace_game(1, updated)
-    new = ScoredBatch(changed, p.rules, previous=scoring)
+    new = ScoredBatch(changed, p.rules, previous=[scoring])
     after = new.replay(p)
     assert sorted(updated.draws) == list(range(7, 31))
     assert set(changed.weeks[1]["1"].stats) == {11, 12, 21}
