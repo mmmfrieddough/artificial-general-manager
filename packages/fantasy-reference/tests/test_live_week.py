@@ -242,7 +242,7 @@ def line_so_far(player: int, stats: Mapping[int, float]) -> Fact:
 def history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[SqliteHistory]:
     monkeypatch.setenv(STATE_DIR_VARIABLE, str(tmp_path))
     monkeypatch.setenv(MODEL_RUNS_PATH_VARIABLE, str(tmp_path / "runs.sqlite3"))
-    # One block of runs shows all these tests look for.
+    # One block of runs shows all that most of these tests look for.
     for runs in ("WEEK_RUNS", "WEEK_CHANGED_RUNS", "WEEK_REFINED_RUNS"):
         monkeypatch.setattr(week_runner, runs, BLOCK)
     install_profile(INSTALLATION)
@@ -483,7 +483,7 @@ def alone(week: LiveWeek, runs: int) -> tuple[float, list[float]]:
 
 @pytest.fixture
 def refining(history: SqliteHistory, monkeypatch: pytest.MonkeyPatch) -> None:
-    """After `history`, which has every answer take one block."""
+    """Shows an answer before it settles. Takes `history` to override its runs."""
     monkeypatch.setattr(week_runner, "WEEK_RUNS", 2 * BLOCK)
     monkeypatch.setattr(week_runner, "WEEK_REFINED_RUNS", 4 * BLOCK)
 

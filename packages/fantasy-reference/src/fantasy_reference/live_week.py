@@ -256,10 +256,10 @@ def _figures(margins: np.ndarray, tie: float) -> np.ndarray:
 def _odds(
     margins: np.ndarray, settled: np.ndarray | None, tie: float
 ) -> dict[str, Any]:
-    """The matchup's odds. Until there are as many runs as the last settled odds
-    had, they are those odds moved by the difference between these runs and the
-    same ones then. The runs' own luck is in both and drops out. A matchup that is
-    over has no luck left in it, and stands as it is."""
+    """The matchup's odds. With fewer runs than the settled odds had, they are those
+    odds moved by what changed over the same runs. A run draws the same random
+    numbers in every state, so its luck drops out. A matchup that is over has none
+    to drop."""
     found = _figures(margins, tie)
     over = np.ptp(margins) == 0
     if settled is not None and len(margins) < len(settled) and not over:
@@ -278,8 +278,8 @@ def _version() -> str:
 class LiveWeek:
     """Follows the week for the queue, and plays it out when its turn comes.
 
-    A state holds the moments to read the history at, so it gives the same
-    answer in another process.
+    A state holds the moments to read the history at, so with all its runs it
+    gives the same answer in another process.
     """
 
     def __init__(self) -> None:

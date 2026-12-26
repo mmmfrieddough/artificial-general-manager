@@ -22,9 +22,9 @@ WEEK_RUNS = 4_000
 """How many runs make an answer by themselves."""
 
 WEEK_CHANGED_RUNS = 2_000
-"""How many make one that moves a finished answer by what changed since. Few enough
-to be done before the next play, and enough that a play's effect is mostly within
-half a percent."""
+"""How many make one that moves a fully refined answer by what changed since. Few
+enough to be done before the next play, and enough to put a play's effect on a win
+chance mostly within half a point."""
 
 WEEK_REFINED_RUNS = 10_000
 """How many it is extended to while no newer state arrives."""
@@ -33,10 +33,10 @@ _logger = logging.getLogger(__name__)
 
 
 class Forecast(Protocol):
-    """Plays out what is left of the week. A finished answer depends on the state,
-    the seed, and the run numbers alone, and one on the way there can also lean on
-    the last finished one. Draws a forecast keeps between slices save time, and it
-    draws them again when they are gone."""
+    """Plays out what is left of the week. A fully refined answer depends on the
+    state, the seed, and the run numbers alone, and one on the way there can also
+    lean on the last fully refined one. Draws a forecast keeps between slices save
+    time, and it draws them again when they are gone."""
 
     def version(self) -> str: ...
 
