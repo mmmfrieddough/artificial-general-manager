@@ -106,6 +106,13 @@ class _Read:
     leftovers: frozenset[int]
 
 
+def _doubt(player: PlayerDetails) -> int:
+    """How far his designation puts a player's game in doubt. Unlike his chance of
+    sitting, it is the same after a kickoff as before."""
+    stated = espn_participation(espn_status(player.injury_status))
+    return (stated or Participation.UNKNOWN).value
+
+
 def _read(
     history: SqliteHistory,
     read: Attempt,
@@ -130,11 +137,13 @@ def _read(
             clubless[player_id] = line
         elif club in clubs:
             clubs[club][player_id] = line
-    # Kickers are placed by their club's touchdowns, so after its passing is whole.
-    for find in (recover, recover_kickers):
-        for player_id, club in find(clubs, clubless).items():
+
+    def place(found: Mapping[int, int]) -> None:
+        for player_id, club in found.items():
             clubs[club][player_id] = clubless[player_id]
             players[player_id] = replace(players[player_id], pro_team_id=club)
+
+    place(recover(clubs, clubless))
     leftovers = set()
     for lines in clubs.values():
         ruled_out = [
@@ -146,6 +155,8 @@ def _read(
         if (extra := leftover(lines, ruled_out)) is not None:
             del lines[extra]
             leftovers.add(extra)
+    # Placed by each club's touchdowns, so once those are put right.
+    place(recover_kickers(clubs, clubless))
     return _Read(
         read.attempt_id,
         datetime.fromtimestamp(read.finished_at, UTC),
@@ -311,16 +322,14 @@ def game_inputs(
             }
             for club in (game.home_team_id, game.away_team_id)
         )
-        chances = {
-            player_id: sit_chance(player) for player_id, player in roster.items()
-        }
+        players = read.players
         kicking = typical_kicking(read.clubs.values())
         typical = {}
         short = []
         for club, side in ((game.home_team_id, home), (game.away_team_id, away)):
             kickers = [p for p in side if roster[p].default_position_id == K]
             if kicking and kickers and totals(side)[FIELD_GOAL_ATTEMPTS] <= 0:
-                likeliest = min(kickers, key=lambda p: (chances[p], p))
+                likeliest = min(kickers, key=lambda p: (_doubt(players[p]), p))
                 typical[likeliest] = kicking
                 side = {**side, likeliest: kicking}
             if (reason := lacking(side)) is not None:
@@ -334,7 +343,10 @@ def game_inputs(
                     player_id: player.default_position_id
                     for player_id, player in roster.items()
                 },
-                sits=chances,
+                sits={
+                    player_id: sit_chance(player)
+                    for player_id, player in roster.items()
+                },
                 set_aside=frozenset(player_id for player_id, _ in withdrawn)
                 | (read.leftovers & roster.keys()),
                 incomplete="; ".join(short) or None,

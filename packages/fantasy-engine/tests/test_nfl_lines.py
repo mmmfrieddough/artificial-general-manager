@@ -88,4 +88,5 @@ def test_only_a_ruled_out_line_the_club_adds_up_without_is_left_over() -> None:
     assert leftover({**CLUB, 9: out}, []) is None
     # His work has not been given to anyone yet, so the club needs his line.
     assert leftover(CLUB, [END]) is None
-    assert leftover({**without(KICKER), 9: out}, [9]) is None
+    # A club can be short of a kicker as well.
+    assert leftover({**without(KICKER), 9: out}, [9]) == 9

@@ -290,7 +290,7 @@ def test_a_kicker_nobody_projects_is_simulated_with_a_typical_line(
         BEFORE,
         line(24, None),
         line(14, {84: 1}),
-        details(20, 2, 5, "INJURY_RESERVE"),
+        details(20, 2, 5, "QUESTIONABLE"),
     )
     games = read(history, BEFORE)
     game = games[101]
@@ -305,6 +305,20 @@ def test_a_kicker_nobody_projects_is_simulated_with_a_typical_line(
     under_way = EARLY + timedelta(minutes=30)
     keep(history, under_way, line(34, {84: 4}))
     assert read(history, under_way)[101].typical == game.typical
+
+
+def test_a_line_left_on_a_player_ruled_out_is_dropped_from_a_club_with_no_kicker(
+    history: SqliteHistory,
+) -> None:
+    keep(
+        history,
+        BEFORE,
+        line(14, None),
+        details(15, 1, 3, "OUT"),
+        line(15, EXTRA),
+    )
+    game = read(history, BEFORE)[101]
+    assert (game.sides[0][15], set(game.typical), game.uneven) == ({}, {14}, False)
 
 
 def test_a_club_that_lists_no_kicker_cannot_be_simulated(

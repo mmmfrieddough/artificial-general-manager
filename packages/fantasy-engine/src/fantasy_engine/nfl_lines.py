@@ -133,11 +133,11 @@ def typical_kicking(clubs: Iterable[Team]) -> Line | None:
 def leftover(lines: Team, ruled_out: Iterable[int]) -> int | None:
     """The one player ruled out whose line alone keeps a club's from adding up,
     which is ESPN giving his work to teammates and leaving his line in place."""
-    if whole(lines):
+    if not uneven(lines):
         return None
-    fits = [
-        out
-        for out in ruled_out
-        if whole({p: line for p, line in lines.items() if p != out})
-    ]
+    fits = []
+    for out in ruled_out:
+        rest = {p: line for p, line in lines.items() if p != out}
+        if not uneven(rest) and lacking(rest) == lacking(lines):
+            fits.append(out)
     return fits[0] if len(fits) == 1 else None
