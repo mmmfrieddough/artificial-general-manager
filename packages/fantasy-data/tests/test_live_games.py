@@ -70,9 +70,10 @@ async def follow(
 ) -> AsyncIterator[LiveGames | None]:
     """What a connection gives when ESPN answers with `document`, saved at message
     `first`, and then sends `frames`, with a whole document at each message of
-    `saved` and at each address of `linked`. It then closes, or with `hang` says nothing more, or with `beats` only
-    that it is still there. Without `opens` it never gives `document`. Without
-    `closes`, its closing ends the states and does not raise."""
+    `saved` and at each address of `linked`. It then closes, or with `hang` says
+    nothing more, or with `beats` only that it is still there. Without `opens` it
+    never gives `document`. Without `closes`, its closing ends the states and does
+    not raise."""
     whole = {address(at): one for at, one in {first: document, **(saved or {})}.items()}
     whole |= linked or {}
 

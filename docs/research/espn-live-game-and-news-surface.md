@@ -291,8 +291,8 @@ game live at a time.
   the address of the checkpoint the `I` just before it saved. It came at 7:56:45
   and 8:26:45 PM EST on December 25, twice in 3,079 `P` frames. Each time the
   checkpoint held the same 16 games in another order and nothing else had
-  changed, and the patches after it apply to that checkpoint. It is sent again as
-  an `R` to a client that connects before the next `I`.
+  changed, and the patches after it apply to that checkpoint. A second client that
+  could not read it and connected again met it each time until the next `I`.
 
 ### 1.5 When the client connects
 
