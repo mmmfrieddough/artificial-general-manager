@@ -15,17 +15,20 @@ from .promoted_line import (
     RECEIVING_TDS,
     RECEIVING_YARDS,
     RECEPTIONS,
+    RUSHING_TDS,
     TARGETS,
 )
 
 FIELD_GOAL_ATTEMPTS = 84
+_EXTRA_POINT_ATTEMPTS = 87
 _SACKS = 99
+_TOUCHDOWNS = (PASSING_TDS, RUSHING_TDS, 105)
+"""Passing, rushing, and by the defense and returns."""
 
 _NEEDED = {
     ATTEMPTS: "passer",
     CARRIES: "runner",
     TARGETS: "receiver",
-    FIELD_GOAL_ATTEMPTS: "kicker",
 }
 _PASSING = (
     (COMPLETIONS, RECEPTIONS),
@@ -36,7 +39,8 @@ _PASSING = (
 
 
 def lacking(lines: Team) -> str | None:
-    """Who a club has nobody projected as, and nothing where it has everyone."""
+    """Who a club has nobody projected as, and nothing where it has everyone. The
+    game model needs no kicker."""
     dst = defense(lines)
     if dst is None or lines[dst].get(_SACKS, 0) <= 0:
         return "no defense is projected"
@@ -55,7 +59,11 @@ def uneven(lines: Team) -> bool:
 
 
 def whole(lines: Team) -> bool:
-    return lacking(lines) is None and not uneven(lines)
+    return (
+        lacking(lines) is None
+        and totals(lines)[FIELD_GOAL_ATTEMPTS] > 0
+        and not uneven(lines)
+    )
 
 
 def recover(clubs: Mapping[int, Team], missing: Team) -> dict[int, int]:
@@ -80,14 +88,44 @@ def recover(clubs: Mapping[int, Team], missing: Team) -> dict[int, int]:
     return {p: club for p, club in matches if players[p] == taken[club] == 1}
 
 
+def recover_kickers(clubs: Mapping[int, Team], missing: Team) -> dict[int, int]:
+    """The club of each kicker listed under none, by player, among the clubs with
+    nobody projected to kick. Where there is a choice, the closest fits go first: a
+    club's extra points follow from its touchdowns."""
+    teams = {club: totals(lines) for club, lines in clubs.items()}
+    short = {club for club, team in teams.items() if team[FIELD_GOAL_ATTEMPTS] <= 0}
+    touchdowns = {
+        club: sum(team[stat] for stat in _TOUCHDOWNS) for club, team in teams.items()
+    }
+    kicking = teams.keys() - short
+    scored = sum(touchdowns[club] for club in kicking)
+    tries = sum(teams[club][_EXTRA_POINT_ATTEMPTS] for club in kicking)
+    rate = tries / scored if scored else 0.0
+    fits = sorted(
+        (
+            abs(line.get(_EXTRA_POINT_ATTEMPTS, 0) - rate * touchdowns[club]),
+            player,
+            club,
+        )
+        for player, line in missing.items()
+        if line.get(FIELD_GOAL_ATTEMPTS, 0) > 0
+        for club in short
+    )
+    found: dict[int, int] = {}
+    for _, player, club in fits:
+        if player not in found and club not in found.values():
+            found[player] = club
+    return found
+
+
 def leftover(lines: Team, ruled_out: Iterable[int]) -> int | None:
     """The one player ruled out whose line alone keeps a club's from adding up,
     which is ESPN giving his work to teammates and leaving his line in place."""
-    if whole(lines):
+    if not uneven(lines):
         return None
-    fits = [
-        out
-        for out in ruled_out
-        if whole({p: line for p, line in lines.items() if p != out})
-    ]
+    fits = []
+    for out in ruled_out:
+        rest = {p: line for p, line in lines.items() if p != out}
+        if lacking(rest) is None and not uneven(rest):
+            fits.append(out)
     return fits[0] if len(fits) == 1 else None

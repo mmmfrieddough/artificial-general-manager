@@ -799,10 +799,10 @@ def test_a_game_that_cannot_be_simulated_costs_only_its_own_matchups(
     history: SqliteHistory,
 ) -> None:
     week = LiveWeek()
-    poll(history, BEFORE, line(45, None))
+    poll(history, BEFORE, line(41, None))
     found = played(week)
     # Both teams have somebody in it who could start.
-    reason = "C4 at C3: C4: no kicker is projected"
+    reason = "C4 at C3: C4: no passer is projected"
     assert found["unplayed"] == {"1": reason, "2": reason}
     assert (found["matchups"], found["points"]) == ([], {})
 
@@ -814,7 +814,7 @@ def test_a_game_that_cannot_be_simulated_costs_only_its_own_matchups(
     poll(
         history,
         BEFORE + timedelta(minutes=5),
-        line(45, None),
+        line(41, None),
         details(33, 3, 3, "INJURY_RESERVE"),
         rosters=rosters,
     )
@@ -830,15 +830,15 @@ def test_a_player_who_changed_clubs_stays_in_the_game_that_cannot_be_simulated(
     history: SqliteHistory,
 ) -> None:
     week = LiveWeek()
-    poll(history, BEFORE, line(15, None))
+    poll(history, BEFORE, line(11, None))
     poll(
         history,
         EARLY + timedelta(minutes=5),
-        line(15, None),
+        line(11, None),
         details(14, 3, 3),
         rosters={1: [held(31, 0), held(32, 2), held(33, 4), held(14, 20)], 2: []},
     )
-    assert played(week)["unplayed"] == {"1": "C2 at C1: C1: no kicker is projected"}
+    assert played(week)["unplayed"] == {"1": "C2 at C1: C1: no passer is projected"}
 
 
 def test_a_game_with_uneven_projections_is_simulated_and_named(

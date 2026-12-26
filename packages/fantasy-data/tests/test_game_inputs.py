@@ -269,10 +269,26 @@ def test_a_player_whose_line_was_withdrawn_stays_in_the_game(
 
 
 def test_a_game_that_cannot_be_completed_says_why(history: SqliteHistory) -> None:
-    keep(history, BEFORE, line(24, None))
+    keep(history, BEFORE, line(21, None))
     games = read(history, BEFORE)
-    assert games[101].incomplete == "C2: no kicker is projected"
+    assert games[101].incomplete == "C2: no passer is projected"
     assert games[102].incomplete is None
+
+
+def test_a_kicker_listed_under_no_club_is_placed(history: SqliteHistory) -> None:
+    keep(history, BEFORE, details(24, 0, 5, "ACTIVE"), details(25, 2, 5, "ACTIVE"))
+    game = read(history, BEFORE)[101]
+    assert (game.sides[1][24], game.sides[1][25]) == ({84: 2}, {})
+
+
+def test_a_club_with_no_kicker_projected_can_still_be_simulated(
+    history: SqliteHistory,
+) -> None:
+    keep(history, BEFORE, line(14, None), details(15, 1, 3, "OUT"), line(15, EXTRA))
+    game = read(history, BEFORE)[101]
+    assert (game.incomplete, game.sides[0][14]) == (None, {})
+    # A line left on a player ruled out is still dropped.
+    assert (game.sides[0][15], game.uneven) == ({}, False)
 
 
 def test_a_club_espn_left_uneven_can_still_be_simulated(history: SqliteHistory) -> None:

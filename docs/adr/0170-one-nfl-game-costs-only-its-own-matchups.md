@@ -1,6 +1,6 @@
 # ADR 0170: An NFL game that cannot be simulated costs only its own matchups their odds
 
-**Status:** Accepted. Amends ADR 0169
+**Status:** Accepted. Amends ADR 0169. Amended by ADR 0176
 **Date:** December 24, 2026
 
 ## Context

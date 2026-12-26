@@ -15,6 +15,7 @@ from fantasy_engine.nfl_lines import (
     lacking,
     leftover,
     recover,
+    recover_kickers,
     uneven,
 )
 from fantasy_engine.nfl_model import Team
@@ -113,9 +114,13 @@ def _read(
             clubless[player_id] = line
         elif club in clubs:
             clubs[club][player_id] = line
-    for player_id, club in recover(clubs, clubless).items():
-        clubs[club][player_id] = clubless[player_id]
-        players[player_id] = replace(players[player_id], pro_team_id=club)
+
+    def place(found: Mapping[int, int]) -> None:
+        for player_id, club in found.items():
+            clubs[club][player_id] = clubless[player_id]
+            players[player_id] = replace(players[player_id], pro_team_id=club)
+
+    place(recover(clubs, clubless))
     leftovers = set()
     for lines in clubs.values():
         ruled_out = [
@@ -127,6 +132,8 @@ def _read(
         if (extra := leftover(lines, ruled_out)) is not None:
             del lines[extra]
             leftovers.add(extra)
+    # Placed by each club's touchdowns, so once those are put right.
+    place(recover_kickers(clubs, clubless))
     return _Read(
         read.attempt_id,
         datetime.fromtimestamp(read.finished_at, UTC),
