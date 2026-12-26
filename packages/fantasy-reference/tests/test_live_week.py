@@ -342,6 +342,68 @@ def test_the_league_is_read_again_only_when_something_it_uses_was_kept(
     assert len(reads) == 3
 
 
+def failed(history: SqliteHistory, source: str, at: datetime) -> None:
+    when = at.timestamp()
+    history.record_attempt(
+        source=source, started_at=when, finished_at=when, outcome="failed"
+    )
+
+
+def test_a_league_read_before_a_look_failed_is_read_again(
+    history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    first = played(week)
+    poll(history, BEFORE + timedelta(minutes=5), line(12, {23: 9, 24: 90}))
+
+    def locked(*_: Any, **__: Any) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    with monkeypatch.context() as failing:
+        failing.setattr(week_runner, "submit", locked)
+        with pytest.raises(sqlite3.OperationalError):
+            week.look()
+    assert played(week)["matchups"] != first["matchups"]
+
+
+def test_a_poll_the_league_was_not_read_in_leaves_it_as_of_the_last(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    first = played(week)
+    for source in (LEAGUE, MATCHUPS):
+        failed(history, source, BEFORE + timedelta(minutes=5))
+    assert played(week)["polled_at"] == first["polled_at"]
+    # Another process can still answer the state.
+    assert played(LiveWeek())["matchups"] == first["matchups"]
+
+
+def test_a_kickoff_while_a_poll_is_being_kept_locks_its_players(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    second = timedelta(seconds=1)
+    poll(history, EARLY - timedelta(minutes=5))
+    played(week)
+    scope = {"league_id": LEAGUE_ID}
+    read(history, LEAGUE, scope | {"scoring_period": 2}, [], EARLY - 5 * second)
+    week.look()
+    push(history, EARLY + second, state(), play(1))
+    week.look()
+    read(history, MATCHUPS, scope | {"matchup_period": 2}, [], EARLY + 2 * second)
+    played(week)
+    assert week._week is not None
+    (planned,) = week._week.league.plan.weeks
+    assert {
+        one.player_id // 10
+        for team in planned.rosters.values()
+        for one in team
+        if one.locked and one.player_id > 0
+    } == {1, 2}
+
+
 def test_a_play_moves_its_own_game_and_the_odds(history: SqliteHistory) -> None:
     week = LiveWeek()
     poll(history, BEFORE)

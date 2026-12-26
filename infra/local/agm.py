@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run an installation of the agent.
 
-`agm` starts the Gateway, Fantasy Events, Fantasy Recorder, and Fantasy
-Reference in the foreground and stops them all when any one ends.
+`agm` starts the Gateway, Fantasy Events, Fantasy Recorder, Fantasy Reference,
+and Fantasy Model in the foreground and stops them all when any one ends.
 `agm openclaw ...` runs an `openclaw` command against the installation rather
 than against `~/.openclaw`.
 

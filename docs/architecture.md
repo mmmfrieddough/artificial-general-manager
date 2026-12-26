@@ -1956,8 +1956,8 @@ Configuration management owns what is host-level:
   lockfile, with the workspace's console-script entry points reachable on
   `PATH`;
 - service users/groups, installation-state paths, and secret paths;
-- the OpenClaw, Fantasy Events, Fantasy Recorder, and Fantasy Reference
-  systemd services and their dependency/restart behavior;
+- the OpenClaw, Fantasy Events, Fantasy Recorder, Fantasy Reference, and Fantasy
+  Model systemd services and their dependency/restart behavior;
 - child-process lifecycle expectations for the stdio MCP adapters;
 - journal and log-file retention, which is the §10.5 activity record's second
   half only; the session store's own retention is portable configuration;
