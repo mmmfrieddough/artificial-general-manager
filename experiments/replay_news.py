@@ -45,7 +45,7 @@ def check(data, root, players):
                     for old, new in zip(baseline.weeks, plan.weeks, strict=True)
                 ],
             )
-            updated = ScoredBatch(nfl, plan.rules, previous=scored)
+            updated = ScoredBatch(nfl, plan.rules, previous=[scored])
             scores = updated.replay(partial)
             samples.append(outcomes(scores))
             print(

@@ -196,7 +196,7 @@ def main():
     week = min(games)
     updated = nfl.replace_game(week, games[week][0])
     refreshed = perf_counter()
-    again = ScoredBatch(updated, plan.rules, previous=scored).replay(plan)
+    again = ScoredBatch(updated, plan.rules, previous=[scored]).replay(plan)
     if game_odds(again, detail=True) != joint:
         raise AssertionError("refreshing the same snapshot changed the odds")
     checked = perf_counter()
