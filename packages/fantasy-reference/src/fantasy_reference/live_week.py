@@ -689,6 +689,12 @@ class LiveWeek:
                     if game.uneven
                     and week.starts[game_id].start.up_next != Next.NOTHING
                 ],
+                "typical_kicker": [
+                    league.name(game_id)
+                    for game_id, game in league.games.items()
+                    if game.typical
+                    and week.starts[game_id].start.up_next != Next.NOTHING
+                ],
                 "uncovered": [
                     stat_name(stat) for stat in uncovered(plan.rules, SUPPLIED)
                 ],

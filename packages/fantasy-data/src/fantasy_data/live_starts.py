@@ -276,7 +276,7 @@ def _snapshot(
 ) -> Snapshot:
     return Snapshot(
         key=str(game.game.game_id),
-        sides=game.sides,
+        sides=game.simulated,
         positions=game.positions,
         state=state,
         offense=offense,

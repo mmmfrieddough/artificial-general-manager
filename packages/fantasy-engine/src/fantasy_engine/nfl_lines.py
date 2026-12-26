@@ -5,7 +5,8 @@ ESPN's ids."""
 from collections import Counter
 from collections.abc import Iterable, Mapping
 
-from .nfl_model import Team, defense, totals
+from .nfl_model import SUPPLIED, Line, Team, defense, totals
+from .projection_model import K
 from .promoted_line import (
     ATTEMPTS,
     CARRIES,
@@ -19,7 +20,10 @@ from .promoted_line import (
 )
 
 FIELD_GOAL_ATTEMPTS = 84
+_EXTRA_POINT_ATTEMPTS = 87
 _SACKS = 99
+_TOUCHDOWNS = (PASSING_TDS, 25, 105)
+"""Passing, rushing, and by the defense and returns."""
 
 _NEEDED = {
     ATTEMPTS: "passer",
@@ -78,6 +82,52 @@ def recover(clubs: Mapping[int, Team], missing: Team) -> dict[int, int]:
     players = Counter(player for player, _ in matches)
     taken = Counter(club for _, club in matches)
     return {p: club for p, club in matches if players[p] == taken[club] == 1}
+
+
+def recover_kickers(clubs: Mapping[int, Team], missing: Team) -> dict[int, int]:
+    """The club of each kicker listed under none, by player, among the clubs with
+    nobody projected to kick. Where there is a choice, the closest fits go first: a
+    club's extra points follow from its touchdowns."""
+    teams = {club: totals(lines) for club, lines in clubs.items()}
+    short = {club for club, team in teams.items() if team[FIELD_GOAL_ATTEMPTS] <= 0}
+    touchdowns = {
+        club: sum(team[stat] for stat in _TOUCHDOWNS) for club, team in teams.items()
+    }
+    kicking = teams.keys() - short
+    scored = sum(touchdowns[club] for club in kicking)
+    tries = sum(teams[club][_EXTRA_POINT_ATTEMPTS] for club in kicking)
+    rate = tries / scored if scored else 0.0
+    fits = sorted(
+        (
+            abs(line.get(_EXTRA_POINT_ATTEMPTS, 0) - rate * touchdowns[club]),
+            player,
+            club,
+        )
+        for player, line in missing.items()
+        if line.get(FIELD_GOAL_ATTEMPTS, 0) > 0
+        for club in short
+    )
+    found: dict[int, int] = {}
+    for _, player, club in fits:
+        if player not in found and club not in found.values():
+            found[player] = club
+    return found
+
+
+def typical_kicking(clubs: Iterable[Team]) -> Line | None:
+    """The average kicking line of the clubs with somebody projected to kick, and
+    nothing where none has."""
+    kicking = [
+        team for lines in clubs if (team := totals(lines))[FIELD_GOAL_ATTEMPTS] > 0
+    ]
+    if not kicking:
+        return None
+    return Counter(
+        {
+            stat: sum(team[stat] for team in kicking) / len(kicking)
+            for stat in SUPPLIED[K]
+        }
+    )
 
 
 def leftover(lines: Team, ruled_out: Iterable[int]) -> int | None:

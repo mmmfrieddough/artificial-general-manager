@@ -2,7 +2,15 @@
 that a player was drawn for the wrong team or left out of his own."""
 
 import pytest
-from fantasy_engine.nfl_lines import lacking, leftover, recover, uneven, whole
+from fantasy_engine.nfl_lines import (
+    lacking,
+    leftover,
+    recover,
+    recover_kickers,
+    typical_kicking,
+    uneven,
+    whole,
+)
 from fantasy_engine.nfl_model import Team
 
 QB, BACK, END, KICKER, DEFENSE = 1, 2, 3, 4, -16001
@@ -50,6 +58,28 @@ def test_a_player_under_no_club_goes_where_only_his_line_fits() -> None:
     assert recover({7: without(END), 8: without(END)}, {END: end}) == {}
     assert recover({7: without(END)}, {END: end, 9: end}) == {}
     assert recover({7: without(END)}, {END: {**end, 42: 181}}) == {}
+
+
+def test_kickers_under_no_club_go_where_their_extra_points_fit() -> None:
+    def club(touchdowns: float, *kicks: float) -> Team:
+        return {QB: {4: touchdowns}, KICKER: dict(zip((84, 87), kicks))}
+
+    clubs = {6: club(2, 2, 1.9), 7: club(3), 8: club(1.5)}
+    many, few = {84: 1.5, 87: 2.9}, {84: 2.5, 87: 1.4}
+    assert recover_kickers(clubs, {11: few, 12: many}) == {11: 8, 12: 7}
+    # With one club short, the other kicker is left where he is.
+    assert recover_kickers({6: clubs[6], 7: clubs[7]}, {11: few, 12: many}) == {12: 7}
+    # Nobody goes to a club that has a kicker, and only kickers go anywhere.
+    assert recover_kickers({6: clubs[6]}, {11: few}) == {}
+    assert recover_kickers(clubs, {END: CLUB[END]}) == {}
+
+
+def test_a_typical_kicking_line_averages_the_clubs_that_have_one() -> None:
+    other = {**without(KICKER), KICKER: {84: 3, 87: 2}}
+    line = typical_kicking([CLUB, other, without(KICKER)])
+    assert line is not None
+    assert (line[84], line[87], line.get(0, 0)) == (2.5, 1, 0)
+    assert typical_kicking([without(KICKER)]) is None
 
 
 def test_only_a_ruled_out_line_the_club_adds_up_without_is_left_over() -> None:

@@ -4,7 +4,7 @@ sits. Nothing here depends on a fantasy league."""
 
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -15,9 +15,12 @@ from fantasy_engine.nfl_lines import (
     lacking,
     leftover,
     recover,
+    recover_kickers,
+    typical_kicking,
     uneven,
 )
-from fantasy_engine.nfl_model import Team
+from fantasy_engine.nfl_model import Line, Team, totals
+from fantasy_engine.projection_model import K
 from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, GAMES, TARGETS
 from fantasy_engine.scoring import ScoringRule
 from fantasy_state import (
@@ -77,6 +80,20 @@ class GameInput:
     """A club's receivers are projected for more or less than its passers, as when
     ESPN has moved a player's work and not yet the rest. The lines are as given."""
 
+    typical: Mapping[int, Line] = field(default_factory=dict)
+    """The average kicking line of the week's other clubs, by the kicker it stands in
+    for where ESPN projects nobody to kick for his club. It is no projection of him,
+    so only the simulation uses it."""
+
+    @property
+    def simulated(self) -> tuple[Team, Team]:
+        """The lines the game is simulated on."""
+        home, away = (
+            {player: self.typical.get(player, line) for player, line in side.items()}
+            for side in self.sides
+        )
+        return home, away
+
 
 @dataclass(frozen=True, slots=True)
 class _Read:
@@ -113,9 +130,11 @@ def _read(
             clubless[player_id] = line
         elif club in clubs:
             clubs[club][player_id] = line
-    for player_id, club in recover(clubs, clubless).items():
-        clubs[club][player_id] = clubless[player_id]
-        players[player_id] = replace(players[player_id], pro_team_id=club)
+    # Kickers are placed by their club's touchdowns, so after its passing is whole.
+    for find in (recover, recover_kickers):
+        for player_id, club in find(clubs, clubless).items():
+            clubs[club][player_id] = clubless[player_id]
+            players[player_id] = replace(players[player_id], pro_team_id=club)
     leftovers = set()
     for lines in clubs.values():
         ruled_out = [
@@ -292,11 +311,20 @@ def game_inputs(
             }
             for club in (game.home_team_id, game.away_team_id)
         )
-        short = [
-            f"{schedule.teams[club].abbrev}: {reason}"
-            for club, side in ((game.home_team_id, home), (game.away_team_id, away))
-            if (reason := lacking(side)) is not None
-        ]
+        chances = {
+            player_id: sit_chance(player) for player_id, player in roster.items()
+        }
+        kicking = typical_kicking(read.clubs.values())
+        typical = {}
+        short = []
+        for club, side in ((game.home_team_id, home), (game.away_team_id, away)):
+            kickers = [p for p in side if roster[p].default_position_id == K]
+            if kicking and kickers and totals(side)[FIELD_GOAL_ATTEMPTS] <= 0:
+                likeliest = min(kickers, key=lambda p: (chances[p], p))
+                typical[likeliest] = kicking
+                side = {**side, likeliest: kicking}
+            if (reason := lacking(side)) is not None:
+                short.append(f"{schedule.teams[club].abbrev}: {reason}")
         inputs.append(
             GameInput(
                 game=game,
@@ -306,14 +334,12 @@ def game_inputs(
                     player_id: player.default_position_id
                     for player_id, player in roster.items()
                 },
-                sits={
-                    player_id: sit_chance(player)
-                    for player_id, player in roster.items()
-                },
+                sits=chances,
                 set_aside=frozenset(player_id for player_id, _ in withdrawn)
                 | (read.leftovers & roster.keys()),
                 incomplete="; ".join(short) or None,
                 uneven=uneven(home) or uneven(away),
+                typical=typical,
             )
         )
     return tuple(inputs)

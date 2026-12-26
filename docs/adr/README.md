@@ -183,10 +183,11 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0167](0167-live-matchups-draw-play-by-play.md) | Live matchups draw from the play-by-play game model | Accepted; amends ADR 0159 and ADR 0164 |
 | [0168](0168-a-live-game-goes-on-from-the-first-sign-of-a-score.md) | A live game goes on from the first sign of a score | Accepted |
 | [0169](0169-the-matchup-page-shows-our-own-odds.md) | The matchup page shows the season model's odds on simulated games | Accepted; amends ADR 0011 and ADR 0156; amended by ADR 0170 and ADR 0172 |
-| [0170](0170-one-nfl-game-costs-only-its-own-matchups.md) | An NFL game that cannot be simulated costs only its own matchups their odds | Accepted; amends ADR 0169 |
+| [0170](0170-one-nfl-game-costs-only-its-own-matchups.md) | An NFL game that cannot be simulated costs only its own matchups their odds | Accepted; amends ADR 0169; amended by ADR 0175 |
 | [0171](0171-the-live-feed-is-put-right-without-leaving-it.md) | The live feed is put right without leaving the connection | Accepted; amends ADR 0165 |
 | [0172](0172-a-play-is-set-beside-every-run-of-the-other-games.md) | A play is set beside every run of the other games | Accepted; amends ADR 0169; amended by ADR 0174 |
 | [0173](0173-the-model-runs-in-a-process-of-its-own.md) | The model runs in a process of its own | Accepted; amends ADR 0161 and ADR 0163 |
 | [0174](0174-a-play-is-first-shown-at-a-thousand-runs.md) | A play is first shown at 1,000 runs | Accepted; amends ADR 0172 |
+| [0175](0175-an-unlisted-kicker-is-matched-to-his-club.md) | An unlisted kicker is matched to his club, and a missing one is stood in for | Accepted; amends ADR 0170 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

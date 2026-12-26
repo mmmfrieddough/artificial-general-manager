@@ -269,10 +269,49 @@ def test_a_player_whose_line_was_withdrawn_stays_in_the_game(
 
 
 def test_a_game_that_cannot_be_completed_says_why(history: SqliteHistory) -> None:
-    keep(history, BEFORE, line(24, None))
+    keep(history, BEFORE, line(21, None))
     games = read(history, BEFORE)
-    assert games[101].incomplete == "C2: no kicker is projected"
+    assert games[101].incomplete == "C2: no passer is projected"
     assert games[102].incomplete is None
+
+
+def test_a_kicker_listed_under_no_club_is_placed(history: SqliteHistory) -> None:
+    keep(history, BEFORE, details(24, 0, 5, "ACTIVE"), details(25, 2, 5, "ACTIVE"))
+    game = read(history, BEFORE)[101]
+    assert (game.incomplete, game.typical) == (None, {})
+    assert (game.sides[1][24], game.sides[1][25]) == ({84: 2}, {})
+
+
+def test_a_kicker_nobody_projects_is_simulated_with_a_typical_line(
+    history: SqliteHistory,
+) -> None:
+    keep(
+        history,
+        BEFORE,
+        line(24, None),
+        line(14, {84: 1}),
+        details(20, 2, 5, "INJURY_RESERVE"),
+    )
+    games = read(history, BEFORE)
+    game = games[101]
+    assert game.incomplete is None
+    # The other three clubs' kickers are projected for 1, 2, and 2.
+    assert game.simulated[1][24][84] == pytest.approx(5 / 3)
+    assert (game.sides[1][24], game.simulated[1][20]) == ({}, {})
+    assert game.simulated[0] == game.sides[0]
+    assert games[102].typical == {}
+
+    # Another kicker's projection changes after kickoff.
+    under_way = EARLY + timedelta(minutes=30)
+    keep(history, under_way, line(34, {84: 4}))
+    assert read(history, under_way)[101].typical == game.typical
+
+
+def test_a_club_that_lists_no_kicker_cannot_be_simulated(
+    history: SqliteHistory,
+) -> None:
+    keep(history, BEFORE, line(24, None), details(24, 0, 5, "ACTIVE"))
+    assert read(history, BEFORE)[101].incomplete == "C2: no kicker is projected"
 
 
 def test_a_club_espn_left_uneven_can_still_be_simulated(history: SqliteHistory) -> None:

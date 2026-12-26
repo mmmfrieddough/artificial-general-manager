@@ -747,10 +747,10 @@ def test_a_game_that_cannot_be_simulated_costs_only_its_own_matchups(
     history: SqliteHistory,
 ) -> None:
     week = LiveWeek()
-    poll(history, BEFORE, line(45, None))
+    poll(history, BEFORE, line(41, None))
     found = played(week)
     # Both teams have somebody in it who could start.
-    reason = "C4 at C3: C4: no kicker is projected"
+    reason = "C4 at C3: C4: no passer is projected"
     assert found["unplayed"] == {"1": reason, "2": reason}
     assert (found["matchups"], found["points"]) == ([], {})
 
@@ -762,7 +762,7 @@ def test_a_game_that_cannot_be_simulated_costs_only_its_own_matchups(
     poll(
         history,
         BEFORE + timedelta(minutes=5),
-        line(45, None),
+        line(41, None),
         details(33, 3, 3, "INJURY_RESERVE"),
         rosters=rosters,
     )
@@ -778,15 +778,15 @@ def test_a_player_who_changed_clubs_stays_in_the_game_that_cannot_be_simulated(
     history: SqliteHistory,
 ) -> None:
     week = LiveWeek()
-    poll(history, BEFORE, line(15, None))
+    poll(history, BEFORE, line(11, None))
     poll(
         history,
         EARLY + timedelta(minutes=5),
-        line(15, None),
+        line(11, None),
         details(14, 3, 3),
         rosters={1: [held(31, 0), held(32, 2), held(33, 4), held(14, 20)], 2: []},
     )
-    assert played(week)["unplayed"] == {"1": "C2 at C1: C1: no kicker is projected"}
+    assert played(week)["unplayed"] == {"1": "C2 at C1: C1: no passer is projected"}
 
 
 def test_a_game_with_uneven_projections_is_simulated_and_named(
@@ -800,3 +800,25 @@ def test_a_game_with_uneven_projections_is_simulated_and_named(
     found = played(week)
     assert (found["uneven"], found["unplayed"]) == (["C2 at C1"], {})
     assert 0 < odds(found)[0] < 1
+
+
+def test_a_club_with_no_kicker_projected_is_simulated_with_a_typical_one_and_named(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    rosters = {**ROSTERS, 1: [*ROSTERS[1], held(45, 20)]}
+    poll(history, BEFORE, line(45, None), rosters=rosters)
+    found = played(week)
+    assert (found["typical_kicker"], found["unplayed"]) == (["C4 at C3"], {})
+    assert 0 < odds(found)[0] < 1
+    assert week._week is not None
+    league = week._week.league
+    # Only the simulation has the line. His team still chooses him at zero.
+    assert league.games[SECOND].simulated[1][45][84] > 0
+    projected = {
+        one.player_id: one.starter.projection for one in league.plan.weeks[0].rosters[1]
+    }
+    assert projected.get(45, 0) == 0
+
+    poll(history, BEFORE + timedelta(minutes=5), rosters=rosters)
+    assert played(week)["typical_kicker"] == []
