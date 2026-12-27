@@ -736,12 +736,11 @@ def test_the_odds_of_every_state_outlast_the_queue(
     week = LiveWeek()
     kept = None
     shown = []
+    poll(history, BEFORE)
     for minute in (0, 1, 2):
         if minute:
             at = EARLY + timedelta(minutes=minute)
             push(history, at, state(), play(minute, yards=20 * minute))
-        else:
-            poll(history, BEFORE)
         week.look()
         while runner.work([week.kind]):
             kept = keep_odds(week, kept)
