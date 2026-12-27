@@ -81,7 +81,7 @@ def touches(
         mult[:, [0, -1]] = 1
         # Unusually pass-heavy, run-heavy, and kneel-heavy games change
         # how much of the rushing volume goes to the QB and lead back.
-        change = volume[:, :4] @ fit["corr"] + volume[:, 4, None] * fit["pass_shift"]
+        change = volume @ fit["corr"]
         lead = np.flatnonzero(roster.starters[players] == 1)
         if len(lead):
             change[:, 0] += change[:, 1] * shares[lead[0], 0]
@@ -237,14 +237,12 @@ def allocate(
         primary = counts_of(passing & (k != SACK) & (qb == 0))
         rush = (k == RUSH) | (k == SCRAMBLE) | (k == KNEEL)
         carries = counts_of(rush)
-        expected = roster.team[0] * remaining
         volume = np.column_stack(
             [
-                (attempts - expected) / 10,
+                (attempts - roster.team[0] * remaining) / 10,
                 (carries - roster.team[23] * remaining) / 8,
                 np.where(attempts == 0, 0.0, 1 - primary / attempts.clip(1)) - 0.04,
                 counts_of(k == KNEEL) - 0.8 * remaining,
-                (primary - 0.96 * expected) / 10,
             ]
         )
         for ground in (True, False):
