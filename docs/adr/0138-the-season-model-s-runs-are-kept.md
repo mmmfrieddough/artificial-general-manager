@@ -1,6 +1,6 @@
 # ADR 0138: What the season model said is kept, under a version taken from its code
 
-**Status:** Accepted; amended by ADR 0158 and ADR 0161
+**Status:** Accepted; amended by ADR 0158, ADR 0161, and ADR 0177
 **Date:** December 18, 2026
 
 ## Context

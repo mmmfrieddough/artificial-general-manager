@@ -7,6 +7,7 @@ queue's jobs on a single pool of workers.
 import logging
 import os
 import signal
+import sqlite3
 import time
 from concurrent.futures import BrokenExecutor
 from contextlib import closing, suppress
@@ -14,11 +15,14 @@ from contextlib import closing, suppress
 from fantasy_engine.workers import Workers, pool
 from fantasy_state import (
     NotConfigured,
+    UnknownSchema,
     open_history,
+    open_model_runs,
     read_credentials,
     read_installation,
     runner,
     season_runner,
+    week_runner,
 )
 from fantasy_telemetry import configure, log_file
 
@@ -42,6 +46,43 @@ def _prepare() -> None:
         prepare(installation, history)
 
 
+def keep_odds(
+    week: LiveWeek, last: week_runner.Answer | None
+) -> week_runner.Answer | None:
+    """Keep the week's newest answer as what the model said then: the first about each
+    state, and later ones once they rest on twice the runs of `last` or on all of
+    them, since closer ones differ by less than their own error. Returns the answer
+    to pass as `last` next."""
+    if week.question is None:
+        return last
+    season, league_id, period = week.question
+    answer = last
+    try:
+        found = week_runner.latest(season, league_id, period)
+        if found is None or found.finished is None:
+            return last
+        answer = found.finished
+        if last is not None and last.job == answer.job:
+            enough = min(2 * last.runs, week_runner.WEEK_MOST_RUNS)
+            if answer.runs <= last.runs or answer.runs < enough:
+                return last
+        with closing(open_model_runs()) as runs:
+            runs.record_week(
+                season=season,
+                league_id=league_id,
+                period=period,
+                state_at=answer.state_at,
+                computed_at=answer.computed,
+                model=answer.model,
+                runs=answer.runs,
+                matchups=answer.result["matchups"],
+            )
+    except (OSError, UnknownSchema, sqlite3.Error) as failure:
+        _logger.warning("live odds not kept", extra={"detail": str(failure)})
+    # Even where it could not be kept, or every slice would try again.
+    return answer
+
+
 def main() -> None:
     configure(service=SERVICE, destination=log_file(SERVICE))
     # Let the gateway and recorder run first when the machine is busy.
@@ -55,6 +96,7 @@ def _serve(workers: Workers | None) -> None:
     seen = prepared = None
     look = 0.0
     week = LiveWeek(workers)
+    kept: week_runner.Answer | None = None
     kinds = (season_runner.SEASON, week.kind)
     while True:
         if time.monotonic() >= look:
@@ -78,7 +120,9 @@ def _serve(workers: Workers | None) -> None:
             _logger.exception("live week not queued")
             time.sleep(CHECK_INTERVAL)
         try:
-            if not runner.work(kinds, workers):
+            if runner.work(kinds, workers):
+                kept = keep_odds(week, kept)
+            else:
                 time.sleep(IDLE_INTERVAL)
         except BrokenExecutor:
             # The supervisor restarts the service with a fresh pool.

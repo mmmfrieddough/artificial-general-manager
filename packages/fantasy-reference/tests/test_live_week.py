@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 from collections.abc import Iterator, Mapping
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_engine.workers import pool
 from fantasy_reference import live_week
 from fantasy_reference.live_week import LiveWeek, _odds
+from fantasy_reference.model_service import keep_odds
 from fantasy_state import (
     LEAGUE,
     LIVE,
@@ -29,6 +31,7 @@ from fantasy_state import (
     Fact,
     SqliteHistory,
     install_profile,
+    model_runs_path,
     open_history,
     runner,
     week_runner,
@@ -714,6 +717,68 @@ def test_the_odds_are_those_of_every_pairing() -> None:
         "win_chance": 1.0,
         "margins": [6.0] * 5,
     }
+
+
+def recorded() -> list[tuple[Any, ...]]:
+    with closing(sqlite3.connect(model_runs_path())) as db:
+        return db.execute(
+            "SELECT state_at, computed_at, runs, matchups FROM week_odds"
+            " WHERE season=? AND league_id=? AND period=2 ORDER BY computed_at",
+            (SEASON, LEAGUE_ID),
+        ).fetchall()
+
+
+@pytest.mark.usefixtures("refining")
+def test_the_odds_of_every_state_outlast_the_queue(
+    history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 12 * BLOCK)
+    monkeypatch.setattr(live_week, "STEP", BLOCK)
+    monkeypatch.setattr(runner, "SLICE_SECONDS", 0)
+    week = LiveWeek()
+    kept = None
+    shown = []
+    poll(history, BEFORE)
+    for minute in (0, 1, 2):
+        if minute:
+            at = EARLY + timedelta(minutes=minute)
+            push(history, at, state(), play(minute, yards=20 * minute))
+        week.look()
+        while runner.work([week.kind]):
+            kept = keep_odds(week, kept)
+            if (found := latest().finished) and found not in shown:
+                shown.append(found)
+    rows = recorded()
+    assert len({row[0] for row in rows}) == 3
+    by_moment = {answer.computed.timestamp(): answer for answer in shown}
+    for state_at, computed_at, runs, matchups in rows:
+        answer = by_moment[computed_at]
+        assert (state_at, runs) == (answer.state_at.timestamp(), answer.runs)
+        assert json.loads(matchups) == answer.result["matchups"]
+    for state_at in {row[0] for row in rows}:
+        given = [a.runs for a in shown if a.state_at.timestamp() == state_at]
+        runs = [row[2] for row in rows if row[0] == state_at]
+        assert (runs[0], runs[-1]) == (given[0], 12 * BLOCK)
+        assert len(runs) < len(given)
+        assert all(n in runs or n < 2 * max(r for r in runs if r <= n) for n in given)
+
+    # A process that has just started finds the last answer kept already.
+    restarted = LiveWeek()
+    restarted.look()
+    keep_odds(restarted, None)
+    assert recorded() == rows
+
+
+def test_odds_that_cannot_be_kept_hold_up_nothing(
+    history: SqliteHistory, caplog: pytest.LogCaptureFixture
+) -> None:
+    model_runs_path().mkdir()
+    week = LiveWeek()
+    assert keep_odds(week, None) is None
+    poll(history, BEFORE)
+    played(week)
+    assert keep_odds(week, keep_odds(week, None)) == latest().finished
+    assert [record.message for record in caplog.records] == ["live odds not kept"]
 
 
 def test_a_restart_gives_the_same_answer(history: SqliteHistory) -> None:

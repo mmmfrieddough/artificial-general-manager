@@ -1,4 +1,4 @@
-# ADR 0177: One pool of workers for the season and the live week
+# ADR 0178: One pool of workers for the season and the live week
 
 **Status:** Accepted. Extends ADR 0173
 **Date:** December 27, 2026

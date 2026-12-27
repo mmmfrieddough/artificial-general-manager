@@ -129,6 +129,21 @@ def test_where_the_code_is_installed_leaves_its_version_alone(
     assert version(located) == version(located)
 
 
+def test_the_environment_a_process_starts_in_leaves_its_version_alone(
+    version: Version, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = """
+    import os
+
+    def entry():
+        return os.environ.get("AGM_STATE_DIR")
+    """
+    before = version(source)
+    monkeypatch.setenv("INVOCATION_ID", "another start")
+    assert version(source) == before
+    assert version(source.replace("AGM_STATE_DIR", "HOME")) != before
+
+
 def test_the_model_s_version_is_the_same_in_every_process(tmp_path: Path) -> None:
     def version_in_a_process(**environment: str) -> str:
         return subprocess.run(

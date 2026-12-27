@@ -427,6 +427,14 @@ class LiveWeek:
             self._week, self._polled, self._seen = week, attempt, latest.attempt_id
             self._owed = owed
 
+    @property
+    def question(self) -> tuple[int, int, int] | None:
+        """The season, league, and period queued last."""
+        if self._week is None:
+            return None
+        state = self._week.state
+        return state["season"], state["league"], self._week.league.period
+
     def _stands(self, league: _League, history: SqliteHistory, polled: Attempt) -> bool:
         """Whether reading the league as of this poll would give it as it is."""
         return (

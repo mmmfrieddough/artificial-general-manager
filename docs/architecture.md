@@ -1362,9 +1362,10 @@ question about a week that has passed are not. The logical model includes:
   and a cap would lose the record it exists to keep.
 - the kept runs: each team's chance of the playoffs, a bye, and the title from
   each run of the season model on the league as it stood, kept where it
-  changed, with when the league was read and the model's version (ADR 0138).
-  A file of its own, written by the reference renderer and read by Fantasy
-  Tools, durable and not capped for the history's reason.
+  changed, with when the league was read and the model's version (ADR 0138),
+  and the matchup page's odds for each state of the week (ADR 0177).
+  A file of its own, written by the reference renderer and the model service
+  and read by Fantasy Tools, durable and not capped for the history's reason.
 
 Required properties:
 

@@ -85,6 +85,9 @@ def week_kind(forecast: Forecast) -> runner.Kind:
 
 @dataclass(frozen=True)
 class Answer:
+    job: str
+    """Tells apart two states of the same moment."""
+
     state_at: datetime
     computed: datetime
     runs: int
@@ -183,6 +186,7 @@ def latest(season: int, league: int, period: int) -> Week | None:
         None
         if finished is None
         else Answer(
+            finished["id"],
             datetime.fromtimestamp(finished["seen"], UTC),
             datetime.fromtimestamp(finished["computed"], UTC),
             finished["runs"],
