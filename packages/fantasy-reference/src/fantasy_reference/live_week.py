@@ -1,6 +1,8 @@
 """The league's current week as it stands, queued as it changes and played out
 by the season model on simulated NFL games."""
 
+import logging
+import sqlite3
 import time
 from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
@@ -35,7 +37,9 @@ from fantasy_state import (
     Attempt,
     Installation,
     SqliteHistory,
+    UnknownSchema,
     open_history,
+    open_model_runs,
     read_installation,
     week_runner,
 )
@@ -77,6 +81,8 @@ every game has `WEEK_REFINED_RUNS`."""
 SPREAD = 512
 """How many outcomes of each part of a margin, evenly spaced by rank, its
 percentiles are taken from. Pairing 100,000 with 100,000 would be ten billion."""
+
+_logger = logging.getLogger(__name__)
 
 type _Inputs = tuple[LiveStart, tuple[str, str]]
 """A game's starting point, and its clubs with the home one first."""
@@ -352,6 +358,8 @@ class LiveWeek:
         self._plan: GameSeason | None = None
         """The lineups `_open` was played with."""
 
+        self._recorded: week_runner.Answer | None = None
+
     def version(self) -> str:
         return _version()
 
@@ -410,6 +418,39 @@ class LiveWeek:
             # Last, so that a look that failed is made again.
             self._week, self._polled, self._seen = week, attempt, latest.attempt_id
             self._owed = owed
+
+    def record(self) -> None:
+        """Keep the newest answer as what the model said then: the first about each
+        state, and later ones once they rest on twice the runs of the last one kept
+        or on all of them. The queue drops every state but the newest."""
+        if self._week is None:
+            return
+        league = self._week.league
+        season, league_id = self._week.state["season"], self._week.state["league"]
+        found = week_runner.latest(season, league_id, league.period)
+        if found is None or (answer := found.finished) is None:
+            return
+        last = self._recorded
+        if last is not None and last.job == answer.job:
+            enough = min(2 * last.runs, week_runner.WEEK_MOST_RUNS)
+            if answer.runs <= last.runs or answer.runs < enough:
+                return
+        # Set first, so that a store that cannot be written is not tried every slice.
+        self._recorded = answer
+        try:
+            with closing(open_model_runs()) as kept:
+                kept.record_week(
+                    season=season,
+                    league_id=league_id,
+                    period=league.period,
+                    state_at=answer.state_at,
+                    computed_at=answer.computed,
+                    model=answer.model,
+                    runs=answer.runs,
+                    matchups=answer.result["matchups"],
+                )
+        except (OSError, UnknownSchema, sqlite3.Error) as failure:
+            _logger.warning("live odds not kept", extra={"detail": str(failure)})
 
     def _stands(self, league: _League, history: SqliteHistory, polled: Attempt) -> bool:
         """Whether reading the league as of this poll would give it as it is."""

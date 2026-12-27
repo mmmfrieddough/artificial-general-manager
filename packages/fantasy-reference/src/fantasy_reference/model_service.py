@@ -67,7 +67,9 @@ def main() -> None:
             _logger.exception("live week not queued")
             time.sleep(CHECK_INTERVAL)
         try:
-            if not runner.work(kinds):
+            if runner.work(kinds):
+                week.record()
+            else:
                 time.sleep(IDLE_INTERVAL)
         except Exception:
             _logger.exception("queued work interrupted")
