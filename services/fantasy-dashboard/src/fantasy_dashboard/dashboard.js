@@ -203,7 +203,7 @@ function showMatchup(data) {
     if (games.length > 1) showPicker(games, game, data);
     if (games.some(one => one.right && !one.decision)) showForecast(data);
   }
-  poll(data, "matchups", data.late ? "Scores and projections are out of date" : "ESPN scores and projections", data.late);
+  poll(data, "matchups", data.late ? "ESPN scores are out of date" : "ESPN scores", data.late);
 }
 
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumFractionDigits: 1});

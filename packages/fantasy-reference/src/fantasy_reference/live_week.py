@@ -654,7 +654,8 @@ class LiveWeek:
     def _matchups(
         self, league: _League, kept: KeptWeek[_Inputs]
     ) -> list[dict[str, Any]]:
-        """Each matchup's odds, from its margin in two parts: what the games where
+        """Each matchup's odds and what its teams score on average, home first, from
+        its margin in two parts: what the games where
         everyone is locked add, and the rest. Only the rest needs lineups set, so it
         is kept through a play in one of those games."""
         (week,) = league.plan.weeks
@@ -674,9 +675,15 @@ class LiveWeek:
             for team, found in parts.items()
         }
         rest = [part for _, part in self._open]
+        totals = {
+            team: np.mean([block[team] for block in rest])
+            + sum(one.mean() for one in found)
+            for team, found in parts.items()
+        }
         return [
             {
                 "home": home,
+                "projected": [round(float(totals[team]), 2) for team in (home, away)],
                 **_odds(
                     np.concatenate([block[home] - block[away] for block in rest]),
                     locked[home] - locked[away],

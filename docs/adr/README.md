@@ -182,7 +182,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0166](0166-the-open-matchup-page-polls.md) | An open matchup page keeps asking, for up to a day | Accepted; amends ADR 0152; amended by ADR 0179 |
 | [0167](0167-live-matchups-draw-play-by-play.md) | Live matchups draw from the play-by-play game model | Accepted; amends ADR 0159 and ADR 0164 |
 | [0168](0168-a-live-game-goes-on-from-the-first-sign-of-a-score.md) | A live game goes on from the first sign of a score | Accepted |
-| [0169](0169-the-matchup-page-shows-our-own-odds.md) | The matchup page shows the season model's odds on simulated games | Accepted; amends ADR 0011 and ADR 0156; amended by ADR 0170 and ADR 0172 |
+| [0169](0169-the-matchup-page-shows-our-own-odds.md) | The matchup page shows the season model's odds on simulated games | Accepted; amends ADR 0011 and ADR 0156; amended by ADR 0170, ADR 0172, and ADR 0180 |
 | [0170](0170-one-nfl-game-costs-only-its-own-matchups.md) | An NFL game that cannot be simulated costs only its own matchups their odds | Accepted; amends ADR 0169; amended by ADR 0176 |
 | [0171](0171-the-live-feed-is-put-right-without-leaving-it.md) | The live feed is put right without leaving the connection | Accepted; amends ADR 0165 |
 | [0172](0172-a-play-is-set-beside-every-run-of-the-other-games.md) | A play is set beside every run of the other games | Accepted; amends ADR 0169; amended by ADR 0174 and ADR 0175 |
@@ -193,5 +193,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0177](0177-the-live-odds-are-kept.md) | The live odds are kept | Accepted; amends ADR 0138 |
 | [0178](0178-one-pool-for-season-and-live-odds.md) | One pool of workers for the season and the live week | Accepted. Extends ADR 0173 |
 | [0179](0179-the-matchup-page-follows-commits.md) | The open matchup page follows saved answers | Accepted; amends ADR 0166 |
+| [0180](0180-the-page-s-projected-totals-are-the-model-s.md) | The matchup page's projected totals are the model's | Accepted; amends ADR 0169 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

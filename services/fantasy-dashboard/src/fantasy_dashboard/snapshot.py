@@ -106,6 +106,8 @@ def _matchup(
     # The odds go with each matchup, and what is left speaks to all of them.
     forecast = found.get("forecast", {})
     odds = {one.pop("home"): one for one in forecast.pop("matchups", ())}
+    # An answer from before the model gave these has none.
+    totals = {home: one.pop("projected", None) for home, one in odds.items()}
     points = forecast.pop("points", {})
     games = forecast.pop("games", ())
     unplayed = forecast.pop("unplayed", {})
@@ -114,25 +116,28 @@ def _matchup(
     if forecast.get("held") or forecast.get("at", 0.0) < read.finished_at:
         points = {}
 
-    def side(row: MatchupSide, *, settled: bool) -> dict[str, object]:
+    def side(
+        row: MatchupSide, projected: float | None, *, settled: bool
+    ) -> dict[str, object]:
         return {
             "name": names.get(row.team_id) or f"Team {row.team_id}",
             "points": row.points
             if settled
             else points.get(str(row.team_id), row.points),
-            "projected": row.projected_points,
+            "projected": projected,
             "mine": row.team_id == team.team_id,
         }
 
     def shown(game: Matchup) -> dict[str, object]:
         settled = game.settled
         teams = {side.team_id for side in (game.home, game.away) if side}
+        home, away = totals.get(game.home.team_id) or (None, None)
         return {
             "id": game.matchup_id,
             "bracket": game.bracket,
             "decision": game.decision,
-            "home": side(game.home, settled=settled),
-            "away": side(game.away, settled=settled) if game.away else None,
+            "home": side(game.home, home, settled=settled),
+            "away": side(game.away, away, settled=settled) if game.away else None,
             "odds": None if settled else odds.get(game.home.team_id),
             "no_odds": None
             if settled or not game.away
