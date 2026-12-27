@@ -56,11 +56,10 @@ RULES = {stat: ScoringRule(value) for stat, value in (POINTS | PA_PTS | YA_PTS).
 GOAL_STATS = (0, 3, 4, 20, 64, 23, 24, 25)
 """The first columns of the club totals a draw aims at, and of `metrics`."""
 
-ADJUSTMENTS = ("goals", "totals", "gaps", "calibration", "shares", "usage")
-"""What `--without` switches off: every change to ESPN's club totals, those learned
-from its past misses alone, those to the gap between the clubs alone, the
-simulation's own correction toward the totals, each player's changed share of
-the work, and what his use so far says of the rest."""
+ADJUSTMENTS = ("goals", "gaps", "calibration", "shares", "usage")
+"""What `--without` switches off: every change to ESPN's club totals, those to the
+gap between the clubs alone, the simulation's own correction toward the totals, each
+player's changed share of the work, and what his use so far says of the rest."""
 
 CLOCK = ("kickoff", "Q2", "halftime", "Q4", "5:00 left")
 LATE = (
@@ -360,11 +359,7 @@ def past_season(directory, year):
 def without(name, fit):
     """A fit with one of its adjustments switched off."""
     fit = dict(fit)
-    if name == "totals":
-        fit["residual"] = fit["residual"].copy()
-        fit["residual"][:, 2:] = 0
-        fit["bias"] = np.zeros_like(fit["bias"])
-    elif name == "shares":
+    if name == "shares":
         for k in ("run", "rec"):
             fit[k] = np.zeros_like(fit[k])
     elif name == "gaps":

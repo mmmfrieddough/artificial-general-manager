@@ -411,12 +411,10 @@ uv run python live_odds.py check "$data" --year 2025
 uv run python live_odds.py run "$data" "$data/live.npz"
 uv run python live_odds.py report "$data/live.npz"
 uv run python live_odds.py report "$data/live.npz" --year 2025
-for step in goals totals gaps calibration shares; do
+for step in goals gaps calibration shares; do
     uv run python live_odds.py run "$data" "$data/no-$step.npz" --kind pregame --without "$step"
     uv run python live_odds.py compare "$data/live.npz" "$data/no-$step.npz"
 done
-uv run python live_odds.py run "$data" "$data/no-totals-live.npz" --without totals
-uv run python live_odds.py compare "$data/live.npz" "$data/no-totals-live.npz"
 uv run python live_odds.py run "$data" "$data/no-usage.npz" --kind alone --kind closing --without usage
 uv run python live_odds.py compare "$data/live.npz" "$data/no-usage.npz" --moment Q4
 uv run python live_odds.py run "$data" "$data/firmer.npz" --kind pregame --kind together --firmer 10
@@ -428,6 +426,7 @@ uv run python live_odds.py steady "$data" --repeats 12
 ```
 
 - `run` stores one row per question. Without `--year` it covers 2022 through 2025. It draws from the shipped fit for the season: 2018 to 2021 before 2026, 2018 to 2025 from then on. `--fit 2026` picks one for every season, and `--fits DIR` takes `fit-YYYY.npz` files from a directory, one per season. The record's main tables used fits for 2023, 2024, and 2025 that are not in the repository.
+- The record was made at commit `4931fcd5`, while the model still corrected ESPN's club totals by its past misses. Its rows for that correction ran there, with `--without totals`.
 - `--kind` limits the questions: `alone` for each player and club by situation, `pregame` for those at kickoff only, `together` for every game at one point, `sunday` for the clock on the wall, and `closing` for one game left.
 - `report` scores the rows. The intervals treat each week as one observation.
 - `compare` sets two runs of the same questions side by side. "Borne out" is the slope of the miss on the move: 1 when results made all of it, 0 when they made none.

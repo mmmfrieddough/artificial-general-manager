@@ -31,9 +31,7 @@ def strengths(
         w[~tied] *= (1 - rate) / w[~tied].sum()
         return w
 
-    mu, sd, intercept, slope, site = fit["residual"].T
-    x = team[:, [0, 1, 3, 4, 20, 23, 24, 25, 83, 86, 64]]
-    target = x + intercept + (x - mu) / sd * slope + np.array([[1], [-1]]) * home * site
+    target = team[:, [0, 1, 3, 4, 20, 23, 24, 25, 83, 86, 64]]
     d = defense[::-1]
     other = np.c_[team[:, [72, 84, 75, 74, 87]], d[:, [105, 97, 98, 120]]]
     mu, sd, beta = fit["lost"]
@@ -63,7 +61,7 @@ def strengths(
     # own calibration after matching the high-volume stats.
     kicks = aux[:, :, 3]
     for _ in range(4):
-        step = (team[:, 74] + fit["bias"][0] - w @ kicks) / 0.48
+        step = (team[:, 74] - w @ kicks) / 0.48
         w = normalize(w * np.exp((kicks @ step).clip(-20, 20)), rate)
 
     def adjust(events: Array, goal: float, strength: float) -> None:
@@ -76,8 +74,8 @@ def strengths(
     adjust(aux[:, :, 6], aux[:, :, 6].mean(), 0.8)
     xp = 0.75 * fit["xp"] + 0.25 * team[:, 88].sum() / max(1.0, team[:, 87].sum())
     adjust(fit["misses"], (w @ aux[:, :, 4]).mean() * xp, 0.8)
-    adjust(sample[:, :, 0], team[:, 0].mean() + fit["bias"][1], 0.65)
-    adjust(sample[:, :, 4], team[:, 20].mean() + fit["bias"][2], 0.45)
+    adjust(sample[:, :, 0], team[:, 0].mean(), 0.65)
+    adjust(sample[:, :, 4], team[:, 20].mean(), 0.45)
     adjust(aux[:, :, 5], aux[:, :, 5].mean(), 0.4)
     adjust(aux[:, :, 7], aux[:, :, 7].mean(), 0.5)
     rate = float(np.clip(rate * fit["ot_shift"], 0.01, 0.15))
