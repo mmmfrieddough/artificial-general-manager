@@ -7,7 +7,7 @@ from collections.abc import Set as AbstractSet
 from contextlib import closing
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from functools import cache
+from functools import cache, partial
 from itertools import chain
 from typing import Any
 
@@ -27,6 +27,7 @@ from fantasy_engine.nfl_model import Next
 from fantasy_engine.nfl_scoring import uncovered
 from fantasy_engine.play_by_play import SUPPLIED, Forecast
 from fantasy_engine.play_by_play.simulation import BLOCK
+from fantasy_engine.workers import Workers
 from fantasy_state import (
     LIVE,
     PLAYS,
@@ -320,6 +321,20 @@ def _version() -> str:
     return digest((fingerprint(LiveWeek), game_model_version()))[:12]
 
 
+def _prepare(season: int, week: int, inputs: _Inputs) -> Forecast:
+    start, clubs = inputs
+    return Forecast(
+        start.snapshot,
+        season=season,
+        week=week,
+        clubs=clubs,
+        receives_second=start.receives_second,
+        running=start.running,
+        play_clock=start.play_clock,
+        up_next=start.up_next,
+    )
+
+
 class LiveWeek:
     """Follows the week for the queue, and plays it out when its turn comes.
 
@@ -327,7 +342,8 @@ class LiveWeek:
     answer in another process.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, workers: Workers | None = None) -> None:
+        self._workers = workers
         self.kind = week_runner.week_kind(self)
         self._installation: Installation | None = None
         self._seen = 0
@@ -568,21 +584,13 @@ class LiveWeek:
         season = league.installation.season
         key = season, league.week, seed
         if self._kept is None or self._kept[0] != key:
-
-            def prepare(inputs: _Inputs) -> Forecast:
-                start, clubs = inputs
-                return Forecast(
-                    start.snapshot,
-                    season=season,
-                    week=league.week,
-                    clubs=clubs,
-                    receives_second=start.receives_second,
-                    running=start.running,
-                    play_clock=start.play_clock,
-                    up_next=start.up_next,
-                )
-
-            self._kept = key, KeptWeek(league.week, seed=seed, prepare=prepare)
+            prepare = partial(_prepare, season, league.week)
+            self._kept = (
+                key,
+                KeptWeek(
+                    league.week, seed=seed, prepare=prepare, workers=self._workers
+                ),
+            )
             self._drawn = None
             self._open.clear()
         kept = self._kept[1]

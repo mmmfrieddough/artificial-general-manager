@@ -9,6 +9,7 @@ import logging
 import sqlite3
 import time
 from collections.abc import Mapping
+from concurrent.futures import BrokenExecutor
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -71,7 +72,7 @@ def week_kind(forecast: Forecast) -> runner.Kind:
                 deadline=deadline,
             )
             return runner.Slice(done, json.dumps(saved), json.dumps(answer))
-        except ValueError:
+        except (ValueError, BrokenExecutor):
             raise
         except Exception as error:
             # Anything else would leave the job to be tried again.

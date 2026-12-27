@@ -876,8 +876,8 @@ and starts the same way, but polls from the start, since the template it reads
 needs no league or credentials, and reads ESPN's season simulation once a league
 is bound. `fantasy-reference.service` is installed and starts the same way, and
 renders what is known before a league is bound too. `fantasy-model.service`
-plays the runner's jobs, the season odds and the live week, in a process of its
-own, and waits until a league is bound. Shared server
+plays the season odds and the live week on one pool of workers across the
+available cores, and waits until a league is bound. Shared server
 scaffolding is encouraged so long as the services retain distinct tool
 namespaces and responsibilities.
 
