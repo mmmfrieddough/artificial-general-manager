@@ -48,7 +48,8 @@ def keep_odds(
 ) -> week_runner.Answer | None:
     """Keep the week's newest answer as what the model said then: the first about each
     state, and later ones once they rest on twice the runs of `last` or on all of
-    them. Returns the answer to pass as `last` next."""
+    them, since closer ones differ by less than their own error. Returns the answer
+    to pass as `last` next."""
     if week.question is None:
         return last
     season, league_id, period = week.question
@@ -75,7 +76,7 @@ def keep_odds(
             )
     except (OSError, UnknownSchema, sqlite3.Error) as failure:
         _logger.warning("live odds not kept", extra={"detail": str(failure)})
-    # Also where it was not kept, or every slice would try again.
+    # Even where it could not be kept, or every slice would try again.
     return answer
 
 

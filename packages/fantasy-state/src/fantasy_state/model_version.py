@@ -240,7 +240,7 @@ def _canonical(value: object, found: list[object]) -> str:
         case types.ModuleType():
             return value.__name__
         case os._Environ():
-            # Where a process runs, and new at each start of a systemd service.
+            # Its contents vary by process: systemd sets a new id at each start.
             return "os.environ"
         case Enum():
             found.append(type(value))

@@ -1,8 +1,7 @@
 """What the season model said about the league as it stood: each team's chance
 of the playoffs, a bye, and the title, with when the league was read and the
-version of the model. Beside them, what it said of the current week's matchups
-during games. What is kept is never replaced or removed: it is what the model said
-then.
+version of the model. Beside them, the odds it gave the current week's matchups.
+What is kept is never replaced or removed: it is what the model said then.
 """
 
 import json
