@@ -115,8 +115,11 @@ yet, so a statement here says what the model is to do, not what it does now.
   the rule. A solver ranks the candidates it is given and decides how many runs
   each needs; decision tools generate the candidates for their own kind of
   choice.
-- The reference service prepares current odds in the background. A manual
-  run joins the same queue and can help run short slices. Work is identified
+- The model service prepares current odds in the background. One pool plays
+  numbered ranges of seasons or blocks of one NFL game. A large urgent
+  decision can use every available core. Other seasons at the same priority
+  can run together. A manual run joins the same queue and can help run short
+  slices. Work is identified
   by the question, effective inputs, model version, seed, and counts needed
   for the requested detail. A past state stays pinned. A newer state of the
   same question takes precedence over further draws on the previous state.

@@ -1,15 +1,18 @@
 """The Fantasy Model service.
 
 It keeps the season odds and the live week's odds up to date, playing the
-queue's jobs. Python runs one thread of a process at a time, so whatever else ran
-in this one would hold the simulations up.
+queue's jobs on a single pool of workers.
 """
 
 import logging
+import os
+import signal
 import sqlite3
 import time
+from concurrent.futures import BrokenExecutor
 from contextlib import closing, suppress
 
+from fantasy_engine.workers import Workers, pool
 from fantasy_state import (
     NotConfigured,
     UnknownSchema,
@@ -82,9 +85,17 @@ def keep_odds(
 
 def main() -> None:
     configure(service=SERVICE, destination=log_file(SERVICE))
+    # Let the gateway and recorder run first when the machine is busy.
+    os.nice(5)
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    with suppress(KeyboardInterrupt), pool() as workers:
+        _serve(workers)
+
+
+def _serve(workers: Workers | None) -> None:
     seen = prepared = None
     look = 0.0
-    week = LiveWeek()
+    week = LiveWeek(workers)
     kept: week_runner.Answer | None = None
     kinds = (season_runner.SEASON, week.kind)
     while True:
@@ -109,10 +120,13 @@ def main() -> None:
             _logger.exception("live week not queued")
             time.sleep(CHECK_INTERVAL)
         try:
-            if runner.work(kinds):
+            if runner.work(kinds, workers):
                 kept = keep_odds(week, kept)
             else:
                 time.sleep(IDLE_INTERVAL)
+        except BrokenExecutor:
+            # The supervisor restarts the service with a fresh pool.
+            raise
         except Exception:
             _logger.exception("queued work interrupted")
             time.sleep(CHECK_INTERVAL)

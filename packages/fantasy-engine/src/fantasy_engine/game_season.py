@@ -156,6 +156,7 @@ class ScoredBatch:
         rules: Mapping[int, ScoringRule],
         *,
         previous: Iterable[Self] = (),
+        scored: Mapping[GameDraws, Mapping[int, Vector]] | None = None,
     ) -> None:
         self.nfl = nfl
         self.rules = MappingProxyType(
@@ -171,6 +172,8 @@ class ScoredBatch:
             if batch.rules == self.rules
             for game, scored in batch.points.items()
         }
+        if scored:
+            known.update(scored)
         points = {}
         for games in nfl.weeks.values():
             for game in games.values():

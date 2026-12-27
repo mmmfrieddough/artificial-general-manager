@@ -5,8 +5,9 @@ import json
 import sqlite3
 import time
 from collections.abc import Sequence
+from concurrent.futures import Future
 from contextlib import closing
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -21,6 +22,7 @@ from fantasy_engine import (
     Winner,
 )
 from fantasy_engine.season_odds import PlayoffOpponent, SeasonTrials
+from fantasy_engine.workers import Workers
 
 from . import runner
 from .model_version import model_version
@@ -140,15 +142,83 @@ def _changed(before: sqlite3.Row, after: sqlite3.Row) -> tuple[str, ...]:
     return tuple(changes)
 
 
-def _advance(job: runner.Job, runs: int, deadline: float) -> runner.Slice:
+def _trials(job: runner.Job) -> SeasonTrials:
     seasons = [_decode(item) for item in json.loads(job.inputs)]
-    trials = SeasonTrials(*seasons, seed=job.seed, detail=job.detail, saved=job.saved)
-    trials.advance(min(runs, job.runs + 500), deadline=deadline)
-    estimate = trials.odds() if len(seasons) == 1 else trials.comparison()
+    return SeasonTrials(*seasons, seed=job.seed, detail=job.detail, saved=job.saved)
+
+
+def _answer(trials: SeasonTrials) -> runner.Slice:
+    estimate = trials.odds() if trials.pair is None else trials.comparison()
     return runner.Slice(estimate.runs, trials.save(), json.dumps(asdict(estimate)))
 
 
-SEASON = runner.Kind("season", lambda: model_version(), _advance)
+def _advance(job: runner.Job, runs: int, deadline: float) -> runner.Slice:
+    trials = _trials(job)
+    trials.advance(min(runs, job.runs + 500), deadline=deadline)
+    return _answer(trials)
+
+
+def _block(job: runner.Job, numbers: range) -> SeasonTrials:
+    trials = _trials(job)
+    trials.play_block(numbers)
+    return trials
+
+
+BLOCK = 128
+"""Runs a worker finishes before the service checks the clock. Even a paired
+run with most of the season left should yield promptly to a new play."""
+
+
+def _distribute(
+    jobs: list[tuple[runner.Job, int]], deadline: float, workers: Workers
+) -> list[runner.Slice | ValueError]:
+    # Starting the pool can take longer than a short run.
+    if len(jobs) == 1 and jobs[0][1] <= SEASON_RUNS:
+        try:
+            return [_advance(*jobs[0], deadline)]
+        except ValueError as error:
+            return [error]
+
+    trials: list[SeasonTrials | ValueError] = []
+    for job, _ in jobs:
+        try:
+            trials.append(_trials(job))
+        except ValueError as error:
+            trials.append(error)
+
+    starts = [job.runs for job, _ in jobs]
+    while True:
+        pending: list[tuple[int, Future[SeasonTrials]]] = []
+        for slot in range(workers.size):
+            i = slot % len(jobs)
+            job, stop = jobs[i]
+            if starts[i] >= stop or isinstance(trials[i], ValueError):
+                continue
+            if slot >= len(jobs) and stop <= SEASON_RUNS:
+                continue
+            numbers = range(starts[i], min(starts[i] + BLOCK, stop))
+            starts[i] = numbers.stop
+            pending.append(
+                (i, workers.executor.submit(_block, replace(job, saved=None), numbers))
+            )
+        for i, future in pending:
+            current = trials[i]
+            try:
+                block = future.result()
+                if isinstance(current, SeasonTrials):
+                    current.include(block)
+            except ValueError as error:
+                trials[i] = error
+        if (
+            not pending
+            or time.monotonic() >= deadline
+            or any(start == stop for start, (_, stop) in zip(starts, jobs, strict=True))
+        ):
+            break
+    return [one if isinstance(one, ValueError) else _answer(one) for one in trials]
+
+
+SEASON = runner.Kind("season", lambda: model_version(), _advance, _distribute)
 
 
 def submit(
@@ -320,6 +390,9 @@ def wait(job: str, runs: int, deadline: float) -> Progress:
     """Work on the queue's seasons while waiting, even if the service is down.
     The deadline uses the monotonic clock. Other kinds are left to the service,
     which holds what their slices reuse."""
+    # Give the service a chance to claim large jobs. A caller that keeps
+    # renewing the lease would tie the whole job to one core.
+    help_at = time.monotonic() + runner.SLICE_SECONDS
     while True:
         found = progress(job, runs)
         estimate = found.current.estimate
@@ -329,5 +402,8 @@ def wait(job: str, runs: int, deadline: float) -> Progress:
             or time.monotonic() >= deadline
         ):
             return found
-        if not work(deadline=deadline):
+        now = time.monotonic()
+        if runs > SEASON_RUNS and now < help_at < deadline:
+            time.sleep(min(0.03, help_at - now))
+        elif not work(deadline=deadline) or runs > SEASON_RUNS:
             time.sleep(0.03)

@@ -12,6 +12,8 @@ from collections.abc import Callable, Iterable, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 
+from fantasy_engine.workers import Workers
+
 from .installation import model_runs_path
 from .store import open_database
 
@@ -77,6 +79,12 @@ class Kind:
     the next run closer, or the job is never finished. A ValueError says the
     job cannot be computed, and ends it."""
 
+    distribute: (
+        Callable[[list[tuple[Job, int]], float, Workers], list[Slice | ValueError]]
+        | None
+    ) = None
+    """Return one result per job in input order, including failures."""
+
 
 def digest(parts: object) -> str:
     return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
@@ -135,10 +143,12 @@ def enqueue(
     return job
 
 
-def _claim(db: sqlite3.Connection, kinds: Sequence[Kind]) -> sqlite3.Row | None:
-    """Take the job that matters most: a requested run that is due or waited on,
-    then the live week until it has an answer, then other requested runs, then the
-    background odds, and last the rest of the live week.
+def _claim(
+    db: sqlite3.Connection, kinds: Sequence[Kind], size: int
+) -> tuple[Kind, list[sqlite3.Row]] | None:
+    """Claim work at the highest available priority. A requested run that is
+    due or waited on comes first, then the live week until it has an answer,
+    other requested runs, background odds, and the rest of the live week.
 
     A job whose question has a newer state is passed over, however far it got,
     so a slice is the longest a new state waits behind an old one. Two states of
@@ -147,9 +157,17 @@ def _claim(db: sqlite3.Connection, kinds: Sequence[Kind]) -> sqlite3.Row | None:
     versions = ",".join("(?,?)" for _ in kinds)
     with db:
         db.execute("BEGIN IMMEDIATE")
-        row: sqlite3.Row | None = db.execute(
+        rows = db.execute(
             f"""
-            SELECT j.*, min(t.runs) stop FROM jobs j JOIN targets t ON t.job=j.id
+            SELECT j.*, min(t.runs) stop,
+                   CASE
+                       WHEN max(t.needed BETWEEN ? AND ?) OR max(t.waiting)>? THEN 0
+                       WHEN j.kind='week' AND NOT EXISTS(SELECT 1 FROM targets
+                         WHERE job=j.id AND answer IS NOT NULL) THEN 1
+                       WHEN j.kind='week' THEN 4
+                       WHEN max(t.needed) IS NOT NULL OR max(t.waiting) IS NOT NULL THEN 2
+                       ELSE 3 END priority
+            FROM jobs j JOIN targets t ON t.job=j.id
             WHERE (j.kind, j.model) IN (VALUES {versions})
               AND j.failure IS NULL AND t.answer IS NULL
               AND (j.claimed IS NULL OR j.claimed<?)
@@ -157,41 +175,57 @@ def _claim(db: sqlite3.Connection, kinds: Sequence[Kind]) -> sqlite3.Row | None:
                 AND newer.seen>=j.seen AND (newer.seen>j.seen
                   OR j.kind='week' AND newer.seen=j.seen AND newer.rowid>j.rowid))
             GROUP BY j.id
-            ORDER BY CASE
-                       WHEN max(t.needed BETWEEN ? AND ?) OR max(t.waiting)>? THEN 0
-                       WHEN j.kind='week' AND NOT EXISTS(SELECT 1 FROM targets
-                         WHERE job=j.id AND answer IS NOT NULL) THEN 1
-                       WHEN j.kind='week' THEN 4
-                       WHEN max(t.needed) IS NOT NULL OR max(t.waiting) IS NOT NULL THEN 2
-                       ELSE 3 END,
+            ORDER BY priority,
                      min(t.needed) IS NULL, min(t.needed), coalesce(max(t.waiting)>?,0) DESC,
-                     j.seen DESC LIMIT 1
+                     j.seen DESC LIMIT ?
         """,
             (
-                *(part for kind in kinds for part in (kind.name, kind.version())),
-                now - LEASE_SECONDS,
                 now - URGENT_SECONDS,
                 now + URGENT_SECONDS,
                 now,
+                *(part for kind in kinds for part in (kind.name, kind.version())),
+                now - LEASE_SECONDS,
                 now,
+                size,
             ),
-        ).fetchone()
-        if row:
-            db.execute("UPDATE jobs SET claimed=? WHERE id=?", (now, row["id"]))
-        return row
+        ).fetchall()
+        if not rows:
+            return None
+        # Reserve the pool for the first urgent decision.
+        first = rows[0]
+        kind = next(kind for kind in kinds if kind.name == first["kind"])
+        if first["priority"] == 0 or kind.distribute is None:
+            rows = rows[:1]
+        else:
+            rows = [
+                row
+                for row in rows
+                if row["priority"] == first["priority"] and row["kind"] == first["kind"]
+            ]
+        db.executemany(
+            "UPDATE jobs SET claimed=? WHERE id=?", ((now, row["id"]) for row in rows)
+        )
+        return kind, rows
 
 
-def work(kinds: Sequence[Kind], *, deadline: float | None = None) -> bool:
+def work(
+    kinds: Sequence[Kind],
+    workers: Workers | None = None,
+    *,
+    deadline: float | None = None,
+) -> bool:
     """Run one slice outside the write transaction. If a lease expires,
     only the first worker to advance the saved run count can commit."""
     with closing(open_work()) as db:
-        row = _claim(db, kinds)
-        if row is None:
+        claimed = _claim(db, kinds, workers.size if workers else 1)
+        if claimed is None:
             return False
-        kind = next(kind for kind in kinds if kind.name == row["kind"])
+        kind, rows = claimed
         limit = time.monotonic() + SLICE_SECONDS
-        try:
-            done = kind.advance(
+        if deadline is not None:
+            limit = min(limit, deadline)
+        jobs = [
+            (
                 Job(
                     row["inputs"],
                     int(row["seed"]),
@@ -200,35 +234,57 @@ def work(kinds: Sequence[Kind], *, deadline: float | None = None) -> bool:
                     row["counts"],
                 ),
                 row["stop"],
-                limit if deadline is None else min(limit, deadline),
             )
-        except ValueError as error:
-            db.execute(
-                "UPDATE jobs SET failure=?, claimed=NULL WHERE id=? AND runs=?",
-                (str(error), row["id"], row["runs"]),
-            )
-            return True
-        if done.runs == row["runs"]:
+            for row in rows
+        ]
+        if workers and kind.distribute:
+            results = kind.distribute(jobs, limit, workers)
+        else:
+            try:
+                results = [kind.advance(*jobs[0], limit)]
+            except ValueError as error:
+                results = [error]
+        for row, result in zip(rows, results, strict=True):
+            _commit(db, row, result)
+    return True
+
+
+def _commit(db: sqlite3.Connection, row: sqlite3.Row, done: Slice | ValueError) -> None:
+    if isinstance(done, ValueError):
+        db.execute(
+            "UPDATE jobs SET failure=?, claimed=NULL WHERE id=? AND runs=?",
+            (str(done), row["id"], row["runs"]),
+        )
+        return
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        # A caller may have requested a shorter prefix while the workers
+        # were running. Retry up to that target rather than filing a later
+        # estimate under it. The live week deliberately rounds to blocks.
+        if done.runs == row["runs"] or (
+            row["kind"] == "season"
+            and db.execute(
+                "SELECT 1 FROM targets WHERE job=? AND runs>? AND runs<? AND answer IS NULL",
+                (row["id"], row["runs"], done.runs),
+            ).fetchone()
+        ):
             db.execute(
                 "UPDATE jobs SET claimed=NULL WHERE id=? AND runs=?",
                 (row["id"], row["runs"]),
             )
-            return True
-        with db:
-            db.execute("BEGIN IMMEDIATE")
-            computed = time.time()
-            if db.execute(
+            return
+        computed = time.time()
+        if db.execute(
+            """
+            UPDATE jobs SET runs=?, counts=?, answer=?, computed=?, claimed=NULL
+            WHERE id=? AND runs=?
+        """,
+            (done.runs, done.saved, done.answer, computed, row["id"], row["runs"]),
+        ).rowcount:
+            db.execute(
                 """
-                UPDATE jobs SET runs=?, counts=?, answer=?, computed=?, claimed=NULL
-                WHERE id=? AND runs=?
+                UPDATE targets SET answer=?, computed=?
+                WHERE job=? AND runs>? AND runs<=?
             """,
-                (done.runs, done.saved, done.answer, computed, row["id"], row["runs"]),
-            ).rowcount:
-                db.execute(
-                    """
-                    UPDATE targets SET answer=?, computed=?
-                    WHERE job=? AND runs>? AND runs<=?
-                """,
-                    (done.answer, computed, row["id"], row["runs"], done.runs),
-                )
-    return True
+                (done.answer, computed, row["id"], row["runs"], done.runs),
+            )

@@ -2,6 +2,7 @@
 look as plausible as the right ones."""
 
 import json
+import os
 import sqlite3
 from collections.abc import Iterator, Mapping
 from contextlib import closing
@@ -12,6 +13,7 @@ from typing import Any
 import numpy as np
 import pytest
 from fantasy_engine.play_by_play.simulation import BLOCK
+from fantasy_engine.workers import pool
 from fantasy_reference import live_week
 from fantasy_reference.live_week import LiveWeek, _odds
 from fantasy_reference.model_service import keep_odds
@@ -917,3 +919,30 @@ def test_a_game_with_uneven_projections_is_simulated_and_named(
     found = played(week)
     assert (found["uneven"], found["unplayed"]) == (["C2 at C1"], {})
     assert 0 < odds(found)[0] < 1
+
+
+@pytest.mark.usefixtures("refining")
+def test_shared_workers_redraw_only_the_changed_game_in_numbered_blocks(
+    history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "process_cpu_count", lambda: 2)
+    monkeypatch.setattr(week_runner, "WEEK_CHANGED_RUNS", 2 * BLOCK)
+    monkeypatch.setattr(runner, "SLICE_SECONDS", 0)
+    with pool() as workers:
+        assert workers is not None
+        week = LiveWeek(workers)
+        poll(history, BEFORE)
+        push(history, EARLY + timedelta(minutes=5), state(), play(1))
+        assert played(week) == drawn_afresh(week, 4 * BLOCK)
+        assert week._kept
+        kept = week._kept[1]
+        other = kept.scores(str(SECOND))
+        push(history, EARLY + timedelta(minutes=6), state(clock="9:20"), play(2))
+        week.look()
+        assert runner.work([week.kind], workers)
+        shown = latest()
+        assert shown.failure is None
+        assert shown.finished and shown.finished.state_at == shown.state_at
+        assert kept.held() == {str(FIRST): 2 * BLOCK, str(SECOND): 4 * BLOCK}
+        assert all(a is b for a, b in zip(other, kept.scores(str(SECOND)), strict=True))
+        assert played(week) == drawn_afresh(week, 4 * BLOCK)

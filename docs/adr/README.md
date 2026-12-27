@@ -191,5 +191,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0175](0175-quiet-time-goes-to-the-games-that-stay-as-they-are.md) | Quiet time goes to the games that stay as they are | Accepted; amends ADR 0163 and ADR 0172 |
 | [0176](0176-an-unlisted-kicker-is-matched-to-his-club.md) | An unlisted kicker is matched to his club, and a missing one is average | Accepted; amends ADR 0170 |
 | [0177](0177-the-live-odds-are-kept.md) | The live odds are kept | Accepted; amends ADR 0138 |
+| [0178](0178-one-pool-for-season-and-live-odds.md) | One pool of workers for the season and the live week | Accepted. Extends ADR 0173 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

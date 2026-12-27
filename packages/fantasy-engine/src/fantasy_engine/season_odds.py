@@ -738,6 +738,7 @@ class _Counts:
         self.titles = [0] * count
         self.wins: list[Counter[float]] = [Counter() for _ in range(count)]
         self.points = [0.0] * count
+        self.terms: list[list[float]] | None = None
         self.advanced = [[0] * len(rounds) for _ in range(count)]
         self.met: list[list[Counter[int]]] = [
             [Counter() for _ in rounds] for _ in range(count)
@@ -745,6 +746,30 @@ class _Counts:
         self.beaten: list[list[Counter[int]]] = [
             [Counter() for _ in rounds] for _ in range(count)
         ]
+
+    def _point(self, position: int, value: float) -> None:
+        if self.terms is None:
+            self.points[position] += value
+        else:
+            self.terms[position].append(value)
+
+    def include(self, block: "_Counts") -> None:
+        for i, places in enumerate(block.places):
+            self.titles[i] += block.titles[i]
+            for j, count in enumerate(places):
+                self.places[i][j] += count
+            if not self.detail:
+                continue
+            self.wins[i].update(block.wins[i])
+            for j, count in enumerate(block.advanced[i]):
+                self.advanced[i][j] += count
+                self.met[i][j].update(block.met[i][j])
+                self.beaten[i][j].update(block.beaten[i][j])
+            # Adding floating-point subtotals would round differently for
+            # every split. Only points need to come back in run order.
+            assert block.terms is not None
+            for value in block.terms[i]:
+                self.points[i] += value
 
     def save(self) -> str:
         """Counters use numeric keys. Store their entries as pairs so a JSON
@@ -793,7 +818,7 @@ class _Tally(_Counts):
             return
         for position, total in enumerate(outcome.wins):
             self.wins[position][total] += 1
-            self.points[position] += outcome.points_for[position]
+            self._point(position, outcome.points_for[position])
         for round_index, played in enumerate(outcome.rounds):
             paths = _Round.of(played)
             for team in paths.advanced:
@@ -842,6 +867,13 @@ class _Gaps(_Counts):
         counts, self._playoffs, self._byes = json.loads(saved)
         super().restore(counts)
 
+    def include(self, block: _Counts) -> None:
+        assert isinstance(block, _Gaps)
+        super().include(block)
+        for i in range(len(self._playoffs)):
+            self._playoffs[i] += block._playoffs[i]
+            self._byes[i] += block._byes[i]
+
     def add(self, one: _Run, other: _Run) -> None:
         simulation = self.simulation
         places = [
@@ -867,7 +899,7 @@ class _Gaps(_Counts):
                 self.wins[position][first_wins] += 1
                 self.wins[position][second_wins] += 1
             gap = one.points_for[position] - other.points_for[position]
-            self.points[position] += gap * gap
+            self._point(position, gap * gap)
         for round_index, (first_round, second_round) in enumerate(
             zip(one.rounds, other.rounds, strict=True)
         ):
@@ -1037,15 +1069,36 @@ class SeasonTrials:
             [self.one.runs, self.one.save(), *(side.save() for side in self.pair or ())]
         )
 
+    def include(self, block: "SeasonTrials") -> None:
+        """Append the next numbered block to this stream."""
+        self.one.include(block.one)
+        self.one.runs += block.one.runs
+        if self.pair:
+            assert block.pair
+            other, gaps = self.pair
+            other.include(block.pair[0])
+            other.runs = self.one.runs
+            gaps.include(block.pair[1])
+
+    def play_block(self, numbers: range) -> None:
+        """Use fresh trials for each block. Only `include` sums the block's
+        points, so save and read odds from the combined stream."""
+        for counts in (self.one, *(self.pair or ())):
+            if counts.detail:
+                counts.terms = [[] for _ in counts.points]
+        self._play(numbers, None)
+
     def advance(self, runs: int, *, deadline: float | None = None) -> None:
         """Aim for a cumulative count. If work remains, finish at least one
         draw even past the monotonic deadline so every slice makes progress."""
         if runs < 1:
             raise ValueError("at least one run")
-        start = self.one.runs
+        self._play(range(self.one.runs, runs), deadline)
+
+    def _play(self, numbers: range, deadline: float | None) -> None:
         simulation = self.one.simulation
-        for run in range(start, runs):
-            if run > start and deadline is not None and monotonic() >= deadline:
+        for run in numbers:
+            if run > numbers.start and deadline is not None and monotonic() >= deadline:
                 break
             if self.pair is None:
                 self.one.add(simulation.run(run))
