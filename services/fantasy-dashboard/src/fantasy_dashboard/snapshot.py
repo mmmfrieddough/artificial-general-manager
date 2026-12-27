@@ -106,8 +106,6 @@ def _matchup(
     # The odds go with each matchup, and what is left speaks to all of them.
     forecast = found.get("forecast", {})
     odds = {one.pop("home"): one for one in forecast.pop("matchups", ())}
-    # An answer from before the model gave these has none.
-    totals = {home: one.pop("projected", None) for home, one in odds.items()}
     points = forecast.pop("points", {})
     games = forecast.pop("games", ())
     unplayed = forecast.pop("unplayed", {})
@@ -131,14 +129,16 @@ def _matchup(
     def shown(game: Matchup) -> dict[str, object]:
         settled = game.settled
         teams = {side.team_id for side in (game.home, game.away) if side}
-        home, away = totals.get(game.home.team_id) or (None, None)
+        chances = None if settled else odds.get(game.home.team_id)
+        # An answer from before the model gave these has none.
+        home, away = (chances or {}).pop("projected", (None, None))
         return {
             "id": game.matchup_id,
             "bracket": game.bracket,
             "decision": game.decision,
             "home": side(game.home, home, settled=settled),
             "away": side(game.away, away, settled=settled) if game.away else None,
-            "odds": None if settled else odds.get(game.home.team_id),
+            "odds": chances,
             "no_odds": None
             if settled or not game.away
             else next((unplayed[str(t)] for t in teams if str(t) in unplayed), None),

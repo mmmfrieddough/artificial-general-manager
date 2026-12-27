@@ -16,5 +16,5 @@ Where a matchup has no odds it has no projected totals. ESPN's never stand in fo
 ## Consequences
 
 - The gap between the totals is the average margin and the dial shows the middle one, so they can differ slightly where the outcomes lean one way.
-- The totals differ from those in ESPN's app and from those the agent reads, which stay ESPN's.
+- The totals differ from those in ESPN's app and from those the agent reads, which stay ESPN's. ESPN counts the lineup as it is set. The model, as for the odds, starts the best players not yet locked, so changing a lineup before a kickoff moves neither.
 - They are kept with the odds, so they can be compared with the scores.

@@ -675,15 +675,19 @@ class LiveWeek:
             for team, found in parts.items()
         }
         rest = [part for _, part in self._open]
-        totals = {
-            team: np.mean([block[team] for block in rest])
-            + sum(one.mean() for one in found)
-            for team, found in parts.items()
-        }
         return [
             {
                 "home": home,
-                "projected": [round(float(totals[team]), 2) for team in (home, away)],
+                "projected": [
+                    round(
+                        float(
+                            np.mean([block[team] for block in rest])
+                            + locked[team].mean()
+                        ),
+                        2,
+                    )
+                    for team in (home, away)
+                ],
                 **_odds(
                     np.concatenate([block[home] - block[away] for block in rest]),
                     locked[home] - locked[away],

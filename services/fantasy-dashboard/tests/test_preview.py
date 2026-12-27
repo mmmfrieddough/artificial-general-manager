@@ -373,6 +373,7 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         assert matchup["matchups"][0]["decision"] == "AWAY"
         assert matchup["matchups"][0]["odds"] is None
         assert matchup["matchups"][0]["away"]["points"] == 12.3
+        assert matchup["matchups"][0]["away"]["projected"] is None
         assert matchup["late"] is False
 
         (state / "history.sqlite3").write_bytes(b"invalid database")
