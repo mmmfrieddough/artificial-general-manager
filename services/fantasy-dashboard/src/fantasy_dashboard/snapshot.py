@@ -130,7 +130,7 @@ def _matchup(
         settled = game.settled
         teams = {side.team_id for side in (game.home, game.away) if side}
         chances = None if settled else odds.get(game.home.team_id)
-        # An answer from before the model gave these has none.
+        # A saved answer can be from a version that gave no projected totals.
         home, away = (chances or {}).pop("projected", (None, None))
         return {
             "id": game.matchup_id,
