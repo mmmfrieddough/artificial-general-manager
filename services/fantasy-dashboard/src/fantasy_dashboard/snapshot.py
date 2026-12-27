@@ -114,26 +114,31 @@ def _matchup(
     if forecast.get("held") or forecast.get("at", 0.0) < read.finished_at:
         points = {}
 
-    def side(row: MatchupSide, *, settled: bool) -> dict[str, object]:
+    def side(
+        row: MatchupSide, projected: float | None, *, settled: bool
+    ) -> dict[str, object]:
         return {
             "name": names.get(row.team_id) or f"Team {row.team_id}",
             "points": row.points
             if settled
             else points.get(str(row.team_id), row.points),
-            "projected": row.projected_points,
+            "projected": projected,
             "mine": row.team_id == team.team_id,
         }
 
     def shown(game: Matchup) -> dict[str, object]:
         settled = game.settled
         teams = {side.team_id for side in (game.home, game.away) if side}
+        chances = None if settled else odds.get(game.home.team_id)
+        # A saved answer can be from a version that gave no projected totals.
+        home, away = (chances or {}).pop("projected", (None, None))
         return {
             "id": game.matchup_id,
             "bracket": game.bracket,
             "decision": game.decision,
-            "home": side(game.home, settled=settled),
-            "away": side(game.away, settled=settled) if game.away else None,
-            "odds": None if settled else odds.get(game.home.team_id),
+            "home": side(game.home, home, settled=settled),
+            "away": side(game.away, away, settled=settled) if game.away else None,
+            "odds": chances,
             "no_odds": None
             if settled or not game.away
             else next((unplayed[str(t)] for t in teams if str(t) in unplayed), None),

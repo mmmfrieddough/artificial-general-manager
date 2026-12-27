@@ -440,6 +440,26 @@ def test_a_play_moves_its_own_game_and_the_odds(history: SqliteHistory) -> None:
     assert now == sorted(now)
 
 
+def test_the_projected_totals_are_what_the_lineups_score_on_average(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    push(
+        history,
+        EARLY + timedelta(minutes=30),
+        state(),
+        play(1),
+        line_so_far(12, {23: 9, 24: 180, 25: 4}),
+    )
+    (one,) = played(week)["matchups"]
+    assert week._week is not None and week._kept is not None
+    kept = week._kept[1]
+    scores = kept.scored(0, kept.held()).replay(week._week.league.plan).points
+    assert one["projected"] == [round(scores[2, team].mean(), 2) for team in (2, 1)]
+    assert one["projected"][1] > 42
+
+
 def test_only_a_starting_slot_scores(history: SqliteHistory) -> None:
     week = LiveWeek()
     poll(history, BEFORE)

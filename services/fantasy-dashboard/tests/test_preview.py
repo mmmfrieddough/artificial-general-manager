@@ -116,6 +116,8 @@ class Odds:
         if state["play"] == 2:
             raise ValueError("a game has no projections")
         odds = {"home": 1, "win_chance": 0.7, "margins": [1, 2, 3, 4, 5]}
+        if state["play"] != 1:
+            odds["projected"] = [101.5, 98.25]
         points = {"1": 8.5, "2": 20.0}
         held = {"B at A": "it is in overtime"} if state["play"] == 3 else {}
         game = {"home": "PHI", "away": "HOU", "clock": "Q1 8:46"}
@@ -289,7 +291,7 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             "bracket": "winner's bracket",
             "decision": None,
             "home": {"name": "Home", "points": 0, "projected": None, "mine": False},
-            "away": {"name": "Away", "points": 12.3, "projected": 86.5, "mine": True},
+            "away": {"name": "Away", "points": 12.3, "projected": None, "mine": True},
             "odds": None,
             "no_odds": None,
             "games": [],
@@ -343,8 +345,13 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
         # A held game's points stopped where it did, and ESPN's went on.
         found = after(3)
-        assert found["matchups"][0]["odds"]["win_chance"] == 0.7
-        assert found["matchups"][0]["away"]["points"] == 12.3
+        owners = found["matchups"][0]
+        assert owners["odds"] == {"win_chance": 0.7, "margins": [1, 2, 3, 4, 5]}
+        assert owners["away"]["points"] == 12.3
+        assert (owners["home"]["projected"], owners["away"]["projected"]) == (
+            101.5,
+            98.25,
+        )
 
         # Only the matchup of a team with somebody in the game says why.
         owners, others = after(4)["matchups"]
@@ -366,6 +373,7 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         assert matchup["matchups"][0]["decision"] == "AWAY"
         assert matchup["matchups"][0]["odds"] is None
         assert matchup["matchups"][0]["away"]["points"] == 12.3
+        assert matchup["matchups"][0]["away"]["projected"] is None
         assert matchup["late"] is False
 
         (state / "history.sqlite3").write_bytes(b"invalid database")
