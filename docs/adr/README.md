@@ -193,6 +193,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0177](0177-the-live-odds-are-kept.md) | The live odds are kept | Accepted; amends ADR 0138 |
 | [0178](0178-one-pool-for-season-and-live-odds.md) | One pool of workers for the season and the live week | Accepted. Extends ADR 0173 |
 | [0179](0179-the-matchup-page-follows-commits.md) | The open matchup page follows saved answers | Accepted; amends ADR 0166 |
-| [0180](0180-the-page-s-projected-totals-are-the-model-s.md) | The matchup page's projected totals are the model's | Accepted; amends ADR 0169 |
+| [0180](0180-the-page-s-projected-totals-are-the-model-s.md) | The matchup page's projected totals are the model's | Accepted; amends ADR 0169; amended by ADR 0181 |
+| [0181](0181-the-margin-dial-shows-the-average.md) | The margin dial shows the average margin | Accepted; amends ADR 0180 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
