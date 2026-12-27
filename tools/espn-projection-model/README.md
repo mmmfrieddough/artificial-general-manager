@@ -402,6 +402,47 @@ The C++ extension in `native/snaps` simulates decisions, gains, timing, scores, 
 
 The engine includes two frozen NumPy archives of aggregate team outcomes, fitted coefficients, and distributions. The 2022 fit uses 2018 through 2021 and stays fixed for the 2022 through 2025 evaluation. The 2026 fit uses 2018 through 2025 for later forecasts. The team outcomes supply calibration targets. The snap simulator samples no historical play sequences. Player shares use projections and observed usage with no individual pregame history. The archives contain no player IDs or individual projections. They are frozen inputs to this experiment. The original offline fitting pipeline is not part of the checkout.
 
+## live_odds.py
+
+Reproduce [the live win chance comparison](../../docs/research/live-win-chances.md). It replays past weeks down by down and scores the play-by-play model, `win_chance.py`, and ESPN's page formula on the same matchups. Use the environment from `just install`, the [games.py](#gamespy) downloads, and `players.csv`, with 2026's two files added the same way for that season. Run from this directory. On a 12-core laptop, storing every question takes under a minute a season with `--processes 10`, and `steady` takes about five.
+
+```bash
+uv run python live_odds.py check "$data" --year 2025
+uv run python live_odds.py run "$data" "$data/live.npz"
+uv run python live_odds.py report "$data/live.npz"
+uv run python live_odds.py report "$data/live.npz" --year 2025
+for step in goals totals gaps calibration shares; do
+    uv run python live_odds.py run "$data" "$data/no-$step.npz" --kind pregame --without "$step"
+    uv run python live_odds.py compare "$data/live.npz" "$data/no-$step.npz"
+done
+uv run python live_odds.py run "$data" "$data/no-totals-live.npz" --without totals
+uv run python live_odds.py compare "$data/live.npz" "$data/no-totals-live.npz"
+uv run python live_odds.py run "$data" "$data/no-usage.npz" --kind alone --kind closing --without usage
+uv run python live_odds.py compare "$data/live.npz" "$data/no-usage.npz" --moment Q4
+uv run python live_odds.py run "$data" "$data/firmer.npz" --kind pregame --kind together --firmer 10
+uv run python live_odds.py compare "$data/firmer.npz" "$data/live.npz"
+uv run python live_odds.py run "$data" "$data/top.npz" --year 2026 --fit 2022 --kind pregame
+uv run python live_odds.py report "$data/top.npz"
+uv run python live_odds.py clubs "$data" --year 2025
+uv run python live_odds.py steady "$data" --repeats 12
+```
+
+- `run` stores one row per question. Without `--year` it covers 2022 through 2025. It draws from the shipped fit for the season: 2018 to 2021 before 2026, 2018 to 2025 from then on. `--fit 2026` picks one for every season, and `--fits DIR` takes `fit-YYYY.npz` files from a directory, one per season. The record's main tables used fits for 2023, 2024, and 2025 that are not in the repository.
+- `--kind` limits the questions: `alone` for each player and club by situation, `pregame` for those at kickoff only, `together` for every game at one point, `sunday` for the clock on the wall, and `closing` for one game left.
+- `report` scores the rows. The intervals treat each week as one observation.
+- `compare` sets two runs of the same questions side by side. "Borne out" is the slope of the miss on the move: 1 when results made all of it, 0 when they made none.
+- `clubs` follows club totals from ESPN's projection to the draws.
+- `lean.py "$data"` prints ESPN's average miss by season and by the kind of game, for 2018 through 2026. Add nflverse's snap counts to the same directory for the games cut short:
+
+```bash
+for year in {2018..2026}; do
+    curl -fLsS "https://github.com/nflverse/nflverse-data/releases/download/snap_counts/snap_counts_$year.csv.gz" -o "$data/snaps-$year.csv.gz"
+done
+uv run python lean.py "$data"
+```
+
+- `live_cases.py` holds the replay: the plays' credits, the situations, and the forecast from any down.
+
 ## joint.py
 
 The joint game model forecasts both teams' remaining regulation stats. `fantasy_engine.nfl_model` draws from it on any installation, and `joint.py` fits it here, on the same files and evaluation split as [the comparison suite](#evaluatepy-and-comparepy). It has no live data reads and does not change installed season odds.
