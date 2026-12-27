@@ -1,11 +1,13 @@
 """The dashboard's loopback backend and local development preview."""
 
 import os
+import signal
 import socket
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 from time import monotonic
+from types import FrameType
 
 import httpx
 import uvicorn
@@ -55,6 +57,16 @@ def _data(path: str) -> Response:
         return Response(status_code=503)
 
 
+class _ReaderServer(uvicorn.Server):
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        # Uvicorn normally sends the signal to itself again after shutdown.
+        # AppArmor allows the reader to receive systemd's stop but not to send it.
+        if sig == signal.SIGTERM:
+            self.should_exit = True
+        else:
+            super().handle_exit(sig, frame)
+
+
 def reader() -> None:
     """Serve recorded views. Socket directory permissions control access."""
 
@@ -62,19 +74,24 @@ def reader() -> None:
 
     def get(request: Request) -> Response:
         if request.method == "GET" and request.scope["path"] == STREAM:
-            return StreamingResponse(snapshots(runtime / "week.sock"))
+            return StreamingResponse(
+                snapshots(runtime / "week.sock", stopping=lambda: server.should_exit)
+            )
         return _data(request.scope["path"])
 
-    uvicorn.run(
+    config = uvicorn.Config(
         Route("/{path:path}", get),
         uds=str(runtime / "data.sock"),
         access_log=False,
         proxy_headers=False,
         ws="none",
         lifespan="off",
-        timeout_graceful_shutdown=2,
+        # A read already in progress can wait five seconds for SQLite.
+        timeout_graceful_shutdown=6,
         log_level="warning",
     )
+    server = _ReaderServer(config)
+    server.run()
 
 
 def _recorded(path: str) -> Response:

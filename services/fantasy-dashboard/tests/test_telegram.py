@@ -2,6 +2,7 @@ import asyncio
 import json
 import subprocess
 import sys
+import threading
 import time
 from base64 import urlsafe_b64encode
 from collections.abc import AsyncIterator, Iterator
@@ -24,6 +25,7 @@ from fantasy_state import (
 )
 
 _NOW = 1_800_000_000
+_READER = Path(sys.executable).with_name("fantasy-dashboard-reader")
 
 
 @pytest.fixture
@@ -68,29 +70,30 @@ async def client() -> AsyncIterator[httpx.AsyncClient]:
 
 
 @pytest.fixture
-def reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+def reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[subprocess.Popen[bytes]]:
     # Unix socket names have a short limit, which a full pytest path can exceed.
     with TemporaryDirectory(dir="/tmp") as runtime:
         path = Path(runtime) / "data.sock"
         monkeypatch.setattr(server, "_SOCKET", str(path))
-        command = Path(sys.executable).with_name("fantasy-dashboard-reader")
         env = {STATE_DIR_VARIABLE: str(tmp_path), "RUNTIME_DIRECTORY": runtime}
-        with subprocess.Popen([command], env=env) as process:
+        with subprocess.Popen([_READER], env=env) as process:
             try:
                 for _ in range(100):
                     if path.exists() or process.poll() is not None:
                         break
                     time.sleep(0.05)
                 assert path.exists()
-                yield
+                yield process
             finally:
                 process.terminate()
-                process.wait(timeout=5)
+                assert process.wait(timeout=5) == 0
 
 
 @pytest.mark.anyio
 async def test_launch_and_expiry(
-    reader: None,
+    reader: subprocess.Popen[bytes],
     signer: Ed25519PrivateKey,
     client: httpx.AsyncClient,
     tmp_path: Path,
@@ -179,7 +182,7 @@ async def test_no_fallback_when_reader_is_down(
 
 @pytest.mark.anyio
 async def test_open_stream_expires_even_while_quiet(
-    reader: None,
+    reader: subprocess.Popen[bytes],
     signer: Ed25519PrivateKey,
     client: httpx.AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -237,3 +240,51 @@ async def test_view_stays_on_one_line_even_with_unicode_breaks(
         async with aclosing(stream.snapshots(Path(directory) / "week.sock")) as lines:
             response = httpx.Response(200, content=await anext(lines))
             assert [json.loads(line) async for line in response.aiter_lines()] == [view]
+
+
+def test_reader_stops_cleanly_with_an_open_stream(
+    reader: subprocess.Popen[bytes],
+) -> None:
+    transport = httpx.HTTPTransport(uds=server._SOCKET, verify=False)
+    with (
+        httpx.Client(transport=transport) as client,
+        client.stream("GET", "http://localhost" + STREAM) as response,
+    ):
+        lines = response.iter_lines()
+        assert json.loads(next(lines)) == {}
+        reader.terminate()
+        reader.wait(timeout=5)
+        # A forced cancellation would truncate the chunked response.
+        for line in lines:
+            assert json.loads(line) == {}
+
+
+def test_reader_startup_failure_is_unsuccessful(tmp_path: Path) -> None:
+    result = subprocess.run(
+        [_READER],
+        check=False,
+        env={"RUNTIME_DIRECTORY": str(tmp_path / "missing")},
+        timeout=5,
+    )
+    assert result.returncode > 0
+
+
+@pytest.mark.anyio
+async def test_stop_during_a_read_skips_the_next_wait(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stopping = threading.Event()
+
+    def read() -> dict[str, object]:
+        stopping.set()
+        return {}
+
+    monkeypatch.setattr(stream, "matchup", read)
+    with TemporaryDirectory(dir="/tmp") as directory:
+        lines = stream.snapshots(
+            Path(directory) / "week.sock", stopping=stopping.is_set
+        )
+        async with aclosing(lines):
+            assert json.loads(await anext(lines)) == {}
+            async with asyncio.timeout(0.5):
+                assert await anext(lines, None) is None

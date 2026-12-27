@@ -16,13 +16,15 @@ from .snapshot import matchup
 STREAM = "/api/matchup/stream"
 
 
-async def snapshots(path: Path) -> AsyncGenerator[str]:
+async def snapshots(
+    path: Path, *, stopping: Callable[[], bool] = lambda: False
+) -> AsyncGenerator[str]:
     """Send one JSON line per read on the private connection. A quiet second
     also calls for a read: scores and the age of a poll can change on their own."""
     loop = asyncio.get_running_loop()
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
         sock.setblocking(False)
-        while True:
+        while not stopping():
             if not sock.getsockname():
                 # The preview can start before its state directory exists.
                 # Closing a Unix socket leaves its path behind.
@@ -35,6 +37,9 @@ async def snapshots(path: Path) -> AsyncGenerator[str]:
             # The private HTTP client treats those as line breaks too.
             line = json.dumps(data, allow_nan=False, separators=(",", ":"))
             yield line + "\n"
+            # A blocked read can leave less than one poll interval for shutdown.
+            if stopping():
+                return
             if sock.getsockname():
                 with suppress(TimeoutError):
                     await asyncio.wait_for(loop.sock_recv(sock, 1), timeout=1)
