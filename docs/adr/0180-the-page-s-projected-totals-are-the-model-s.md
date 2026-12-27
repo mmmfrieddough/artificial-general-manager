@@ -1,6 +1,6 @@
 # ADR 0180: The matchup page's projected totals are the model's
 
-**Status:** Accepted. Amends ADR 0169
+**Status:** Accepted. Amends ADR 0169. Amended by ADR 0181
 **Date:** December 27, 2026
 
 ## Context

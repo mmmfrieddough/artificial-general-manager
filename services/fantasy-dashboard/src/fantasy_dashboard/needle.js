@@ -158,10 +158,11 @@ function wobbleWithin([, p25, , p75]) {
 }
 
 // The odds hold the left team's `win_chance` and, as `margins`, the 5th, 25th,
-// 50th, 75th, and 95th percentiles of the points it finishes ahead by.
+// 50th, 75th, and 95th percentiles of the points it finishes ahead by. The needle
+// is at the average instead, the gap between the totals shown under the dials.
 export function matchupDials(left, right, {win_chance: chance, margins}) {
   const percent = Math.round(100 * Math.max(chance, 1 - chance));
-  const margin = margins[2];
+  const margin = left.projected - right.projected;
   bands.replaceChildren(...shade(margins));
   return [
     // The wobble is widest at an even chance and none at a certain one.
