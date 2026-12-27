@@ -1524,6 +1524,9 @@ owner less than a day old. The backend needs the bot and owner ids, and
 never receives the bot token (ADR 0152, ADR 0166). On a dedicated host, nginx
 terminates HTTPS at the public IPv4 address. The backend runs as a separate
 user and requests just the recorded views over a private Unix socket (ADR 0153).
+While the matchup page is visible, the backend streams changes until the
+signed launch expires. A local notification wakes the reader after a live
+answer commits. It also checks for changes after a quiet second (ADR 0179).
 
 #### Delivery and silence
 

@@ -284,49 +284,72 @@ function draw(data) {
   next.textContent = live ? "View season odds →" : "View matchup →";
 }
 
-// Returns whether the launch was accepted.
+function apply(body) {
+  if (body === shown) return;
+  if (launch) sessionStorage.setItem("agm.launch", launch);
+  show(JSON.parse(body));
+  shown = body;
+}
+
 async function load(signal) {
-  const response = await fetch("/api" + page, {
+  const response = await fetch("/api" + page + (live ? "/stream" : ""), {
     headers: launch ? {Authorization: "tma " + launch} : {},
     redirect: "error",
     signal,
   });
+  if (signal?.aborted) return;
   if (response.status === 401) {
     sessionStorage.removeItem("agm.launch");
     fail("Open the dashboard from your bot’s private chat in Telegram.");
-    return false;
+    return;
   }
   if (!response.ok) throw new Error(response.status);
-  const body = await response.text();
-  if (body === shown) return true;
-  if (launch) sessionStorage.setItem("agm.launch", launch);
-  show(JSON.parse(body));
-  shown = body;
-  return true;
+  if (!live) apply(await response.text());
+  return response;
 }
 
-const PAUSE = 1000;
 const PATIENCE = 10_000;
 let visit;
 
-// Each call replaces `visit`, which ends any earlier call's loop.
 async function refresh() {
-  const current = visit = {};
-  let waiting = Date.now();
-  while (current === visit) {
-    try {
-      if (!await load(AbortSignal.timeout(PATIENCE))) return;
-      waiting = answered = Date.now();
+  const connection = visit = new AbortController();
+  const timeout = () => setTimeout(() => connection.abort(), PATIENCE);
+  let timer = timeout();
+  try {
+    const response = await load(connection.signal);
+    if (!response) return;
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = "";
+    while (true) {
+      const {value, done} = await reader.read();
+      if (visit !== connection) return;
+      if (done) throw new Error("Stream ended");
+      // Each event has one JSON line or a heartbeat comment. A network
+      // chunk may split an event or contain several superseded snapshots.
+      const events = (pending + value).split("\n\n");
+      pending = events.pop();
+      if (!events.length) continue;
+      const latest = events.findLast(event => event.startsWith("data: "));
+      if (latest) apply(latest.slice(6));
+      answered = Date.now();
       setText(stopped, "");
-    } catch {
-      if (current !== visit) return;
-      if (!shown || Date.now() - waiting >= PATIENCE) fail("Couldn’t load the dashboard. Trying again…");
+      clearTimeout(timer);
+      timer = timeout();
     }
-    await new Promise(done => setTimeout(done, PAUSE));
+  } catch {
+    if (visit !== connection) return;
+    if (!shown || Date.now() - answered >= PATIENCE) fail("Couldn’t load the dashboard. Trying again…");
+    setTimeout(() => {
+      if (visit === connection) refresh();
+    }, 1000);
+  } finally {
+    clearTimeout(timer);
+    connection.abort();
   }
 }
 
 function follow() {
+  visit?.abort();
   visit = undefined;
   if (!document.hidden) refresh();
 }

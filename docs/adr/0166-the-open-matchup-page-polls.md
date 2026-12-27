@@ -1,6 +1,6 @@
 # ADR 0166: An open matchup page keeps asking, for up to a day
 
-**Status:** Accepted. Amends ADR 0152
+**Status:** Accepted. Amends ADR 0152. Amended by ADR 0179
 **Date:** December 24, 2026
 
 ## Decision

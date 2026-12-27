@@ -25,10 +25,11 @@ class TelegramOwner:
         if self.bot_id <= 0 or self.user_id <= 0:
             raise ValueError("The dashboard needs a bot id and an owner id")
 
-    def accepts(self, authorization: str) -> bool:
+    def remaining(self, authorization: str) -> float:
+        """Seconds left on an authenticated launch, or zero if rejected."""
         scheme, _, raw = authorization.partition(" ")
         if scheme.lower() != "tma" or not raw or len(raw) > 8192:
-            return False
+            return 0
         try:
             pairs = parse_qsl(
                 raw,
@@ -39,7 +40,7 @@ class TelegramOwner:
             )
             fields = dict(pairs)
             if len(fields) != len(pairs):
-                return False
+                return 0
             signature = fields.pop("signature")
             fields.pop("hash", None)
             # Telegram signs the decoded fields as one line per pair. Keep the
@@ -47,7 +48,7 @@ class TelegramOwner:
             lines = [f"{self.bot_id}:WebAppData"]
             for key, value in sorted(fields.items()):
                 if not key.isidentifier() or "\n" in value or "\r" in value:
-                    return False
+                    return 0
                 lines.append(f"{key}={value}")
             _TELEGRAM.verify(
                 b64decode(
@@ -57,14 +58,16 @@ class TelegramOwner:
                 ),
                 "\n".join(lines).encode(),
             )
-            age = int(time()) - int(fields["auth_date"])
+            age = time() - int(fields["auth_date"])
             if not 0 <= age < _MAX_AGE:
-                return False
+                return 0
             user = json.loads(fields["user"])
-            return (
+            if (
                 isinstance(user, dict)
                 and type(user.get("id")) is int
                 and user["id"] == self.user_id
-            )
+            ):
+                return _MAX_AGE - age
+            return 0
         except (InvalidSignature, KeyError, ValueError, RecursionError):
-            return False
+            return 0

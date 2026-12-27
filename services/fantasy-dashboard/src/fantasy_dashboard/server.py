@@ -5,15 +5,17 @@ import socket
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from time import monotonic
 
 import httpx
 import uvicorn
-from fantasy_state import STATE_DIR_VARIABLE, history_path, open_history
+from fantasy_state import STATE_DIR_VARIABLE, history_path, open_history, runner
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from .snapshot import matchup, season
+from .stream import STREAM, Matchups, recorded, snapshots
 from .telegram import TelegramOwner
 
 _SOCKET = "/run/agm-dashboard/data.sock"
@@ -56,16 +58,21 @@ def _data(path: str) -> Response:
 def reader() -> None:
     """Serve recorded views. Socket directory permissions control access."""
 
+    runtime = Path(os.environ["RUNTIME_DIRECTORY"])
+
     def get(request: Request) -> Response:
+        if request.method == "GET" and request.scope["path"] == STREAM:
+            return StreamingResponse(snapshots(runtime / "week.sock"))
         return _data(request.scope["path"])
 
     uvicorn.run(
         Route("/{path:path}", get),
-        uds=str(Path(os.environ["RUNTIME_DIRECTORY"]) / "data.sock"),
+        uds=str(runtime / "data.sock"),
         access_log=False,
         proxy_headers=False,
         ws="none",
         lifespan="off",
+        timeout_graceful_shutdown=2,
         log_level="warning",
     )
 
@@ -86,6 +93,10 @@ def _recorded(path: str) -> Response:
 
 
 def dashboard(*, owner: TelegramOwner | None, port: int) -> Route:
+    feed = Matchups(
+        lambda: snapshots(runner.week_socket()) if owner is None else recorded(_SOCKET)
+    )
+
     def get(request: Request) -> Response:
         # This blocks DNS rebinding against the unauthenticated preview.
         # An HTTPS proxy must send the loopback host and port upstream.
@@ -101,12 +112,24 @@ def dashboard(*, owner: TelegramOwner | None, port: int) -> Route:
             response = Response(
                 (_ASSETS / path[1:]).read_bytes(), media_type=_FILES[path]
             )
-        elif owner is not None and not owner.accepts(
-            request.headers.get("authorization", "")
-        ):
-            response = Response(status_code=401)
         else:
-            response = _data(path) if owner is None else _recorded(path)
+            now = monotonic()
+            remaining = (
+                owner.remaining(request.headers.get("authorization", ""))
+                if owner
+                else None
+            )
+            if remaining == 0:
+                response = Response(status_code=401)
+            elif path == STREAM and request.method == "GET":
+                expires = None if remaining is None else now + remaining
+                response = StreamingResponse(
+                    feed.events(expires),
+                    media_type="text/event-stream",
+                    headers={"X-Accel-Buffering": "no"},
+                )
+            else:
+                response = _data(path) if owner is None else _recorded(path)
         ancestors = "'none'" if owner is None else "https://web.telegram.org"
         response.headers["Content-Security-Policy"] = (
             f"default-src 'self'; frame-ancestors {ancestors}"
@@ -128,6 +151,7 @@ def _serve(port: int, owner: TelegramOwner | None) -> None:
             proxy_headers=False,
             ws="none",
             lifespan="off",
+            timeout_graceful_shutdown=2,
             log_level="warning",
         )
         if owner is None:
