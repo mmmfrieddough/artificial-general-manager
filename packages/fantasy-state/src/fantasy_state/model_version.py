@@ -9,6 +9,7 @@ the names of locals in the code it does reach.
 
 import hashlib
 import inspect
+import os
 import re
 import sysconfig
 import types
@@ -238,6 +239,9 @@ def _canonical(value: object, found: list[object]) -> str:
     match value:
         case types.ModuleType():
             return value.__name__
+        case os._Environ():
+            # Where a process runs, and new at each start of a systemd service.
+            return "os.environ"
         case Enum():
             found.append(type(value))
             member = f"{type(value).__qualname__}.{value.name}"

@@ -15,12 +15,15 @@ The odds of the current week's matchups are kept beside the season odds, with th
 
 For each state the first answer is kept, then one each time the runs have doubled since the last kept, and the one with every run. An answer is never replaced.
 
+The model's version no longer counts the environment of the process, which the live model's reached: a service manager changes it at every start, so each start looked like a new model.
+
 Odds that cannot be kept cost the record those odds, and the page nothing.
 
 ## Consequences
 
 - How far the page was behind a play, and how its odds did against the results, can be measured for any slate since.
 - Between two kept answers of a state the page showed others, each on less than twice the runs of the one before it.
+- A restart can keep one answer more than the rule asks for.
 - They are not capped, for the reason the season odds are not.
 - Nothing reads them back yet.
 

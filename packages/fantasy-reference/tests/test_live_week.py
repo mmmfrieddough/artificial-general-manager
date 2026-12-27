@@ -14,6 +14,7 @@ import pytest
 from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_reference import live_week
 from fantasy_reference.live_week import LiveWeek, _odds
+from fantasy_reference.model_service import keep_odds
 from fantasy_state import (
     LEAGUE,
     LIVE,
@@ -733,6 +734,7 @@ def test_the_odds_of_every_state_outlast_the_queue(
     monkeypatch.setattr(live_week, "STEP", BLOCK)
     monkeypatch.setattr(runner, "SLICE_SECONDS", 0)
     week = LiveWeek()
+    kept = None
     shown = []
     for minute in (0, 1, 2):
         if minute:
@@ -742,7 +744,7 @@ def test_the_odds_of_every_state_outlast_the_queue(
             poll(history, BEFORE)
         week.look()
         while runner.work([week.kind]):
-            week.record()
+            kept = keep_odds(week, kept)
             if (found := latest().finished) and found not in shown:
                 shown.append(found)
     rows = recorded()
@@ -754,17 +756,15 @@ def test_the_odds_of_every_state_outlast_the_queue(
         assert json.loads(matchups) == answer.result["matchups"]
     for state_at in {row[0] for row in rows}:
         given = [a.runs for a in shown if a.state_at.timestamp() == state_at]
-        kept = [row[2] for row in rows if row[0] == state_at]
-        assert (kept[0], kept[-1]) == (given[0], 12 * BLOCK)
-        assert len(kept) < len(given)
-        # Whatever a play cut short was never far past the last one kept.
-        for runs in given:
-            assert runs < 2 * max(k for k in kept if k <= runs) or runs in kept
+        runs = [row[2] for row in rows if row[0] == state_at]
+        assert (runs[0], runs[-1]) == (given[0], 12 * BLOCK)
+        assert len(runs) < len(given)
+        assert all(n in runs or n < 2 * max(r for r in runs if r <= n) for n in given)
 
     # A process that has just started finds the last answer kept already.
     restarted = LiveWeek()
     restarted.look()
-    restarted.record()
+    keep_odds(restarted, None)
     assert recorded() == rows
 
 
@@ -773,11 +773,10 @@ def test_odds_that_cannot_be_kept_hold_up_nothing(
 ) -> None:
     model_runs_path().mkdir()
     week = LiveWeek()
-    week.record()
+    assert keep_odds(week, None) is None
     poll(history, BEFORE)
     played(week)
-    week.record()
-    week.record()
+    assert keep_odds(week, keep_odds(week, None)) == latest().finished
     assert [record.message for record in caplog.records] == ["live odds not kept"]
 
 
