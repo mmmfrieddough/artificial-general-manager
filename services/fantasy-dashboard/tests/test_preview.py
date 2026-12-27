@@ -373,3 +373,33 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         partial = json.loads(request(port, "/api/season")[1])
         assert partial["history_error"]
         assert partial["model"] == season["model"]
+
+
+def test_stream_follows_saved_state_without_a_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout = tmp_path / "checkout"
+    state = checkout / ".run/state"
+    monkeypatch.setenv(STATE_DIR_VARIABLE, str(state))
+    with (
+        preview(checkout) as port,
+        closing(HTTPConnection("127.0.0.1", port, timeout=5)) as connection,
+    ):
+        connection.request("GET", "/api/matchup/stream")
+        response = connection.getresponse()
+        assert response.readline() == b"data: {}\n"
+        assert response.readline() == b"\n"
+        install_profile(Installation(season=2026, league_id=12, team_id=2))
+        with closing(open_history()) as history:
+            history.record_attempt(
+                source=MATCHUPS,
+                started_at=1,
+                finished_at=2,
+                outcome="failed",
+                failure="transport",
+            )
+        # No notification accompanies a recorder failure.
+        data = json.loads(response.readline().removeprefix(b"data: "))
+        assert data["polls"][MATCHUPS]["failed"] == 2
+        assert not (state / "model-runs.work.sqlite3").exists()
+        response.close()

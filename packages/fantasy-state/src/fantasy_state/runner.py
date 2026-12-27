@@ -6,15 +6,18 @@ a slice computes belongs to the job's kind.
 
 import hashlib
 import json
+import os
+import socket
 import sqlite3
 import time
 from collections.abc import Callable, Iterable, Sequence
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import dataclass
+from pathlib import Path
 
 from fantasy_engine.workers import Workers
 
-from .installation import model_runs_path
+from .installation import STATE_DIR_VARIABLE, model_runs_path
 from .store import open_database
 
 SLICE_SECONDS = 0.25
@@ -249,12 +252,26 @@ def work(
     return True
 
 
+def week_socket() -> Path:
+    # A development installation has a state directory of its own per checkout.
+    return Path(os.environ.get(STATE_DIR_VARIABLE, "/run/agm-dashboard")) / "week.sock"
+
+
+def _notify_week() -> None:
+    # The reader also polls on a timer, so wakeups can be dropped.
+    with suppress(OSError), socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+        sock.setblocking(False)
+        sock.sendto(b"1", str(week_socket()))
+
+
 def _commit(db: sqlite3.Connection, row: sqlite3.Row, done: Slice | ValueError) -> None:
     if isinstance(done, ValueError):
-        db.execute(
+        changed = db.execute(
             "UPDATE jobs SET failure=?, claimed=NULL WHERE id=? AND runs=?",
             (str(done), row["id"], row["runs"]),
         )
+        if changed.rowcount and row["kind"] == "week":
+            _notify_week()
         return
     with db:
         db.execute("BEGIN IMMEDIATE")
@@ -288,3 +305,9 @@ def _commit(db: sqlite3.Connection, row: sqlite3.Row, done: Slice | ValueError) 
             """,
                 (done.answer, computed, row["id"], row["runs"], done.runs),
             )
+        else:
+            return
+    # The first target makes the answer readable. Priority 4 means it was
+    # already readable when claimed, so even a slice between targets matters.
+    if row["kind"] == "week" and (row["priority"] == 4 or done.runs >= row["stop"]):
+        _notify_week()

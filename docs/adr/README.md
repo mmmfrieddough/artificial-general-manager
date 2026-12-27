@@ -179,7 +179,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0163](0163-the-live-week-shares-the-queue.md) | The live week shares the season's queue, under one order | Accepted. Amends ADR 0161. Amended by ADR 0173 and ADR 0175 |
 | [0164](0164-ship-the-fitted-nfl-game-model.md) | A release ships the NFL game model already fitted | Accepted; amends ADR 0159; amended by ADR 0167 |
 | [0165](0165-the-recorder-follows-live-games.md) | The recorder follows live games as ESPN pushes them | Accepted; amends ADR 0114 and ADR 0126; amended by ADR 0171 |
-| [0166](0166-the-open-matchup-page-polls.md) | An open matchup page keeps asking, for up to a day | Accepted; amends ADR 0152 |
+| [0166](0166-the-open-matchup-page-polls.md) | An open matchup page keeps asking, for up to a day | Accepted; amends ADR 0152; amended by ADR 0179 |
 | [0167](0167-live-matchups-draw-play-by-play.md) | Live matchups draw from the play-by-play game model | Accepted; amends ADR 0159 and ADR 0164 |
 | [0168](0168-a-live-game-goes-on-from-the-first-sign-of-a-score.md) | A live game goes on from the first sign of a score | Accepted |
 | [0169](0169-the-matchup-page-shows-our-own-odds.md) | The matchup page shows the season model's odds on simulated games | Accepted; amends ADR 0011 and ADR 0156; amended by ADR 0170 and ADR 0172 |
@@ -192,5 +192,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0176](0176-an-unlisted-kicker-is-matched-to-his-club.md) | An unlisted kicker is matched to his club, and a missing one is average | Accepted; amends ADR 0170 |
 | [0177](0177-the-live-odds-are-kept.md) | The live odds are kept | Accepted; amends ADR 0138 |
 | [0178](0178-one-pool-for-season-and-live-odds.md) | One pool of workers for the season and the live week | Accepted. Extends ADR 0173 |
+| [0179](0179-the-matchup-page-follows-commits.md) | The open matchup page follows saved answers | Accepted; amends ADR 0166 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -1,10 +1,11 @@
+import asyncio
 import json
 import subprocess
 import sys
 import time
 from base64 import urlsafe_b64encode
 from collections.abc import AsyncIterator, Iterator
-from contextlib import closing
+from contextlib import aclosing, closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlencode
@@ -12,7 +13,8 @@ from urllib.parse import urlencode
 import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from fantasy_dashboard import server, telegram
+from fantasy_dashboard import server, stream, telegram
+from fantasy_dashboard.stream import STREAM, Matchups
 from fantasy_state import (
     LEAGUE,
     STATE_DIR_VARIABLE,
@@ -136,7 +138,7 @@ async def test_rejected_before_reading_data(
 
     monkeypatch.setattr(server, "_recorded", unexpected_read)
     valid = launch(signer)
-    for path in ("/api/matchup", "/api/season", "/api/sources"):
+    for path in ("/api/matchup", "/api/season", "/api/sources", STREAM):
         assert (await client.get(path)).status_code == 401
         for token in (
             launch(signer, user=457),
@@ -173,3 +175,65 @@ async def test_no_fallback_when_reader_is_down(
         headers = {"Authorization": launch(signer)}
         for path in ("/api/matchup", "/api/season", "/api/sources"):
             assert (await client.get(path, headers=headers)).status_code == 503
+
+
+@pytest.mark.anyio
+async def test_open_stream_expires_even_while_quiet(
+    reader: None,
+    signer: Ed25519PrivateKey,
+    client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(telegram, "time", lambda: _NOW + 24 * 3600 - 0.8)
+    headers = {"Authorization": launch(signer)}
+    response = await asyncio.wait_for(client.get(STREAM, headers=headers), 4)
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["x-accel-buffering"] == "no"
+    assert response.text == "data: {}\n\n"
+    monkeypatch.setattr(telegram, "time", lambda: _NOW + 24 * 3600)
+    assert (await client.get(STREAM, headers=headers)).status_code == 401
+
+
+@pytest.mark.anyio
+async def test_slow_page_skips_to_latest_and_last_disconnect_stops_reads() -> None:
+    updates: asyncio.Queue[str] = asyncio.Queue()
+    stopped = asyncio.Event()
+    starts = 0
+
+    async def read() -> AsyncIterator[str]:
+        nonlocal starts
+        starts += 1
+        try:
+            while True:
+                yield await updates.get()
+        finally:
+            stopped.set()
+
+    feed = Matchups(read)
+    async with asyncio.timeout(2), aclosing(feed.events(None)) as fast:
+        updates.put_nowait("1\n")
+        assert await anext(fast) == "data: 1\n\n"
+        async with aclosing(feed.events(None)) as slow:
+            assert await anext(slow) == "data: 1\n\n"
+            assert starts == 1
+            updates.put_nowait("1\n")
+            assert (await anext(fast)).startswith(":")
+            for number in ("2", "3"):
+                updates.put_nowait(number + "\n")
+                assert await anext(fast) == "data: " + number + "\n\n"
+            assert await anext(slow) == "data: 3\n\n"
+        assert not stopped.is_set()
+    await asyncio.wait_for(stopped.wait(), 1)
+
+
+@pytest.mark.anyio
+async def test_view_stays_on_one_line_even_with_unicode_breaks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    view = {"league": "Lee\u2028Zoë\u0085and\u2029Co."}
+    monkeypatch.setattr(stream, "matchup", lambda: view)
+    with TemporaryDirectory(dir="/tmp") as directory:
+        async with aclosing(stream.snapshots(Path(directory) / "week.sock")) as lines:
+            response = httpx.Response(200, content=await anext(lines))
+            assert [json.loads(line) async for line in response.aiter_lines()] == [view]

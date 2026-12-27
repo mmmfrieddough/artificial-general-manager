@@ -11,6 +11,8 @@ profile agm-dashboard-reader flags=(attach_disconnected) {
   /usr/lib/os-release r,
   /run/agm-dashboard/data.sock rw,
   network unix stream,
+  /run/agm-dashboard/week.sock rw,
+  network unix dgram,
 
   {{ agm_state_dir }}/.local/state/agm/espn-profile.json r,
   {{ agm_state_dir }}/.local/state/agm/{history,model-runs,model-runs.work}.sqlite3 rk,

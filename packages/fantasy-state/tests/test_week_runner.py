@@ -1,15 +1,18 @@
 """During games a new state arrives before the last one is finished. An answer
 filed under the wrong state, or an old one shown as new, looks like any other."""
 
+import socket
 from collections.abc import Mapping
 from datetime import timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import pytest
 from fantasy_engine import Season, season_odds
 from fantasy_state import (
     MODEL_RUNS_PATH_VARIABLE,
+    STATE_DIR_VARIABLE,
     runner,
     season_runner,
     season_stages,
@@ -280,3 +283,29 @@ def test_jobs_saved_before_there_were_kinds_carry_on(
     assert season_runner.progress(job, 2000).current.estimate == season_odds(
         season, runs=2000, seed=0
     )
+
+
+def test_week_wakes_reader_for_each_readable_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    kind = week_runner.week_kind(StandIn(most=5))
+    submit(kind, 1, runs=10, more=15)
+    with (
+        TemporaryDirectory(dir="/tmp") as directory,
+        socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as reader,
+    ):
+        monkeypatch.setenv(STATE_DIR_VARIABLE, directory)
+        reader.bind(str(runner.week_socket()))
+        reader.setblocking(False)
+        assert runner.work([kind])
+        with pytest.raises(BlockingIOError):
+            reader.recv(1)
+        for runs in (10, 15, 20):
+            assert runner.work([kind])
+            assert reader.recv(1)
+            first = latest().finished
+            assert first and first.runs == runs
+        reader.close()
+        assert runner.work([kind])
+        final = latest().finished
+        assert final and final.runs == 25
