@@ -12,7 +12,7 @@ import signal
 import sqlite3
 import sys
 import time
-from collections.abc import AsyncGenerator, Callable, Mapping
+from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -2282,16 +2282,10 @@ async def test_a_list_behind_the_push_neither_removes_nor_undoes_a_play(
     ]
 
 
-async def test_a_play_pushed_while_the_lists_are_read_is_not_removed() -> None:
-    first, second = live_fixtures.catch(GAME, 330), live_fixtures.catch(GAME, 340)
-    core = Core({GAME: [[first]]})
-    pushes = Pushes([live(first, second)])
-
-    async def answer(request: httpx.Request) -> httpx.Response:
-        listed = core(request)
-        await pushes.give()
-        return listed
-
+async def poll_while_following(
+    answer: Callable[[httpx.Request], Coroutine[None, None, httpx.Response]],
+    pushes: Pushes,
+) -> None:
     espn = under_way(1)
     clients = fantasy_recorder.Clients(
         anonymous=connect(espn)(),
@@ -2304,15 +2298,61 @@ async def test_a_play_pushed_while_the_lists_are_read_is_not_removed() -> None:
         following = asyncio.create_task(
             fantasy_recorder._follow_live(history, clients, pushes)
         )
-        read = fantasy_recorder.SOURCES[PLAYS].read
-        await fantasy_recorder._attempt(history, PLAYS, lambda: read(clients))
-        following.cancel()
-        await asyncio.wait([following])
+        try:
+            await fantasy_recorder._attempt(history, PLAYS, clients)
+        finally:
+            following.cancel()
+            await asyncio.wait([following])
+
+
+async def test_a_play_pushed_while_the_lists_are_read_is_not_removed() -> None:
+    first, second = live_fixtures.catch(GAME, 330), live_fixtures.catch(GAME, 340)
+    core = Core({GAME: [[first]]})
+    pushes = Pushes([live(first, second)])
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        listed = core(request)
+        await pushes.give()
+        return listed
+
+    await poll_while_following(answer, pushes)
 
     assert [(source, play) for source, play, *_ in plays_kept()] == [
         (LIVE, 330),
         (LIVE, 340),
     ]
+
+
+async def test_a_list_report_precedes_a_push_during_line_reads() -> None:
+    play = live_fixtures.catch(GAME, 330, penalty=True)
+    first = play["text"] + " MIN-D.Dallas was injured during the play."
+    second = play["text"] + " MIN-K.Cousins was injured during the play."
+    final = play["text"] + " MIN-K.Cousins has returned to the game."
+    core = Core({GAME: [[play | {"text": first}]]})
+    pushes = Pushes(
+        [
+            live(play | {"text": second}),
+            live(play | {"text": second}, status="post"),
+            live(play | {"text": final}, status="post"),
+        ]
+    )
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/plays"):
+            return core(request)
+        await pushes.give()
+        return httpx.Response(200, json=play_fixtures.line())
+
+    await poll_while_following(answer, pushes)
+
+    assert rows("play_reports", "source, text") == [
+        (PLAYS, first),
+        ("drive", second),
+        ("lastPlay", second),
+        ("drive", final),
+        ("lastPlay", final),
+    ]
+    assert plays_kept() == [(LIVE, 330, 12, None)]
 
 
 async def test_a_closed_list_is_read_again_for_the_plays_a_push_had_first(
@@ -2395,6 +2435,92 @@ async def test_a_game_s_state_and_its_players_lines_are_kept_where_they_change(
     ]
     assert rows("live_games", "state ->> '$.clock'") == [("14:09",), ("13:30",)]
     assert [changed for *_, changed in attempts(LIVE)] == [2, 1, 1, 1]
+
+
+async def test_an_announcement_and_its_correction_arrive_on_different_copies(
+    clock: list[float],
+) -> None:
+    play = live_fixtures.catch(GAME, 330)
+    text = play["text"]
+    first = text + " MIN-D.Dallas was injured during the play."
+    corrected = text + " MIN-K.Cousins was injured during the play."
+
+    def copies(drive: str, last: str) -> dict[str, Any]:
+        event = live_fixtures.event(GAME, play)
+        event["lastPlay"] = {**event["lastPlay"], "text": last}
+        event["drive"]["plays"][0]["text"] = drive
+        return live_fixtures.document(event)
+
+    await run(
+        under_way(2),
+        polls=2,
+        pushes=Pushes(
+            [
+                copies(text, text),
+                copies(first, text),
+                copies(first, text),
+                copies(first, first),
+                copies(first, corrected),
+                copies(corrected, corrected),
+                live(live_fixtures.catch(GAME, 340)),
+            ]
+        ),
+    )
+    before, named, _, fixed, caught_up, later = attempt_ids(LIVE)
+    with closing(open_history()) as history:
+        changes = history.play_report_changes(season=YEAR, game_id=GAME, until=later)
+        assert [(c.source, c.text) for c in changes] == [
+            ("drive", first),
+            ("lastPlay", first),
+            ("lastPlay", corrected),
+            ("drive", corrected),
+        ]
+        for at, count in ((before, 0), (named, 1), (fixed, 3), (caught_up, 4)):
+            assert (
+                history.play_report_changes(season=YEAR, game_id=GAME, until=at)
+                == changes[:count]
+            )
+        record = history.live_game_at(season=YEAR, game_id=GAME, at=fixed)
+        assert list(record.plays) == [int(play["id"])]
+        assert record.plays[int(play["id"])]["text"] == corrected
+
+
+@pytest.mark.parametrize("source", ["recentPlays", "scoringPlays"])
+async def test_a_return_can_be_withdrawn_by_the_copy_that_announced_it(
+    source: str,
+) -> None:
+    play = live_fixtures.catch(GAME, 330)
+    plain = live_fixtures.event(GAME, play)
+    plain[source] = [live_fixtures.pushed(play)]
+    given = copy.deepcopy(plain)
+    text = play["text"] + " ** Injury Update: MIN-K.Cousins has returned to the game."
+    given[source][0]["text"] = text
+    await run(under_way(2), polls=2, pushes=Pushes([live_fixtures.document(given)]))
+    await run(
+        under_way(2),
+        polls=2,
+        pushes=Pushes([live_fixtures.document(plain)]),
+        core=Core({GAME: [[play]]}),
+    )
+
+    assert rows("play_reports", "source, text") == [(source, text), (source, None)]
+    assert plays_kept() == [(LIVE, 330, 12, None), (PLAYS, 330, 12, 0)]
+
+
+async def test_a_list_can_report_a_return_before_it_can_replace_a_pushed_play(
+    clock: list[float],
+) -> None:
+    pushed = live_fixtures.catch(GAME, 330)
+    listed = live_fixtures.catch(GAME, 330, yards=9)
+    text = listed["text"] + " MIN-K.Cousins has returned to the game."
+    await run(
+        under_way(3),
+        polls=3,
+        pushes=Pushes([live(pushed)]),
+        core=Core({GAME: [[], [listed | {"text": text}], [listed]]}),
+    )
+    assert rows("play_reports", "source, text") == [(PLAYS, text), (PLAYS, None)]
+    assert plays_kept() == [(LIVE, 330, 12, None)]
 
 
 async def test_reports_are_dated_by_receipt_even_when_their_own_date_stays_put(

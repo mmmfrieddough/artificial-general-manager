@@ -308,6 +308,8 @@ game live at a time.
 
 **Observed.** Two copies of Chicago play 4018731413281 changed in opposite orders. Neither named an injured player at 2343768. The text at `/events/0/drive/plays/9/text` named Luther Burden at 2343771, followed by `/events/0/lastPlay/text` at 2343772 three seconds later. The latter changed the injured player to Kyle Monangai at 2343774. The drive copy followed at 2343775, 12 seconds later.
 
+**Derived December 28, 2026.** In a replay of FantasyCast from checkpoint 2341239 through 2356528, count each combination of play id, player label, and "was injured" or "has returned" once during play. Of 84 such mentions, 10 appeared 3.0 to 12.8 seconds earlier in a copy that would be overwritten if merged in order of scoring plays, recent plays, drive, then last play. All 84 eventually appeared in the merged text. A first mention can itself be wrong, as on the Chicago play above.
+
 ### 1.5 When the client connects
 
 From the page bundle, with `Y` at `9e5` and `Q` at `864e5`:

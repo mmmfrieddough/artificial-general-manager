@@ -640,6 +640,7 @@ def test_a_game_kept_before_live_injury_reports_can_still_be_replayed(
             assert game.stats == {10: {3: 12}}
             assert game.injuries == {}
             assert history.live_injury_changes(season=2026, game_id=501, until=1) == ()
+            assert history.play_report_changes(season=2026, game_id=501, until=1) == ()
 
 
 def test_a_reader_opens_the_file_without_changing_it(tmp_path: Path) -> None:

@@ -9,6 +9,7 @@ import contextlib
 import json
 import logging
 import math
+import re
 import signal
 import sqlite3
 import time
@@ -152,6 +153,10 @@ class Clients:
     league: EspnHttpClient
     public: EspnHttpClient
     pages: PageClient
+    keep_reports: Callable[[int, int, dict[int, str]], None] | None = None
+    """Save announcements on receipt so a push during player line reads
+    cannot overtake them."""
+
     forecasts_read: dict[int, ForecastRead] = field(default_factory=dict)
     """Each game's latest forecast read, given to the history again every poll
     so that a forecast is read once a run and still kept if the attempt that
@@ -254,7 +259,7 @@ async def serve(
                 for name, source in SOURCES.items():
                     if since_attempt[name] * POLL_INTERVAL < source.every:
                         continue
-                    if await _attempt(history, name, partial(source.read, clients)):
+                    if await _attempt(history, name, clients):
                         since_attempt[name] = 0
             attempts += 1
             if polls is not None and attempts >= polls:
@@ -275,9 +280,7 @@ async def serve(
             history.close()
 
 
-async def _attempt(
-    history: SqliteHistory, source: str, read: Callable[[], Awaitable[Reading]]
-) -> bool:
+async def _attempt(history: SqliteHistory, source: str, clients: Clients) -> bool:
     """Read one source and keep the attempt, whatever came of it, returning
     whether it made one: a source with no league or login to read with makes
     none."""
@@ -285,7 +288,11 @@ async def _attempt(
     reading: Reading | None = None
     outcome: dict[str, Any]
     try:
-        reading = await read()
+        if source == PLAYS:
+            clients = replace(
+                clients, keep_reports=partial(_keep_reports, history, started_at)
+            )
+        reading = await SOURCES[source].read(clients)
     except NotConfigured:
         return False
     except NotDue:
@@ -728,6 +735,42 @@ LIST_BEHIND = 180
 minute to show a play."""
 
 
+_ANNOUNCEMENT = re.compile(r"\binjur(?:y|ies|ed)\b|\bhas returned\b", re.IGNORECASE)
+
+
+def _keep_reports(
+    history: SqliteHistory,
+    started_at: float,
+    season: int,
+    game_id: int,
+    reports: dict[int, str],
+) -> None:
+    previous = {
+        change.play_id: change.text
+        for change in history.play_report_changes(season=season, game_id=game_id)
+        if change.source == PLAYS
+    }
+    changes = tuple(
+        Fact("play_reports", (season, game_id, PLAYS, play), (reports.get(play),))
+        for play in reports.keys() | previous.keys()
+        if reports.get(play) != previous.get(play)
+    )
+    if changes:
+        # A later start time here would make history discard the plays
+        # from this same poll as stale when they arrive.
+        keep(
+            history,
+            source=PLAYS,
+            started_at=started_at,
+            reading=Reading(
+                season=season,
+                scope={"reports": game_id},
+                entries=len(reports),
+                facts=changes,
+            ),
+        )
+
+
 async def _read_plays(clients: Clients) -> Reading:
     """Every play of each game kicked off within `PLAYS_FOR`, read every poll
     until ESPN closes the game's list and every `REREAD` after. Each play is
@@ -782,6 +825,17 @@ async def _read_plays(clients: Clients) -> Reading:
         if last is not None and game.stamped < last.stamped:
             older.append(game_id)
             continue
+        # A list behind on stats can still be first with an announcement.
+        assert clients.keep_reports is not None
+        clients.keep_reports(
+            season,
+            game_id,
+            {
+                play.play_id: text
+                for play in game.plays
+                if _ANNOUNCEMENT.search(text := play.fields.get("text", ""))
+            },
+        )
         lines_read = clients.lines_read.setdefault(game_id, {})
         whole = True
         for play in game.plays:
@@ -863,6 +917,10 @@ class Pushed:
 
     values: dict[tuple[str, tuple[int, ...]], str | None] = field(default_factory=dict)
     """By table, and by key there without the season."""
+
+    reports: dict[tuple[int, str, int], str | None] = field(default_factory=dict)
+    """By game, source, and play. None means the copy had no announcement.
+    A missing key leaves any earlier report in force."""
 
     under_way: set[int] = field(default_factory=set)
 
@@ -977,12 +1035,12 @@ def _live_facts(
         last.values[table, key] = value
         return True
 
+    visible: dict[tuple[int, str, int], str | None] = {}
     for game_id, game in live.games.items():
         state = spelled(game.state)
         if changed("live_games", (game_id,), state):
             facts.append(Fact("live_games", (season, game_id), (state,)))
-        # An empty listing can withdraw a report kept before a restart,
-        # even if no player's stats changed.
+        # An empty listing can withdraw a report kept before a restart.
         if changed("live_injuries", (game_id,), spelled(game.injuries)):
             reports = [
                 Fact("live_injuries", (season, game_id, player), (spelled(report),))
@@ -996,6 +1054,19 @@ def _live_facts(
                     frozenset(report.key for report in reports),
                 )
             )
+        for (source, play_id), text in game.descriptions.items():
+            report_key = (game_id, source, play_id)
+            key_in_history = (season, *report_key)
+            description = text if _ANNOUNCEMENT.search(text) else None
+            visible[report_key] = description
+            if report_key in last.reports:
+                prior = last.reports[report_key]
+            else:
+                prior, *_ = history.latest_values("play_reports", key_in_history) or (
+                    None,
+                )
+            if description != prior:
+                facts.append(Fact("play_reports", key_in_history, (description,)))
         if not game.under_way and game_id not in last.under_way:
             continue
         for play_id, fields in game.plays.items():
@@ -1011,6 +1082,7 @@ def _live_facts(
             # Without the players' lines kept beside the list's copy, which were
             # for the play as it was.
             facts.append(Fact("plays", key, (play, None)))
+    last.reports = visible
     last.under_way = {game_id for game_id, game in live.games.items() if game.under_way}
 
     lines: dict[tuple[int, ...], str | None] = {

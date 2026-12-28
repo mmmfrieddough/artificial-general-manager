@@ -397,6 +397,19 @@ MIGRATIONS = (
             ON live_injuries (season, game_id, player_id, attempt_id)
         """,
     ),
+    (
+        """
+        CREATE TABLE play_reports (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            game_id    INTEGER NOT NULL,
+            source     TEXT NOT NULL,
+            play_id    INTEGER NOT NULL,
+            text       TEXT
+        )
+        """,
+        "CREATE INDEX play_reports_game ON play_reports (season, game_id, attempt_id)",
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -433,6 +446,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "live_games": (("season", "game_id"), ("state",)),
     "live_stats": (("season", "game_id", "player_id"), ("stats",)),
     "live_injuries": (("season", "game_id", "player_id"), ("report",)),
+    "play_reports": (("season", "game_id", "source", "play_id"), ("text",)),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
@@ -523,6 +537,16 @@ class LiveInjuryChange:
     finished_at: float
     report: Mapping[str, Any] | None
     """The report as received, or nothing when it disappeared."""
+
+
+@dataclass(frozen=True, slots=True)
+class PlayReportChange:
+    play_id: int
+    source: str
+    attempt_id: int
+    finished_at: float
+    text: str | None
+    """The play description with the announcement, or nothing on withdrawal."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -991,11 +1015,12 @@ class SqliteHistory:
         by its id, leaving out those removed by then."""
         return self._records_at("nfl_schedule", {"season": season, "kind": kind}, at)
 
-    def _has_live_injuries(self) -> bool:
+    def _has_table(self, table: str) -> bool:
         # A read-only replay opens a history as it was, without migrating it.
         return (
             self._connection.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'live_injuries'"
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                (table,),
             ).fetchone()
             is not None
         )
@@ -1009,7 +1034,7 @@ class SqliteHistory:
             state=states.get(game_id),
             plays=self._records_at("plays", scope, at),
             injuries=self._records_at("live_injuries", scope, at)
-            if self._has_live_injuries()
+            if self._has_table("live_injuries")
             else {},
             stats={
                 player: {int(stat): value for stat, value in line.items()}
@@ -1022,7 +1047,7 @@ class SqliteHistory:
     ) -> tuple[LiveInjuryChange, ...]:
         """Reports and withdrawals through attempt `until`, in receipt order.
         A report's own date can precede the first time it was seen."""
-        if not self._has_live_injuries():
+        if not self._has_table("live_injuries"):
             return ()
         return tuple(
             LiveInjuryChange(
@@ -1036,6 +1061,25 @@ class SqliteHistory:
                 " FROM live_injuries i JOIN attempts a ON a.id = i.attempt_id"
                 " WHERE i.season = ? AND i.game_id = ? AND i.attempt_id <= ?"
                 " ORDER BY i.attempt_id, i.rowid",
+                (season, game_id, until),
+            )
+        )
+
+    def play_report_changes(
+        self, *, season: int, game_id: int, until: int | None = None
+    ) -> tuple[PlayReportChange, ...]:
+        """Injury and return wording in receipt order, up to `until` if given.
+        Several sources can describe the same play, each with its own corrections."""
+        if not self._has_table("play_reports"):
+            return ()
+        return tuple(
+            PlayReportChange(*row)
+            for row in self._connection.execute(
+                "SELECT p.play_id, p.source, p.attempt_id, a.finished_at, p.text"
+                " FROM play_reports p JOIN attempts a ON a.id = p.attempt_id"
+                " WHERE p.season = ? AND p.game_id = ?"
+                " AND p.attempt_id <= COALESCE(?, p.attempt_id)"
+                " ORDER BY p.attempt_id, p.rowid",
                 (season, game_id, until),
             )
         )

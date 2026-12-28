@@ -94,6 +94,9 @@ class LiveGame:
     that scored, each with what the push gives of the fields the game's play
     list has."""
 
+    descriptions: Mapping[tuple[str, int], str]
+    """Each copy's text by source and play id, before copies are combined."""
+
     injuries: Mapping[int, Mapping[str, Any]]
     """The injury reports on the players' lines, by player id."""
 
@@ -144,17 +147,18 @@ def _provisional(item: Mapping[str, Any]) -> bool:
     return str(item.get("playId", "")).startswith("-")
 
 
-def _listed(event: Mapping[str, Any]) -> Iterator[tuple[Mapping[str, Any], bool]]:
-    """Every play the event carries, and whether it is of the latest drive. The
-    same play can come more than once, its freshest copy last."""
-    for item, of_drive in (
-        *((item, False) for item in event.get("scoringPlays") or ()),
-        *((item, False) for item in event.get("recentPlays") or ()),
-        *((item, True) for item in (event.get("drive") or {}).get("plays") or ()),
-        (event.get("lastPlay") or {}, False),
+def _listed(event: Mapping[str, Any]) -> Iterator[tuple[Mapping[str, Any], str]]:
+    """Copies in order of precedence, last play preferred. An edit to the
+    description can arrive on any of them first."""
+    for source, items in (
+        ("scoringPlays", event.get("scoringPlays")),
+        ("recentPlays", event.get("recentPlays")),
+        ("drive", (event.get("drive") or {}).get("plays")),
+        ("lastPlay", [event.get("lastPlay")]),
     ):
-        if item and not _provisional(item):
-            yield item, of_drive
+        for item in items or ():
+            if item and not _provisional(item):
+                yield item, source
 
 
 def _game(
@@ -164,10 +168,13 @@ def _game(
     drive_id = int(drive["id"]) if drive.get("id") else None
     last = event.get("lastPlay") or {}
     plays: dict[int, dict[str, Any]] = {}
-    for item, of_drive in _listed(event):
+    descriptions = {}
+    for item, source in _listed(event):
         try:
             play_id = int(item["playId"])
-            fields = _play(item, drive_id if of_drive else None)
+            if isinstance(text := item.get("text"), str):
+                descriptions[source, play_id] = text
+            fields = _play(item, drive_id if source == "drive" else None)
         except (LookupError, TypeError, ValueError) as failure:
             # Its game's list still gives it, and the other games go on.
             _logger.warning("play unread", extra={"detail": repr(failure)})
@@ -201,6 +208,7 @@ def _game(
             else None,
         },
         plays=plays,
+        descriptions=descriptions,
         injuries=injuries,
     )
 
