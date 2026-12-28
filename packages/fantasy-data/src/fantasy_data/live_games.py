@@ -16,6 +16,7 @@ import time
 import zlib
 from collections.abc import AsyncGenerator, Callable, Iterator, Mapping
 from contextlib import AbstractAsyncContextManager
+from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
 
@@ -93,9 +94,18 @@ class LiveGame:
     that scored, each with what the push gives of the fields the game's play
     list has."""
 
+    descriptions: Mapping[tuple[str, int], str]
+    """Each copy's text by source and play id, before copies are combined."""
+
+    injuries: Mapping[int, Mapping[str, Any]]
+    """The injury reports on the players' lines, by player id."""
+
 
 @dataclass(frozen=True, slots=True)
 class LiveGames:
+    message: int
+    """The last message this document includes, zero for an unnumbered copy."""
+
     sent_at: float | None
     """When ESPN sent the change, and nothing for a whole document."""
 
@@ -137,28 +147,34 @@ def _provisional(item: Mapping[str, Any]) -> bool:
     return str(item.get("playId", "")).startswith("-")
 
 
-def _listed(event: Mapping[str, Any]) -> Iterator[tuple[Mapping[str, Any], bool]]:
-    """Every play the event carries, and whether it is of the latest drive. The
-    same play can come more than once, its freshest copy last."""
-    for item, of_drive in (
-        *((item, False) for item in event.get("scoringPlays") or ()),
-        *((item, False) for item in event.get("recentPlays") or ()),
-        *((item, True) for item in (event.get("drive") or {}).get("plays") or ()),
-        (event.get("lastPlay") or {}, False),
+def _listed(event: Mapping[str, Any]) -> Iterator[tuple[Mapping[str, Any], str]]:
+    """Copies in order of precedence, last play preferred. An edit to the
+    description can arrive on any of them first."""
+    for source, items in (
+        ("scoringPlays", event.get("scoringPlays")),
+        ("recentPlays", event.get("recentPlays")),
+        ("drive", (event.get("drive") or {}).get("plays")),
+        ("lastPlay", [event.get("lastPlay")]),
     ):
-        if item and not _provisional(item):
-            yield item, of_drive
+        for item in items or ():
+            if item and not _provisional(item):
+                yield item, source
 
 
-def _game(event: Mapping[str, Any]) -> LiveGame:
+def _game(
+    event: Mapping[str, Any], injuries: Mapping[int, Mapping[str, Any]]
+) -> LiveGame:
     drive = event.get("drive") or {}
     drive_id = int(drive["id"]) if drive.get("id") else None
     last = event.get("lastPlay") or {}
     plays: dict[int, dict[str, Any]] = {}
-    for item, of_drive in _listed(event):
+    descriptions = {}
+    for item, source in _listed(event):
         try:
             play_id = int(item["playId"])
-            fields = _play(item, drive_id if of_drive else None)
+            if isinstance(text := item.get("text"), str):
+                descriptions[source, play_id] = text
+            fields = _play(item, drive_id if source == "drive" else None)
         except (LookupError, TypeError, ValueError) as failure:
             # Its game's list still gives it, and the other games go on.
             _logger.warning("play unread", extra={"detail": repr(failure)})
@@ -192,18 +208,32 @@ def _game(event: Mapping[str, Any]) -> LiveGame:
             else None,
         },
         plays=plays,
+        descriptions=descriptions,
+        injuries=injuries,
     )
 
 
-def parse_live_games(document: Any, *, sent_at: float | None = None) -> LiveGames:
+def parse_live_games(
+    document: Any, *, message: int = 0, sent_at: float | None = None
+) -> LiveGames:
+    stats = {}
+    injuries: dict[int, dict[int, Mapping[str, Any]]] = {}
+    for player, line in document["statistics"].items():
+        if not line.get("gameId"):
+            continue
+        game_id, player_id = int(line["gameId"]), int(player)
+        stats[game_id, player_id] = dict(line["stats"])
+        if isinstance(report := line.get("injury"), dict):
+            # Later patches can change nested fields such as type.id in place.
+            injuries.setdefault(game_id, {})[player_id] = deepcopy(report)
     return LiveGames(
+        message=message,
         sent_at=sent_at,
-        games={int(event["id"]): _game(event) for event in document["events"]},
-        stats={
-            (int(line["gameId"]), int(player)): dict(line["stats"])
-            for player, line in document["statistics"].items()
-            if line.get("gameId")
+        games={
+            int(event["id"]): _game(event, injuries.get(int(event["id"]), {}))
+            for event in document["events"]
         },
+        stats=stats,
     )
 
 
@@ -336,7 +366,7 @@ async def _follow(
             message = first
             document = json.loads(await _page(client, address))
             doubted_at = None
-            yield parse_live_games(document)
+            yield parse_live_games(document, message=message)
         elif operation == "I" and document is not None:
             # A document now stands saved with every change before this message,
             # at the first one's address with this message's number.
@@ -347,7 +377,7 @@ async def _follow(
                 latest = f"{before}/{message}/{after}"
                 document = json.loads(await _page(client, latest))
                 due, doubted_at = False, None
-                yield parse_live_games(document)
+                yield parse_live_games(document, message=message)
             else:
                 yield None
         # What was pushed between the document and the subscription is sent
@@ -360,7 +390,7 @@ async def _follow(
                 message = frame["mid"]
                 document = json.loads(await _page(client, envelope["edgeUrl"]))
                 due, doubted_at = False, None
-                yield parse_live_games(document)
+                yield parse_live_games(document, message=message)
                 continue
             sent_at, changes = _changes(envelope)
             # Messages are numbered without a gap, so a gap is a change lost.
@@ -378,7 +408,7 @@ async def _follow(
                 ) as failure:
                     _logger.info("change not placed", extra={"detail": repr(failure)})
                 else:
-                    yield parse_live_games(document, sent_at=sent_at)
+                    yield parse_live_games(document, message=message, sent_at=sent_at)
                     continue
             # The document can no longer be trusted, so it says nothing more.
             due, doubted_at = True, doubted_at or time.monotonic()

@@ -149,6 +149,30 @@ def test_a_play_that_cannot_be_read_costs_the_others_nothing() -> None:
     assert list(live.games[GAME].plays) == [int(f"{GAME}340")]
 
 
+async def test_a_report_can_change_without_a_stat_and_belongs_to_one_game() -> None:
+    document = live_fixtures.document(
+        live_fixtures.event(GAME),
+        live_fixtures.event(OTHER),
+        **live_fixtures.stats(OTHER, 14880, {}),
+    )
+    report = {"status": "Questionable", "type": {"id": "2"}}
+    path = "/statistics/14880/injury"
+    before, added, revised, withdrawn = await states(
+        document,
+        push(11, change(path, report, "add")),
+        push(12, change(f"{path}/status", "Out"), change(f"{path}/type/id", "4")),
+        push(13, {"op": "remove", "path": path}),
+    )
+
+    assert before.games[OTHER].injuries == withdrawn.games[OTHER].injuries == {}
+    assert added.games[GAME].injuries == {}
+    assert added.games[OTHER].injuries == {14880: report}
+    assert revised.games[OTHER].injuries == {
+        14880: {"status": "Out", "type": {"id": "4"}}
+    }
+    assert before.stats == revised.stats == {(OTHER, 14880): {}}
+
+
 async def test_changes_apply_from_the_message_the_document_was_saved_at() -> None:
     document = live_fixtures.document(
         live_fixtures.event(GAME), **live_fixtures.stats(GAME, 14880, {"3": 12})
@@ -169,6 +193,7 @@ async def test_changes_apply_from_the_message_the_document_was_saved_at() -> Non
         *["13:30"] * 3,
     ]
     assert [live.stats[GAME, 14880]["3"] for live in seen] == [12, 12, 20, 20]
+    assert [live.message for live in seen] == [10, 11, 12, 13]
     assert seen[0].sent_at is None
     assert seen[1].sent_at == 1_789_846_903.276
 

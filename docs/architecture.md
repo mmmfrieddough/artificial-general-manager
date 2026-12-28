@@ -787,8 +787,10 @@ Responsibilities:
   net yards can differ from his, and the attempt as not due when no game is
   due (ADR 0126);
 - with no login, stay connected to the websocket ESPN pushes its live games
-  over, keeping each play, each game's state, and each player's line so far as
-  they change, and connecting again by itself (ADR 0165); and
+  over, reconnecting by itself and keeping each play, each game's state, and
+  each player's stat line and injury note as they change. Keep injury and
+  return announcements from each copy of a play, including the polled list
+  (ADR 0165 and ADR 0182); and
 - read ESPN's fantasy and site hosts through the shared HTTP adapter, and
   NFL.com, Open-Meteo, and ESPN's play lists, live games, news, and NFL transactions
   through `fantasy-data`'s page client, so every read asks its source. The bound league's reads but its

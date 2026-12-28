@@ -504,7 +504,7 @@ def test_every_moment_of_a_real_touchdown_says_what_comes_next(
         apply_patch(document, message.get("changes", []), in_place=True)
         live = parse_live_games(document).games[game_id]
         plays |= live.plays
-        record = LiveRecord(state=live.state, plays=plays, stats={})
+        record = LiveRecord(state=live.state, plays=plays, stats={}, injuries={})
         clubs = {home: {"abbrev": "PHI"}, away: {"abbrev": "HOU"}}
         found = live_starts._start(game, record, clubs=clubs, now=NOW)
         went.append((found.up_next, found.snapshot.score))

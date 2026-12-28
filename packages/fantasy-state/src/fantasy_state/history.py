@@ -88,9 +88,9 @@ net yards can differ from his."""
 
 LIVE = "live"
 """The source following every game of the week as ESPN pushes it, with no login:
-its plays, where it stands, and each player's line in it so far. An attempt is
-kept when something changed, and otherwise often enough to say the last state
-stands."""
+its plays, where it stands, and each player's line and injury report. An attempt
+is kept when something changed, and otherwise often enough to say the last
+state stands."""
 
 ROSTERS = "rosters"
 """The part of the league's read that gives every roster."""
@@ -382,6 +382,34 @@ MIGRATIONS = (
         """,
     ),
     ("ALTER TABLE players ADD COLUMN droppable INTEGER",),
+    (
+        """
+        CREATE TABLE live_injuries (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            game_id    INTEGER NOT NULL,
+            player_id  INTEGER NOT NULL,
+            report     TEXT
+        )
+        """,
+        """
+        CREATE INDEX live_injuries_player
+            ON live_injuries (season, game_id, player_id, attempt_id)
+        """,
+    ),
+    (
+        """
+        CREATE TABLE play_reports (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            game_id    INTEGER NOT NULL,
+            source     TEXT NOT NULL,
+            play_id    INTEGER NOT NULL,
+            text       TEXT
+        )
+        """,
+        "CREATE INDEX play_reports_game ON play_reports (season, game_id, attempt_id)",
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -417,6 +445,8 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     ),
     "live_games": (("season", "game_id"), ("state",)),
     "live_stats": (("season", "game_id", "player_id"), ("stats",)),
+    "live_injuries": (("season", "game_id", "player_id"), ("report",)),
+    "play_reports": (("season", "game_id", "source", "play_id"), ("text",)),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
@@ -501,6 +531,25 @@ class PlayerDetails:
 
 
 @dataclass(frozen=True, slots=True)
+class LiveInjuryChange:
+    player_id: int
+    attempt_id: int
+    finished_at: float
+    report: Mapping[str, Any] | None
+    """The report as received, or nothing when it disappeared."""
+
+
+@dataclass(frozen=True, slots=True)
+class PlayReportChange:
+    play_id: int
+    source: str
+    attempt_id: int
+    finished_at: float
+    text: str | None
+    """The play description with the announcement, or nothing on withdrawal."""
+
+
+@dataclass(frozen=True, slots=True)
 class LiveRecord:
     """What the pushes and the play lists gave for one NFL game."""
 
@@ -508,6 +557,9 @@ class LiveRecord:
     plays: Mapping[int, Mapping[str, Any]]
     stats: Mapping[int, Mapping[int, float]]
     """Each player's line in the game, by the fantasy game's stat ids."""
+
+    injuries: Mapping[int, Mapping[str, Any]]
+    """FantasyCast's reports by player, separate from the fantasy player pool's status."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -963,6 +1015,16 @@ class SqliteHistory:
         by its id, leaving out those removed by then."""
         return self._records_at("nfl_schedule", {"season": season, "kind": kind}, at)
 
+    def _has_table(self, table: str) -> bool:
+        # A read-only replay opens a history as it was, without migrating it.
+        return (
+            self._connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                (table,),
+            ).fetchone()
+            is not None
+        )
+
     def live_game_at(self, *, season: int, game_id: int, at: int) -> LiveRecord:
         """An NFL game as it stood at attempt `at`."""
         scope = {"season": season, "game_id": game_id}
@@ -971,10 +1033,55 @@ class SqliteHistory:
         return LiveRecord(
             state=states.get(game_id),
             plays=self._records_at("plays", scope, at),
+            injuries=self._records_at("live_injuries", scope, at)
+            if self._has_table("live_injuries")
+            else {},
             stats={
                 player: {int(stat): value for stat, value in line.items()}
                 for player, line in lines.items()
             },
+        )
+
+    def live_injury_changes(
+        self, *, season: int, game_id: int, until: int
+    ) -> tuple[LiveInjuryChange, ...]:
+        """Reports and withdrawals through attempt `until`, in receipt order.
+        A report's own date can precede the first time it was seen."""
+        if not self._has_table("live_injuries"):
+            return ()
+        return tuple(
+            LiveInjuryChange(
+                player,
+                attempt,
+                finished,
+                None if report is None else json.loads(report),
+            )
+            for player, attempt, finished, report in self._connection.execute(
+                "SELECT i.player_id, i.attempt_id, a.finished_at, i.report"
+                " FROM live_injuries i JOIN attempts a ON a.id = i.attempt_id"
+                " WHERE i.season = ? AND i.game_id = ? AND i.attempt_id <= ?"
+                " ORDER BY i.attempt_id, i.rowid",
+                (season, game_id, until),
+            )
+        )
+
+    def play_report_changes(
+        self, *, season: int, game_id: int, until: int | None = None
+    ) -> tuple[PlayReportChange, ...]:
+        """Injury and return wording in receipt order, up to `until` if given.
+        Several sources can describe the same play, each with its own corrections."""
+        if not self._has_table("play_reports"):
+            return ()
+        return tuple(
+            PlayReportChange(*row)
+            for row in self._connection.execute(
+                "SELECT p.play_id, p.source, p.attempt_id, a.finished_at, p.text"
+                " FROM play_reports p JOIN attempts a ON a.id = p.attempt_id"
+                " WHERE p.season = ? AND p.game_id = ?"
+                " AND p.attempt_id <= COALESCE(?, p.attempt_id)"
+                " ORDER BY p.attempt_id, p.rowid",
+                (season, game_id, until),
+            )
         )
 
     def live_changes(

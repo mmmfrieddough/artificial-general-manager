@@ -38,8 +38,8 @@ from fantasy_state import (
     nfl_players_at,
     open_history_store,
 )
-from fantasy_state.history import Outcome
-from fantasy_state.store import UnknownSchema
+from fantasy_state.history import MIGRATIONS, Outcome
+from fantasy_state.store import UnknownSchema, open_database
 
 
 def week(player: int, n: int, stats: str | None) -> Fact:
@@ -624,6 +624,23 @@ def test_a_source_is_due_again_from_its_first_attempt_after_one_not_due(
     attempt(3.0, "failed")
     attempt(4.0, "failed")
     assert log.sources() == (SourceState(INJURY_REPORT, 4.0, 1.0, 3.0),)
+
+
+def test_a_game_kept_before_live_injury_reports_can_still_be_replayed(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "history.sqlite3"
+    with closing(open_database(path, MIGRATIONS[:14])) as connection:
+        connection.execute(
+            "INSERT INTO live_stats VALUES (1, 2026, 501, 10, ?)", ('{"3":12}',)
+        )
+    for readonly in (True, False):
+        with closing(open_history_store(path, readonly=readonly)) as history:
+            game = history.live_game_at(season=2026, game_id=501, at=1)
+            assert game.stats == {10: {3: 12}}
+            assert game.injuries == {}
+            assert history.live_injury_changes(season=2026, game_id=501, until=1) == ()
+            assert history.play_report_changes(season=2026, game_id=501, until=1) == ()
 
 
 def test_a_reader_opens_the_file_without_changing_it(tmp_path: Path) -> None:
