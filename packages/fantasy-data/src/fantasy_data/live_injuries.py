@@ -1,0 +1,228 @@
+"""Resolve reports available at one read of a live game, before assigning any
+of the remaining work. A report can name a player with no credit on the play.
+"""
+
+import re
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from typing import Any
+
+from fantasy_engine.nfl_model import Snapshot
+from fantasy_engine.projection_model import QB, RB, TE, WR
+from fantasy_state import PlayReportChange, SqliteHistory
+
+_ANNOUNCEMENT = re.compile(
+    r"\b([A-Z0-9]{2,3})-(?:\d+-)?([\w.'’-]+) (was injured|has returned)\b"
+)
+_OUT = re.compile(
+    r"\b(?:won't|will not) return\b|\bruled\b[^.]*?\bout for (?:the )?(?:rest|remainder)\b",
+    re.IGNORECASE,
+)
+_BACK = re.compile(
+    r"\b(?:returned to|is back in)\b[^.]*\b(?:game|contest|action|field)\b",
+    re.IGNORECASE,
+)
+_HURT = re.compile(
+    r"\b(?:questionable|doubtful) to return\b|\b(?:sustained|suffered|exited|left|evaluated)\b.*\b(?:game|contest)\b",
+    re.IGNORECASE,
+)
+
+
+def _short(name: str) -> str:
+    return re.sub(r"[^a-z]", "", name.lower())
+
+
+type Mention = tuple[str, str, str]
+
+
+def _reports(changes: Sequence[PlayReportChange]) -> dict[int, dict[Mention, int]]:
+    # A new description supersedes the old one even when it first comes from
+    # another source. A lagging copy of the old name must not undo a correction.
+    current: dict[int, dict[Mention, int]] = {}
+    seen: dict[int, set[frozenset[Mention]]] = defaultdict(set)
+    sources: dict[tuple[int, str], frozenset[Mention]] = {}
+    for change in changes:
+        play = change.play_id
+        key = play, change.source
+        mentions = frozenset(_ANNOUNCEMENT.findall(change.text or ""))
+        before = current.get(play, {})
+        revised = sources.get(key) == before.keys()
+        if revised or (mentions and mentions not in seen[play]):
+            current[play] = {m: before.get(m, change.attempt_id) for m in mentions}
+        seen[play].add(mentions)
+        sources[key] = mentions
+    return current
+
+
+def _note(report: Mapping[str, Any], week: int, *, started: bool) -> str | None:
+    text = str(report.get("shortComment") or "").replace("’", "'").strip()
+    # Look at the ruling itself, before any follow-up about next week.
+    clause = re.split(
+        r"[,;]|\band (?:will|is|could|should|may)\b",
+        text,
+        maxsplit=1,
+        flags=re.IGNORECASE,
+    )[0]
+    named = re.search(r"\bWeek (\d+)\b", clause, re.IGNORECASE)
+    if (named and int(named[1]) != week) or re.search(
+        r"\bnext (?:week|game|[A-Za-z]+day)\b", clause, re.IGNORECASE
+    ):
+        return None
+    if _OUT.search(clause):
+        return "out"
+    if _BACK.search(clause):
+        return "back"
+    tag = (report.get("status") or text).lower()
+    tags = ("out", "questionable", "doubtful")
+    if _HURT.search(clause) or (
+        started and tag in tags and (not text or text.lower() in tags)
+    ):
+        return "out" if tag == "out" else "hurt"
+    return None
+
+
+def with_reports(
+    history: SqliteHistory,
+    snapshot: Snapshot,
+    *,
+    season: int,
+    week: int,
+    at: int,
+    plays: Mapping[int, Mapping[str, Any]],
+    clubs: Mapping[str, int],
+    downs: Mapping[int, tuple[int, int]],
+) -> Snapshot:
+    game = int(snapshot.key)
+    arrivals = history.play_arrivals(season=season, game_id=game, until=at)
+    first = min(arrivals.values())
+    players = history.players_at(season=season, at=first, player_ids=snapshot.positions)
+    names: dict[tuple[int, str], list[int]] = defaultdict(list)
+    for side, roster in enumerate(snapshot.sides):
+        for pid in roster:
+            if pid in players and (name := players[pid].name):
+                parts = name.split()
+                if parts and parts[-1].rstrip(".") in (
+                    "Jr",
+                    "Sr",
+                    "II",
+                    "III",
+                    "IV",
+                    "V",
+                ):
+                    parts.pop()
+                if len(parts) >= 2:
+                    names[side, _short(parts[0][0] + parts[-1])].append(pid)
+
+    reports = _reports(
+        history.play_report_changes(season=season, game_id=game, until=at)
+    )
+    # Older recordings have just the merged description.
+    for play, fields in plays.items():
+        if play not in reports:
+            reports[play] = dict.fromkeys(
+                _ANNOUNCEMENT.findall(fields.get("text", "")), arrivals[play]
+            )
+
+    # Anchor a note to the last play already known on receipt. A later read
+    # can backfill a drive or correct its stats without the player returning.
+    news: dict[int, list[tuple[int, int, str, str]]] = defaultdict(list)
+
+    for play, mentions in reports.items():
+        for (club, name, kind), attempt in mentions.items():
+            matches = names.get((clubs.get(club, -1), _short(name)), [])
+            if len(matches) == 1:
+                event = "injury" if kind == "was injured" else "back"
+                news[play].append((attempt, matches[0], event, "play"))
+
+    def add(attempt: int, pid: int, event: str, source: str = "pool") -> None:
+        last = max(play for play, read in arrivals.items() if read <= attempt)
+        news[last].append((attempt, pid, event, source))
+
+    tags = {pid: player.injury_status for pid, player in players.items()}
+    cleared: set[int] = set()
+    for change in history.player_changes(
+        season=season, player_ids=players, after=first, until=at
+    ):
+        pid, tag = change.player_id, change.injury_status
+        was = tags.get(pid)
+        if tag != was:
+            tags[pid] = tag
+            if tag == "OUT":
+                add(change.attempt_id, pid, "out")
+            elif tag in ("QUESTIONABLE", "DOUBTFUL"):
+                add(change.attempt_id, pid, "injury" if pid in cleared else "hurt")
+            elif tag == "ACTIVE" and was in ("QUESTIONABLE", "DOUBTFUL", "OUT"):
+                cleared.add(pid)
+                add(change.attempt_id, pid, "back")
+
+    notes: dict[int, tuple[object, str]] = {}
+    for note in history.live_injury_changes(season=season, game_id=game, until=at):
+        if note.attempt_id < first or not note.report:
+            continue
+        note_event = _note(note.report, week, started=note.attempt_id > first)
+        if note_event is None:
+            continue
+        pid = note.player_id
+        identity = note.report.get("id") or note.report.get("shortComment")
+        previous = notes.get(pid)
+        if previous != (identity, note_event):
+            notes[pid] = identity, note_event
+            if note_event == "hurt" and previous and previous[0] != identity:
+                note_event = "injury"
+            add(note.attempt_id, pid, note_event, "note")
+
+    injured: dict[int, int] = {}
+    rulings: dict[int, set[str]] = defaultdict(set)
+    back: set[int] = set()
+    passers: tuple[list[int], list[int]] = ([], [])
+
+    def returned(pid: int) -> None:
+        if pid not in back and snapshot.positions[pid] == QB:
+            # Passes during the absence no longer tell us who will start the next down.
+            passers[int(pid in snapshot.sides[1])].clear()
+        injured.pop(pid, None)
+        rulings.pop(pid, None)
+        back.add(pid)
+
+    for play in sorted(plays.keys() | news.keys()):
+        for one in plays.get(play, {}).get("participants", ()):
+            if (
+                one["type"] in ("passer", "rusher", "receiver", "returner")
+                and one["athlete"] in injured
+            ):
+                returned(one["athlete"])
+        if play in downs:
+            actor, stat = downs[play]
+            for side, roster in enumerate(snapshot.sides):
+                if actor in roster:
+                    for pid, missed in injured.items():
+                        if pid in roster:
+                            injured[pid] = missed + 1
+                    if stat == 0:
+                        passers[side].append(actor)
+        for _, pid, event, source in sorted(news.get(play, ()), key=lambda row: row[0]):
+            if snapshot.positions.get(pid) not in (QB, RB, TE, WR):
+                continue
+            # A new injury can follow a return. A delayed update on the
+            # original injury ("hurt") cannot undo that return.
+            if event == "injury":
+                back.discard(pid)
+            if event == "out":
+                rulings[pid].add(source)
+                back.discard(pid)
+            else:
+                rulings[pid].discard(source)
+            if event == "back":
+                if source != "pool" or not rulings[pid]:
+                    returned(pid)
+            elif pid not in back:
+                injured.setdefault(pid, 0)
+    return replace(
+        snapshot,
+        injuries={
+            pid: None if rulings[pid] else count for pid, count in injured.items()
+        },
+        returned=frozenset(back),
+        recent_passers=(tuple(passers[0][-3:]), tuple(passers[1][-3:])),
+    )

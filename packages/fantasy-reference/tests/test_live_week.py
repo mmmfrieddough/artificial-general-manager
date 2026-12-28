@@ -966,3 +966,35 @@ def test_shared_workers_redraw_only_the_changed_game_in_numbered_blocks(
         assert kept.held() == {str(FIRST): 2 * BLOCK, str(SECOND): 4 * BLOCK}
         assert all(a is b for a, b in zip(other, kept.scores(str(SECOND)), strict=True))
         assert played(week) == drawn_afresh(week, 4 * BLOCK)
+
+
+def test_reports_alone_change_the_draw_and_playing_beats_a_stale_tag(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    minute = timedelta(minutes=1)
+    push(history, EARLY + minute, state(), play(1))
+    played(week)
+    assert week._week is not None
+    poll(history, EARLY + 2 * minute, details(12, 1, 2, "QUESTIONABLE"))
+    played(week)
+    assert week._week.starts[FIRST].start.snapshot.injuries == {12: 0}
+    report = {
+        "status": "Questionable",
+        "shortComment": "B won't return to Sunday's game.",
+    }
+    push(
+        history,
+        EARLY + 3 * minute,
+        Fact("live_injuries", (SEASON, FIRST, 12), (json.dumps(report),)),
+    )
+    played(week)
+    assert week._week.starts[FIRST].start.snapshot.injuries == {12: None}
+    poll(history, EARLY + 4 * minute, details(12, 1, 2, "OUT"))
+    played(week)
+    assert week._week.league.sits[12] == 1
+    push(history, EARLY + 5 * minute, play(2))
+    played(week)
+    assert week._week.starts[FIRST].start.snapshot.returned == {12}
+    assert not week._week.for_draw().sits.get(12)

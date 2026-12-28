@@ -196,5 +196,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0180](0180-the-page-s-projected-totals-are-the-model-s.md) | The matchup page's projected totals are the model's | Accepted; amends ADR 0169; amended by ADR 0181 |
 | [0181](0181-the-margin-dial-shows-the-average.md) | The margin dial shows the average margin | Accepted; amends ADR 0180 |
 | [0182](0182-keep-live-injury-reports.md) | Keep live injury reports separately from player stats | Accepted. Amends ADR 0165 |
+| [0183](0183-live-injuries-and-returns.md) | Live injury reports change who can play the remaining snaps | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

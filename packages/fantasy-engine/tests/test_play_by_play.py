@@ -218,3 +218,46 @@ def test_a_tie_goes_to_overtime_unless_the_game_is_over() -> None:
     assert min(points(tied, (14, 14))) > 1
     assert points(tied, (14, 14), up_next=Next.NOTHING) == [0, 0]
     assert points(tied, (14, 14), overtime=False) == [0, 0]
+
+
+def test_injured_players_can_return_and_a_ruling_keeps_only_earlier_work() -> None:
+    snap = matchup(State(2100, -3, 65, 1, 10, 2, 2))
+    home = {**snap.sides[0], 6: Counter({0: 1})}
+    snap = replace(
+        snap,
+        sides=(home, snap.sides[1]),
+        positions={**snap.positions, 6: 1},
+        recorded=({2: Counter({53: 2, 42: 22, 58: 3})}, {}),
+        injuries={1: 0, 2: None, 4: 1},
+    )
+    forecast = Forecast(snap, season=2026, week=10)
+    draws = draw_nfl({10: [forecast]}, runs=BLOCK, seed=42)
+    game = draws.weeks[10]["game"]
+    np.testing.assert_array_equal(game.stats[2][42], 22)
+    np.testing.assert_array_equal(game.stats[2][58], 3)
+    passes = game.stats[1][0]
+    assert 0.3 < np.mean(passes > 0) < 0.6
+    assert ((passes > 0) & (game.stats[6][0] > 0)).any()
+    assert (game.stats[4][23] == 0).any() and (game.stats[4][23] > 0).any()
+    later = Forecast(replace(snap, injuries={1: 10}), season=2026, week=10)
+    stats, _ = later.draw_batch(range(BLOCK), 42, {})
+    assert np.mean(stats.get(1, {}).get(0, 0)) < passes.mean() / 10
+    out = forecast.without({1, 4}).draw(5, 42)
+    assert 1 not in out.lines[0] and 4 not in out.lines[0]
+
+
+def test_the_observed_replacement_plays_while_the_starter_is_hurt() -> None:
+    snap = matchup(State(2100, -3, 65, 1, 10, 2, 2))
+    home = {**snap.sides[0], 6: Counter({0: 2}), 7: Counter({0: 1})}
+    snap = replace(
+        snap,
+        sides=(home, snap.sides[1]),
+        positions={**snap.positions, 6: 1, 7: 1},
+        recent_passers=((1, 7, 7), ()),
+        injuries={1: 0},
+    )
+    forecast = Forecast(snap, season=2026, week=10)
+    stats, _ = forecast.draw_batch(range(BLOCK), 42, {})
+    assert stats[7][0].mean() > 5
+    assert stats[1][0].mean() > 5
+    assert 6 not in stats

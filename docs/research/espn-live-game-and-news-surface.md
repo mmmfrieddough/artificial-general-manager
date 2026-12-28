@@ -310,6 +310,8 @@ game live at a time.
 
 **Derived December 28, 2026.** In a replay of FantasyCast from checkpoint 2341239 through 2356528, count each combination of play id, player label, and "was injured" or "has returned" once during play. Of 84 such mentions, 10 appeared 3.0 to 12.8 seconds earlier in a copy that would be overwritten if merged in order of scoring plays, recent plays, drive, then last play. All 84 eventually appeared in the merged text. A first mention can itself be wrong, as on the Chicago play above.
 
+**Observed December 28, 2026.** The final core play lists for the same 15 games (401873140 through 401873154) held 81 mentions by that count, all present in the push. Two extra live mentions were Burden and Monangai on 4018731413281. The drive removed the wording there and added it on the earlier 4018731413206. Monangai returned on 4018731413859 and was injured again on 4018731413881. The third extra mention was R.Jenkins on 4018731493289. A final list cannot establish the first time its wording was visible.
+
 ### 1.5 When the client connects
 
 From the page bundle, with `Y` at `9e5` and `Q` at `864e5`:

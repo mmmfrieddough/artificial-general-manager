@@ -48,7 +48,7 @@ def choose(weights: Array, rng: np.random.Generator) -> Array:
 
 def depth_chart(available: Array, order: Array) -> Array:
     # Unlisted players take credits when no projected participant is left.
-    viable = np.c_[available[:, order], np.ones(BLOCK, bool)]
+    viable = np.c_[available[:, order], np.ones(len(available), bool)]
     return np.asarray(np.r_[order, -1][viable.argmax(1)])
 
 
@@ -186,6 +186,26 @@ def allocate(
             np.maximum(0, z[:, CLOCK] + 1800 * (1 - z[:, HALF])) < leave[game]
         )
         qb = np.where(replaced, relief[game], starters[game])
+        if roster.returns:
+            # Count ordinary downs before each snap, restarting at each draw.
+            down = (k <= SCRAMBLE) | (k == KNEEL) | (k == SPIKE)
+            before = down.cumsum() - down
+            first = np.flatnonzero(np.r_[True, game[1:] != game[:-1]])
+            elapsed = before - np.repeat(
+                before[first], np.diff(np.r_[first, len(game)])
+            )
+            for i, (missed, chances) in roster.returns.items():
+                wait = rng.choice([0, 1, 5, np.inf], BLOCK, p=chances)
+                active[:, i] &= elapsed + missed >= wait[game]
+            # The usual relief passer can be injured too. Never put the
+            # starter back on a play he was due to sit out.
+            needs_qb = ~active[np.arange(len(game)), qb]
+            if needs_qb.any():
+                options = active[needs_qb]
+                options[np.arange(len(options)), starters[game[needs_qb]]] &= ~replaced[
+                    needs_qb
+                ]
+                qb[needs_qb] = depth_chart(options, roster.qbs)
         active[:, 0] &= qb == 0
 
         # Accumulate by run and actor before expanding to ESPN player IDs.

@@ -1084,12 +1084,27 @@ class SqliteHistory:
             )
         )
 
+    def play_arrivals(self, *, season: int, game_id: int, until: int) -> dict[int, int]:
+        """Map each play ID to its first attempt ID, even if later corrected."""
+        return dict(
+            self._connection.execute(
+                "SELECT play_id, MIN(attempt_id) FROM plays"
+                " WHERE season = ? AND game_id = ? AND attempt_id <= ?"
+                " AND play IS NOT NULL GROUP BY play_id",
+                (season, game_id, until),
+            )
+        )
+
     def live_changes(
         self, *, season: int, game_ids: Iterable[int], after: int, until: int
     ) -> tuple[set[int], set[int]]:
-        """Which of these NFL games had a play, a stat line, a new score, or a
-        break in play kept after attempt `after` and up to `until`, and which
-        started or ended. A game whose clock alone moved is in neither."""
+        """Which of these NFL games had a play, a stat line, an injury report,
+        a new score, or a break in play kept after attempt `after` and up to
+        `until`, and which started or ended. A game whose clock alone moved is in neither."""
+        tables = ["plays", "live_stats"]
+        tables.extend(
+            t for t in ("play_reports", "live_injuries") if self._has_table(t)
+        )
         moved, turned = set(), set()
         for game_id in game_ids:
             if any(
@@ -1098,7 +1113,7 @@ class SqliteHistory:
                     " AND attempt_id > ? AND attempt_id <= ? LIMIT 1",
                     (season, game_id, after, until),
                 ).fetchone()
-                for table in ("plays", "live_stats")
+                for table in tables
             ):
                 moved.add(game_id)
             before, now = (
