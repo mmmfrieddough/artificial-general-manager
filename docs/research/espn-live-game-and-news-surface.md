@@ -294,6 +294,20 @@ game live at a time.
   changed, and the patches after it apply to that checkpoint. A second client that
   could not read it and connected again met it each time until the next `I`.
 
+### 1.4.2 Injury reports can disappear before a return is announced
+
+**Observed December 24 and 25, 2026.** Three operations from messages 2341970, 2342231, and 2342323 on the public `scoreboard-ffl-fantasycast` connection described above, one per message in receipt order.
+
+```jsonl
+{"op":"add","path":"/statistics/4432777/injury","value":{"id":"655090","shortComment":"Trotter won't return to Thursday's contest against the Texans due to a knee injury.","status":"Questionable","date":"2026-12-25T02:09Z","type":{"id":"2","name":"INJURY_STATUS_QUESTIONABLE","description":"questionable","abbreviation":"Q"}}}
+{"op":"add","path":"/statistics/4429059/injury","value":{"id":"655091","shortComment":"Marks sustained an ankle injury during Thursday's game at Philadelphia.","status":"Questionable","date":"2026-12-25T02:58Z","type":{"id":"2","name":"INJURY_STATUS_QUESTIONABLE","description":"questionable","abbreviation":"Q"}}}
+{"op":"remove","path":"/statistics/4429059/injury"}
+```
+
+**Observed.** The note ruling Jeremiah Trotter out carried a Questionable designation. This is the designation in the push, independent of the player pool's `injuryStatus`. Woody Marks had carries at 2342259 and 2342265. The push removed his report at 2342323. The play text first announced his return at 2342410, about 13 minutes after removal.
+
+**Observed.** Two copies of Chicago play 4018731413281 changed in opposite orders. Neither named an injured player at 2343768. The text at `/events/0/drive/plays/9/text` named Luther Burden at 2343771, followed by `/events/0/lastPlay/text` at 2343772 three seconds later. The latter changed the injured player to Kyle Monangai at 2343774. The drive copy followed at 2343775, 12 seconds later.
+
 ### 1.5 When the client connects
 
 From the page bundle, with `Y` at `9e5` and `Q` at `864e5`:

@@ -699,7 +699,10 @@ class Pushes:
                     raise given
                 if given is ENDED:
                     return
-                yield None if given is None else parse_live_games(given)
+                if given is None or isinstance(given, LiveGames):
+                    yield given
+                else:
+                    yield parse_live_games(given)
             finally:
                 self._given.task_done()
 
@@ -2392,6 +2395,106 @@ async def test_a_game_s_state_and_its_players_lines_are_kept_where_they_change(
     ]
     assert rows("live_games", "state ->> '$.clock'") == [("14:09",), ("13:30",)]
     assert [changed for *_, changed in attempts(LIVE)] == [2, 1, 1, 1]
+
+
+async def test_reports_are_dated_by_receipt_even_when_their_own_date_stays_put(
+    clock: list[float],
+) -> None:
+    first = {
+        "id": "655090",
+        "date": "2026-12-25T02:09Z",
+        "status": "Questionable",
+        "shortComment": "Questionable to return.",
+    }
+    revised = first | {"shortComment": "He won't return."}
+
+    def report(note: dict[str, str]) -> dict[str, Any]:
+        lines = live_fixtures.stats(GAME, 14880, {})
+        lines["14880"]["injury"] = note
+        return live(lines=lines)
+
+    def later(_: int) -> None:
+        clock[0] += 10
+
+    clear = live(lines=live_fixtures.stats(GAME, 14880, {}))
+    await run(
+        under_way(3),
+        polls=3,
+        pushes=Pushes(
+            [clear, report(first), report(first), None],
+            [ENDED, report(revised), clear],
+        ),
+        between=later,
+    )
+    before, added, changed, withdrawn = attempt_ids(LIVE)
+    with closing(open_history()) as history:
+
+        def reports(at: int) -> Mapping[int, Mapping[str, Any]]:
+            return history.live_game_at(season=YEAR, game_id=GAME, at=at).injuries
+
+        assert reports(before) == reports(withdrawn) == {}
+        assert reports(added) == {14880: first}
+        assert reports(changed) == {14880: revised}
+        changes = history.live_injury_changes(
+            season=YEAR, game_id=GAME, until=withdrawn
+        )
+        assert (
+            history.live_injury_changes(season=YEAR, game_id=GAME, until=added)
+            == changes[:1]
+        )
+        assert [(c.player_id, c.attempt_id, c.report) for c in changes] == [
+            (14880, added, first),
+            (14880, changed, revised),
+            (14880, withdrawn, None),
+        ]
+        assert changes[1].finished_at - changes[0].finished_at == 10
+    assert rows("live_stats", "player_id, stats") == [(14880, "{}")]
+
+
+async def test_an_older_checkpoint_after_a_restart_does_not_withdraw_a_report(
+    clock: list[float],
+) -> None:
+    lines = live_fixtures.stats(GAME, 10, {})
+    clear = parse_live_games(live(lines=lines), message=10)
+    lines["10"]["injury"] = {"status": "Questionable"}
+    added = parse_live_games(live(lines=lines), message=11)
+    lines["10"]["injury"]["status"] = "Out"
+    revised = parse_live_games(live(lines=lines), message=12)
+
+    def later(_: int) -> None:
+        clock[0] += HEARD_EVERY
+
+    await run(
+        under_way(3),
+        polls=3,
+        pushes=Pushes([clear, added], [None]),
+        between=later,
+    )
+    await run(
+        under_way(2),
+        polls=2,
+        pushes=Pushes([clear, added, revised]),
+    )
+    assert rows("live_injuries", "report ->> 'status'") == [("Questionable",), ("Out",)]
+
+
+async def test_a_restart_can_reveal_a_withdrawal_only_for_games_still_listed() -> None:
+    other = GAME + 1
+    lines = live_fixtures.stats(GAME, 10, {}) | live_fixtures.stats(other, 11, {})
+    for line in lines.values():
+        line["injury"] = {"status": "Questionable"}
+    both = live_fixtures.document(
+        live_fixtures.event(GAME), live_fixtures.event(other), **lines
+    )
+    await run(under_way(2), polls=2, pushes=Pushes([both]))
+    await run(under_way(2), polls=2, pushes=Pushes([live()]))
+
+    at = attempt_ids(LIVE)[-1]
+    with closing(open_history()) as history:
+        assert history.live_game_at(season=YEAR, game_id=GAME, at=at).injuries == {}
+        assert history.live_game_at(season=YEAR, game_id=other, at=at).injuries == {
+            11: {"status": "Questionable"}
+        }
 
 
 async def test_a_quiet_connection_is_told_from_a_lost_one(

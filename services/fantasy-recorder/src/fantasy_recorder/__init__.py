@@ -912,16 +912,27 @@ async def _keep_live(
     """Keep one connection's states, each with what changed since the last."""
     season = (await read_season_state(clients.public)).season
     kept_at = 0.0
+    latest = history.latest_attempt()
+    previous = latest and history.last_kept(
+        source=LIVE, season=season, at=latest.attempt_id
+    )
+    message = (previous.scope or {}).get("message", 0) if previous else 0
     async with contextlib.aclosing(follow(clients.pages)) as states:
         async for live in states:
+            # The subscription starts at a saved copy and replays what
+            # followed. An older copy can look like a retracted report.
+            if live is not None:
+                if live.message < message:
+                    continue
+                message = live.message
             now = time.time()
-            facts = (
+            facts, listed = (
                 _live_facts(history, clients, live, season, last)
                 if live is not None
-                else []
+                else ([], [])
             )
             quiet = HEARD_EVERY if last.under_way else POLL_INTERVAL
-            if not facts and now - kept_at < quiet:
+            if not facts and not listed and now - kept_at < quiet:
                 continue
             keep(
                 history,
@@ -929,9 +940,13 @@ async def _keep_live(
                 started_at=now,
                 reading=Reading(
                     season=season,
-                    scope={"sent_at": live.sent_at if live else None},
+                    scope={
+                        "sent_at": live.sent_at if live else None,
+                        "message": message,
+                    },
                     entries=len(facts),
                     facts=tuple(facts),
+                    listed=tuple(listed),
                 ),
             )
             kept_at = now
@@ -943,11 +958,12 @@ def _live_facts(
     live: LiveGames,
     season: int,
     last: Pushed,
-) -> list[Fact]:
+) -> tuple[list[Fact], list[Listing]]:
     """What differs from `last`, which is brought up to this state. The plays
     are those of a game under way now or a state ago, since a finished game's
     are its play list's to correct."""
     facts = []
+    listed = []
     # A past week's games are pushed no more.
     last.values = {
         (table, ids): value
@@ -965,6 +981,21 @@ def _live_facts(
         state = spelled(game.state)
         if changed("live_games", (game_id,), state):
             facts.append(Fact("live_games", (season, game_id), (state,)))
+        # An empty listing can withdraw a report kept before a restart,
+        # even if no player's stats changed.
+        if changed("live_injuries", (game_id,), spelled(game.injuries)):
+            reports = [
+                Fact("live_injuries", (season, game_id, player), (spelled(report),))
+                for player, report in game.injuries.items()
+            ]
+            facts.extend(reports)
+            listed.append(
+                Listing(
+                    "live_injuries",
+                    (season, game_id),
+                    frozenset(report.key for report in reports),
+                )
+            )
         if not game.under_way and game_id not in last.under_way:
             continue
         for play_id, fields in game.plays.items():
@@ -972,8 +1003,8 @@ def _live_facts(
             if not changed("plays", (game_id, play_id), play):
                 continue
             key = (season, game_id, play_id)
-            listed, *_ = history.latest_values("plays", key) or (None,)
-            if listed is not None and fields.items() <= json.loads(listed).items():
+            previous, *_ = history.latest_values("plays", key) or (None,)
+            if previous is not None and fields.items() <= json.loads(previous).items():
                 # The play list already gave this, with fields a push lacks.
                 continue
             clients.pushed.setdefault(game_id, {})[play_id] = time.time()
@@ -994,7 +1025,7 @@ def _live_facts(
     for ids, stats in lines.items():
         if changed("live_stats", ids, stats):
             facts.append(Fact("live_stats", (season, *ids), (stats,)))
-    return facts
+    return facts, listed
 
 
 @dataclass(frozen=True, slots=True)
