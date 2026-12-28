@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 from live_cases import QB, RB, TE, WR, past_season
-from replay import TRAIN, read_plays
+from replay import read_plays
 
 
 def waits(directory, year, names):
@@ -51,10 +51,18 @@ def waits(directory, year, names):
                 down = next(
                     (s[0] for s in game.states if s[0] > hurt and s[3] == side), None
                 )
-                if down is None or any(hurt < i < down for i, _ in history):
+                following = next(
+                    (report for report in history if report[0] > hurt), None
+                )
+                if down is None or (following is not None and following[0] < down):
                     continue
+                # The player may have returned before the announcement, so
+                # the report gives only an upper bound on snaps missed.
+                latest = np.inf
                 quiet = 0
                 for i in range(hurt + 1, len(rows)):
+                    if following == (i, "has returned"):
+                        latest = quiet
                     row = rows[i]
                     if (
                         row["posteam"] != club
@@ -66,21 +74,23 @@ def waits(directory, year, names):
                         player == pid and set(dict(line)).intersection(stats)
                         for _, player, line in game.plays[i]
                     ):
-                        yield qb, volume, quiet, True
+                        yield qb, volume, quiet, True, latest
                         break
                     quiet += 1
                 else:
-                    yield qb, volume, quiet, False
+                    yield qb, volume, quiet, False, latest
 
 
-def fit(cases):
-    # A player can be back without getting the ball. If he never touches it
-    # again, all we know is that he went quiet through the end of the game.
-    volume, quiet, seen = np.array(cases).T[:, :, None]
+def fit(cases, *, announcements):
+    # A player can return without another opportunity. In that case quiet
+    # runs to the end of the game, even if a report confirms the return.
+    volume, quiet, seen, latest = np.array(cases).T[:, :, None]
     chance = np.minimum(0.95, volume / 64)
     delays = np.array([0, 1, 5, np.inf])
     likelihood = (1 - chance) ** np.maximum(0, quiet - delays)
     likelihood *= np.where(seen, chance * (quiet >= delays), 1)
+    if announcements:
+        likelihood *= delays <= latest
     weights = np.full(len(delays), 1 / len(delays))
     for _ in range(500):
         posterior = likelihood * weights
@@ -96,11 +106,24 @@ def main(directory):
             if r["espn_id"] and r["short_name"]
         }
     cases = defaultdict(list)
-    for year in TRAIN:
-        for qb, volume, quiet, seen in waits(directory, year, names):
-            cases["QB" if qb else "RB, WR, TE"].append((volume, quiet, seen))
-    for group, rows in sorted(cases.items()):
-        print(group, len(rows), fit(rows).round(4))
+    for year in range(2018, 2026):
+        for qb, *row in waits(directory, year, names):
+            cases["QB" if qb else "RB, WR, TE"].append(row)
+        if year not in (2021, 2024, 2025):
+            continue
+        print("Through", year)
+        for group, rows in sorted(cases.items()):
+            print(
+                group, len(rows), "work only", fit(rows, announcements=False).round(5)
+            )
+            reports = sum(np.isfinite(row[-1]) for row in rows)
+            if reports:
+                print(
+                    group,
+                    reports,
+                    "with returns",
+                    fit(rows, announcements=True).round(5),
+                )
 
 
 if __name__ == "__main__":

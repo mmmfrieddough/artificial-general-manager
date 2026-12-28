@@ -111,15 +111,13 @@ def usage(p: Array, pos: Array, counts: Array, fit: Fit) -> Array:
     return factors
 
 
-def return_chances(line: Array, quarterback: bool, missed: int) -> Array:
+def return_chances(line: Array, quarterback: bool, missed: int, fit: Fit) -> Array:
     """Chance of missing zero, one, or five snaps from injury, or the rest of the game.
 
     A player can return without getting the ball. Spread his projected work over
     64 offensive snaps to estimate how likely that silence is for each delay.
     """
-    prior = (
-        [0.229, 0.185, 0.053, 0.533] if quarterback else [0.071, 0.355, 0.103, 0.471]
-    )
+    prior = fit["returns"][0 if quarterback else 1]
     work = line[23] + (line[0] + line[64] if quarterback else line[58])
     quiet = 1 - min(0.95, work / 64)
     weights = prior * quiet ** np.maximum(0, missed - np.array([0, 1, 5, missed]))
@@ -183,7 +181,7 @@ class Roster:
         )
         self.change = usage(p, self.pos, counts, fit)
         self.returns = {
-            i: (missed, return_chances(p[i], self.pos[i] == QB, missed))
+            i: (missed, return_chances(p[i], self.pos[i] == QB, missed, fit))
             for i, pid in enumerate(ids)
             if (missed := snapshot.injuries.get(pid)) is not None
         }

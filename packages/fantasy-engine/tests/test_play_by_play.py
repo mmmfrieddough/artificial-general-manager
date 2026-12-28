@@ -261,3 +261,14 @@ def test_the_observed_replacement_plays_while_the_starter_is_hurt() -> None:
     assert stats[7][0].mean() > 5
     assert stats[1][0].mean() > 5
     assert 6 not in stats
+
+
+def test_the_live_injury_fit_does_not_leak_into_earlier_seasons() -> None:
+    snap = replace(matchup(State(2100, -3, 65, 1, 10, 2, 2)), injuries={1: 0, 4: 0})
+
+    def no_return(season: int) -> list[float]:
+        home = Forecast(snap, season=season, week=10).rosters[0]
+        return [float(chances[-1]) for _, chances in home.returns.values()]
+
+    assert no_return(2022) == no_return(2025) == pytest.approx([0.533, 0.471])
+    assert no_return(2026) == pytest.approx([0.46578, 0.43704])
