@@ -786,7 +786,7 @@ def club_totals(job):
         drawn = np.mean(
             [
                 simulation.metrics(
-                    *forecast.matchup.paths(forecast.state, 3600, block, 5),
+                    *forecast.paths(block, 5),
                     simulation.BLOCK,
                 ).mean(0)
                 for block in range(6)

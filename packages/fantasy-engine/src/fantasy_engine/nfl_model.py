@@ -124,6 +124,9 @@ class Snapshot:
     passer_start: tuple[int, int] = (0, 0)
     """Index of the first down after each offense's last QB return."""
 
+    prior_passers: Team = field(default_factory=dict)
+    """Each QB's latest ESPN projection of at least 15 attempts before this week."""
+
 
 @dataclass(frozen=True, slots=True)
 class Play:

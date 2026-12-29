@@ -11,9 +11,9 @@ import pytest
 from fantasy_data import live_starts, parse_live_games
 from fantasy_data.live_starts import LiveStart, live_start
 from fantasy_engine.nfl_model import Next, Opportunity, State
-from fantasy_state import LIVE, NFL_CLUB, Fact, LiveRecord, SqliteHistory
+from fantasy_state import LIVE, NFL_CLUB, WEEK, Fact, LiveRecord, SqliteHistory
 from jsonpatch import apply_patch
-from test_game_inputs import EARLY, SEASON, defense, history, keep, read
+from test_game_inputs import EARLY, PERIOD, SEASON, defense, history, keep, read
 from test_live_games import RECORDED
 
 __all__ = ("history",)
@@ -667,6 +667,39 @@ def test_notes_can_confirm_a_ruling_but_disappearing_does_not_mean_back(
     )
     assert found.snapshot.returned == {RB} and not found.snapshot.injuries
     assert not found.snapshot.opportunities[0][-1].missing
+
+
+def test_relief_uses_only_a_previous_week_as_known_at_the_live_read(
+    history: SqliteHistory,
+) -> None:
+    reserve = 91
+
+    def projection(week: int, attempts: int) -> Fact:
+        return Fact(
+            "projections", (SEASON, reserve, WEEK, week), (json.dumps({0: attempts}),)
+        )
+
+    keep(
+        history,
+        EARLY,
+        named(reserve, "New Passer"),
+        projection(PERIOD - 3, 31),
+        projection(PERIOD - 2, 24),
+        projection(PERIOD - 1, 1),
+        projection(PERIOD + 1, 32),
+    )
+    found, _ = started(
+        history,
+        state(),
+        KICKOFF,
+        RUN,
+        play(3, "3", "Incomplete.", spot(HOME, 3, 6, 61), roles={"passer": reserve}),
+    )
+    assert found.snapshot.prior_passers == {reserve: {0: 24}}
+    keep(history, NOW + timedelta(seconds=1), projection(PERIOD - 1, 33))
+    assert (
+        live_start(history, read(history, NOW)[GAME], season=SEASON, now=NOW) == found
+    )
 
 
 def test_a_return_ends_the_replacements_streak(history: SqliteHistory) -> None:

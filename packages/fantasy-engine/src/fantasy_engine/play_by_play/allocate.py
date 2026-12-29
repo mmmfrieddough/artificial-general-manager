@@ -4,7 +4,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
-from ..projection_model import RB, TE, WR
+from ..projection_model import QB, RB, TE, WR
 from .parameters import Array, Fit
 from .rest import rest
 from .roster import Roster
@@ -25,7 +25,9 @@ from .simulation import (
     LOST,
     MADE,
     NEED,
+    PASSER,
     PICK,
+    RESTING,
     RUSH,
     SACK,
     SCRAMBLE,
@@ -188,6 +190,14 @@ def touches(
         weight[:, group] = (
             boosted * (original.sum(1) / boosted.sum(1).clip(1e-30))[:, None]
         )
+    if ground:
+        # Slot zero represents the active QB on designed runs in relief.
+        # His own projected carries would give him a second share.
+        relief = (z[:, PASSER] != 0) & (z[:, KIND] == RUSH)
+        weight[np.ix_(relief, pos == QB)] = 0
+        rate = float(fit["designed"])
+        weight[relief, 0] = weight[relief].sum(1) * rate / (1 - rate)
+        eligible[relief, 0] = True
     work = p[:, 23 if ground else 58]
     return np.asarray(players[choose(weight, eligible, pos, work, ground, rng)])
 
@@ -197,7 +207,6 @@ def allocate(
     side: int,
     roster: Roster,
     fit: Fit,
-    week: int,
     seconds: int,
     pregame: bool,
     absent: Mapping[int, Array],
@@ -222,13 +231,12 @@ def allocate(
         clock = np.where(z[start, HALF] == 1, z[start, CLOCK], -1)
         benched = rest(
             fit,
-            week,
             rng,
             game[start],
             clock,
             z[start, LEAD],
             no_pass,
-            roster.resting_qb,
+            (z[start, PASSER] == RESTING) | roster.resting_qb,
         )[drive]
         available = roster.available(absent)
         if roster.stopped.any():
@@ -237,17 +245,15 @@ def allocate(
             draws = rng.spawn(1)[0].random(available.shape)
             available &= draws >= roster.stopped
         active = available[game] & ~benched[:, roster.starters]
-        starters = depth_chart(available, roster.qbs)
-        backups = available.copy()
-        backups[np.arange(BLOCK), starters] = False
-        relief = depth_chart(backups, roster.qbs)
-        exits = fit["exits"]
-        n = max(1, int(np.searchsorted(exits, seconds)))
-        leave = exits[rng.integers(n, size=BLOCK)]
-        replaced = benched[:, 3] | (
-            np.maximum(0, z[:, CLOCK] + 1800 * (1 - z[:, HALF])) < leave[game]
-        )
-        qb = np.where(replaced, relief[game], starters[game])
+        relief = z[:, PASSER] != 0
+        if roster.replaced or 0 in roster.returns:
+            active[relief, 0] = False
+        elif relief.any():
+            # The quarterback who started this draw may himself have
+            # been filling in for an absent player before kickoff.
+            starters = depth_chart(available, roster.qbs)[game]
+            out = relief & (starters >= 0)
+            active[out, starters[out]] = False
         if roster.returns:
             # Count ordinary downs before each snap, restarting at each draw.
             down = (k <= SCRAMBLE) | (k == KNEEL) | (k == SPIKE)
@@ -257,18 +263,11 @@ def allocate(
                 before[first], np.diff(np.r_[first, len(game)])
             )
             for i, (missed, chances) in roster.returns.items():
+                if i == 0:
+                    continue
                 wait = rng.choice([0, 1, 5, np.inf], BLOCK, p=chances)
                 active[:, i] &= elapsed + missed >= wait[game]
-            # The usual relief passer can be injured too. Never put the
-            # starter back on a play he was due to sit out.
-            needs_qb = ~active[np.arange(len(game)), qb]
-            if needs_qb.any():
-                options = active[needs_qb]
-                options[np.arange(len(options)), starters[game[needs_qb]]] &= ~replaced[
-                    needs_qb
-                ]
-                qb[needs_qb] = depth_chart(options, roster.qbs)
-        active[:, 0] &= qb == 0
+        qb = depth_chart(active, roster.qbs)
 
         # Accumulate by run and actor before expanding to ESPN player IDs.
         def credit(mask: Array, actor: Array, values: dict[int, Array]) -> None:
@@ -345,7 +344,10 @@ def allocate(
                 volume if ground else None,
             )
             if ground:
-                fixed = k[use] == KNEEL
+                relief = event[:, PASSER] != 0
+                fixed = (k[use] == KNEEL) | (
+                    relief & ((k[use] == SCRAMBLE) | (who == 0))
+                )
                 who[fixed] = qb[use][fixed]
             converted = conversion[use]
             complete = event[:, KIND] == CATCH

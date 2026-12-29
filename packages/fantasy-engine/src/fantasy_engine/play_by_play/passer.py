@@ -1,7 +1,13 @@
 """Infer who leads the offense from the dropbacks already seen."""
 
+from collections.abc import Mapping
+
+import numpy as np
+
 from ..nfl_model import Snapshot
 from ..projection_model import QB
+from ..promoted_passer import LEAD_PASSER
+from .parameters import Array, Fit
 
 
 def active_passer(snapshot: Snapshot, side: int, starter: int) -> int:
@@ -23,3 +29,31 @@ def active_passer(snapshot: Snapshot, side: int, starter: int) -> int:
             active = qb
         previous = qb
     return active if active != starter else 0
+
+
+CENTER = np.array([0.64, 0.025, 0.075, 7.0])
+SCALE = np.array([0.03, 0.006, 0.015, 0.55])
+
+
+def relief_shift(starter: Array, prior: Mapping[int, float], fit: Fit) -> Array:
+    """Log odds shifts for completion, interception, sack, and throw depth."""
+    rates = starter[[1, 20, 64, 3]] / starter[0]
+    rates = np.where(rates > 0, rates, CENTER)
+    x = (rates - CENTER) / SCALE
+    if prior.get(0, 0) >= LEAD_PASSER and all(k in prior for k in (1, 20, 64, 3)):
+        own = np.array([prior[k] for k in (1, 20, 64, 3)]) / prior[0]
+        a, b, c, d = fit["known_relief"].T
+        pred = a + b * x + c + d * (own - CENTER) / SCALE
+    else:
+        a, b = fit["relief"].T
+        pred = a + b * x
+
+    def effects(values: Array) -> Array:
+        c, pick, sack, yards = values.clip(0.001)
+        # A completion is conditional on avoiding a pick. A deeper throw
+        # itself reduces completion probability, so offset that part.
+        depth = yards / c / 5
+        complete = np.log(c / max(0.001, 1 - pick - c)) + 0.35 * depth
+        return np.array([complete, np.log(pick), np.log(sack), depth])
+
+    return (effects(pred) - effects(rates)).clip(-1.3, 1.3)

@@ -29,7 +29,9 @@ type Plays = tuple[Array, Array]
     SPECIAL,
     DISTANCE,
     MADE,
-) = range(16)
+    PASSER,
+) = range(17)
+STARTER, RELIEF, RESTING = range(3)
 RUSH, CATCH, MISS, PICK, SACK, SCRAMBLE, PUNT, FG, KNEEL, SPIKE, PENALTY, TRY = range(
     12
 )
@@ -95,24 +97,35 @@ class Matchup:
     stream: int
 
     def raw(
-        self, n: int, state: Array, seed: int, block: int
+        self,
+        n: int,
+        state: Array,
+        seed: int,
+        block: int,
+        shifts: Array | None = None,
+        changes: Array | None = None,
     ) -> tuple[Array, Array, Array]:
         key = int(
             np.random.SeedSequence([self.stream, seed, block]).generate_state(
                 1, dtype=np.uint64
             )[0]
         )
+        if shifts is None or changes is None:
+            # The pregame calibration sample has no substitutions.
+            shifts = np.zeros(27)
+            changes = np.zeros((n, 2, 2), np.int32)
         results, plays = _fantasy_snaps.simulate(
             n,
             key,
             self.table,
-            np.r_[self.goals.ravel(), self.pace].tobytes(),
+            np.r_[self.goals.ravel(), self.pace, shifts].tobytes(),
             self.kicks,
             state.tobytes(),
+            changes.tobytes(),
         )
         scores = np.frombuffer(results, dtype=np.int32).reshape(n, 5)
         i = np.repeat(np.arange(n), scores[:, 0])
-        return i, np.frombuffer(plays, dtype=np.int16).reshape(-1, 16), scores
+        return i, np.frombuffer(plays, dtype=np.int16).reshape(-1, 17), scores
 
     def features(self, i: Array, z: Array, scores: Array) -> Array:
         a = metrics(i, z, len(scores))
@@ -129,8 +142,16 @@ class Matchup:
         i, z, q = self.raw(1536, kickoff(self.season, True), 53109, 0)
         return learn(self.features(i, z, q), q[:, 1] == q[:, 2], self.tie)
 
-    def paths(self, state: Array, seconds: int, block: int, seed: int) -> Plays:
-        i, z, q = self.raw(BLOCK * 2, state, seed, block)
+    def paths(
+        self,
+        state: Array,
+        seconds: int,
+        block: int,
+        seed: int,
+        shifts: Array,
+        changes: Array,
+    ) -> Plays:
+        i, z, q = self.raw(BLOCK * 2, state, seed, block, shifts, changes)
         beta, tie = self.calibration
         adj = self.features(i, z, q) @ beta + tie * (q[:, 1] == q[:, 2])
         w = np.exp(np.clip((adj - adj.mean()) * min(1, seconds / 1800), -3, 3))

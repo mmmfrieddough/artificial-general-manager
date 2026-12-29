@@ -14,7 +14,7 @@ from ..projection_model import DST, QB, RB, TE, WR, K
 from .allocate import Columns, allocate
 from .parameters import Array, parameters
 from .roster import Roster
-from .simulation import BLOCK, Matchup, kickoff
+from .simulation import BLOCK, Matchup, Plays, kickoff
 from .targets import accuracy, strengths
 
 _OFFENSE = frozenset({0, 1, 3, 4, 19, 20, 23, 24, 25, 26, 42, 43, 44, 53, 58})
@@ -93,8 +93,7 @@ class Forecast:
         stream = int.from_bytes(
             hashlib.blake2s(self.key.encode(), digest_size=8).digest(), "little"
         )
-        # Only pregame inputs belong in the cache key. Usage and absences
-        # affect who gets credit for a play, leaving the game paths unchanged.
+        # Only pregame inputs belong in the calibration cache key.
         inputs = np.stack(
             [[r.team, r.defense, r.projections[0]] for r in self.rosters], axis=1
         )
@@ -143,6 +142,37 @@ class Forecast:
         result.inactive = self.inactive.union(absent)
         return result
 
+    def paths(self, index: int, seed: int) -> Plays:
+        """Sample the return delay and any later departure before playing each game."""
+        n = BLOCK * 2
+        rng = np.random.default_rng([self.matchup.stream, seed, index, 913])
+        # Per team, store downs until return and regulation seconds left at
+        # departure. A wait of 384 spans the entire snap buffer.
+        changes = np.zeros((n, 2, 2), np.int32)
+        exits = self.fit["exits"]
+        count = max(1, int(np.searchsorted(exits, self.seconds)))
+        changes[:, :, 1] = rng.choice(exits[:count], (n, 2))
+        for side, roster in enumerate(self.rosters):
+            if roster.replaced:
+                changes[:, side, 0] = 384
+            elif 0 in roster.returns:
+                missed, chances = roster.returns[0]
+                # Stratify the four delays across the candidate games.
+                u = (rng.permutation(n) + rng.random(n)) / n
+                delays = np.array([0, max(0, 1 - missed), max(0, 5 - missed), 384])
+                changes[:, side, 0] = delays[np.searchsorted(chances.cumsum(), u)]
+        shifts = np.r_[
+            self.rosters[0].shift,
+            self.rosters[1].shift,
+            # The last three terms vanish with the quality input fixed at zero.
+            self.fit["qb"][:17],
+            self.fit["cal"],
+            self.week,
+        ]
+        return self.matchup.paths(
+            self.state, self.seconds, index, seed, shifts, changes
+        )
+
     def _block(
         self, index: int, seed: int, absent: dict[int, Array]
     ) -> tuple[tuple[Columns, Columns], Array]:
@@ -150,7 +180,7 @@ class Forecast:
             return ({self.rosters[0].dst: {}}, {self.rosters[1].dst: {}}), np.zeros(
                 (BLOCK, 2), np.int16
             )
-        plays = self.matchup.paths(self.state, self.seconds, index, seed)
+        plays = self.paths(index, seed)
         sides = []
         drives = []
         for pid in self.inactive:
@@ -162,7 +192,6 @@ class Forecast:
                 side,
                 roster,
                 self.fit,
-                self.week,
                 self.seconds,
                 self.state[1] < 0,
                 absent,
