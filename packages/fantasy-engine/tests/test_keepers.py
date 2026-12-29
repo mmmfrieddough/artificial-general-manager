@@ -1,4 +1,4 @@
-"""A club's earlier one-yard runs inform who carries the ball."""
+"""Starting quarterback carries in short yardage."""
 
 from collections import Counter
 from dataclasses import replace
@@ -59,38 +59,52 @@ def test_the_same_starters_runs_have_more_weight() -> None:
     assert odds(1, False) < odds(6, False) < 1
 
 
-def test_only_the_starters_designed_one_yard_runs_change() -> None:
-    def sample(runs: ShortRuns) -> np.ndarray:
-        f = forecast(runs)
-        roster = f.rosters[0]
-        game = np.repeat(np.arange(BLOCK), 64)
-        z = np.zeros((len(game), PASSER + 1), dtype=np.int16)
-        z[:, DOWN] = np.tile([3, 4, 1, 2, 4, 4, 4, 4], len(game) // 8)
-        z[:, SPOT] = 45
-        z[2::8, SPOT] = 1
-        z[:, NEED] = 1
-        z[4::8, NEED] = 2
-        z[:, KIND] = RUSH
-        z[5::8, KIND] = SCRAMBLE
-        z[6::8, PASSER] = RELIEF
-        active = roster.available({})[game]
-        active[6::8, 0] = False
-        active[7::8, 0] = False
-        who = touches(
-            roster,
-            f.fit,
-            np.random.default_rng(187),
-            game,
-            z,
-            active,
-            depth_chart(active, roster.qbs),
-            np.zeros((len(game), 4), bool),
-            np.zeros((BLOCK, 4)),
-        )
-        return np.asarray(roster.ids[who].reshape(-1, 8))
+def sample(runs: ShortRuns, need: int) -> np.ndarray:
+    f = forecast(runs)
+    roster = f.rosters[0]
+    game = np.repeat(np.arange(BLOCK), 64)
+    z = np.zeros((len(game), PASSER + 1), dtype=np.int16)
+    z[:, DOWN] = np.tile([3, 4, 1, 2, 2, 4, 4, 4], len(game) // 8)
+    z[:, SPOT] = np.tile([45, 45, need, need, 45, 45, 45, 45], len(game) // 8)
+    z[:, NEED] = need
+    z[:, KIND] = RUSH
+    z[5::8, KIND] = SCRAMBLE
+    z[6::8, PASSER] = RELIEF
+    active = roster.available({})[game]
+    active[6::8, 0] = False
+    active[7::8, 0] = False
+    who = touches(
+        roster,
+        f.fit,
+        np.random.default_rng(187),
+        game,
+        z,
+        active,
+        depth_chart(active, roster.qbs),
+        np.zeros((len(game), 4), bool),
+        np.zeros((BLOCK, 4)),
+    )
+    return np.asarray(roster.ids[who].reshape(-1, 8))
 
-    before = sample(())
-    after = sample(((1, True),) * 10)
-    assert np.all((after[:, :3] == 1).mean(0) > (before[:, :3] == 1).mean(0))
-    np.testing.assert_array_equal(before[:, 3:], after[:, 3:])
-    assert abs((after[:, :3] == 6).mean() - (before[:, :3] == 6).mean()) < 0.02
+
+def test_team_history_only_changes_the_starters_designed_one_yard_runs() -> None:
+    before = sample((), 1)
+    history = ((1, True),) * 10
+    after = sample(history, 1)
+    np.testing.assert_array_equal(sample(history, 2), sample((), 2))
+    assert np.all((after[:, :4] == 1).mean(0) > (before[:, :4] == 1).mean(0))
+    np.testing.assert_array_equal(before[:, 4:], after[:, 4:])
+    assert abs((after[:, :4] == 6).mean() - (before[:, :4] == 6).mean()) < 0.02
+
+
+def test_two_and_three_yards_to_go_depend_on_down_and_goal_line() -> None:
+    baseline = sample((), 4)
+    usual = (baseline == 1).mean(0)
+    for need in (2, 3):
+        runners = sample((), need)
+        third, fourth, first_goal, second_goal, second = (runners[:, :5] == 1).mean(0)
+        assert third > usual[0] and fourth > usual[1]
+        assert first_goal < usual[2]
+        assert second < second_goal < usual[3]
+        np.testing.assert_array_equal(runners[:, 5:], baseline[:, 5:])
+        assert abs((runners[:, :5] == 6).mean() - (baseline[:, :5] == 6).mean()) < 0.02
