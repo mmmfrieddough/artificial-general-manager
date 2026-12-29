@@ -248,12 +248,16 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
   of it; a missing player's share is split among his teammates as past seasons
   show. Between games (practice, illness), an injury lands on the week's clock,
   and when it lands decides what managers can still do about it.
-- Projections move inside each run. ESPN's own update rule runs on each
-  simulated game's stat lines. Each player has a real level his results come
-  from, as likely above his projection as below, with a lasting part, a drift,
-  and jumps from events such as a role change, and ESPN's figure chases it. The
-  part of ESPN's updates the rule does not explain is drawn, and tied to the
-  real level if the data shows it predicts later results.
+- Projections move inside each run. Each player has a real level his results
+  come from, set for every week left before any of that season's games is
+  simulated: as likely above his projection as below, with a lasting part, a
+  drift, and jumps from events such as a role change. ESPN's figure, which is
+  what managers see, follows it, at once for news and by ESPN's measured rate
+  for each point he beats or misses it by. A simulated result never changes the
+  level, so each game depends only on its own inputs and can be simulated and
+  kept on its own. Simulating each game from projections updated after the one
+  before was tried and set aside: new facts about one game would mean
+  simulating most of the later ones again.
 
 ## Behavior
 
