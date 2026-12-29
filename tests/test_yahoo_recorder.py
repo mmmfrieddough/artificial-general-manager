@@ -607,15 +607,16 @@ def test_default_batches_keep_previous_week_for_corrections_and_stop_at_18(
     assert json.loads(weeks) == [15, 16, 17, 18]
 
 
+@pytest.mark.parametrize("created", [True, False])
 def test_league_only_keeps_previous_result_and_omits_weekly_pool(
-    recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock
+    recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock, created: bool
 ) -> None:
     base = {"league_key": LEAGUE, "current_week": 16, "num_teams": 1, "season": "2026"}
     team = {"team_key": LEAGUE + ".t.1", "roster": {"week": 16, "players": []}}
     rows = [{"team": team}]
     games = [
         {"matchup": {"week": w, "teams": rows, "winner_team_key": team["team_key"]}}
-        for w in (15, 16)
+        for w in ((15, 16) if created else (15,))
     ]
     server.getresponse.side_effect = [
         response(
@@ -635,8 +636,9 @@ def test_league_only_keeps_previous_result_and_omits_weekly_pool(
     assert recorder.poll(db, recorder.Reader(), LEAGUE, [])
     assert db.execute("SELECT weeks FROM polls").fetchone() == ("[]",)
     assert db.execute(
-        "SELECT week FROM versions WHERE kind='scoreboard' ORDER BY week"
-    ).fetchall() == [(15,), (16,)]
+        "SELECT week,json_array_length(value) FROM versions"
+        " WHERE kind='scoreboard' ORDER BY week"
+    ).fetchall() == [(15, 1), (16, int(created))]
     paths = [r.args[1] for r in server.request.call_args_list]
     assert len(paths) == 5
     assert "ownership,roster_actions" in paths[1]

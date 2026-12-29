@@ -375,7 +375,8 @@ def scoreboards(board: dict, weeks: list[int]) -> Facts:
             for side in game["teams"]
         ]
         games[week].append(result)
-    if not all(games.values()):
+    # Yahoo can take a quarter of an hour to create a new week's matchups.
+    if not games[weeks[0]]:
         raise BadRead("missing weekly matchups")
     return {("scoreboard", w, "league"): rows for w, rows in games.items()}
 
