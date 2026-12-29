@@ -8,7 +8,7 @@ import numpy as np
 from ..nfl_model import Opportunity, Snapshot, defense, reconcile
 from ..projection_model import QB, RB, TE, WR, K, kicker_line
 from .parameters import Array, Fit, expit
-from .passer import active_passer
+from .passer import active_passer, relief_shift
 from .roles import lost_roles
 from .simulation import BLOCK
 
@@ -210,15 +210,28 @@ class Roster:
             if (missed := snapshot.injuries.get(pid)) is not None
         }
         passer = active_passer(snapshot, side, ids[0])
-        self.resting_qb = False
+        # An injury makes the next passer uncertain even after a backup plays.
+        prior = (
+            snapshot.prior_passers.get(passer, {})
+            if passer not in snapshot.injuries
+            else {}
+        )
+        self.shift = relief_shift(p[0], prior, fit)
+        self.replaced = (
+            ids[0] in snapshot.injuries and snapshot.injuries[ids[0]] is None
+        )
         if passer in ids:
-            order = [ids.index(passer)]
-            if 0 in self.returns:
-                # The observed replacement plays until the starter returns.
-                order.insert(0, 0)
-            elif snapshot.state and abs(snapshot.state.margin) >= 17:
-                self.resting_qb = True
-            self.qbs = np.r_[order, self.qbs[~np.isin(self.qbs, order)]]
+            active = ids.index(passer)
+            self.qbs = np.r_[
+                0, active, self.qbs[(self.qbs != 0) & (self.qbs != active)]
+            ]
+            self.replaced = 0 not in self.returns
+        self.resting_qb = bool(
+            self.replaced
+            and ids[0] not in snapshot.injuries
+            and snapshot.state
+            and abs(snapshot.state.margin) >= 17
+        )
         self.starters = np.zeros(len(p), int)
         for group, n, stat, role in [(RB, 1, 23, 1), (WR, 2, 58, 2), (TE, 1, 58, 2)]:
             eligible = np.flatnonzero((self.pos == group) & (p[:, stat] > 0))

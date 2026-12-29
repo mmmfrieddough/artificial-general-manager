@@ -418,6 +418,14 @@ At the first offensive down of a new drive within 16 points, take each back, wid
 
 Fit the chance his role has ended. If he got another opportunity the role continued. Otherwise weight the two explanations for getting none by their relative likelihood, allowing for how often an active player would get nothing on the carries and targets left. Alternate that step with a penalized logistic fit. Future play counts enter only in training. The historical replay uses the down sequence, with injury reports withheld unless supplied separately.
 
+## relief.py
+
+Run `uv run python relief.py "$data"` with the same files as `returns.py`. For each game, take the first modeled down after three consecutive attempts by a quarterback other than the projected starter. Use the replacement's attempts from then on for the passing fit, requiring at least one earlier attempt by the starter. For the rushing share, count the replacement's share of designed carries from that down until a different quarterback passes, runs, or takes a sack. Exclude scrambles and kneels.
+
+Fit completions, interceptions, sacks, and yards per attempt separately by weighted least squares. Give each attempt equal weight and penalize each coefficient except the intercept by 200. The first fit uses the starter's standardized rate. The second adds an indicator for an earlier ESPN projection of at least 15 attempts and that line's standardized rate where available. The simulation uses the first fit unless both the replacement and his earlier line are known. The coefficients through 2021 serve 2022 through 2025 and those through 2025 serve 2026 onward.
+
+The replay reads the earlier weekly projections from available season files back to 2018. A live read can use only earlier weeks the recorder has already kept. Compare at the same three-attempt mark even though the model can recognize the switch earlier. Run `uv run python live_odds.py run "$data" "$data/relief.npz" --kind alone --kind closing --year 2022 --year 2023 --year 2024 --year 2025 --year 2026` and use the report below.
+
 ## live_odds.py
 
 Reproduce [the live win chance comparison](../../docs/research/live-win-chances.md). It replays past weeks down by down and scores the play-by-play model, `win_chance.py`, and ESPN's page formula on the same matchups. Use the environment from `just install`, the [games.py](#gamespy) downloads, and `players.csv`, with 2026's two files added the same way for that season. Run from this directory. On a 12-core laptop, storing every question takes under a minute a season with `--processes 10`, and `steady` takes about five.

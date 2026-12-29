@@ -5,7 +5,7 @@ import itertools
 import math
 import sys
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cache, cached_property, lru_cache
 from pathlib import Path
@@ -17,6 +17,7 @@ from fantasy_engine.nfl_draws import draw_nfl
 from fantasy_engine.nfl_model import DEFENSE, Opportunity, Snapshot, defense, totals
 from fantasy_engine.play_by_play import simulation
 from fantasy_engine.position import Position
+from fantasy_engine.promoted_passer import LEAD_PASSER
 from fantasy_engine.scoring import ScoringRule
 from fantasy_engine.win_chance import Starter
 from game_cases import ACTORS, player_ids
@@ -203,6 +204,8 @@ class Past:
     downs: list
     """(play index, side, opportunity) for each offensive snap."""
 
+    prior_passers: dict = field(default_factory=dict)
+
     @property
     def final(self):
         return self.lines(len(self.plays))
@@ -248,6 +251,7 @@ class Past:
             self.lines(end),
             self.passers(end),
             opportunities=tuple(map(tuple, history)),
+            prior_passers=self.prior_passers,
         )
 
     @cached_property
@@ -307,6 +311,35 @@ def _still(row, late):
 
 
 @cache
+def passer_lines(directory, year):
+    path = directory / f"{year}.json.gz"
+    if not path.exists():
+        return []
+    season = Season(path)
+    return sorted(
+        (week, pid, {int(k): v for k, v in stats.items()})
+        for pid, week, source, _, _, stats in season.rows
+        if source == 1
+        and 1 <= week <= 18
+        and season.pos(pid) == QB
+        and stats.get("0", 0) >= LEAD_PASSER
+    )
+
+
+def prior_passers(directory, year):
+    latest = {}
+    for earlier in range(2018, year):
+        for _, pid, line in passer_lines(directory, earlier):
+            latest[pid] = line
+    weeks = {}
+    for week, rows in itertools.groupby(passer_lines(directory, year), lambda x: x[0]):
+        weeks[week] = latest.copy()
+        for _, pid, line in rows:
+            latest[pid] = line
+    return weeks
+
+
+@cache
 def past_season(directory, year):
     """Every week's games, ESPN's final lines, and how many games were left out."""
     ids = player_ids(directory / "players.csv")
@@ -319,6 +352,7 @@ def past_season(directory, year):
             results[week][pid] = club, Counter({int(k): v for k, v in raw.items()})
     lines = prepared(season)
     clubs = nflverse_clubs(season)
+    history = prior_passers(directory, year)
     past = defaultdict(list)
     for key, sides, rows in games(directory, season, lines, EXTRA):
         counts["games"] += 1
@@ -380,6 +414,12 @@ def past_season(directory, year):
                 states,
                 np.nanmax([_moment(row["time_of_day"]) for row in rows]),
                 list(opportunities(rows, plays)),
+                {
+                    p: history[week][p]
+                    for side in sides
+                    for p in side
+                    if p in history.get(week, {})
+                },
             )
         )
     return dict(past), results, counts

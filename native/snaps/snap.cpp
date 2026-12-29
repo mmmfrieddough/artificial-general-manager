@@ -49,12 +49,59 @@ enum { NEXT_DOWN, NEXT_TRY, NEXT_KICKOFF };
 #include "hurry.hpp"
 #include "normal.hpp"
 #include <optional>
+// The first 26 strengths describe the pregame matchup. The remaining
+// entries are the two pass adjustments, the substitution fit, and week.
+constexpr int PASS = 26, BENCH = PASS + 8, WEEK = BENCH + 18;
+constexpr int FIELDS = 17;
+enum { STARTER, RELIEF, RESTING };
+
+struct Quarterback {
+  int wait, exitClock;
+  int role = STARTER, lastDrive = -1;
+
+  double bench(const double *fit, double week, double t, double lead) {
+    double mag = min(std::abs(lead), 45.), ahead = lead > 0;
+    double gap = max(0., (mag - 10) / 10), clock = (900 - t) / 450;
+    double late = clip(clock, 0, 2), end = logistic((360 - t) / 85);
+    double stretch = logistic((680 - t) / 150);
+    double x[] = {1, clock, late, mag / 14, ahead, gap, late * gap,
+                  gap * ahead, late * ahead, double(mag >= 17),
+                  double(mag >= 25), stretch * gap, end * gap,
+                  stretch * gap * ahead, end * gap * ahead,
+                  double(week == 18), week / 9};
+    double v = fit[17] * clip((1200 - t) / 300, 0, 1) * clip((mag - 8) / 9, 0, 1);
+    for (int i = 0; i < 17; ++i)
+      v += fit[i] * x[i];
+    return logistic(v);
+  }
+
+  void before(int half, int t, int drive, int lead, const double *strength, RNG &rng) {
+    if (role == RESTING)
+      return;
+    role = wait > 0 || max(0, t + 1800 * (1 - half)) < exitClock ? RELIEF : STARTER;
+    if (drive == lastDrive)
+      return;
+    lastDrive = drive;
+    // Ordinary exits are sampled separately, so only the excess over a
+    // one-score game counts as a blowout substitution.
+    if (role == STARTER && half == 1 && std::abs(lead) > 8) {
+      const double *fit = strength + BENCH;
+      double week = strength[WEEK];
+      if (rng.u() < bench(fit, week, t, lead) -
+                        bench(fit, week, t, lead > 0 ? 7 : -7))
+        role = RESTING;
+    }
+  }
+};
+
 struct Game {
   RNG r;
   const double *table, *strength, *accuracy;
   const int *s;
   int *out;
   int16_t *log;
+  Quarterback qb[2];
+  RNG substitutions;
   // t counts seconds left in the half or overtime. Both f (yards to goal)
   // and y (yards to a first down) decrease as the offense advances.
   int count = 0, team = 0, half = 0, t = 0, f = 0, y = 0, d = 0, drive = 0,
@@ -81,10 +128,16 @@ struct Game {
       overflow = true;
       return;
     }
-    int16_t *z = log + count++ * 16;
+    auto &passer = qb[team];
+    // Spikes and tries can bypass the usual pre-snap check in play().
+    if (type == SPIKE || type == TRY)
+      passer.before(half, t, drive, margin(), strength, substitutions);
+    int16_t *z = log + count++ * FIELDS;
     int fields[] = {team, half, t,  margin(), d,    y,       f,    drive,
-                    type, gain, td, fum,      lost, special, kick, made};
-    for (int j = 0; j < 16; j++)
+                    type, gain, td, fum,      lost, special, kick, made, passer.role};
+    if (passer.wait > 0 && (type <= SCRAMBLE || type == KNEEL || type == SPIKE))
+      --passer.wait;
+    for (int j = 0; j < FIELDS; j++)
       z[j] = fields[j];
   }
   void reset(int field) {
@@ -208,6 +261,8 @@ struct Game {
     bool mustGo = chase && t < 115 && (!kickUseful || f > 49);
     int type = -1;
     const double *a = strength + us * 12;
+    qb[us].before(half, t, drive, l, strength, substitutions);
+    const double *relief = qb[us].role == STARTER ? nullptr : strength + PASS + 4 * us;
     if (kneel)
       type = KNEEL;
     const double *hurry = timing() + 704 + 6 * 128;
@@ -408,6 +463,8 @@ struct Game {
       else {
         double u = r.u();
         double sack = row[4] * clip(a[4] / 2.5, .65, 1.4);
+        if (relief)
+          sack = shiftOdds(sack, relief[2]);
         if (desperation && closeLoss) {
           bool shot = r.u() < logistic((57. - f) / 6 + pressure[38] +
                                        pressure[39] * (f - 57.) / 10 +
@@ -458,6 +515,8 @@ struct Game {
           int q;
           double pick, comp;
           double uDepth = r.u();
+          if (relief)
+            uDepth = shiftOdds(uDepth, relief[3]);
           if (t < 120 && (half == 0 || (half == 1 && l <= 0))) {
             Hurry play(hurry, t, half, l, f, to[us]);
             double shift[5] = {};
@@ -508,6 +567,10 @@ struct Game {
           // Apply the same game-level skill shock on a probability scale
           // that shrinks near the boundaries.
           comp = clip(comp + 4.9 * skill[us] * comp * (1 - comp), 0, 1);
+          if (relief) {
+            comp = shiftOdds(comp, relief[0]);
+            pick = shiftOdds(pick, relief[1]);
+          }
           if (r.u() < pick)
             type = PICK;
           else if (r.u() < comp) {
@@ -959,20 +1022,21 @@ struct Game {
 static PyObject *simulate(PyObject *, PyObject *args) {
   int n;
   unsigned long long seed;
-  PyObject *tables, *goals, *chances, *situation;
-  if (!PyArg_ParseTuple(args, "iKO!O!O!O!", &n, &seed, &PyBytes_Type, &tables,
+  PyObject *tables, *goals, *chances, *situation, *changes;
+  if (!PyArg_ParseTuple(args, "iKO!O!O!O!O!", &n, &seed, &PyBytes_Type, &tables,
                         &PyBytes_Type, &goals, &PyBytes_Type, &chances,
-                        &PyBytes_Type, &situation))
+                        &PyBytes_Type, &situation, &PyBytes_Type, &changes))
     return nullptr;
   int state[17];
-  double strength[26], accuracy[240];
+  double strength[WEEK + 1], accuracy[240];
   constexpr size_t cells = 144 * 490 + 3200 + 4 * 20 * 99 * 4 * 81 +
                            36 * 21 * 17 * 80 + 704 + 6 * 128 + 274 + 17 + 106 +
                            87 + 168 + 54 + 256;
   if (n < 1 || n > 1536 || PyBytes_GET_SIZE(tables) != cells * sizeof(double) ||
       PyBytes_GET_SIZE(goals) != sizeof strength ||
       PyBytes_GET_SIZE(chances) != sizeof accuracy ||
-      PyBytes_GET_SIZE(situation) != sizeof state)
+      PyBytes_GET_SIZE(situation) != sizeof state ||
+      PyBytes_GET_SIZE(changes) != n * 4 * sizeof(int))
     return PyErr_Format(PyExc_ValueError, "invalid snap buffers");
   std::memcpy(state, PyBytes_AS_STRING(situation), sizeof state);
   std::memcpy(strength, PyBytes_AS_STRING(goals), sizeof strength);
@@ -993,21 +1057,26 @@ static PyObject *simulate(PyObject *, PyObject *args) {
   try {
     std::vector<int> result(5 * n);
     std::vector<int16_t> plays;
-    plays.reserve(n * 160 * 16);
-    int16_t log[384 * 16];
+    plays.reserve(n * 160 * FIELDS);
+    int16_t log[384 * FIELDS];
     for (int i = 0; i < n; i++) {
       int *row = result.data() + 5 * i;
-      Game g{{seed + uint64_t(i) * 0xd1342543de82ef95ULL},
+      int timing[4];
+      std::memcpy(timing, PyBytes_AS_STRING(changes) + i * sizeof timing, sizeof timing);
+      uint64_t stream = seed + uint64_t(i) * 0xd1342543de82ef95ULL;
+      Game g{{stream},
              table,
              strength,
              accuracy,
              state,
              row,
-             log};
+             log,
+             {{timing[0], timing[1]}, {timing[2], timing[3]}},
+             {stream ^ 0x9e378a15445ad1f3ULL}};
       g.simulate();
       if (g.overflow)
         return PyErr_Format(PyExc_RuntimeError, "game exceeded snap capacity");
-      plays.insert(plays.end(), log, log + row[0] * 16);
+      plays.insert(plays.end(), log, log + row[0] * FIELDS);
     }
     return Py_BuildValue("y#y#", reinterpret_cast<const char *>(result.data()),
                          Py_ssize_t(result.size() * sizeof(int)),

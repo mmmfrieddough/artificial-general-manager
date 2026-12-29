@@ -27,6 +27,8 @@ from fantasy_engine.nfl_model import (
     field_goal,
     touchdown,
 )
+from fantasy_engine.play_by_play.passer import active_passer
+from fantasy_engine.promoted_passer import LEAD_PASSER
 from fantasy_state import LIVE, NFL_CLUB, LiveRecord, SqliteHistory
 
 from .game_inputs import GameInput
@@ -206,9 +208,38 @@ def live_start(
                 clubs=names,
             ),
         )
+        found.snapshot.prior_passers = _prior_passers(
+            history, found.snapshot, season, game.game.scoring_period, at
+        )
     if heard is None:
         return found
     return replace(found, heard_at=datetime.fromtimestamp(heard.finished_at, UTC))
+
+
+def _prior_passers(
+    history: SqliteHistory, snapshot: Snapshot, season: int, week: int, at: int
+) -> Team:
+    """The latest starter-sized projection already recorded for each replacement."""
+    prior: dict[int, Line] = {}
+    for side, team in enumerate(snapshot.sides):
+        starter = max(team, key=lambda pid: team[pid].get(0, 0))
+        pid = active_passer(snapshot, side, starter)
+        if not pid:
+            continue
+        for year in range(season, 2017, -1):
+            lines = history.projections_at(
+                season=year,
+                player_ids=[pid],
+                weeks=range(1, week if year == season else 19),
+                at=at,
+            )
+            for key in sorted(lines, reverse=True):
+                if lines[key].get(0, 0) >= LEAD_PASSER:
+                    prior[pid] = lines[key]
+                    break
+            if pid in prior:
+                break
+    return prior
 
 
 def _downs(

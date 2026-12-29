@@ -43,7 +43,7 @@ def test_complete_game_credits_and_overtime(prepared: Forecast) -> None:
     assert 55 < sum(totals(t)[0] for r in results for t in r.lines) / BLOCK < 80
     for regulation in [True, False]:
         f = Forecast(matchup(), season=2025, week=9, overtime=not regulation)
-        _, z = f.matchup.paths(f.state, f.seconds, 0, 3242)
+        _, z = f.paths(0, 3242)
         assert (z[:, HALF].max() == 1) == regulation
 
 
@@ -234,7 +234,7 @@ def test_opening_down_after_touchback_excludes_the_current_possession() -> None:
     snap = matchup(State(3600, 0, 65, 1, 10, 3, 3))
     snap.score = (0, 0)
     f = Forecast(snap, season=2026, week=10)
-    run, snaps = f.matchup.paths(f.state, f.seconds, 0, 11)
+    run, snaps = f.paths(0, 11)
     first = snaps[(run == 0) & (snaps[:, KIND] != TRY)]
     drives = f.draw(0, 11).drives
     for side in (0, 1):

@@ -132,6 +132,41 @@ def parameters(year: int) -> tuple[Fit, bytes]:
         if year >= 2026
         else [[0.229, 0.185, 0.053, 0.533], [0.071, 0.355, 0.103, 0.471]]
     )
+    # Rows predict completions, interceptions, sacks, and yards per attempt
+    # from an intercept and the starter's standardized projected rate.
+    fit["relief"] = np.array(
+        [
+            [0.59378, 0.01491],
+            [0.03440, -0.00365],
+            [0.08056, 0.00857],
+            [6.04204, 0.50901],
+        ]
+        if year >= 2026
+        else [
+            [0.59563, 0.01606],
+            [0.03138, -0.00422],
+            [0.07317, 0.00560],
+            [6.20644, 0.38161],
+        ]
+    )
+    # The extra columns flag a prior starter projection for the backup
+    # and give the slope on his standardized rate from that projection.
+    fit["known_relief"] = np.array(
+        [
+            [0.58990, 0.01488, 0.00768, 0.01265],
+            [0.03966, -0.00344, -0.00699, 0.00100],
+            [0.09396, 0.01047, -0.01215, 0.02552],
+            [6.06043, 0.45121, 0.03093, 0.45235],
+        ]
+        if year >= 2026
+        else [
+            [0.59449, 0.01512, 0.00597, 0.01333],
+            [0.03559, -0.00378, -0.00598, -0.00046],
+            [0.08067, 0.00668, -0.00476, 0.01473],
+            [6.14187, 0.32596, 0.00290, 0.48077],
+        ]
+    )
+    fit["designed"] = np.array(0.06085 if year >= 2026 else 0.05128)
     # Logistic coefficients in the feature order returned by roles.silence.
     fit["silence"] = np.array(
         [-2.7478, 1.118, 0.8514, 0.1767, -1.0936, -0.8603]
