@@ -19,6 +19,7 @@ from fantasy_engine.nfl_model import (
     RUNNER,
     Line,
     Next,
+    Opportunity,
     Snapshot,
     State,
     Team,
@@ -57,6 +58,8 @@ INTERCEPTION_TOUCHDOWN = "36"
 BLOCKED_PUNT_TOUCHDOWN = "37"
 BLOCKED_FIELD_GOAL_TOUCHDOWN = "38"
 FUMBLE_TOUCHDOWN = "39"
+PUNT = "52"
+KICKOFF = "53"
 FIELD_GOAL = "59"
 MISSED_FIELD_GOAL = "60"
 HALFTIME = "65"
@@ -199,19 +202,56 @@ def live_start(
                 week=game.game.scoring_period,
                 at=at,
                 plays=record.plays,
-                downs={
-                    number: (player, stat)
-                    for number, play in record.plays.items()
-                    if play["type"]["id"] not in _STOPPAGES
-                    for player, stat, _ in _credits(play)
-                    if stat in (0, 23, 64)
-                },
+                downs=_downs(game, record.plays),
                 clubs=names,
             ),
         )
     if heard is None:
         return found
     return replace(found, heard_at=datetime.fromtimestamp(heard.finished_at, UTC))
+
+
+def _downs(
+    game: GameInput, plays: Mapping[int, Fields]
+) -> dict[int, tuple[int, Opportunity]]:
+    """Number possessions locally so even plays without a drive ID stay grouped."""
+    clubs = {game.game.home_team_id: 0, game.game.away_team_id: 1}
+    players = {pid: side for side, roster in enumerate(game.sides) for pid in roster}
+    downs = {}
+    drive = 0
+    previous = link = None
+    for number, play in sorted(plays.items()):
+        kind = play["type"]["id"]
+        if kind in (HALFTIME, KICKOFF, PUNT) or kind in _FIELD_GOALS:
+            previous = None
+        if kind in _STOPPAGES:
+            continue
+        for actor, stat, _ in _credits(play):
+            if stat not in (0, 23, 64):
+                continue
+            start = play["start"]
+            side = players.get(actor, clubs.get(start.get("team")))
+            if side is None:
+                continue
+            # The first push often lacks the drive. A link arriving partway
+            # through the same possession does not begin another one.
+            current = play.get("drive")
+            if side != previous or (current and link and current != link):
+                drive += 1
+                link = None
+            previous, link = side, current or link
+            downs[number] = (
+                side,
+                Opportunity(
+                    drive,
+                    passer=actor if stat == 0 else 0,
+                    runner=actor if stat == 23 else 0,
+                    target=_roles(play).get("receiver", 0) if stat == 0 else 0,
+                    sack=actor if stat == 64 else 0,
+                    distance=start.get("distance", 0),
+                ),
+            )
+    return downs
 
 
 def _start(
@@ -494,7 +534,8 @@ def _credits(play: Fields) -> Iterator[Credits]:
     elif kind == SACK or "sackedBy" in roles:
         if "passer" in roles:
             yield roles["passer"], 64, {64: 1}
-    elif "passer" in roles:
+    elif "passer" in roles and kind not in (RUSH, RUSH_TOUCHDOWN):
+        # A runner can also be listed as the passer on an illegal forward pass.
         caught = kind in (CATCH, PASS_TOUCHDOWN) or (
             kind in (OWN_FUMBLE, LOST_FUMBLE, FUMBLE_TOUCHDOWN) and "receiver" in roles
         )

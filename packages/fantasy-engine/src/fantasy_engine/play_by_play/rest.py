@@ -75,6 +75,7 @@ def rest(
     clock: Array,
     margin: Array,
     no_pass: Array,
+    resting_qb: bool,
 ) -> Array:
     w = np.full(len(game), week)
     q = np.zeros(len(game))
@@ -93,8 +94,12 @@ def rest(
     first = np.full(BLOCK, len(game))
     np.minimum.at(first, game[change], np.flatnonzero(change))
     replaced = np.arange(len(game)) >= first[game]
-    role = roles(clock, margin, replaced, no_pass)
+    role = roles(clock, margin, replaced | resting_qb, no_pass)
     neutral = roles(clock, np.sign(margin) * 7, np.zeros(len(game)), no_pass)
     ratio = expit(role @ fit["skill"]) / expit(neutral @ fit["skill"])
     bench = (rng.random((BLOCK, 2))[game] > ratio) & eligible[:, None]
+    if resting_qb:
+        # The starter is already on the bench. A second substitution
+        # here would send him back in for the relief quarterback.
+        replaced[:] = False
     return np.column_stack([np.zeros(len(game), bool), bench, replaced])

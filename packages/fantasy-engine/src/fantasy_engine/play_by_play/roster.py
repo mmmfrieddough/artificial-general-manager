@@ -5,9 +5,11 @@ from collections.abc import Mapping
 
 import numpy as np
 
-from ..nfl_model import Snapshot, defense, reconcile
+from ..nfl_model import Opportunity, Snapshot, defense, reconcile
 from ..projection_model import QB, RB, TE, WR, K, kicker_line
 from .parameters import Array, Fit, expit
+from .passer import active_passer
+from .roles import lost_roles
 from .simulation import BLOCK
 
 AVERAGE_KICKER = kicker_line(2.1, 0.97, 2.3)
@@ -89,11 +91,31 @@ def short_yardage(p: Array, pos: Array, fit: Fit) -> Array:
     return result
 
 
-def usage(p: Array, pos: Array, counts: Array, fit: Fit) -> Array:
+def missed_work(ids: list[int], counts: Array, downs: tuple[Opportunity, ...]) -> Array:
+    """Count only recorded opportunities during an absence. A stat line can lag
+    the latest plays, so earlier plays claim its counts first."""
+    missed = np.zeros_like(counts)
+    if not any(d.missing for d in downs):
+        return missed
+    rows = {pid: i for i, pid in enumerate(ids)}
+    remaining = counts.copy()
+    for down in downs:
+        for stat, actor in enumerate((down.target, down.runner, down.passer)):
+            row = rows.get(actor)
+            if row is None or remaining[row, stat] <= 0:
+                continue
+            remaining[row, stat] -= 1
+            for pid in down.missing:
+                if pid in rows:
+                    missed[rows[pid], stat] += 1
+    return missed
+
+
+def usage(p: Array, pos: Array, counts: Array, missed: Array, fit: Fit) -> Array:
     pr = p[:, [58, 23, 0]].copy()
     pr[-1] = [1.2, 1.0, 0.5]
     prior = pr / pr.sum(0).clip(0.1)
-    expected = prior * counts.sum(0)
+    expected = prior * np.maximum(0, counts.sum(0) - missed)
     smooth = np.array([24, 12, 10]) * prior + 0.25
     z = np.log((counts + smooth) / (expected + smooth))
     factors = np.ones((2, len(p)))
@@ -179,19 +201,23 @@ class Roster:
                 for pid in self.ids
             ]
         )
-        self.change = usage(p, self.pos, counts, fit)
+        missed_counts = missed_work(ids, counts, snapshot.opportunities[side])
+        self.change = usage(p, self.pos, counts, missed_counts, fit)
+        self.stopped = lost_roles(snapshot, side, ids, self.pos, p, fit["silence"])
         self.returns = {
             i: (missed, return_chances(p[i], self.pos[i] == QB, missed, fit))
             for i, pid in enumerate(ids)
             if (missed := snapshot.injuries.get(pid)) is not None
         }
-        recent = snapshot.recent_passers[side]
-        if len(recent) >= 2 and recent[-1] == recent[-2] and recent[-1] in ids:
-            active = ids.index(recent[-1])
-            order = [active]
-            if 0 in self.returns and active != 0:
+        passer = active_passer(snapshot, side, ids[0])
+        self.resting_qb = False
+        if passer in ids:
+            order = [ids.index(passer)]
+            if 0 in self.returns:
                 # The observed replacement plays until the starter returns.
                 order.insert(0, 0)
+            elif snapshot.state and abs(snapshot.state.margin) >= 17:
+                self.resting_qb = True
             self.qbs = np.r_[order, self.qbs[~np.isin(self.qbs, order)]]
         self.starters = np.zeros(len(p), int)
         for group, n, stat, role in [(RB, 1, 23, 1), (WR, 2, 58, 2), (TE, 1, 58, 2)]:

@@ -79,6 +79,25 @@ class State:
     other_timeouts: int
 
 
+@dataclass(frozen=True, slots=True)
+class Opportunity:
+    """One offensive down. Only an attempted pass has a passer, and the
+    intended receiver can be known even on an incompletion."""
+
+    drive: int
+    passer: int = 0
+    runner: int = 0
+    target: int = 0
+    sack: int = 0
+    """The player sacked."""
+
+    missing: frozenset[int] = frozenset()
+    """Players of this offense believed hurt on this down."""
+
+    distance: int = 0
+    """Yards to go before the snap, or zero when unknown."""
+
+
 @dataclass
 class Snapshot:
     """Everything a draw may see. All pairs stay in home, away order."""
@@ -98,6 +117,12 @@ class Snapshot:
 
     returned: frozenset[int] = frozenset()
     """Players seen back after an injury, even if the pool still lists them out."""
+
+    opportunities: tuple[tuple[Opportunity, ...], tuple[Opportunity, ...]] = ((), ())
+    """Each offense's downs in order, grouped by drive."""
+
+    passer_start: tuple[int, int] = (0, 0)
+    """Index of the first down after each offense's last QB return."""
 
 
 @dataclass(frozen=True, slots=True)

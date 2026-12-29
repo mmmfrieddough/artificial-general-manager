@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
-from fantasy_engine.nfl_model import Snapshot
+from fantasy_engine.nfl_model import Opportunity, Snapshot
 from fantasy_engine.projection_model import QB, RB, TE, WR
 from fantasy_state import PlayReportChange, SqliteHistory
 
@@ -91,7 +91,7 @@ def with_reports(
     at: int,
     plays: Mapping[int, Mapping[str, Any]],
     clubs: Mapping[str, int],
-    downs: Mapping[int, tuple[int, int]],
+    downs: Mapping[int, tuple[int, Opportunity]],
 ) -> Snapshot:
     game = int(snapshot.key)
     arrivals = history.play_arrivals(season=season, game_id=game, until=at)
@@ -175,12 +175,14 @@ def with_reports(
     injured: dict[int, int] = {}
     rulings: dict[int, set[str]] = defaultdict(set)
     back: set[int] = set()
-    passers: tuple[list[int], list[int]] = ([], [])
+    opportunities: tuple[list[Opportunity], list[Opportunity]] = ([], [])
+    passer_start = [0, 0]
 
     def returned(pid: int) -> None:
         if pid not in back and snapshot.positions[pid] == QB:
             # Passes during the absence no longer tell us who will start the next down.
-            passers[int(pid in snapshot.sides[1])].clear()
+            side = int(pid in snapshot.sides[1])
+            passer_start[side] = len(opportunities[side])
         injured.pop(pid, None)
         rulings.pop(pid, None)
         back.add(pid)
@@ -193,14 +195,15 @@ def with_reports(
             ):
                 returned(one["athlete"])
         if play in downs:
-            actor, stat = downs[play]
-            for side, roster in enumerate(snapshot.sides):
-                if actor in roster:
-                    for pid, missed in injured.items():
-                        if pid in roster:
-                            injured[pid] = missed + 1
-                    if stat == 0:
-                        passers[side].append(actor)
+            side, down = downs[play]
+            if injured:
+                missing = frozenset(
+                    pid for pid in injured if pid in snapshot.sides[side]
+                )
+                for pid in missing:
+                    injured[pid] += 1
+                down = replace(down, missing=missing)
+            opportunities[side].append(down)
         for _, pid, event, source in sorted(news.get(play, ()), key=lambda row: row[0]):
             if snapshot.positions.get(pid) not in (QB, RB, TE, WR):
                 continue
@@ -218,11 +221,18 @@ def with_reports(
                     returned(pid)
             elif pid not in back:
                 injured.setdefault(pid, 0)
+
+    def recent(side: int) -> tuple[int, ...]:
+        downs = opportunities[side][passer_start[side] :]
+        return tuple(d.passer for d in downs if d.passer)[-3:]
+
     return replace(
         snapshot,
         injuries={
             pid: None if rulings[pid] else count for pid, count in injured.items()
         },
         returned=frozenset(back),
-        recent_passers=(tuple(passers[0][-3:]), tuple(passers[1][-3:])),
+        recent_passers=(recent(0), recent(1)),
+        opportunities=(tuple(opportunities[0]), tuple(opportunities[1])),
+        passer_start=(passer_start[0], passer_start[1]),
     )

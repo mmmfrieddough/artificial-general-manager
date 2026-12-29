@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pytest
-from fantasy_engine.nfl_model import State
+from fantasy_engine.nfl_model import Opportunity, State
 
 
 @pytest.fixture
@@ -117,6 +117,7 @@ def past(suite: SimpleNamespace, stamps: list[float]) -> Any:
         plays=[[]],
         states=states,
         over=900.0,
+        downs=[],
     )
 
 
@@ -131,6 +132,21 @@ def test_a_moment_never_shows_a_later_down(suite: SimpleNamespace) -> None:
         3,
         -1,
     ]
+
+
+def test_replayed_usage_stops_before_the_current_down(suite: SimpleNamespace) -> None:
+    game = past(suite, [110, 200])
+    rows = [
+        play(suite, away_team="A", fixed_drive="1", ydstogo="10"),
+        play(suite, away_team="A", fixed_drive="1", ydstogo="1"),
+    ]
+    game.plays = [[(0, 1, [(0, 1)]), (0, 2, [(58, 1)])], [(0, 3, [(23, 1)])]]
+    game.downs = list(suite.cases.opportunities(rows, game.plays))
+    assert game.snapshot(0).opportunities == ((), ())
+    assert game.snapshot(1).opportunities == (
+        (Opportunity(1, passer=1, target=2, distance=10),),
+        (),
+    )
 
 
 def test_a_shutout_counts_once_the_game_has_begun(suite: SimpleNamespace) -> None:

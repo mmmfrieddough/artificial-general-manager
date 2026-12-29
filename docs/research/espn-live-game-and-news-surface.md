@@ -516,6 +516,10 @@ the list answers 25 plays a page. The same night the site API's `/scoreboard`
 for one week weighed 22 KB on the wire and 255 to 275 KB decoded, with no
 `ETag` or `Last-Modified` and a `max-age` of 4 to 7 seconds.
 
+**Derived December 28, 2026.** Replaying the FantasyCast changes in §1.4.2 for games 401873140 through 401873154, the recorder kept 1,869 runs, pass attempts, and sacks on the first copies of the plays. Every one had a positive `start.distance`, but only 357 carried a drive id. On the latest copies there were 1,865 such plays, 1,861 with a drive id. The drive copy supplies the id even when the last play arrives without it.
+
+**Observed December 28, 2026.** In the core list for game 401873069, play 401873069688 has type `5` (`Rush`). It lists athlete 4360310 as `passer`, `rusher`, and `penalized`. Its text reads “T.Lawrence left end to JAX 21 for 1 yard. T.Lawrence pass incomplete short left to B.Strange.PENALTY on JAX-T.Lawrence, Illegal Forward Pass, 5 yards, enforced at JAX 21.”
+
 ## 4. Player news
 
 ```
