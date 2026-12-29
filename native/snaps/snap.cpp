@@ -671,11 +671,19 @@ struct Game {
       gain = max(gain, f - 100);
     }
     bool touchdown = gain == f;
-    bool fum = live && !touchdown &&
-               r.u() < (type == SACK    ? .13
-                        : type == CATCH ? .011
-                                        : .015);
-    bool lost = fum && r.u() < .49;
+    double fumble = type == SACK ? .13 : type == CATCH ? .011 : .015;
+    double lose = .49;
+    if (type == RUSH) {
+      // Aborted exchanges cluster at zero yards and are more often
+      // recovered by the offense. Sneaks also produce many stops at zero.
+      if (gain == 0) {
+        fumble = y == 1 ? .05 : .095;
+        lose = .32;
+      } else
+        fumble = gain < 0 ? .02 : .007;
+    }
+    bool fum = live && !touchdown && r.u() < fumble;
+    bool lost = fum && r.u() < lose;
     if (shortFinal && type == CATCH && r.u() < lateralLoss)
       fum = lost = true;
     bool intercepted = type == PICK;

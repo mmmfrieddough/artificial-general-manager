@@ -13,6 +13,7 @@ from fantasy_engine.play_by_play.parameters import Array
 from fantasy_engine.play_by_play.simulation import (
     BLOCK,
     DOWN,
+    FUMBLE,
     KIND,
     NEED,
     PASSER,
@@ -29,6 +30,7 @@ def runners(
     f: Forecast,
     *,
     down: int = 3,
+    fumble: bool = False,
     relief: bool = False,
     out: bool = False,
     starter_out: bool = False,
@@ -38,6 +40,7 @@ def runners(
     z = np.zeros((len(game), PASSER + 1), dtype=np.int16)
     z[:, KIND] = np.tile([RUSH, RUSH, RUSH, RUSH, SCRAMBLE], len(game) // 5)
     z[:, DOWN] = down
+    z[:, FUMBLE] = fumble
     z[:, NEED] = np.tile([1, 1, 2, 8, 1], len(game) // 5)
     z[:, SPOT] = np.tile([1, 45, 45, 45, 45], len(game) // 5)
     if relief:
@@ -85,6 +88,7 @@ def test_a_specialist_keeps_his_work_on_short_designed_runs(position: int) -> No
     with patch("fantasy_engine.play_by_play.allocate.choose", wraps=choose) as draw:
         second = runners(short, down=2)
         fourth = runners(short, down=4)
+        runners(short, down=4, fumble=True)
     assert goal > other > 0.2
     assert fourth[0] > goal > first[0]
     assert fourth[0] > second[0] > first[0]
@@ -95,9 +99,10 @@ def test_a_specialist_keeps_his_work_on_short_designed_runs(position: int) -> No
     specialist = roster.ids[roster.runners] == 6
     shares = []
     for call in draw.call_args_list:
-        weight = call.args[0].reshape(-1, 5, len(specialist))[:, 2:4]
+        weight = call.args[0].reshape(-1, 5, len(specialist))[:, :4]
         shares.append(weight[:, :, specialist].sum(2) / weight.sum(2))
-    np.testing.assert_allclose(*shares)
+    np.testing.assert_allclose(shares[0][:, 2:], shares[1][:, 2:])
+    np.testing.assert_allclose(shares[1], shares[2])
     np.testing.assert_array_equal(fourth[4:], second[4:])
     assert max(two, long) < 0.02 and scramble == 0
     assert goal > runners(forecast((1,) * 8, td=0.02))[0]

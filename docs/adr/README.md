@@ -204,5 +204,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0188](0188-quarterback-keepers.md) | Use the club’s earlier one-yard runs to assign quarterback carries | Accepted |
 | [0189](0189-short-yardage-keepers.md) | Adjust quarterback carries with two or three yards to go | Accepted |
 | [0190](0190-quarterback-scrambles.md) | Give the active quarterback his scrambles and separate designed runs | Accepted |
+| [0191](0191-designed-run-gains.md) | Use the gain and fumble result to assign quarterback carries | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
