@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from ..projection_model import RB, TE, WR
 from .parameters import Array, Fit
 from .rest import rest
 from .roster import Roster
@@ -40,10 +41,43 @@ from .simulation import (
 type Columns = dict[int, dict[int, Array]]
 
 
-def choose(weights: Array, rng: np.random.Generator) -> Array:
-    cumulative = weights.cumsum(1)
-    u = rng.random((len(weights), 1)) * cumulative[:, -1:]
-    return np.asarray((u >= cumulative).sum(1).clip(max=weights.shape[1] - 1))
+def choose(
+    weight: Array,
+    active: Array,
+    pos: Array,
+    work: Array,
+    ground: bool,
+    rng: np.random.Generator,
+) -> Array:
+    """Keep active players' draws. The last column represents unlisted players."""
+    cumulative = weight.cumsum(1)
+    u = rng.random(len(weight)) * cumulative[:, -1]
+    chosen = (u[:, None] >= cumulative).sum(1).clip(max=len(pos) - 1)
+    rows = np.flatnonzero(~active[np.arange(len(weight)), chosen])
+    if not len(rows):
+        return chosen
+
+    # Within the selected interval the draw is uniform. Reuse it so that
+    # substitutions in one game never move the random stream for another.
+    pick = rows, chosen[rows]
+    fraction = np.minimum(1, (cumulative[pick] - u[rows]) / weight[pick])
+    role = pos[chosen[rows], None]
+    eligible = active[rows] & (pos == role)
+    backs = role[:, 0] == RB
+    if not ground:
+        # In ESPN's revisions, WRs and TEs projected for fewer than four
+        # targets gained about four times as many targets apiece as the rest.
+        work = np.where(pos == RB, work, np.where(work < 4, 1.0, 0.25))
+    shares = eligible * work
+    # Newly projected backs accounted for a third of the additional carries
+    # and half of the additional targets in ESPN's revisions.
+    shares[backs, -1] = shares[backs].sum(1) * (0.5 if ground else 1)
+    if not ground:
+        shares[~backs, -1] = 1
+    shares[~shares.any(1), -1] = 1
+    ends = shares.cumsum(1)
+    chosen[rows] = (ends < (fraction * ends[:, -1])[:, None]).sum(1)
+    return chosen
 
 
 def depth_chart(available: Array, order: Array) -> Array:
@@ -59,6 +93,7 @@ def touches(
     game: Array,
     z: Array,
     active: Array,
+    benched: Array,
     volume: Array | None,
 ) -> Array:
     # Touch shares vary together across a player's opportunities in one game.
@@ -138,8 +173,13 @@ def touches(
             / share
             * np.where(z[:, KIND] == SCRAMBLE, 6, 1)
         )
-    weight *= active[:, players]
-    return np.asarray(players[choose(weight, rng)])
+    eligible = active[:, players]
+    # Resting starters and changes at quarterback already have their own
+    # substitution model. Only absences leave a role to fill.
+    skill = (pos == RB) | (pos == WR) | (pos == TE)
+    weight *= eligible | (skill & ~benched[:, roster.starters[players]])
+    work = p[:, 23 if ground else 58]
+    return np.asarray(players[choose(weight, eligible, pos, work, ground, rng)])
 
 
 def allocate(
@@ -279,6 +319,7 @@ def allocate(
                 game[use],
                 event,
                 active[use],
+                benched[use],
                 volume if ground else None,
             )
             if ground:

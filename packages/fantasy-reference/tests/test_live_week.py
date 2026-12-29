@@ -456,7 +456,9 @@ def test_the_projected_totals_are_what_the_lineups_score_on_average(
     assert week._week is not None and week._kept is not None
     kept = week._kept[1]
     scores = kept.scored(0, kept.held()).replay(week._week.league.plan).points
-    assert one["projected"] == [round(scores[2, team].mean(), 2) for team in (2, 1)]
+    assert one["projected"] == [
+        round(float(scores[2, team].mean()), 2) for team in (2, 1)
+    ]
     assert one["projected"][1] > 42
 
 
