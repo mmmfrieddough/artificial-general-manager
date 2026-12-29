@@ -60,6 +60,7 @@ def play(
     clock: int = 600,
     team: int = HOME,
     game: int = GAME,
+    down: int = 1,
     drive: int | None = None,
     distance: int = 10,
     yards: int = 0,
@@ -74,7 +75,7 @@ def play(
         "awayScore": score[1],
         "scoringPlay": scoring,
         "statYardage": yards,
-        "start": {"team": team, "distance": distance},
+        "start": {"team": team, "distance": distance, "down": down},
         "end": dict(end),
         "wallclock": at.isoformat(),
         "participants": [
@@ -868,3 +869,59 @@ def test_only_earlier_carries_as_a_specialist_on_this_club_count(
     assert isinstance(before, LiveStart)
     assert before.snapshot.prior_carries == {15: (1, 1)}
     assert read(history, NOW)[GAME].prior_carries == {15: (1, 1, 7)}
+
+
+def test_short_runs_follow_the_club_and_the_plays_known_at_the_time(
+    history: SqliteHistory,
+) -> None:
+    def earlier(game: int, club: int) -> list[Fact]:
+        end = spot(club, 1, 10, 40)
+        return [
+            play(i, "3", "Pass.", end, roles={"passer": QB}, team=club, game=game)
+            for i in range(1, 16)
+        ]
+
+    def rush(
+        game: int,
+        n: int,
+        club: int,
+        runner: int,
+        down: int,
+        distance: int = 1,
+        text: str = "Run.",
+    ) -> Fact:
+        return play(
+            n,
+            "5",
+            text,
+            spot(club, 1, 10, 40),
+            roles={"rusher": runner},
+            team=club,
+            game=game,
+            down=down,
+            distance=distance,
+        )
+
+    keep(
+        history,
+        BEFORE,
+        scheduled(90, PERIOD - 2, EARLY - timedelta(weeks=2), 3, AWAY),
+        *earlier(90, 3),
+        rush(90, 16, 3, QB, 4),
+        scheduled(91, PERIOD - 1, EARLY - timedelta(weeks=1), HOME, AWAY),
+        *earlier(91, HOME),
+        rush(91, 16, HOME, QB, 3),
+        rush(91, 17, HOME, QB, 4, 2),
+        rush(91, 18, HOME, RB, 2),
+        rush(91, 19, HOME, QB, 4, text="QB scrambles."),
+        rush(91, 20, HOME, QB, 3, text="QB kneels."),
+        rush(91, 21, HOME, QB, 3, text="No Play"),
+        *earlier(201, HOME),
+        rush(201, 16, HOME, QB, 4),
+    )
+    keep(history, NOW, rush(91, 16, HOME, RB, 4))
+    game = read(history, BEFORE)[GAME]
+    start = live_start(history, game, season=SEASON, now=BEFORE)
+    assert isinstance(start, LiveStart)
+    assert start.snapshot.short_runs == (((QB, True),), ())
+    assert read(history, NOW)[GAME].short_runs == (((QB, False),), ())

@@ -1,13 +1,29 @@
 """Infer who leads the offense from the dropbacks already seen."""
 
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Iterable, Mapping
 
 import numpy as np
 
-from ..nfl_model import Snapshot
+from ..nfl_model import ShortRuns, Snapshot
 from ..projection_model import QB
 from ..promoted_passer import LEAD_PASSER
 from .parameters import Array, Fit
+
+
+def short_runs(dropbacks: Counter[int], runners: Iterable[int]) -> ShortRuns:
+    """Supply one club's dropbacks and third- and fourth-and-one designed
+    runs from a single game. Allow a lone trick pass, but skip a possible
+    change of QB or a partial recording with too little evidence."""
+    leaders = dropbacks.most_common(2)
+    if (
+        not leaders
+        or leaders[0][1] < LEAD_PASSER
+        or (len(leaders) > 1 and leaders[1][1] > 1)
+    ):
+        return ()
+    passer = leaders[0][0]
+    return tuple((passer, passer == runner) for runner in runners)
 
 
 def active_passer(snapshot: Snapshot, side: int, starter: int) -> int:

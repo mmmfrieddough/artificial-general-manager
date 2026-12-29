@@ -20,6 +20,7 @@ from fantasy_engine.nfl_model import (
     Line,
     Next,
     Opportunity,
+    ShortRuns,
     Snapshot,
     State,
     Team,
@@ -27,7 +28,7 @@ from fantasy_engine.nfl_model import (
     field_goal,
     touchdown,
 )
-from fantasy_engine.play_by_play.passer import active_passer
+from fantasy_engine.play_by_play.passer import active_passer, short_runs
 from fantasy_engine.promoted_passer import LEAD_PASSER
 from fantasy_state import LIVE, NFL_CLUB, LiveRecord, SqliteHistory
 
@@ -216,42 +217,47 @@ def live_start(
     return replace(found, heard_at=datetime.fromtimestamp(heard.finished_at, UTC))
 
 
-def prior_carries(
-    history: SqliteHistory,
-    season: int,
-    at: int,
-    games: Iterable[int],
-    club: int,
-    candidates: set[int],
-) -> dict[int, tuple[int, ...]]:
-    """Yards to go on each candidate's designed runs. A pass attempt or sack
-    suggests he filled in at quarterback, so exclude that game for him."""
-    runs: dict[int, list[int]] = defaultdict(list)
+def prior_rushing(
+    history: SqliteHistory, season: int, at: int, games: Iterable[int]
+) -> tuple[dict[tuple[int, int], tuple[int, ...]], dict[int, ShortRuns]]:
+    """Return yards to go by (club, runner) and keeper history by club.
+    A pass or sack suggests the runner filled in at quarterback, so omit
+    that game from his specialist history."""
+    distances: dict[tuple[int, int], list[int]] = defaultdict(list)
+    keepers: dict[int, list[tuple[int, bool]]] = defaultdict(list)
     for game in games:
         previous = history.live_game_at(season=season, game_id=game, at=at)
         passed = {
             pid for pid, line in previous.stats.items() if line.get(0) or line.get(64)
         }
+        dropbacks: dict[int, Counter[int]] = defaultdict(Counter)
+        runners: dict[int, list[int]] = defaultdict(list)
         carries = []
         for play in previous.plays.values():
             start = play.get("start", {})
-            if start.get("team") != club or not candidates.intersection(
-                _roles(play).values()
-            ):
+            club = start.get("team")
+            if club is None:
                 continue
             for pid, stat, _ in _credits(play):
-                if pid not in candidates:
-                    continue
                 if stat in (0, 64):
                     passed.add(pid)
+                    dropbacks[club][pid] += 1
                 if stat == 23 and start.get("distance", 0) > 0:
                     text = play["text"].lower()
-                    if "kneel" not in text and "scrambl" not in text:
-                        carries.append((pid, start["distance"]))
-        for pid, distance in carries:
+                    if "kneel" in text or "scrambl" in text:
+                        continue
+                    carries.append((club, pid, start["distance"]))
+                    if start["distance"] == 1 and start.get("down") in (3, 4):
+                        runners[club].append(pid)
+        for club, pid, distance in carries:
             if pid not in passed:
-                runs[pid].append(distance)
-    return {pid: tuple(sorted(distances)) for pid, distances in runs.items()}
+                distances[club, pid].append(distance)
+        for club, runs in runners.items():
+            keepers[club].extend(short_runs(dropbacks[club], runs))
+    return (
+        {key: tuple(sorted(values)) for key, values in distances.items()},
+        {club: tuple(plays) for club, plays in keepers.items()},
+    )
 
 
 def _prior_passers(
@@ -416,6 +422,7 @@ def _snapshot(
         score=score,
         recorded=recorded,
         prior_carries=game.prior_carries,
+        short_runs=game.short_runs,
     )
 
 

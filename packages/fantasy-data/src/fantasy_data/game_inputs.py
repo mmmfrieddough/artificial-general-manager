@@ -18,7 +18,7 @@ from fantasy_engine.nfl_lines import (
     recover_kickers,
     uneven,
 )
-from fantasy_engine.nfl_model import Team
+from fantasy_engine.nfl_model import ShortRuns, Team
 from fantasy_engine.projection_model import QB, TE
 from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, GAMES, TARGETS
 from fantasy_engine.scoring import ScoringRule
@@ -81,6 +81,8 @@ class GameInput:
 
     prior_carries: Mapping[int, tuple[int, ...]] = field(default_factory=dict)
     """Earlier distances to go for players projected to run without passing."""
+
+    short_runs: tuple[ShortRuns, ShortRuns] = ((), ())
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,7 +220,7 @@ def game_inputs(
     A finished week is refused. `sits` holds chances of missing the week already
     worked out, which stand as given."""
     # Import here because live_starts imports GameInput.
-    from .live_starts import prior_carries
+    from .live_starts import prior_rushing
 
     latest = history.latest_attempt(by=now.timestamp())
     if latest is None:
@@ -272,6 +274,10 @@ def game_inputs(
         )
         return 1.0 if ruled_out else chance or 0.0
 
+    earlier = {
+        other.game_id for (_, period), other in schedule.games.items() if period < week
+    }
+    distances, keepers = prior_rushing(history, season, at, earlier)
     inputs = []
     for game in games:
         read = reads.get(game.game_id)
@@ -306,24 +312,15 @@ def game_inputs(
             }
             for club in (game.home_team_id, game.away_team_id)
         )
-        prior = {}
-        for club, side in ((game.home_team_id, home), (game.away_team_id, away)):
-            candidates = {
-                pid
-                for pid, line in side.items()
-                if roster[pid].default_position_id in (QB, TE)
-                and line.get(CARRIES, 0) > 0
-                and not line.get(ATTEMPTS, 0)
-            }
-            if candidates:
-                earlier = (
-                    other.game_id
-                    for (team, period), other in schedule.games.items()
-                    if team == club and period < week
-                )
-                prior.update(
-                    prior_carries(history, season, at, earlier, club, candidates)
-                )
+        prior = {
+            pid: distances[club, pid]
+            for club, side in ((game.home_team_id, home), (game.away_team_id, away))
+            for pid, line in side.items()
+            if (club, pid) in distances
+            and roster[pid].default_position_id in (QB, TE)
+            and line.get(CARRIES, 0) > 0
+            and not line.get(ATTEMPTS, 0)
+        }
         short = [
             f"{schedule.teams[club].abbrev}: {reason}"
             for club, side in ((game.home_team_id, home), (game.away_team_id, away))
@@ -347,6 +344,10 @@ def game_inputs(
                 incomplete="; ".join(short) or None,
                 uneven=uneven(home) or uneven(away),
                 prior_carries=prior,
+                short_runs=(
+                    keepers.get(game.home_team_id, ()),
+                    keepers.get(game.away_team_id, ()),
+                ),
             )
         )
     return tuple(inputs)

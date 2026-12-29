@@ -1,0 +1,96 @@
+"""A club's earlier one-yard runs inform who carries the ball."""
+
+from collections import Counter
+from dataclasses import replace
+
+import numpy as np
+from fantasy_engine.nfl_model import ShortRuns
+from fantasy_engine.play_by_play import Forecast
+from fantasy_engine.play_by_play.allocate import depth_chart, touches
+from fantasy_engine.play_by_play.passer import short_runs
+from fantasy_engine.play_by_play.simulation import (
+    BLOCK,
+    DOWN,
+    KIND,
+    NEED,
+    PASSER,
+    RELIEF,
+    RUSH,
+    SCRAMBLE,
+    SPOT,
+)
+from fantasy_engine.projection_model import QB
+from test_nfl_model import matchup
+
+
+def test_a_partial_game_or_a_change_of_passer_leaves_no_evidence() -> None:
+    assert not short_runs(Counter(), [1])
+    assert not short_runs(Counter({1: 14}), [1])
+    assert not short_runs(Counter({1: 21, 6: 2}), [1, 4])
+    assert short_runs(Counter({1: 15, 6: 1}), [1, 6, 4]) == (
+        (1, True),
+        (1, False),
+        (1, False),
+    )
+
+
+def forecast(runs: ShortRuns) -> Forecast:
+    snap = matchup()
+    home = {**snap.sides[0], 6: Counter({23: 0.5, 24: 1, 25: 0.05})}
+    return Forecast(
+        replace(
+            snap,
+            positions={**snap.positions, 6: QB},
+            sides=(home, snap.sides[1]),
+            short_runs=(runs, ()),
+        ),
+        season=2026,
+        week=10,
+    )
+
+
+def test_the_same_starters_runs_have_more_weight() -> None:
+    def odds(passer: int, kept: bool) -> float:
+        f = forecast(((passer, kept),) * 5)
+        assert f.rosters[1].keeper == 1
+        return f.rosters[0].keeper
+
+    assert odds(1, True) > odds(6, True) > forecast(()).rosters[0].keeper == 1
+    assert odds(1, False) < odds(6, False) < 1
+
+
+def test_only_the_starters_designed_one_yard_runs_change() -> None:
+    def sample(runs: ShortRuns) -> np.ndarray:
+        f = forecast(runs)
+        roster = f.rosters[0]
+        game = np.repeat(np.arange(BLOCK), 64)
+        z = np.zeros((len(game), PASSER + 1), dtype=np.int16)
+        z[:, DOWN] = np.tile([3, 4, 1, 2, 4, 4, 4, 4], len(game) // 8)
+        z[:, SPOT] = 45
+        z[2::8, SPOT] = 1
+        z[:, NEED] = 1
+        z[4::8, NEED] = 2
+        z[:, KIND] = RUSH
+        z[5::8, KIND] = SCRAMBLE
+        z[6::8, PASSER] = RELIEF
+        active = roster.available({})[game]
+        active[6::8, 0] = False
+        active[7::8, 0] = False
+        who = touches(
+            roster,
+            f.fit,
+            np.random.default_rng(187),
+            game,
+            z,
+            active,
+            depth_chart(active, roster.qbs),
+            np.zeros((len(game), 4), bool),
+            np.zeros((BLOCK, 4)),
+        )
+        return np.asarray(roster.ids[who].reshape(-1, 8))
+
+    before = sample(())
+    after = sample(((1, True),) * 10)
+    assert np.all((after[:, :3] == 1).mean(0) > (before[:, :3] == 1).mean(0))
+    np.testing.assert_array_equal(before[:, 3:], after[:, 3:])
+    assert abs((after[:, :3] == 6).mean() - (before[:, :3] == 6).mean()) < 0.02
