@@ -24,7 +24,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0008](0008-conversational-approval-and-autonomy.md) | Conversational approval plus a committed autonomous-write allowlist | Accepted |
 | [0009](0009-openclaw-scheduling.md) | OpenClaw cron for assistant work; long-running service for monitoring | Superseded by ADR 0016 |
 | [0010](0010-configurable-flagship-model.md) | Configurable flagship model through OpenClaw | Superseded by ADR 0017 |
-| [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted; amended by ADR 0097, ADR 0106, ADR 0113, ADR 0114, ADR 0125, ADR 0135, ADR 0151, ADR 0154, and ADR 0169 |
+| [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Superseded by ADR 0192; amended by ADR 0097, ADR 0106, ADR 0113, ADR 0114, ADR 0125, ADR 0135, ADR 0151, ADR 0154, and ADR 0169 |
 | [0012](0012-replaceable-current-fantasy-reference.md) | Replaceable lower-trust current fantasy reference on every outer turn | Accepted; amended by ADR 0075, ADR 0110, ADR 0114, ADR 0139, and ADR 0158 |
 | [0013](0013-curated-mechanics-context.md) | Curated modular mechanics handbook with full-first context inclusion and bounded file fallback | Accepted |
 | [0014](0014-portable-baseline-and-installation-state.md) | Portable repository baseline separated from mutable owner/league installation state | Accepted |
@@ -119,7 +119,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0103](0103-inactives-wake-nothing.md) | Game-day inactives wake nothing; the weekly report does | Accepted |
 | [0104](0104-polling-interval-paces-a-repeated-request.md) | ESPN's polling interval paces a repeated request, not the next page | Accepted |
 | [0105](0105-gpt-6-models.md) | The agent runs on GPT-6.1 Sol, and GPT-6 Luna writes the compaction summary | Accepted; amended by ADR 0134 |
-| [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted; amended by ADR 0115 and ADR 0119 |
+| [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted; amended by ADR 0115, ADR 0119, and ADR 0192 |
 | [0107](0107-weekly-roster-pass.md) | The weekly roster pass composes skills that also run alone, and its only state is the claims pending at ESPN | Accepted; amended by ADR 0124 |
 | [0108](0108-reordering-approved-claims.md) | Reordering waiver claims the owner already approved needs no further approval | Superseded by ADR 0128 |
 | [0109](0109-the-http-librarys-own-user-agent.md) | Every ESPN and NFL.com read sends the HTTP library's own `User-Agent` | Accepted; amends ADR 0023 and ADR 0093 |
@@ -167,7 +167,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0151](0151-the-reference-scores-kept-stat-lines.md) | The reference scores the stat lines the recorder kept | Accepted; amends ADR 0011, ADR 0114, ADR 0127, and ADR 0139 |
 | [0152](0152-dashboard-owner.md) | Telegram authenticates the dashboard owner | Accepted. Amended by ADR 0166 |
 | [0153](0153-dashboard-https.md) | Public HTTPS for the dashboard on the host address | Accepted |
-| [0154](0154-each-week-counts-for-the-chance-he-plays-it.md) | Each week counts for this system's chance the player plays it | Accepted; amends ADR 0011, ADR 0033, ADR 0035, ADR 0113, and ADR 0122 |
+| [0154](0154-each-week-counts-for-the-chance-he-plays-it.md) | Each week counts for this system's chance the player plays it | Accepted; amends ADR 0011, ADR 0033, ADR 0035, ADR 0113, and ADR 0122; amended by ADR 0192 |
 | [0155](0155-the-reference-shows-the-news-the-recorder-kept.md) | The reference shows the NFL news the recorder kept | Accepted; amends ADR 0114 and ADR 0139; amended by ADR 0156 |
 | [0156](0156-the-reference-shows-espns-win-chance-alone.md) | The reference shows ESPN's win chance alone, and asks no source for anything | Accepted; amends ADR 0155; amended by ADR 0169 |
 | [0157](0157-a-past-run-is-played-from-the-record.md) | A run on a past league is played from the record alone | Accepted |
@@ -205,5 +205,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0189](0189-short-yardage-keepers.md) | Adjust quarterback carries with two or three yards to go | Accepted |
 | [0190](0190-quarterback-scrambles.md) | Give the active quarterback his scrambles and separate designed runs | Accepted |
 | [0191](0191-designed-run-gains.md) | Use the gain and fumble result to assign quarterback carries | Accepted |
+| [0192](0192-forecasts-use-what-improves-them.md) | Forecasts use whatever measurably improves them, and the agent never adjusts one by hand | Accepted; supersedes ADR 0011; amends ADR 0106 and ADR 0154 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

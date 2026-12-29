@@ -53,10 +53,14 @@ yet, so a statement here says what the model is to do, not what it does now.
   managers use is open to the agent, and what the system computes about the
   real league is what the model runs on simulated values. A faster stand-in
   inside the simulation is allowed only as a checked shortcut, as above.
-- The live matchup forecast runs the season model through the current week
-  and stops. The same players are locked, the same later decisions are open,
-  and the same draws give the same scores in both. To ask how the lineups
-  would do as set, fix them with overrides.
+- One model with three uses, which share all their code. Live odds play the
+  current week and stop, as fast as plays arrive. A decision plays the rest of
+  the season with a move and without it, as precisely as the decision needs,
+  and can take some time. The history plays the rest of the season at each past
+  moment, in idle time. The uses differ in how many weeks and seasons are
+  played and in how soon the answer is needed. In all of them the same players
+  are locked, the same later decisions are open, and the same draws give the
+  same scores. To ask how the lineups would do as set, fix them with overrides.
 - No simulated trades for other teams; proposals between other teams are not
   visible anyway (but see Open). Whether our offers are accepted is judged by
   the agent, not modeled. An offer made to us is the agent's decision now, made
@@ -96,7 +100,7 @@ yet, so a statement here says what the model is to do, not what it does now.
   own estimates that hypotheticals most often change, a player's chance to
   play and each manager's habits. Anything not set comes from the live state,
   as of now or as of the time asked about. Each of the model's mechanisms
-  (injuries, moving projections, simulated waivers, correlation, and the
+  (injuries, moving projections, simulated waivers, and the
   estimates of ESPN's coming figure) has an on and off switch, so the agent can
   show how much of a result comes from it. The figures the model learns from
   data, such as a player's spread, cannot be set.
@@ -175,31 +179,37 @@ yet, so a statement here says what the model is to do, not what it does now.
 - Each run gets one outcome per NFL game. A batch can contain different
   inputs for different runs. Repeating one game's inputs across runs gives
   its standalone forecast.
-- ESPN's projected stats are inputs to the game model. It can repair
-  incompatible inputs and learn departures from those projections where
-  they improve predictions of recorded stats on held-out seasons. Check
-  distributions, including how teammates and opponents move together, and
-  enforce the accounting identities on every outcome. Fantasy scoring follows
-  the draw and never changes its results. This latitude applies only to game
-  model experiments and the matchup page's odds (ADR 0169). Adopting a calibrated forecast in the installed model
-  would require amending the projection rule when that change ships. See
-  the [first experiment](research/nfl-game-draw.md).
+- The [NFL game model](../packages/fantasy-engine/src/fantasy_engine/play_by_play/README.md)
+  simulates the games and knows nothing about the league. Its README says what
+  goes in, what comes out, and what belongs in it. ESPN's projected stats are
+  its main input, and it departs from them where that improves predictions of
+  recorded stats on held-out seasons (ADR 0192). Fantasy scoring follows the
+  draw and never changes its results. See the
+  [first experiment](research/nfl-game-draw.md).
+- Who plays is settled before a game is drawn, by ESPN's figures, by the
+  simulated season, or by our own estimate of a change ESPN has not made yet.
+  The game model decides only who leaves and who steps in during the game.
 - The baseline to beat is each player drawn on his own around ESPN's
   projection, linked to the others in his game by measured correlations.
 
-The [play-by-play candidate](../tools/espn-projection-model/README.md#snapspy) simulates each snap from kickoff, a live regulation down, or a pending try or kickoff. A live game's starting point is read from the recorder's history (ADR 0168). For the matchup page, injury and return reports change which players can take the remaining snaps (ADR 0183). If a back, wide receiver, or tight end is unavailable, another player at his position takes his simulated carries and targets, including an unlisted replacement where needed (ADR 0184). Recent dropbacks inform who will pass, and a gap in carries or targets can lower a player’s remaining work even without an injury report (ADR 0185). While a quarterback plays in relief, the offense uses passing rates fitted on earlier replacements, and the backup gets a share of designed runs (ADR 0186). The active quarterback gets every scramble. His projected carries and yards per carry inform how often he scrambles and how far he gets, using an earlier starter projection for an identified backup when available (ADR 0190). On designed runs the gain affects the chance of a fumble. A fumble for no gain often goes to the quarterback, as do gains of one or two yards with a yard to go (ADR 0191). For tight ends and reserve quarterbacks projected to run without passing, earlier carries with the same club, the down, and proximity to the goal line help decide how often to give them the ball with a yard to go (ADR 0187). With a yard to go on third or fourth down or at the goal line, the club’s earlier runs help decide whether the starting quarterback keeps the ball (ADR 0188). With two or three yards to go, the starter keeps fewer runs on first and second down, especially away from the goal line, and more on third and fourth down (ADR 0189). The candidate is the default in the season benchmark, and the matchup page's live odds draw from it (ADR 0167, ADR 0169). Joint remains the replay comparison. Neither changes the agent’s installed odds.
+The matchup page's live odds draw from the play-by-play model (ADR 0167, ADR 0169), starting from the recorder's history (ADR 0168), and it is the default in the season benchmark. The older Joint model remains as the replay comparison. Neither changes the agent's installed odds.
 
 The [experimental season simulation](../experiments/README.md) draws the supplied NFL schedule independently of the fantasy league. It retains player stat lines and absences, scores them once per set of league rules, and replays later lineup choices on the same outcomes. A changed snapshot can replace one game while other games keep their draws. ADR 0159 and ADR 0160 describe the experiment.
 
-### From the experiment to installed odds
+### Moving the season odds onto simulated games
 
-- Start with pregame forecasts through the final whistle, including tries
-  and overtime. Build both NFL rosters from the same recorded cutoff,
-  including unrostered players for every week. A lineup change can then
-  reuse the draws even for a player the search adds later. Keep a player's
-  chance of playing separate from his projected stats if he plays.
+- Every run of the season model is to be played on simulated games, for every
+  week left and for games in progress. There is no switch back to the bell
+  curve, which goes once its last uses have moved. With two methods every later
+  mechanism would be built twice, and their answers could not be compared.
+- NFL games do not depend on the league, so they are simulated ahead of time
+  and kept, and only the fantasy part runs again for each move (ADR 0160).
+  Build both NFL rosters from the same recorded cutoff, including unrostered
+  players for every week. A lineup change can then reuse the draws even for a
+  player the search adds later. Keep a player's chance of playing separate from
+  his projected stats if he plays.
 - The model is fitted offline, and the engine package ships the result: the
-  fitted parameters and the indexed historical plays the draw samples.
+  fitted parameters and the indexed historical plays the older model samples.
   Evaluation and the host run the same prediction code, and the game model's
   version covers the code, the compiled simulator, and the data (ADR 0164,
   ADR 0167). Only the matchup page's odds draw from it so far (ADR 0169).
@@ -207,17 +217,14 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
   such as a long touchdown. Derive game yardage bonuses and defensive bands
   from final totals. Check every category the league scores, including
   position overrides. A category the draw cannot produce can look just like
-  a real zero. Check known box scores against independent ESPN results before
-  comparing forecasts.
-- Compare distributions on the same games with inputs frozen before kickoff.
-  Check individual stats, tails, and teammate and opponent dependence first,
-  then league scoring, matchup margins, and win probabilities. Measure how
-  quickly a real comparison can finish on the target hardware. Review that
-  evidence before changing the installed forecast.
-- Keep a comparison on one method. If a required game, scoring rule, or
-  override cannot be represented, use the existing season calculation for
-  the whole comparison where it can answer, and identify why. That includes
-  games in progress until the live continuation is ready.
+  a real zero, so it is named and counts at its projected amount. A player's
+  set points and a matchup's set chance apply after the games are drawn.
+- The change that moves the odds compares them before and after on the same
+  league and seasons. Before kickoff the game model's player forecasts are
+  slightly better than the bell curve's and its matchup chances are level, and
+  once games are under way its chances are clearly better
+  ([measured](research/live-win-chances.md)). A small gain before kickoff is
+  enough, since one model then serves both.
 
 ## The week and the world
 
@@ -295,8 +302,8 @@ managers use the fast points rule for the remaining choices. Before changing
 that rule, measure how often the margin known at a later kickoff changes the
 preferred lineup, how much that affects matchup and title odds, and what it
 costs to revisit those choices.
-Telling safer and riskier lineups apart needs the correlation and spread work
-first.
+Telling safer and riskier lineups apart needs the season odds on simulated
+games first.
 
 ## During games
 

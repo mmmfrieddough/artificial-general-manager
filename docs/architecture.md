@@ -26,8 +26,9 @@ The architecture must preserve these boundaries:
   mutable state.
 - Current fantasy facts are rendered as a replaceable, lower-trust reference
   outside conversation history and memory.
-- ESPN's current league-applied pregame projection is the sole numerical
-  player-performance forecast. The chance a player plays is this system's own.
+- ESPN's current league-applied pregame projection is the main input to every
+  player forecast, and another input or method is used where it measurably
+  improves one (ADR 0192). The chance a player plays is this system's own.
 - A curated mechanics handbook supplies stable generic fantasy/ESPN semantics;
   current ESPN state supplies league-selected values and actual feasibility.
 - The deployed agent cannot mutate the repository baseline and has no generic
@@ -1722,7 +1723,8 @@ Independent projections, rankings, usage/efficiency feeds, odds,
 public-market signals, kicker/D/ST analysis, long-form articles, and rumor
 feeds are not planned integrations. Reconsidering one requires a new product
 decision rather than treating it as generic external data. Weather had one:
-the recorder keeps forecasts for open-air games (ADR 0125, §3.17).
+the recorder keeps forecasts for open-air games (ADR 0125, §3.17). A source
+that measurably improves a forecast can be adopted as its input (ADR 0192).
 
 ### 7.5 OpenClaw Gateway and MCP
 
@@ -2417,8 +2419,9 @@ no retroactive scrubbing is planned.
     reference outside transcript memory; raw facts are canonical once,
     external text remains lower-trust data, and every rendered source fact is
     independently retrievable through one of the two data MCPs.
-17. ESPN's league-applied pregame projection is the only numerical
-    player-performance forecast.
+17. Player forecasts come from tools and models that can be tested against
+    results, starting from ESPN's league-applied pregame projection. The agent
+    never adjusts one by hand.
 18. The curated mechanics handbook is generated deterministically from
     modular, evidence-linked sources; full inclusion is preferred and
     core-plus-bounded-file access is the only planned fallback.

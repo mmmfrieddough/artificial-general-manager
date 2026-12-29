@@ -683,9 +683,11 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
 - The agent should treat optimizer output as strong evidence, not an unquestionable answer.
 - Important analysis must use current authoritative state; the exact freshness rules may be refined per workflow.
 - ESPN's current pregame, league-applied player projection
-  is the sole numerical performance forecast. The agent must not adjust it
-  using matchup, weather, usage, efficiency, news, betting, rankings, trends,
-  or other football context. ESPN's professionally maintained forecast already
+  is the main input to every numerical performance forecast. A forecast uses
+  another input or method where that measurably improves it (ADR 0192). The
+  agent must not adjust a number itself using matchup, weather, usage,
+  efficiency, news, betting, rankings, trends, or other football context.
+  ESPN's professionally maintained forecast already
   synthesizes many overlapping factors; this project has no evidence that
   ad hoc agent adjustments improve it consistently, and adjustment risks
   double-counting information ESPN already incorporated.
@@ -693,9 +695,9 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   and source-health facts may make a projection unusable. A projection ESPN
   does not publish is zero (ADR 0113), and must not be replaced with an
   agent-created forecast.
-- What the agent may estimate is where ESPN's own projection will land, never
-  what a player will score: after a played game ESPN has not yet worked into
-  later weeks (ADR 0097), and for a change of role ESPN has not yet priced,
+- The projection reads estimate where ESPN's own projection will land: after a
+  played game ESPN has not yet worked into later weeks (ADR 0097), and for a
+  change of role ESPN has not yet priced,
   such as a starter who may be ruled out. Each estimate comes from a
   deterministic tool built on measured ESPN behaviour, is labelled as this
   system's estimate, and gives way to ESPN's figure once it lands. For a
@@ -740,8 +742,6 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   history, or archetype is prohibited, and games already missed must not reduce
   the remaining factor. A static
   full-season projection must not serve as a rest-of-season proxy.
-- The initial product must not ensemble projections,
-  algebraically convert rankings, or normalize third-party forecasts.
 - The agent must have a curated, version-controlled
   handbook covering generic fantasy-football concepts, ESPN mechanics,
   platform-enforced constraints, configurable-setting semantics,
@@ -1027,8 +1027,7 @@ rather than served by ESPN are loaded only by their explicit workflow.
   applicable game ends.
 - Defensive inactives may inform awareness and prompt a
   refresh of ESPN Fantasy state, but must not cause a model-invented or
-  hand-tuned numerical D/ST adjustment. ESPN's current league-applied
-  projection remains the sole numerical forecast.
+  hand-tuned numerical D/ST adjustment.
 - After a material availability event, refresh ESPN and
   preserve the event time plus any nullable locally observed projection-change
   time. An unchanged projection does not prove the event was incorporated and
@@ -2174,16 +2173,15 @@ The initial system will not:
 - split the project across multiple Git repositories initially;
 - require a custom approval token, proposal database, deterministic approval state machine, or exhaustive approval-language classifier initially;
 - reproduce conversation history declaratively;
-- create an independent numerical player projection or adjust ESPN's point
-  estimate from football context;
+- let the agent adjust a player's forecast by hand from football context;
 - apply momentum, mean-reversion, or trend reasoning to player output, or
   maintain a running player-value index. Acting on an observed divergence
   between a counterparty's apparent valuation and ESPN's is permitted and is not one of these, because it is a claim about a manager
   rather than about a player;
 - ingest historical ESPN projections or projection-versus-actual histories
-  into agent context. This bars accumulating a track record in order to model
-  where ESPN is systematically wrong, which is competing-forecast construction
-  by another name. It does not bar the bounded recent-result surprise block, which compares one period's actual against that period's
+  into agent context. This bars accumulating a track record for the agent to
+  reason about where ESPN is systematically wrong, which is work for a tested
+  model. It does not bar the bounded recent-result surprise block, which compares one period's actual against that period's
   projection, per player, for counterparty purposes, and never aggregates
   across players or periods into a measure of ESPN's accuracy. Nor does it bar
   the recorded history of how and when ESPN changed a player's projections,
@@ -2191,7 +2189,8 @@ The initial system will not:
   purpose and the aggregation, not the arithmetic;
 - add usage, efficiency, NFL matchup, weather, betting, public-market,
   kicker-specific, or D/ST-analysis feeds without a new approved product
-  decision;
+  decision, except as the input of a forecast one measurably improves
+  (ADR 0192);
 - expose an unsupported tool or skill and rely on failed calls, approvals, or
   instructions to keep it from being used;
 - let the deployed agent discover, install, author, or enable new tools,
