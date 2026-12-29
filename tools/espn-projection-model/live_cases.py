@@ -16,6 +16,7 @@ from fantasy_engine.game_season import ScoredBatch, points_so_far
 from fantasy_engine.nfl_draws import draw_nfl
 from fantasy_engine.nfl_model import DEFENSE, Opportunity, Snapshot, defense, totals
 from fantasy_engine.play_by_play import simulation
+from fantasy_engine.play_by_play.passer import short_runs
 from fantasy_engine.position import Position
 from fantasy_engine.promoted_passer import LEAD_PASSER
 from fantasy_engine.scoring import ScoringRule
@@ -208,6 +209,7 @@ class Past:
 
     prior_passers: dict = field(default_factory=dict)
     prior_carries: dict = field(default_factory=dict)
+    short_runs: tuple = ((), ())
 
     @property
     def final(self):
@@ -256,6 +258,7 @@ class Past:
             opportunities=tuple(map(tuple, history)),
             prior_passers=self.prior_passers,
             prior_carries=self.prior_carries,
+            short_runs=self.short_runs,
         )
 
     @cached_property
@@ -359,6 +362,7 @@ def past_season(directory, year):
     history = prior_passers(directory, year)
     past = defaultdict(list)
     carries = defaultdict(list)
+    keepers = defaultdict(list)
     for key, sides, rows in games(directory, season, lines, EXTRA):
         counts["games"] += 1
         week = int(rows[0]["week"])
@@ -405,16 +409,24 @@ def past_season(directory, year):
                 )
             )
         downs = list(opportunities(rows, plays))
+        dropbacks = Counter(), Counter()
+        runners = [], []
         passed = {d.passer or d.sack for _, _, d in downs}
         for i, side, d in downs:
+            if passer := d.passer or d.sack:
+                dropbacks[side][passer] += 1
             if (
                 d.runner
                 and d.distance > 0
-                and d.runner not in passed
                 and rows[i]["qb_kneel"] != "1"
                 and rows[i]["qb_scramble"] != "1"
             ):
-                carries[week].append(((home, away)[side], d.runner, d.distance))
+                if d.runner not in passed:
+                    carries[week].append(((home, away)[side], d.runner, d.distance))
+                if d.distance == 1 and rows[i]["down"] in ("3", "4"):
+                    runners[side].append(d.runner)
+        for side, club in enumerate((home, away)):
+            keepers[week].append((club, short_runs(dropbacks[side], runners[side])))
         past[week].append(
             Past(
                 key,
@@ -439,14 +451,18 @@ def past_season(directory, year):
             )
         )
     previous = defaultdict(list)
+    earlier = defaultdict(list)
     for week in sorted(past):
         for game in past[week]:
+            game.short_runs = tuple(tuple(earlier[club]) for club in game.clubs)
             game.prior_carries = {
                 p: tuple(previous[club, p])
                 for club, side in zip(game.clubs, game.sides, strict=True)
                 for p in side
                 if (club, p) in previous
             }
+        for club, runs in keepers[week]:
+            earlier[club].extend(runs)
         for club, pid, distance in carries[week]:
             previous[club, pid].append(distance)
     return dict(past), results, counts

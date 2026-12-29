@@ -24,6 +24,10 @@ from .projection_model import DST, DST_BASE, QB, RB, TE, WR, K, _solve_square
 type Line = Mapping[int, float]
 """One player's stats. A stat left out has to read as zero, as in a Counter."""
 type Team = Mapping[int, Line]
+type ShortRuns = tuple[tuple[int, bool], ...]
+"""For each third- or fourth-and-one designed run, the lead passer and
+whether he carried the ball."""
+
 type Credit = tuple[int, int, tuple[tuple[int, int], ...]]
 type Kind = str | int | None
 """A group of players who share a mix of short and long gains."""
@@ -131,6 +135,9 @@ class Snapshot:
     """Yards to go on designed runs in earlier weeks with this club this season.
     Exclude games in which the runner threw a pass or took a sack. Distances
     need not be in play order."""
+
+    short_runs: tuple[ShortRuns, ShortRuns] = ((), ())
+    """Earlier weeks with each club this season."""
 
 
 @dataclass(frozen=True, slots=True)

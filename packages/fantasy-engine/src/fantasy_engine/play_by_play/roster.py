@@ -5,7 +5,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
-from ..nfl_model import Opportunity, Snapshot, defense, reconcile
+from ..nfl_model import Opportunity, ShortRuns, Snapshot, defense, reconcile
 from ..projection_model import QB, RB, TE, WR, K, kicker_line
 from .parameters import Array, Fit, expit
 from .passer import active_passer, relief_shift
@@ -89,6 +89,18 @@ def short_yardage(p: Array, pos: Array, fit: Fit) -> Array:
         base = fit[f"base{td}"]
         result[td] = [(1 - chance) / (1 - base), chance / base]
     return result
+
+
+def keeper_multiplier(starter: int, runs: ShortRuns) -> float:
+    """Change in the starter's odds against the other ordinary runners."""
+    # The club's tendency carries over less reliably to a new starter.
+    # Eight prior tries at one keeper in five temper small samples.
+    kept = chances = 0.0
+    for passer, ran in runs:
+        weight = 1.0 if passer == starter else 0.5
+        chances += weight
+        kept += weight * ran
+    return float(np.exp(4 * (kept - 0.2 * chances) / (8 + chances)))
 
 
 def specialist_odds(
@@ -216,6 +228,7 @@ class Roster:
         self.runners = np.r_[
             np.flatnonzero((p[:, 23] > 0) | (np.arange(len(p)) == 0)), -1
         ]
+        self.keeper = keeper_multiplier(ids[0], snapshot.short_runs[side])
         self.specialists = {
             slot: specialist_odds(
                 p[row, 23], p[row, 25], snapshot.prior_carries.get(ids[row], ())

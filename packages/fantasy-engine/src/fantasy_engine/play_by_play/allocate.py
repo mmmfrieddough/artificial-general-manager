@@ -195,6 +195,10 @@ def touches(
     if ground:
         designed = z[:, KIND] == RUSH
         relief = (z[:, PASSER] != 0) & designed
+        if roster.keeper != 1:
+            # Rows 3 and 4 cover third and fourth down, 5 to 8 all downs
+            # at the 1. Adjust first so specialists keep their shares.
+            weight[designed & (row >= 3) & (qb == 0), 0] *= roster.keeper
         if roster.specialists:
             # Only the reserve actually starting in place of an absent QB
             # keeps his ordinary rushing projection.
