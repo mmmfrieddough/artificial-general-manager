@@ -132,6 +132,12 @@ def parameters(year: int) -> tuple[Fit, bytes]:
         if year >= 2026
         else [[0.229, 0.185, 0.053, 0.533], [0.071, 0.355, 0.103, 0.471]]
     )
+    # Logistic coefficients in the feature order returned by roles.silence.
+    fit["silence"] = np.array(
+        [-2.7478, 1.118, 0.8514, 0.1767, -1.0936, -0.8603]
+        if year >= 2026
+        else [-2.6273, 0.8439, 0.8874, 0.1108, -0.9406, -0.942]
+    )
     b, c, by = fit["depth"], fit["conditional"], fit["yac"]
     # Each down, distance, and field position has a depth CDF and the
     # conditional chances of interception, completion, and no target.

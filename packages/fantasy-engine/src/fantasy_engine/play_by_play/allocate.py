@@ -178,6 +178,16 @@ def touches(
     # substitution model. Only absences leave a role to fill.
     skill = (pos == RB) | (pos == WR) | (pos == TE)
     weight *= eligible | (skill & ~benched[:, roster.starters[players]])
+    stopped = roster.stopped[players]
+    # Cumulative usage already discounts a gap. Offset the extra chance of
+    # losing the role, keeping each position's total fixed to preserve QB runs.
+    for role in np.unique(pos[stopped > 0]):
+        group = pos == role
+        original = weight[:, group]
+        boosted = original / (1 - stopped[group]).clip(0.5)
+        weight[:, group] = (
+            boosted * (original.sum(1) / boosted.sum(1).clip(1e-30))[:, None]
+        )
     work = p[:, 23 if ground else 58]
     return np.asarray(players[choose(weight, eligible, pos, work, ground, rng)])
 
@@ -210,10 +220,22 @@ def allocate(
         drive = start.cumsum() - 1
         no_pass = np.bincount(drive, weights=passing) == 0
         clock = np.where(z[start, HALF] == 1, z[start, CLOCK], -1)
-        benched = rest(fit, week, rng, game[start], clock, z[start, LEAD], no_pass)[
-            drive
-        ]
+        benched = rest(
+            fit,
+            week,
+            rng,
+            game[start],
+            clock,
+            z[start, LEAD],
+            no_pass,
+            roster.resting_qb,
+        )[drive]
         available = roster.available(absent)
+        if roster.stopped.any():
+            # One draw for the rest of the game, independent of the streams
+            # for return delays and the assignment of individual touches.
+            draws = rng.spawn(1)[0].random(available.shape)
+            available &= draws >= roster.stopped
         active = available[game] & ~benched[:, roster.starters]
         starters = depth_chart(available, roster.qbs)
         backups = available.copy()

@@ -410,6 +410,14 @@ Take the first team and unique short name match for an injury with a projected w
 
 The game model uses the work-only fit through 2021 for the 2022 through 2025 backtest and the work-only fit through 2025 from 2026 onward. The tool also prints the fit through 2024 for a check on 2025. For each fit with return announcements, the comparison treats a return before the next opportunity as the latest possible reentry, including when no opportunity follows. This improved the estimated frequency of no further work but raised workload distribution error in the 2026 replay. In a live forecast a return announcement still restores availability immediately.
 
+## usage.py
+
+Run `uv run python usage.py "$data"` with the same files as `returns.py`. The first fit uses 2018 through 2021 for forecasts of 2022 through 2025. The second uses 2018 through 2025 for 2026 onward.
+
+At the first offensive down of a new drive within 16 points, take each back, wide receiver, and tight end projected for at least two carries and targets combined who already had one. Count how much work he would normally have had since his last opportunity, and on later drives alone. Estimate his share of the backs' carries and the team's targets from his projection and usage to that point. The coefficients in order are the intercept, whether he is a back, the two gaps, projected volume in tens, and time remaining in halves.
+
+Fit the chance his role has ended. If he got another opportunity the role continued. Otherwise weight the two explanations for getting none by their relative likelihood, allowing for how often an active player would get nothing on the carries and targets left. Alternate that step with a penalized logistic fit. Future play counts enter only in training. The historical replay uses the down sequence, with injury reports withheld unless supplied separately.
+
 ## live_odds.py
 
 Reproduce [the live win chance comparison](../../docs/research/live-win-chances.md). It replays past weeks down by down and scores the play-by-play model, `win_chance.py`, and ESPN's page formula on the same matchups. Use the environment from `just install`, the [games.py](#gamespy) downloads, and `players.csv`, with 2026's two files added the same way for that season. Run from this directory. On a 12-core laptop, storing every question takes under a minute a season with `--processes 10`, and `steady` takes about five.

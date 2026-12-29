@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from fantasy_data import live_starts, parse_live_games
 from fantasy_data.live_starts import LiveStart, live_start
-from fantasy_engine.nfl_model import Next, State
+from fantasy_engine.nfl_model import Next, Opportunity, State
 from fantasy_state import LIVE, NFL_CLUB, Fact, LiveRecord, SqliteHistory
 from jsonpatch import apply_patch
 from test_game_inputs import EARLY, SEASON, defense, history, keep, read
@@ -40,6 +40,8 @@ def play(
     period: int = 1,
     clock: int = 600,
     team: int = HOME,
+    drive: int | None = None,
+    distance: int = 10,
     yards: int = 0,
     roles: Mapping[str, int] | None = None,
 ) -> Fact:
@@ -52,7 +54,7 @@ def play(
         "awayScore": score[1],
         "scoringPlay": scoring,
         "statYardage": yards,
-        "start": {"team": team},
+        "start": {"team": team, "distance": distance},
         "end": dict(end),
         "wallclock": at.isoformat(),
         "participants": [
@@ -60,6 +62,8 @@ def play(
             for role, player in (roles or {}).items()
         ],
     }
+    if drive is not None:
+        fields["drive"] = drive
     key = (SEASON, GAME, int(f"{GAME}{number}"))
     return Fact("plays", key, (json.dumps(fields), None))
 
@@ -485,6 +489,53 @@ def test_the_latest_passers_are_named_and_a_sack_is_no_pass(
     ]
     found, _ = started(history, state(), KICKOFF, *thrown)
     assert found.snapshot.recent_passers == ((QB, RB, RB), (AWAY_QB,))
+    home, away = found.snapshot.opportunities
+    assert home[-2] == Opportunity(1, sack=QB, distance=10)
+    assert away == (Opportunity(2, passer=AWAY_QB, distance=10),)
+
+
+def test_drives_include_unlisted_players_and_only_standing_attempts(
+    history: SqliteHistory,
+) -> None:
+    end = spot(HOME, 1, 10, 50)
+    thrown = {"passer": QB, "receiver": WR}
+    found, _ = started(
+        history,
+        state(),
+        KICKOFF,
+        RUN,
+        play(3, "3", "Incomplete.", end, roles=thrown, drive=70),
+        play(4, "3", "Incomplete. No Play.", end, roles=thrown),
+        play(5, "5", "Direct snap.", end, roles={"rusher": 99}, distance=1),
+        play(
+            6,
+            "5",
+            "Illegal forward pass.",
+            end,
+            roles={"rusher": QB, "passer": QB},
+            drive=72,
+        ),
+    )
+    assert found.snapshot.opportunities[0] == (
+        Opportunity(1, runner=RB, distance=10),
+        Opportunity(1, passer=QB, target=WR, distance=10),
+        Opportunity(1, runner=99, distance=1),
+        Opportunity(2, runner=QB, distance=10),
+    )
+    assert found.snapshot.recent_passers[0] == (QB,)
+    assert found.snapshot.recorded[0][QB][23] == 1
+
+    later = NOW + timedelta(seconds=10)
+    corrected, _ = started(
+        history,
+        play(
+            3, "3", "Incomplete.", end, roles={"passer": QB, "receiver": RB}, drive=70
+        ),
+        now=later,
+    )
+    assert corrected.snapshot.opportunities[0][1].target == RB
+    earlier = live_start(history, read(history, NOW)[GAME], season=SEASON, now=NOW)
+    assert earlier == found
 
 
 def test_every_moment_of_a_real_touchdown_says_what_comes_next(
@@ -615,6 +666,7 @@ def test_notes_can_confirm_a_ruling_but_disappearing_does_not_mean_back(
         history, play(3, "5", "B.", spot(HOME, 3, 2, 57), roles=CARRY, yards=4)
     )
     assert found.snapshot.returned == {RB} and not found.snapshot.injuries
+    assert not found.snapshot.opportunities[0][-1].missing
 
 
 def test_a_return_ends_the_replacements_streak(history: SqliteHistory) -> None:
@@ -638,11 +690,24 @@ def test_a_return_ends_the_replacements_streak(history: SqliteHistory) -> None:
     )
     assert found.snapshot.recent_passers[0] == (RB, RB)
     assert found.snapshot.injuries == {QB: 2}
+    assert [down.missing for down in found.snapshot.opportunities[0]] == [
+        set(),
+        {QB},
+        {QB},
+    ]
     found, _ = started(
         history, report("plays", "C1-J.Smith has returned to the game.", 4)
     )
     assert found.snapshot.recent_passers[0] == ()
+    assert found.snapshot.passer_start == (3, 0)
     assert not found.snapshot.injuries
+    found, _ = started(history, play(5, "5", "B.", spot(HOME, 2, 6, 61), roles=CARRY))
+    assert [down.missing for down in found.snapshot.opportunities[0]] == [
+        set(),
+        {QB},
+        {QB},
+        set(),
+    ]
 
 
 def test_correcting_a_ruling_leaves_the_other_sources_intact(

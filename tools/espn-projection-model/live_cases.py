@@ -14,7 +14,7 @@ import numpy as np
 from fantasy_engine import play_by_play
 from fantasy_engine.game_season import ScoredBatch, points_so_far
 from fantasy_engine.nfl_draws import draw_nfl
-from fantasy_engine.nfl_model import DEFENSE, Snapshot, defense, totals
+from fantasy_engine.nfl_model import DEFENSE, Opportunity, Snapshot, defense, totals
 from fantasy_engine.play_by_play import simulation
 from fantasy_engine.position import Position
 from fantasy_engine.scoring import ScoringRule
@@ -160,6 +160,25 @@ def ledger(row, side, dsts, ids):
         yield 1 - side, dsts[1 - side], tuple(against)
 
 
+def opportunities(rows, plays):
+    for i, (row, play) in enumerate(zip(rows, plays, strict=True)):
+        players = {k: pid for _, pid, stats in play for k, _ in stats}
+        if not players.keys() & {0, 23, 64}:
+            continue
+        yield (
+            i,
+            int(row["posteam"] == row["away_team"]),
+            Opportunity(
+                int(row["fixed_drive"] or 0),
+                passer=players.get(0, 0),
+                runner=players.get(23, 0),
+                target=players.get(58, 0),
+                sack=players.get(64, 0),
+                distance=int(row["ydstogo"] or 0),
+            ),
+        )
+
+
 @dataclass
 class Past:
     """One finished game, ready to be read at any down. Pairs are home, then away."""
@@ -180,6 +199,9 @@ class Past:
 
     over: float
     """When its last play was run, overtime included."""
+
+    downs: list
+    """(play index, side, opportunity) for each offensive snap."""
 
     @property
     def final(self):
@@ -211,6 +233,11 @@ class Past:
             end, score = 0, (0, 0)
         else:
             end, _, state, offense, score, *_ = self.states[index]
+        history = [], []
+        for i, side, snap in self.downs:
+            if i >= end:
+                break
+            history[side].append(snap)
         return Snapshot(
             self.key,
             self.sides,
@@ -220,6 +247,7 @@ class Past:
             score,
             self.lines(end),
             self.passers(end),
+            opportunities=tuple(map(tuple, history)),
         )
 
     @cached_property
@@ -351,6 +379,7 @@ def past_season(directory, year):
                 plays,
                 states,
                 np.nanmax([_moment(row["time_of_day"]) for row in rows]),
+                list(opportunities(rows, plays)),
             )
         )
     return dict(past), results, counts
@@ -367,6 +396,7 @@ def without(name, fit):
         fit["gaps"] = np.zeros_like(fit["gaps"])
     elif name == "usage":
         fit["usage"] = np.zeros_like(fit["usage"])
+        fit["silence"] = np.zeros_like(fit["silence"])
     return fit
 
 
