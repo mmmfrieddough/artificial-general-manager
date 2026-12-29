@@ -179,7 +179,8 @@ def touches(
     # Resting starters and changes at quarterback already have their own
     # substitution model. Only absences leave a role to fill.
     skill = (pos == RB) | (pos == WR) | (pos == TE)
-    weight *= eligible | (skill & ~benched[:, roster.starters[players]])
+    available_role = eligible | (skill & ~benched[:, roster.starters[players]])
+    weight *= available_role
     stopped = roster.stopped[players]
     # Cumulative usage already discounts a gap. Offset the extra chance of
     # losing the role, keeping each position's total fixed to preserve QB runs.
@@ -191,6 +192,23 @@ def touches(
             boosted * (original.sum(1) / boosted.sum(1).clip(1e-30))[:, None]
         )
     if ground:
+        if roster.specialists:
+            # A reserve starting in place of an absent QB keeps his own
+            # rushing projection until another passer takes over.
+            package = active[:, 0] | (z[:, PASSER] != 0)
+            regular = package & (z[:, KIND] == RUSH)
+            slots = list(roster.specialists)
+            weight[np.ix_(regular | (package & (z[:, KIND] == SCRAMBLE)), slots)] = 0
+            # All specialists need the same denominator, independent of order.
+            ordinary = weight[regular].sum(1)
+            group = np.where(z[regular, SPOT] == 1, 0, np.where(short[regular], 1, 2))
+            for slot, odds in roster.specialists.items():
+                weight[regular, slot] = (
+                    ordinary
+                    * odds[group]
+                    * available_role[regular, slot]
+                    * roster.change[1, players[slot]]
+                )
         # Slot zero represents the active QB on designed runs in relief.
         # His own projected carries would give him a second share.
         relief = (z[:, PASSER] != 0) & (z[:, KIND] == RUSH)

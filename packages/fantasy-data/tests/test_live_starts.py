@@ -11,9 +11,28 @@ import pytest
 from fantasy_data import live_starts, parse_live_games
 from fantasy_data.live_starts import LiveStart, live_start
 from fantasy_engine.nfl_model import Next, Opportunity, State
-from fantasy_state import LIVE, NFL_CLUB, WEEK, Fact, LiveRecord, SqliteHistory
+from fantasy_state import (
+    LIVE,
+    NFL_CLUB,
+    WEEK,
+    Fact,
+    LiveRecord,
+    SqliteHistory,
+)
 from jsonpatch import apply_patch
-from test_game_inputs import EARLY, PERIOD, SEASON, defense, history, keep, read
+from test_game_inputs import (
+    BEFORE,
+    EARLY,
+    PERIOD,
+    SEASON,
+    defense,
+    details,
+    history,
+    keep,
+    line,
+    read,
+    scheduled,
+)
 from test_live_games import RECORDED
 
 __all__ = ("history",)
@@ -40,6 +59,7 @@ def play(
     period: int = 1,
     clock: int = 600,
     team: int = HOME,
+    game: int = GAME,
     drive: int | None = None,
     distance: int = 10,
     yards: int = 0,
@@ -64,7 +84,7 @@ def play(
     }
     if drive is not None:
         fields["drive"] = drive
-    key = (SEASON, GAME, int(f"{GAME}{number}"))
+    key = (SEASON, game, int(f"{game}{number}"))
     return Fact("plays", key, (json.dumps(fields), None))
 
 
@@ -793,3 +813,55 @@ def test_a_second_injury_note_can_follow_a_carry(history: SqliteHistory) -> None
     assert found.snapshot.returned == {RB}
     found, _ = started(history, note(RB, "Marks (knee) is questionable to return."))
     assert found.snapshot.injuries == {RB: 0} and not found.snapshot.returned
+
+
+def test_only_earlier_carries_as_a_specialist_on_this_club_count(
+    history: SqliteHistory,
+) -> None:
+    def rush(
+        game: int, n: int, distance: int, team: int = HOME, text: str = "Run."
+    ) -> Fact:
+        return play(
+            n,
+            "5",
+            text,
+            spot(team, 1, 10, 44),
+            roles={"rusher": 15},
+            distance=distance,
+            team=team,
+            game=game,
+        )
+
+    keep(
+        history,
+        BEFORE,
+        details(15, HOME, 1, "ACTIVE"),
+        line(15, {23: 1, 24: 3, 25: 0.1}),
+        scheduled(90, PERIOD - 3, EARLY - timedelta(weeks=3), 3, AWAY),
+        rush(90, 1, 8, 3),
+        scheduled(91, PERIOD - 2, EARLY - timedelta(weeks=2), HOME, AWAY),
+        play(1, "3", "Pass.", spot(HOME, 2, 10, 45), roles={"passer": 15}, game=91),
+        rush(91, 2, 9),
+        scheduled(92, PERIOD - 1, EARLY - timedelta(weeks=1), HOME, AWAY),
+        rush(92, 1, 1),
+        rush(92, 2, 5, text="No Play"),
+        rush(92, 3, 1, AWAY),
+        rush(92, 5, 10, text="QB kneels."),
+        rush(92, 6, 2, text="QB scrambles left end."),
+        play(
+            7,
+            "5",
+            "Illegal forward pass.",
+            spot(HOME, 2, 5, 40),
+            distance=1,
+            roles={"rusher": 15, "passer": 15},
+            game=92,
+        ),
+        rush(201, 1, 4),
+    )
+    keep(history, NOW, rush(92, 4, 7))
+    game = read(history, BEFORE)[GAME]
+    before = live_start(history, game, season=SEASON, now=BEFORE)
+    assert isinstance(before, LiveStart)
+    assert before.snapshot.prior_carries == {15: (1, 1)}
+    assert read(history, NOW)[GAME].prior_carries == {15: (1, 1, 7)}

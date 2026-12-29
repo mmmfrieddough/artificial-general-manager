@@ -91,6 +91,25 @@ def short_yardage(p: Array, pos: Array, fit: Fit) -> Array:
     return result
 
 
+def specialist_odds(
+    carries: float, touchdowns: float, distances: tuple[int, ...]
+) -> Array:
+    """Odds against ordinary runners at the 1, elsewhere with a yard to go,
+    and with more than a yard to go, in that order."""
+    # Start with half a carry in each group. A handful of runs can then
+    # distinguish a short-yardage package from a more general rushing role.
+    short = carries * (distances.count(1) + 0.5) / (len(distances) + 1)
+    # With a yard to go, about one run in five starts at the 1. Scale those
+    # 1:4 odds by projected TDs per carry relative to the 8% specialist average
+    # through 2021, then average the resulting probability with the original 20%.
+    touchdowns = max(0.0, touchdowns)
+    goal = 0.1 + 0.5 * touchdowns / (touchdowns + 4 * 0.08 * carries)
+    # Per game there were about 0.5, 2, and 21 designed runs respectively.
+    # For a Poisson count with mean m, P(at least one) / P(none) = exp(m) - 1.
+    rates = [short * goal / 0.5, short * (1 - goal) / 2, (carries - short) / 21]
+    return np.expm1(rates)
+
+
 def missed_work(ids: list[int], counts: Array, downs: tuple[Opportunity, ...]) -> Array:
     """Count only recorded opportunities during an absence. A stat line can lag
     the latest plays, so earlier plays claim its counts first."""
@@ -190,6 +209,13 @@ class Roster:
         self.runners = np.r_[
             np.flatnonzero((p[:, 23] > 0) | (np.arange(len(p)) == 0)), -1
         ]
+        self.specialists = {
+            slot: specialist_odds(
+                p[row, 23], p[row, 25], snapshot.prior_carries.get(ids[row], ())
+            )
+            for slot, row in enumerate(self.runners)
+            if row > 0 and self.pos[row] in (QB, TE) and p[row, 0] == 0
+        }
         self.receivers = np.r_[np.flatnonzero(p[:, 58] > 0), -1]
         self.rush = rushing(p[self.runners], self.pos[self.runners], fit)
         self.catch = receiving(p[self.receivers], self.pos[self.receivers], fit)

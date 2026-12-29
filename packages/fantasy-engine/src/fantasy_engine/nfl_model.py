@@ -127,6 +127,10 @@ class Snapshot:
     prior_passers: Team = field(default_factory=dict)
     """Each QB's latest ESPN projection of at least 15 attempts before this week."""
 
+    prior_carries: Mapping[int, tuple[int, ...]] = field(default_factory=dict)
+    """Yards to go on designed runs in earlier weeks with this club this season.
+    Excludes games in which the runner threw a pass or took a sack."""
+
 
 @dataclass(frozen=True, slots=True)
 class Play:

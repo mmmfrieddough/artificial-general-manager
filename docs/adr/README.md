@@ -200,5 +200,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0184](0184-missing-carries-and-targets.md) | Fill the missing player's role on each simulated play | Accepted |
 | [0185](0185-recent-usage.md) | Use the order of opportunities to forecast remaining work | Accepted |
 | [0186](0186-quarterbacks-in-relief.md) | Play the remaining downs with the quarterback taking them | Accepted |
+| [0187](0187-short-yardage-runners.md) | Place a specialist’s projected carries by distance to go | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -76,6 +76,26 @@ def club_facts(club: int) -> list[Fact]:
     return facts
 
 
+def scheduled(game: int, week: int, kickoff: datetime, home: int, away: int) -> Fact:
+    return Fact(
+        "nfl_schedule",
+        (SEASON, NFL_GAME, game),
+        (
+            json.dumps(
+                {
+                    "id": game,
+                    "scoringPeriodId": week,
+                    "homeProTeamId": home,
+                    "awayProTeamId": away,
+                    "date": int(kickoff.timestamp() * 1000),
+                    "startTimeTBD": False,
+                    "validForLocking": True,
+                }
+            ),
+        ),
+    )
+
+
 def week_facts() -> list[Fact]:
     clubs = [
         Fact(
@@ -86,23 +106,7 @@ def week_facts() -> list[Fact]:
         for club in range(1, 5)
     ]
     games = [
-        Fact(
-            "nfl_schedule",
-            (SEASON, NFL_GAME, game),
-            (
-                json.dumps(
-                    {
-                        "id": game,
-                        "scoringPeriodId": week,
-                        "homeProTeamId": home,
-                        "awayProTeamId": away,
-                        "date": int(kickoff.timestamp() * 1000),
-                        "startTimeTBD": False,
-                        "validForLocking": True,
-                    }
-                ),
-            ),
-        )
+        scheduled(game, week, kickoff, home, away)
         for game, (week, kickoff, home, away) in KICKOFFS.items()
     ]
     return clubs + games + [fact for club in range(1, 5) for fact in club_facts(club)]
