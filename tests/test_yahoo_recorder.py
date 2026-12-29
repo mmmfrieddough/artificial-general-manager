@@ -665,13 +665,13 @@ def test_settings_are_bound_to_the_exact_league(recorder: SimpleNamespace) -> No
     assert not recorder.site_settings(PAGE.replace(LEAGUE, LEAGUE + "2"), LEAGUE)
 
 
-def test_omitted_previous_scoreboard_is_not_a_success(
-    recorder: SimpleNamespace,
+@pytest.mark.parametrize(("served", "current"), [("16", 16), ("15", 17)])
+def test_omitted_finished_scoreboard_is_not_a_success(
+    recorder: SimpleNamespace, served: str, current: int
 ) -> None:
+    board = {"matchups": [{"matchup": {"week": served, "teams": []}}]}
     with pytest.raises(ValueError, match="missing weekly matchups"):
-        recorder.scoreboards(
-            {"matchups": [{"matchup": {"week": "16", "teams": []}}]}, [15, 16]
-        )
+        recorder.scoreboards(board, [15, 16], current)
 
 
 def test_schedule_must_cover_the_same_defenses(recorder: SimpleNamespace) -> None:

@@ -355,7 +355,7 @@ def schedule(league: dict, defenses: set[str]) -> Facts:
     return facts
 
 
-def scoreboards(board: dict, weeks: list[int]) -> Facts:
+def scoreboards(board: dict, weeks: list[int], current: int) -> Facts:
     games: dict[int, list] = {week: [] for week in weeks}
     for entry in board["matchups"]:
         game = entry["matchup"]
@@ -376,7 +376,7 @@ def scoreboards(board: dict, weeks: list[int]) -> Facts:
         ]
         games[week].append(result)
     # Yahoo can take a quarter of an hour to create a new week's matchups.
-    if not games[weeks[0]]:
+    if any(not rows for week, rows in games.items() if week < current):
         raise BadRead("missing weekly matchups")
     return {("scoreboard", w, "league"): rows for w, rows in games.items()}
 
@@ -580,7 +580,7 @@ def collect(reader: Reader, league_key: str, requested: list[int] | None) -> Fac
         # A correction to the previous matchup can change a playoff result.
         board_weeks = list(range(max(first, roster_week - 1), roster_week + 1))
         board = read("/scoreboard;week=" + ",".join(map(str, board_weeks)))
-        facts.update(scoreboards(board["scoreboard"], board_weeks))
+        facts.update(scoreboards(board["scoreboard"], board_weeks, current))
         rosters = read(
             f"/teams/roster;week={roster_week}/players;show_is_editable=1;out=roster_actions,opponent"
             f"/stats;type=week;week={roster_week};show_projected_stats=1;show_live_projected_points=1"
