@@ -10,8 +10,10 @@ import pytest
 from fantasy_engine.nfl_draws import draw_nfl
 from fantasy_engine.nfl_model import Next, State, totals
 from fantasy_engine.play_by_play import Forecast
+from fantasy_engine.play_by_play.allocate import choose
 from fantasy_engine.play_by_play.roster import AVERAGE_KICKER
 from fantasy_engine.play_by_play.simulation import BLOCK, HALF
+from fantasy_engine.projection_model import QB, RB, TE, WR
 from test_nfl_model import matchup
 
 
@@ -96,6 +98,77 @@ def test_live_stats_are_counted_once_and_an_absence_preserves_plays() -> None:
     np.testing.assert_array_equal(updated.stats[2][42], 55)
     assert not updated.stats[15]
     assert game.stats[15][84].mean() > 0.95
+
+
+def test_only_the_backs_trade_carries_and_targets() -> None:
+    snap = matchup()
+    home = {
+        **snap.sides[0],
+        4: Counter({23: 14, 24: 63, 25: 1, 58: 4, 53: 3, 42: 24}),
+        6: Counter({23: 6, 24: 24, 58: 1, 53: 1, 42: 8}),
+        7: Counter({23: 2, 24: 8, 58: 3, 53: 1, 42: 8}),
+    }
+    snap = replace(
+        snap,
+        sides=(home, snap.sides[1]),
+        positions={**snap.positions, 6: RB, 7: RB},
+    )
+    f = Forecast(snap, season=2026, week=10)
+    runs = range(4 * BLOCK)
+    played, _ = f.draw_batch(runs, 5, {})
+    sat, _ = f.without({4}).draw_batch(runs, 5, {})
+    assert 4 not in sat
+    for pid in (1, 2, 3):
+        for stat, values in played[pid].items():
+            np.testing.assert_array_equal(sat[pid][stat], values)
+    for stat, listed, fraction in [(23, 2 / 3, 0.75), (58, 0.5, 0.25)]:
+        gain = sat[6][stat] - played[6][stat]
+        total = gain + sat[7][stat] - played[7][stat]
+        assert (gain >= 0).all() and (total <= played[4][stat]).all()
+        assert total.sum() / played[4][stat].sum() == pytest.approx(listed, abs=0.03)
+        assert gain.sum() / total.sum() == pytest.approx(fraction, abs=0.03)
+
+
+def test_the_unlisted_player_covers_the_last_back_until_he_returns() -> None:
+    snap = replace(matchup(State(2100, -3, 65, 1, 10, 2, 2)), injuries={4: 0})
+    f = Forecast(snap, season=2026, week=10)
+
+    # Even an immediate return must consume a draw to keep later plays aligned.
+    def after(delay: int) -> list[dict[int, Counter[int]]]:
+        roster = f.rosters[0]
+        i = int(np.flatnonzero(roster.ids == 4)[0])
+        roster.returns[i] = (0, np.eye(4)[delay])
+        return [d.lines[0] for d in f.outcomes(range(BLOCK), 42)]
+
+    healthy, delayed, out = after(0), after(2), after(3)
+    partial = False
+    for full, late, gone in zip(healthy, delayed, out, strict=True):
+        assert 4 not in gone
+        assert totals(full) == totals(late) == totals(gone)
+        for pid in (1, 2, 3):
+            assert full.get(pid) == late.get(pid) == gone.get(pid)
+        for stat in (23, 58):
+            before = full.get(4, Counter())[stat]
+            remaining = late.get(4, Counter())[stat]
+            partial |= 0 < remaining < before
+            assert gone.get(0, Counter())[stat] == full.get(0, Counter())[stat] + before
+    assert partial
+
+
+@pytest.mark.parametrize("role", [WR, TE])
+def test_missing_targets_favor_reserves_at_the_same_position(role: int) -> None:
+    other = TE if role == WR else WR
+    pos = np.array([QB, RB, other, role, role, role, role, 0])
+    targets = np.array([0, 3, 5, 8, 6, 2, 1, 0], float)
+    active = np.tile([True, True, True, False, True, True, False, True], (10000, 1))
+    weight = np.zeros(active.shape)
+    weight[:, 3] = 1
+    who = choose(weight, active, pos, targets, False, np.random.default_rng(42))
+    # The established receiver, a reserve, and the unlisted replacement.
+    assert set(who) == {4, 5, 7}
+    np.testing.assert_allclose(
+        np.bincount(who)[[4, 5, 7]] / len(who), np.array([1, 4, 4]) / 9, atol=0.02
+    )
 
 
 def test_turning_off_a_receiver_does_not_redraw_the_opponent(
