@@ -200,20 +200,32 @@ def touches(
         # them on third and fourth down.
         few = starter_run & ((z[:, NEED] == 2) | (z[:, NEED] == 3))
         goal = z[few, SPOT] == z[few, NEED]
-        weight[few, 0] *= np.where(
-            z[few, DOWN] >= 3, 1.25, np.where(goal, 2 / 3, 1 / 3)
-        )
+        weight[few, 0] *= np.where(z[few, DOWN] >= 3, 1.25, np.where(goal, 0.6, 0.25))
         # Counting scrambles separately leaves fewer early-down keepers,
         # especially for pocket passers.
         early = starter_run & (z[:, NEED] >= 4) & (z[:, DOWN] <= 2)
-        weight[early, 0] *= 0.23 * (p[0, 23] / 3) ** 0.8
-        if roster.specialists:
-            # Only the reserve actually starting in place of an absent QB
-            # keeps his ordinary rushing projection.
-            packages = {}
-            for slot in roster.specialists:
-                packages[slot] = designed & ((qb != players[slot]) | backup)
-                weight[packages[slot], slot] = 0
+        weight[early, 0] *= 0.14 * (p[0, 23] / 3) ** 1.15
+        # Sneaks tend to gain one or two yards. The goal-line fit
+        # already accounts for one-yard touchdowns.
+        sneak = starter_run & short & (td == 0)
+        yards = gain[sneak]
+        weight[sneak, 0] *= np.select(
+            [yards < 0, (yards == 1) | (yards == 2), yards >= 5],
+            [0.2, 2.0, 0.35],
+            default=1.0,
+        )
+        # Only the reserve actually starting in place of an absent QB
+        # keeps his ordinary rushing projection.
+        packages = {}
+        for slot in roster.specialists:
+            packages[slot] = designed & ((qb != players[slot]) | backup)
+            weight[packages[slot], slot] = 0
+        # Even a pocket passer can get a carry for a botched exchange.
+        # A fumble the offense recovers at the line is a strong clue.
+        exchange = starter_run & (gain == 0) & (z[:, FUMBLE] == 1)
+        odds = np.where(z[exchange, LOST] == 1, 1.75, 5.0)
+        weight[exchange, 0] = odds * weight[exchange, 1:].sum(1)
+        if packages:
             # All specialists need the same denominator, independent of order.
             ordinary = weight.sum(1)
             for slot, odds in roster.specialists.items():
