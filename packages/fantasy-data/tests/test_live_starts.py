@@ -514,3 +514,184 @@ def test_every_moment_of_a_real_touchdown_says_what_comes_next(
         (Next.KICKOFF, (0, 7)),
         (Next.DOWN, (0, 7)),
     ]
+
+
+def named(player: int, name: str, status: str = "ACTIVE") -> Fact:
+    return Fact(
+        "players",
+        (SEASON, player),
+        (name, HOME, player % 10, "[20]", status, None, None),
+    )
+
+
+def report(source: str, text: str | None, number: int = 2) -> Fact:
+    return Fact("play_reports", (SEASON, GAME, source, int(f"{GAME}{number}")), (text,))
+
+
+def note(player: int, text: str | None, status: str = "Questionable") -> Fact:
+    value = (
+        None if text is None else json.dumps({"status": status, "shortComment": text})
+    )
+    return Fact("live_injuries", (SEASON, GAME, player), (value,))
+
+
+def test_the_first_copy_names_the_player_until_corrected(
+    history: SqliteHistory,
+) -> None:
+    first = "C1-L.Burden was injured during the play."
+    corrected = "C1-K.Monangai was injured during the play."
+    keep(history, EARLY, named(WR, "Luther Burden III"), named(RB, "Kyle Monangai"))
+    found, _ = started(history, state(), KICKOFF, RUN, report("drive", first))
+    assert found.snapshot.injuries == {WR: 0}
+    later = NOW + timedelta(seconds=3)
+    found, _ = started(history, report("lastPlay", corrected), now=later)
+    assert found.snapshot.injuries == {RB: 0}
+    found, _ = started(history, report("plays", first), now=later)
+    assert found.snapshot.injuries == {RB: 0}
+    earlier = live_start(history, read(history, NOW)[GAME], season=SEASON, now=NOW)
+    assert isinstance(earlier, LiveStart) and earlier.snapshot.injuries == {WR: 0}
+    found, _ = started(history, report("lastPlay", None), now=later)
+    assert not found.snapshot.injuries
+
+
+def test_an_ambiguous_name_is_not_assumed_to_be_the_runner(
+    history: SqliteHistory,
+) -> None:
+    keep(history, EARLY, named(WR, "Joe Smith"), named(RB, "John Smith"))
+    found, _ = started(
+        history,
+        state(),
+        KICKOFF,
+        RUN,
+        report("plays", "C1-J.Smith was injured during the play."),
+    )
+    assert not found.snapshot.injuries
+
+
+def test_an_erased_play_and_a_teammates_play_can_report_injury_and_return(
+    history: SqliteHistory,
+) -> None:
+    keep(history, EARLY, named(WR, "Drew Jones Jr."))
+    erased = play(
+        2,
+        "8",
+        "C1-D.Jones was injured during the play. No Play.",
+        spot(HOME, 1, 10, 65),
+    )
+    down = play(3, "5", "B.", spot(HOME, 2, 6, 61), roles=CARRY)
+    found, _ = started(history, state(), KICKOFF, erased, down)
+    assert found.snapshot.injuries == {WR: 1}
+    found, _ = started(
+        history, report("drive", "C1-D.Jones has returned to the game.", 3)
+    )
+    assert found.snapshot.returned == {WR} and not found.snapshot.injuries
+    found, _ = started(
+        history, report("drive", "C1-D.Jones was injured during the play.", 4)
+    )
+    assert found.snapshot.injuries == {WR: 0} and not found.snapshot.returned
+
+
+def test_notes_can_confirm_a_ruling_but_disappearing_does_not_mean_back(
+    history: SqliteHistory,
+) -> None:
+    started(history, state(), KICKOFF, RUN)
+    found, _ = started(
+        history,
+        note(
+            RB,
+            "Marks sustained an ankle injury during Thursday's game at Philadelphia.",
+        ),
+    )
+    assert found.snapshot.injuries == {RB: 0}
+    found, _ = started(history, note(RB, None))
+    assert found.snapshot.injuries == {RB: 0}
+    found, _ = started(
+        history,
+        note(RB, "Marks won't return to Thursday's game."),
+        note(WR, "Jones won't return next week.", "Out"),
+    )
+    assert found.snapshot.injuries == {RB: None}
+    found, _ = started(
+        history, play(3, "5", "B.", spot(HOME, 3, 2, 57), roles=CARRY, yards=4)
+    )
+    assert found.snapshot.returned == {RB} and not found.snapshot.injuries
+
+
+def test_a_return_ends_the_replacements_streak(history: SqliteHistory) -> None:
+    keep(history, EARLY, named(QB, "Joe Smith"))
+    found, _ = started(
+        history,
+        state(),
+        KICKOFF,
+        RUN,
+        report("drive", "C1-J.Smith was injured during the play."),
+        *(
+            play(
+                i,
+                "24",
+                "B pass to D.",
+                spot(HOME, 1, 10, 50),
+                roles={"passer": RB, "receiver": WR},
+            )
+            for i in (3, 4)
+        ),
+    )
+    assert found.snapshot.recent_passers[0] == (RB, RB)
+    assert found.snapshot.injuries == {QB: 2}
+    found, _ = started(
+        history, report("plays", "C1-J.Smith has returned to the game.", 4)
+    )
+    assert found.snapshot.recent_passers[0] == ()
+    assert not found.snapshot.injuries
+
+
+def test_correcting_a_ruling_leaves_the_other_sources_intact(
+    history: SqliteHistory,
+) -> None:
+    started(history, state(), KICKOFF, RUN)
+    started(history, note(RB, "Marks won't return to the game."))
+    found, _ = started(
+        history, note(RB, "Marks is questionable to return to the game.")
+    )
+    assert found.snapshot.injuries == {RB: 0}
+    keep(history, NOW, named(RB, "Woody Marks", "OUT"))
+    found, _ = started(
+        history, note(RB, "Marks is questionable to return to the game.")
+    )
+    assert found.snapshot.injuries == {RB: None}
+    found, _ = started(history, note(RB, "Marks is back in the game."))
+    assert found.snapshot.returned == {RB}
+
+
+def test_a_return_on_the_same_play_uses_its_first_receipt(
+    history: SqliteHistory,
+) -> None:
+    keep(history, EARLY, named(WR, "Joe Jones"))
+    started(history, state(), KICKOFF, RUN)
+    status = Fact("live_injuries", (SEASON, GAME, WR), (json.dumps({"status": "Out"}),))
+    found, _ = started(history, status)
+    assert found.snapshot.injuries == {WR: None}
+    back = "C1-J.Jones has returned to the game."
+    found, _ = started(history, report("lastPlay", back))
+    assert found.snapshot.returned == {WR}
+    found, _ = started(
+        history,
+        note(
+            WR,
+            "Jones won't return to Sunday's Week 9 game and will be evaluated next week.",
+        ),
+    )
+    assert found.snapshot.injuries == {WR: None}
+    found, _ = started(history, report("plays", back))
+    assert found.snapshot.injuries == {WR: None}
+
+
+def test_a_second_injury_note_can_follow_a_carry(history: SqliteHistory) -> None:
+    started(history, state(), KICKOFF, RUN)
+    started(history, note(RB, "Marks (ankle) is questionable to return."))
+    found, _ = started(
+        history, play(3, "5", "B.", spot(HOME, 3, 2, 57), roles=CARRY, yards=4)
+    )
+    assert found.snapshot.returned == {RB}
+    found, _ = started(history, note(RB, "Marks (knee) is questionable to return."))
+    assert found.snapshot.injuries == {RB: 0} and not found.snapshot.returned

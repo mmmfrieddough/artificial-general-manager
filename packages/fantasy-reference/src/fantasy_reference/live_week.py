@@ -147,6 +147,37 @@ class _Week:
     league: _League
     starts: Mapping[int, _Start]
 
+    def for_draw(self) -> _League:
+        """A return can beat the next poll clearing the Out tag. Keep the
+        plan and the shared draws in agreement without changing that poll."""
+        league = self.league
+        back = {
+            pid
+            for one in self.starts.values()
+            for pid in one.start.snapshot.returned
+            if league.sits.get(pid)
+        }
+        if not back:
+            return league
+        (week,) = league.plan.weeks
+        rosters = {
+            team: [
+                replace(player, sits=0.0) if player.player_id in back else player
+                for player in roster
+            ]
+            for team, roster in week.rosters.items()
+        }
+        playing = replace(
+            week,
+            rosters=rosters,
+            sits={p: v for p, v in week.sits.items() if p not in back},
+        )
+        return replace(
+            league,
+            plan=replace(league.plan, weeks=[playing]),
+            sits={p: v for p, v in league.sits.items() if p not in back},
+        )
+
 
 def _moment(at: float) -> datetime:
     """The time an attempt finished, for a read as of it. A datetime holds whole
@@ -389,7 +420,7 @@ class LiveWeek:
             if time.time() - polled.finished_at >= SETTLED:
                 attempt = polled.attempt_id
             due = attempt != self._polled
-            moved: AbstractSet[int] = frozenset()
+            moved: set[int] = set()
             turned: AbstractSet[int] = frozenset()
             if week is not None and latest.attempt_id != self._seen:
                 moved, turned = history.live_changes(
@@ -398,6 +429,26 @@ class LiveWeek:
                     after=self._seen,
                     until=latest.attempt_id,
                 )
+            if week is not None and due:
+                # A new Questionable tag can change a live forecast even
+                # though it leaves the pregame projections and sits alone.
+                playing = {
+                    pid: game_id
+                    for game_id, start in week.starts.items()
+                    if start.start.snapshot.state is not None
+                    and start.start.up_next != Next.NOTHING
+                    for pid in start.start.snapshot.positions
+                }
+                if playing:
+                    moved.update(
+                        playing[change.player_id]
+                        for change in history.player_changes(
+                            season=installation.season,
+                            player_ids=playing,
+                            after=self._polled,
+                            until=attempt,
+                        )
+                    )
             if due or moved or turned:
                 league = None if week is None else week.league
                 try:
@@ -587,8 +638,7 @@ class LiveWeek:
             }
         return _Week(state, league, starts)
 
-    def _draws(self, week: _Week, seed: int) -> KeptWeek[_Inputs]:
-        league = week.league
+    def _draws(self, week: _Week, league: _League, seed: int) -> KeptWeek[_Inputs]:
         season = league.installation.season
         key = season, league.week, seed
         if self._kept is None or self._kept[0] != key:
@@ -755,8 +805,9 @@ class LiveWeek:
         """Draws from the first run whatever `done` is, since a restart loses the
         draws it counts. Nothing is left for the next slice, since they are kept."""
         week = self._read(state)
-        league, plan = week.league, week.league.plan
-        kept = self._draws(week, seed)
+        league = week.for_draw()
+        plan = league.plan
+        kept = self._draws(week, league, seed)
         kept.draw(0, min(runs, week_runner.WEEK_REFINED_RUNS), deadline=deadline)
         ready = min(kept.held().values())
         if ready < week_runner.WEEK_REFINED_RUNS:

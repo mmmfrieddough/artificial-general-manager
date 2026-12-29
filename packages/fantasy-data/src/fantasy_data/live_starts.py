@@ -29,6 +29,7 @@ from fantasy_engine.nfl_model import (
 from fantasy_state import LIVE, NFL_CLUB, LiveRecord, SqliteHistory
 
 from .game_inputs import GameInput
+from .live_injuries import with_reports
 from .plays import END_OF_GAME
 
 type Fields = Mapping[str, Any]
@@ -183,6 +184,31 @@ def live_start(
         found = _start(game, record, clubs=clubs, now=now)
     except _Unknown as reason:
         return str(reason)
+    if found.snapshot.state is not None and found.up_next != Next.NOTHING:
+        names = {}
+        for side, team in enumerate((game.game.home_team_id, game.game.away_team_id)):
+            if team in clubs:
+                name = clubs[team]["abbrev"]
+                names[name] = names[_GAMEBOOK.get(name, name)] = side
+        found = replace(
+            found,
+            snapshot=with_reports(
+                history,
+                found.snapshot,
+                season=season,
+                week=game.game.scoring_period,
+                at=at,
+                plays=record.plays,
+                downs={
+                    number: (player, stat)
+                    for number, play in record.plays.items()
+                    if play["type"]["id"] not in _STOPPAGES
+                    for player, stat, _ in _credits(play)
+                    if stat in (0, 23, 64)
+                },
+                clubs=names,
+            ),
+        )
     if heard is None:
         return found
     return replace(found, heard_at=datetime.fromtimestamp(heard.finished_at, UTC))
@@ -253,7 +279,6 @@ def _start(
             side,
             moment.score,
             lines,
-            _passers(moves, game),
         ),
         moment.up_next,
         receives_second,
@@ -272,7 +297,6 @@ def _snapshot(
     offense: int | None,
     score: Pair,
     recorded: tuple[Team, Team],
-    recent_passers: tuple[tuple[int, ...], tuple[int, ...]] = ((), ()),
 ) -> Snapshot:
     return Snapshot(
         key=str(game.game.game_id),
@@ -282,7 +306,6 @@ def _snapshot(
         offense=offense,
         score=score,
         recorded=recorded,
-        recent_passers=recent_passers,
     )
 
 
@@ -438,22 +461,6 @@ def _roles(play: Fields) -> dict[str, int]:
     for one in play.get("participants", ()):
         roles.setdefault(one["type"], one["athlete"])
     return roles
-
-
-def _passers(
-    moves: Sequence[Fields], game: GameInput
-) -> tuple[tuple[int, ...], tuple[int, ...]]:
-    thrown = [
-        player
-        for play in moves
-        for player, counted_by, _ in _credits(play)
-        if counted_by == 0
-    ]
-    home, away = (
-        tuple([player for player in thrown if player in side][-3:])
-        for side in game.sides
-    )
-    return home, away
 
 
 def _yards(play: Fields) -> int:

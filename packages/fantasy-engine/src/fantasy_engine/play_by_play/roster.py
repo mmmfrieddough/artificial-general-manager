@@ -111,6 +111,19 @@ def usage(p: Array, pos: Array, counts: Array, fit: Fit) -> Array:
     return factors
 
 
+def return_chances(line: Array, quarterback: bool, missed: int, fit: Fit) -> Array:
+    """Chance of missing zero, one, or five snaps from injury, or the rest of the game.
+
+    A player can return without getting the ball. Spread his projected work over
+    64 offensive snaps to estimate how likely that silence is for each delay.
+    """
+    prior = fit["returns"][0 if quarterback else 1]
+    work = line[23] + (line[0] + line[64] if quarterback else line[58])
+    quiet = 1 - min(0.95, work / 64)
+    weights = prior * quiet ** np.maximum(0, missed - np.array([0, 1, 5, missed]))
+    return np.asarray(weights / weights.sum())
+
+
 class Roster:
     def __init__(self, snapshot: Snapshot, side: int, fit: Fit):
         lines = reconcile(
@@ -167,10 +180,19 @@ class Roster:
             ]
         )
         self.change = usage(p, self.pos, counts, fit)
+        self.returns = {
+            i: (missed, return_chances(p[i], self.pos[i] == QB, missed, fit))
+            for i, pid in enumerate(ids)
+            if (missed := snapshot.injuries.get(pid)) is not None
+        }
         recent = snapshot.recent_passers[side]
         if len(recent) >= 2 and recent[-1] == recent[-2] and recent[-1] in ids:
             active = ids.index(recent[-1])
-            self.qbs = np.r_[active, self.qbs[self.qbs != active]]
+            order = [active]
+            if 0 in self.returns and active != 0:
+                # The observed replacement plays until the starter returns.
+                order.insert(0, 0)
+            self.qbs = np.r_[order, self.qbs[~np.isin(self.qbs, order)]]
         self.starters = np.zeros(len(p), int)
         for group, n, stat, role in [(RB, 1, 23, 1), (WR, 2, 58, 2), (TE, 1, 58, 2)]:
             eligible = np.flatnonzero((self.pos == group) & (p[:, stat] > 0))

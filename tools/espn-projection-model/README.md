@@ -402,6 +402,14 @@ The C++ extension in `native/snaps` simulates decisions, gains, timing, scores, 
 
 The engine includes two frozen NumPy archives of aggregate team outcomes, fitted coefficients, and distributions. The 2022 fit uses 2018 through 2021 and stays fixed for the 2022 through 2025 evaluation. The 2026 fit uses 2018 through 2025 for later forecasts. The team outcomes supply calibration targets. The snap simulator samples no historical play sequences. Player shares use projections and observed usage with no individual pregame history. The archives contain no player IDs or individual projections. They are frozen inputs to this experiment. The original offline fitting pipeline is not part of the checkout.
 
+## returns.py
+
+Run `uv run python returns.py "$data"` with the 2018 through 2025 seasons, play files, and player list used for the game replay. It prints the fitted probabilities of missing zero, one, or five offensive snaps, or the rest of the game. A live snapshot's `injuries` maps a player to offensive snaps since the report, or to `None` for a ruling that he is out.
+
+Take the first team and unique short name match for an injury with a projected workload of at least two. Require another modeled down on offense before the next announcement. Count attempts, sacks, and carries for quarterbacks, and carries and targets for everyone else. Approximate the chance of work on an active snap by projected workload divided by 64, capped at 95%. Fit the mixture by alternating the relative likelihood of each delay for each observation with the mean of those weights. A game ending before another touch contributes the chance of getting none over the snaps left.
+
+The game model uses the work-only fit through 2021 for the 2022 through 2025 backtest and the work-only fit through 2025 from 2026 onward. The tool also prints the fit through 2024 for a check on 2025. For each fit with return announcements, the comparison treats a return before the next opportunity as the latest possible reentry, including when no opportunity follows. This improved the estimated frequency of no further work but raised workload distribution error in the 2026 replay. In a live forecast a return announcement still restores availability immediately.
+
 ## live_odds.py
 
 Reproduce [the live win chance comparison](../../docs/research/live-win-chances.md). It replays past weeks down by down and scores the play-by-play model, `win_chance.py`, and ESPN's page formula on the same matchups. Use the environment from `just install`, the [games.py](#gamespy) downloads, and `players.csv`, with 2026's two files added the same way for that season. Run from this directory. On a 12-core laptop, storing every question takes under a minute a season with `--processes 10`, and `steady` takes about five.

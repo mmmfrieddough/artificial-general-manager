@@ -83,7 +83,9 @@ class Forecast:
             for side in snapshot.recorded
         )
         self.week = week
-        self.inactive: frozenset[int] = frozenset()
+        self.inactive = frozenset(
+            pid for pid, wait in snapshot.injuries.items() if wait is None
+        )
         # Keep the pre-2022 fit fixed throughout the 2022 to 2025 backtest.
         year = 2026 if season >= 2026 else 2022
         self.fit, _ = parameters(year)

@@ -12,7 +12,7 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum
 from importlib.resources import files
 from itertools import accumulate
@@ -91,7 +91,13 @@ class Snapshot:
     score: tuple[int, int]
     recorded: tuple[Team, Team]
     recent_passers: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
-    """Who threw each side's last three passes, oldest first."""
+    """Who threw each side's last three passes, oldest first. Reset on a QB return."""
+
+    injuries: Mapping[int, int | None] = field(default_factory=dict)
+    """Offensive snaps since an unresolved injury, or None if ruled out of this game."""
+
+    returned: frozenset[int] = frozenset()
+    """Players seen back after an injury, even if the pool still lists them out."""
 
 
 @dataclass(frozen=True, slots=True)

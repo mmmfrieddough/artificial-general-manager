@@ -124,6 +124,14 @@ def parameters(year: int) -> tuple[Fit, bytes]:
     with np.load(Path(__file__).with_name(f"fit-{year}.npz"), allow_pickle=False) as z:
         fit = dict(z)
     fit["modern"] = np.asarray(year >= 2025)
+    # Each fit uses only prior seasons. Rows group QBs and other skill players
+    # separately. Columns give probabilities of missing 0, 1, or 5 offensive
+    # snaps, or the rest of the game.
+    fit["returns"] = np.array(
+        [[0.13540, 0.34455, 0.05427, 0.46578], [0.07833, 0.33506, 0.14957, 0.43704]]
+        if year >= 2026
+        else [[0.229, 0.185, 0.053, 0.533], [0.071, 0.355, 0.103, 0.471]]
+    )
     b, c, by = fit["depth"], fit["conditional"], fit["yac"]
     # Each down, distance, and field position has a depth CDF and the
     # conditional chances of interception, completion, and no target.
