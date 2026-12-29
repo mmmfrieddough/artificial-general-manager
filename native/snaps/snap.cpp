@@ -49,9 +49,9 @@ enum { NEXT_DOWN, NEXT_TRY, NEXT_KICKOFF };
 #include "hurry.hpp"
 #include "normal.hpp"
 #include <optional>
-// The first 26 strengths describe the pregame matchup. The remaining
-// entries are the two pass adjustments, the substitution fit, and week.
-constexpr int PASS = 26, BENCH = PASS + 8, WEEK = BENCH + 18;
+// Match the packed strengths in Matchup.raw. Each side has one starter
+// mobility shift and five adjustments for its relief passer.
+constexpr int MOBILITY = 26, PASS = MOBILITY + 2, BENCH = PASS + 10, WEEK = BENCH + 18;
 constexpr int FIELDS = 17;
 enum { STARTER, RELIEF, RESTING };
 
@@ -262,7 +262,7 @@ struct Game {
     int type = -1;
     const double *a = strength + us * 12;
     qb[us].before(half, t, drive, l, strength, substitutions);
-    const double *relief = qb[us].role == STARTER ? nullptr : strength + PASS + 4 * us;
+    const double *relief = qb[us].role == STARTER ? nullptr : strength + PASS + 5 * us;
     if (kneel)
       type = KNEEL;
     const double *hurry = timing() + 704 + 6 * 128;
@@ -430,6 +430,7 @@ struct Game {
     double fastThrow = urgentWeight ? logistic((22. - t) / 4) : 0;
     bool shortFinal = false;
     double lateralLoss = 0;
+    double mobility = relief ? relief[4] : strength[MOBILITY + us];
     if (type < 0) {
       double scramble = row[5], risk = 0;
       double run = row[0];
@@ -462,6 +463,7 @@ struct Game {
         type = RUSH;
       else {
         double u = r.u();
+        scramble = shiftOdds(scramble, mobility);
         double sack = row[4] * clip(a[4] / 2.5, .65, 1.4);
         if (relief)
           sack = shiftOdds(sack, relief[2]);
@@ -647,7 +649,11 @@ struct Game {
     } else if (live) {
       int bin = type == RUSH ? 0 : type == CATCH ? 1 : type == SACK ? 2 : 3;
       const double *cdf = row + 6 + 121 * bin;
-      int v = std::lower_bound(cdf, cdf + 121, r.u()) - cdf;
+      double quantile = r.u();
+      // Frequent scramblers also gain more yards per scramble, a weaker effect.
+      if (type == SCRAMBLE)
+        quantile = shiftOdds(quantile, .35 * mobility);
+      int v = std::lower_bound(cdf, cdf + 121, quantile) - cdf;
       gain = v >= 120 ? f : min(v - 20, f - 1);
       if (finish && type == RUSH && d < 4 && f <= 38 &&
           r.u() < clip((150. - t) / 30, 0, 1) * clip((39. - f) / 6, 0, 1)) {

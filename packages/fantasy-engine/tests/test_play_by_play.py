@@ -251,7 +251,7 @@ def points(state: State, score: tuple[int, int], **options: Any) -> list[float]:
     snap = matchup(state)
     snap.offense, snap.score = 0, score
     game = Forecast(snap, season=2026, week=10, **options)
-    draws = draw_nfl({10: [game]}, runs=4 * BLOCK, seed=3).weeks[10]["game"]
+    draws = draw_nfl({10: [game]}, runs=8 * BLOCK, seed=3).weeks[10]["game"]
     worth = {25: 6, 43: 6, 83: 3, 86: 1, 19: 2, 26: 2}
     return [
         sum(
@@ -304,7 +304,7 @@ def test_injured_players_can_return_and_a_ruling_keeps_only_earlier_work() -> No
         injuries={1: 0, 2: None, 4: 1},
     )
     forecast = Forecast(snap, season=2026, week=10)
-    draws = draw_nfl({10: [forecast]}, runs=BLOCK, seed=42)
+    draws = draw_nfl({10: [forecast]}, runs=4 * BLOCK, seed=42)
     game = draws.weeks[10]["game"]
     np.testing.assert_array_equal(game.stats[2][42], 22)
     np.testing.assert_array_equal(game.stats[2][58], 3)

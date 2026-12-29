@@ -89,16 +89,16 @@ def test_a_specialist_keeps_his_work_on_short_designed_runs(position: int) -> No
     assert fourth[0] > goal > first[0]
     assert fourth[0] > second[0] > first[0]
     assert fourth[1] > other > 3 * second[1]
-    # At two yards the starter's share moves the specialist's interval
+    # At two and eight yards the starter's share moves the specialist's interval
     # within the draw, so compare its width directly.
     roster = short.rosters[0]
     specialist = roster.ids[roster.runners] == 6
     shares = []
     for call in draw.call_args_list:
-        weight = call.args[0][2::5]
-        shares.append(weight[:, specialist].sum(1) / weight.sum(1))
+        weight = call.args[0].reshape(-1, 5, len(specialist))[:, 2:4]
+        shares.append(weight[:, :, specialist].sum(2) / weight.sum(2))
     np.testing.assert_allclose(*shares)
-    np.testing.assert_array_equal(fourth[3:], second[3:])
+    np.testing.assert_array_equal(fourth[4:], second[4:])
     assert max(two, long) < 0.02 and scramble == 0
     assert goal > runners(forecast((1,) * 8, td=0.02))[0]
     assert other > runners(forecast(()))[1] > runners(forecast((8,) * 8))[1]
@@ -106,8 +106,10 @@ def test_a_specialist_keeps_his_work_on_short_designed_runs(position: int) -> No
     assert not runners(forecast((1,) * 8, 0, 0)).any()
     assert not short.rosters[0].replaced
     if position == QB:
-        assert not runners(short, relief=True).any()
-        assert runners(short, starter_out=True)[4] > 0
+        relief = runners(short, relief=True)
+        assert np.all((0.02 < relief[:4]) & (relief[:4] < 0.12))
+        assert relief[4] == 1
+        assert runners(short, starter_out=True)[4] == 1
     else:
         assert runners(short, relief=True)[1] > 0.2
         fill_in = runners(short, starter_out=True)

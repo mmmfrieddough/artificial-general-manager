@@ -13,6 +13,7 @@ from ..nfl_model import Next, Outcome, Snapshot
 from ..projection_model import DST, QB, RB, TE, WR, K
 from .allocate import Columns, allocate
 from .parameters import Array, parameters
+from .passer import scramble_shift
 from .roster import Roster
 from .simulation import BLOCK, Matchup, Plays, kickoff
 from .targets import accuracy, strengths
@@ -50,6 +51,7 @@ def _matchup(
         scores,
         tie,
         np.array([float(pace.get(_FITTED.get(c, c), 0)) for c in clubs]),
+        np.array([scramble_shift(line[23], line[24]) for line in qb]),
         accuracy(team, fit),
         season,
         stream,

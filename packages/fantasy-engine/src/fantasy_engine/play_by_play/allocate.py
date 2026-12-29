@@ -159,8 +159,8 @@ def touches(
         role = np.where(pos <= 4, pos, 0)
         row = np.where(short, z[:, DOWN] + 4 * (z[:, SPOT] == 1), 0)
         weight[short] *= fit["short"][row[short, None], role]
-        # Solve for the QB share on designed runs that preserves his overall
-        # share if 7% of carries are scrambles with sixfold QB odds.
+        # Recover the designed share the short-yardage fits assume. Their
+        # calibration mixed in 7% scrambles with sixfold QB odds.
         share = shares[0, 0]
         low, high = 0.0, 1.0
         for _ in range(18):
@@ -169,13 +169,7 @@ def touches(
                 low = mid
             else:
                 high = mid
-        weight[:, 0] *= (
-            low
-            / (1 - low)
-            * (1 - share)
-            / share
-            * np.where(z[:, KIND] == SCRAMBLE, 6, 1)
-        )
+        weight[:, 0] *= low / (1 - low) * (1 - share) / share
     eligible = active[:, players]
     # Resting starters and changes at quarterback already have their own
     # substitution model. Only absences leave a role to fill.
@@ -194,7 +188,8 @@ def touches(
         )
     if ground:
         designed = z[:, KIND] == RUSH
-        relief = (z[:, PASSER] != 0) & designed
+        backup = z[:, PASSER] != 0
+        relief = backup & designed
         starter_run = designed & (qb == 0)
         if roster.keeper != 1:
             # Rows 3 and 4 cover third and fourth down, 5 to 8 all downs
@@ -208,15 +203,17 @@ def touches(
         weight[few, 0] *= np.where(
             z[few, DOWN] >= 3, 1.25, np.where(goal, 2 / 3, 1 / 3)
         )
+        # Counting scrambles separately leaves fewer early-down keepers,
+        # especially for pocket passers.
+        early = starter_run & (z[:, NEED] >= 4) & (z[:, DOWN] <= 2)
+        weight[early, 0] *= 0.23 * (p[0, 23] / 3) ** 0.8
         if roster.specialists:
             # Only the reserve actually starting in place of an absent QB
             # keeps his ordinary rushing projection.
-            runs = designed | (z[:, KIND] == SCRAMBLE)
             packages = {}
             for slot in roster.specialists:
-                package = (qb != players[slot]) | (z[:, PASSER] != 0)
-                weight[runs & package, slot] = 0
-                packages[slot] = designed & package
+                packages[slot] = designed & ((qb != players[slot]) | backup)
+                weight[packages[slot], slot] = 0
             # All specialists need the same denominator, independent of order.
             ordinary = weight.sum(1)
             for slot, odds in roster.specialists.items():
@@ -234,7 +231,11 @@ def touches(
         weight[relief, 0] = weight[relief].sum(1) * rate / (1 - rate)
         eligible[relief, 0] = True
     work = p[:, 23 if ground else 58]
-    return np.asarray(players[choose(weight, eligible, pos, work, ground, rng)])
+    who = players[choose(weight, eligible, pos, work, ground, rng)]
+    if ground:
+        fixed = (z[:, KIND] == SCRAMBLE) | (z[:, KIND] == KNEEL) | (backup & (who == 0))
+        who[fixed] = qb[fixed]
+    return np.asarray(who)
 
 
 def allocate(
@@ -379,12 +380,6 @@ def allocate(
                 benched[use],
                 volume if ground else None,
             )
-            if ground:
-                relief = event[:, PASSER] != 0
-                fixed = (k[use] == KNEEL) | (
-                    relief & ((k[use] == SCRAMBLE) | (who == 0))
-                )
-                who[fixed] = qb[use][fixed]
             converted = conversion[use]
             complete = event[:, KIND] == CATCH
             stats = (
