@@ -607,15 +607,16 @@ def test_default_batches_keep_previous_week_for_corrections_and_stop_at_18(
     assert json.loads(weeks) == [15, 16, 17, 18]
 
 
+@pytest.mark.parametrize("created", [True, False])
 def test_league_only_keeps_previous_result_and_omits_weekly_pool(
-    recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock
+    recorder: SimpleNamespace, db: sqlite3.Connection, server: Mock, created: bool
 ) -> None:
     base = {"league_key": LEAGUE, "current_week": 16, "num_teams": 1, "season": "2026"}
     team = {"team_key": LEAGUE + ".t.1", "roster": {"week": 16, "players": []}}
     rows = [{"team": team}]
     games = [
         {"matchup": {"week": w, "teams": rows, "winner_team_key": team["team_key"]}}
-        for w in (15, 16)
+        for w in ((15, 16) if created else (15,))
     ]
     server.getresponse.side_effect = [
         response(
@@ -635,8 +636,9 @@ def test_league_only_keeps_previous_result_and_omits_weekly_pool(
     assert recorder.poll(db, recorder.Reader(), LEAGUE, [])
     assert db.execute("SELECT weeks FROM polls").fetchone() == ("[]",)
     assert db.execute(
-        "SELECT week FROM versions WHERE kind='scoreboard' ORDER BY week"
-    ).fetchall() == [(15,), (16,)]
+        "SELECT week,json_array_length(value) FROM versions"
+        " WHERE kind='scoreboard' ORDER BY week"
+    ).fetchall() == [(15, 1), (16, int(created))]
     paths = [r.args[1] for r in server.request.call_args_list]
     assert len(paths) == 5
     assert "ownership,roster_actions" in paths[1]
@@ -663,13 +665,13 @@ def test_settings_are_bound_to_the_exact_league(recorder: SimpleNamespace) -> No
     assert not recorder.site_settings(PAGE.replace(LEAGUE, LEAGUE + "2"), LEAGUE)
 
 
-def test_omitted_previous_scoreboard_is_not_a_success(
-    recorder: SimpleNamespace,
+@pytest.mark.parametrize(("served", "current"), [("16", 16), ("15", 17)])
+def test_omitted_finished_scoreboard_is_not_a_success(
+    recorder: SimpleNamespace, served: str, current: int
 ) -> None:
+    board = {"matchups": [{"matchup": {"week": served, "teams": []}}]}
     with pytest.raises(ValueError, match="missing weekly matchups"):
-        recorder.scoreboards(
-            {"matchups": [{"matchup": {"week": "16", "teams": []}}]}, [15, 16]
-        )
+        recorder.scoreboards(board, [15, 16], current)
 
 
 def test_schedule_must_cover_the_same_defenses(recorder: SimpleNamespace) -> None:
