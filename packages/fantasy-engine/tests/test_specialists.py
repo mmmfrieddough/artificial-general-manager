@@ -2,12 +2,13 @@
 
 from collections import Counter
 from dataclasses import replace
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 from fantasy_engine.nfl_model import Opportunity
 from fantasy_engine.play_by_play import Forecast
-from fantasy_engine.play_by_play.allocate import depth_chart, touches
+from fantasy_engine.play_by_play.allocate import choose, depth_chart, touches
 from fantasy_engine.play_by_play.parameters import Array
 from fantasy_engine.play_by_play.simulation import (
     BLOCK,
@@ -81,13 +82,23 @@ def test_a_specialist_keeps_his_work_on_short_designed_runs(position: int) -> No
     short = forecast((1,) * 8)
     goal, other, two, long, scramble = runners(short)
     first = runners(short, down=1)
-    second = runners(short, down=2)
-    fourth = runners(short, down=4)
+    with patch("fantasy_engine.play_by_play.allocate.choose", wraps=choose) as draw:
+        second = runners(short, down=2)
+        fourth = runners(short, down=4)
     assert goal > other > 0.2
     assert fourth[0] > goal > first[0]
     assert fourth[0] > second[0] > first[0]
     assert fourth[1] > other > 3 * second[1]
-    np.testing.assert_array_equal(fourth[2:], second[2:])
+    # At two yards the starter's share moves the specialist's interval
+    # within the draw, so compare its width directly.
+    roster = short.rosters[0]
+    specialist = roster.ids[roster.runners] == 6
+    shares = []
+    for call in draw.call_args_list:
+        weight = call.args[0][2::5]
+        shares.append(weight[:, specialist].sum(1) / weight.sum(1))
+    np.testing.assert_allclose(*shares)
+    np.testing.assert_array_equal(fourth[3:], second[3:])
     assert max(two, long) < 0.02 and scramble == 0
     assert goal > runners(forecast((1,) * 8, td=0.02))[0]
     assert other > runners(forecast(()))[1] > runners(forecast((8,) * 8))[1]

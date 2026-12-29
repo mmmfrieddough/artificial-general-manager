@@ -195,10 +195,19 @@ def touches(
     if ground:
         designed = z[:, KIND] == RUSH
         relief = (z[:, PASSER] != 0) & designed
+        starter_run = designed & (qb == 0)
         if roster.keeper != 1:
             # Rows 3 and 4 cover third and fourth down, 5 to 8 all downs
             # at the 1. Adjust first so specialists keep their shares.
-            weight[designed & (row >= 3) & (qb == 0), 0] *= roster.keeper
+            weight[starter_run & (row >= 3), 0] *= roster.keeper
+        # With two or three yards to go, rushing shares overpredict keepers
+        # on early downs, especially away from the goal, and underpredict
+        # them on third and fourth down.
+        few = starter_run & ((z[:, NEED] == 2) | (z[:, NEED] == 3))
+        goal = z[few, SPOT] == z[few, NEED]
+        weight[few, 0] *= np.where(
+            z[few, DOWN] >= 3, 1.25, np.where(goal, 2 / 3, 1 / 3)
+        )
         if roster.specialists:
             # Only the reserve actually starting in place of an absent QB
             # keeps his ordinary rushing projection.
