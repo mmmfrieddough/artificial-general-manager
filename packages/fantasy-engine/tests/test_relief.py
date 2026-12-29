@@ -6,9 +6,12 @@ from dataclasses import replace
 import numpy as np
 from fantasy_engine.nfl_model import Opportunity, Snapshot, State
 from fantasy_engine.play_by_play import Forecast
+from fantasy_engine.play_by_play.allocate import allocate
 from fantasy_engine.play_by_play.simulation import (
     BLOCK,
     CATCH,
+    DRIVE,
+    GAIN,
     KIND,
     KNEEL,
     PASSER,
@@ -19,6 +22,7 @@ from fantasy_engine.play_by_play.simulation import (
     SCRAMBLE,
     SPIKE,
     STARTER,
+    TD,
     TEAM,
 )
 from fantasy_engine.projection_model import QB
@@ -111,3 +115,51 @@ def test_the_pregame_fill_in_can_himself_leave_midgame() -> None:
         np.testing.assert_array_equal(
             stats[pid][0], np.bincount(slot[throws & mask], minlength=BLOCK)
         )
+
+
+def test_the_passer_takes_the_entire_scramble_even_when_the_starter_returns() -> None:
+    f = Forecast(game(live=False), season=2026, week=3)
+    snaps = np.zeros((3, PASSER + 1), np.int16)
+    snaps[:, KIND] = SCRAMBLE
+    snaps[:, DRIVE] = 1
+    snaps[:, GAIN] = [5, 10, 2]
+    snaps[:, TD] = [0, 0, 1]
+    snaps[:, PASSER] = [STARTER, RELIEF, STARTER]
+    stats, _ = allocate(
+        (np.zeros(3, int), snaps),
+        0,
+        f.rosters[0],
+        f.fit,
+        f.seconds,
+        True,
+        {},
+        np.random.default_rng(55),
+    )
+    for pid, expected in [(1, (2, 7, 1)), (6, (1, 10, 0))]:
+        assert (
+            tuple(stats[pid].get(k, np.zeros(BLOCK))[0] for k in (23, 24, 25))
+            == expected
+        )
+
+
+def test_scramble_rate_follows_the_passer_on_the_field() -> None:
+    def scrambles(
+        live: bool, carries: int, yards: int, attempts: int = 30
+    ) -> tuple[int, float]:
+        snap = game(live=live)
+        line = {23: carries, 24: yards}
+        if live:
+            snap = replace(snap, prior_passers={6: {0: attempts, **line}})
+        else:
+            home = {**snap.sides[0], 1: {**snap.sides[0][1], **line}}
+            snap = replace(snap, sides=(home, snap.sides[1]))
+        f = Forecast(snap, season=2026, week=3)
+        _, z = f.paths(0, 55)
+        gains = z[(z[:, TEAM] == 0) & (z[:, KIND] == SCRAMBLE), GAIN]
+        return len(gains), float(gains.mean())
+
+    for live in (True, False):
+        mobile, long = scrambles(live, 8, 44)
+        pocket, short = scrambles(live, 2, 3)
+        assert mobile > 2 * pocket and long > short
+    assert scrambles(True, 8, 44, 14) == scrambles(True, 2, 3, 14)

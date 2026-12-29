@@ -92,6 +92,7 @@ class Matchup:
     scores: Array
     tie: float
     pace: Array
+    scramble: Array
     kicks: bytes
     season: int
     stream: int
@@ -112,13 +113,13 @@ class Matchup:
         )
         if shifts is None or changes is None:
             # The pregame calibration sample has no substitutions.
-            shifts = np.zeros(27)
+            shifts = np.zeros(29)
             changes = np.zeros((n, 2, 2), np.int32)
         results, plays = _fantasy_snaps.simulate(
             n,
             key,
             self.table,
-            np.r_[self.goals.ravel(), self.pace, shifts].tobytes(),
+            np.r_[self.goals.ravel(), self.pace, self.scramble, shifts].tobytes(),
             self.kicks,
             state.tobytes(),
             changes.tobytes(),

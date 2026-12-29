@@ -34,9 +34,13 @@ def test_a_partial_game_or_a_change_of_passer_leaves_no_evidence() -> None:
     )
 
 
-def forecast(runs: ShortRuns) -> Forecast:
+def forecast(runs: ShortRuns, carries: int = 4) -> Forecast:
     snap = matchup()
-    home = {**snap.sides[0], 6: Counter({23: 0.5, 24: 1, 25: 0.05})}
+    home = {
+        **snap.sides[0],
+        1: {**snap.sides[0][1], 23: carries, 24: 4 * carries},
+        6: Counter({23: 0.5, 24: 1, 25: 0.05}),
+    }
     return Forecast(
         replace(
             snap,
@@ -59,8 +63,8 @@ def test_the_same_starters_runs_have_more_weight() -> None:
     assert odds(1, False) < odds(6, False) < 1
 
 
-def sample(runs: ShortRuns, need: int) -> np.ndarray:
-    f = forecast(runs)
+def sample(runs: ShortRuns, need: int, carries: int = 4) -> np.ndarray:
+    f = forecast(runs, carries)
     roster = f.rosters[0]
     game = np.repeat(np.arange(BLOCK), 64)
     z = np.zeros((len(game), PASSER + 1), dtype=np.int16)
@@ -100,11 +104,20 @@ def test_team_history_only_changes_the_starters_designed_one_yard_runs() -> None
 def test_two_and_three_yards_to_go_depend_on_down_and_goal_line() -> None:
     baseline = sample((), 4)
     usual = (baseline == 1).mean(0)
+    assert np.all(baseline[:, 5] == 1)
     for need in (2, 3):
         runners = sample((), need)
         third, fourth, first_goal, second_goal, second = (runners[:, :5] == 1).mean(0)
         assert third > usual[0] and fourth > usual[1]
-        assert first_goal < usual[2]
-        assert second < second_goal < usual[3]
+        assert usual[2] < first_goal < usual[0]
+        assert second < second_goal < usual[1]
         np.testing.assert_array_equal(runners[:, 5:], baseline[:, 5:])
         assert abs((runners[:, :5] == 6).mean() - (baseline[:, :5] == 6).mean()) < 0.02
+
+
+def test_mobile_starters_keep_more_of_their_share_on_early_downs() -> None:
+    def early_share(carries: int) -> float:
+        kept = sample((), 10, carries) == 1
+        return float(kept[:, 2:5].mean() / kept[:, :2].mean())
+
+    assert early_share(2) < early_share(8) < 1

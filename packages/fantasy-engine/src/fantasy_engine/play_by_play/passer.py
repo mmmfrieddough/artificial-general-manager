@@ -2,6 +2,7 @@
 
 from collections import Counter
 from collections.abc import Iterable, Mapping
+from math import log
 
 import numpy as np
 
@@ -51,12 +52,23 @@ CENTER = np.array([0.64, 0.025, 0.075, 7.0])
 SCALE = np.array([0.03, 0.006, 0.015, 0.55])
 
 
+def scramble_shift(carries: float, yards: float) -> float:
+    """Log odds adjustment to the situation's scramble rate per dropback."""
+    if carries <= 0:
+        return 0.0
+    average = min(6, max(0, yards / carries))
+    shift = -0.2 + 0.32 * (average - 4) + 0.48 * log(carries / 3)
+    return min(0.65, max(-1.4, shift))
+
+
 def relief_shift(starter: Array, prior: Mapping[int, float], fit: Fit) -> Array:
-    """Log odds shifts for completion, interception, sack, and throw depth."""
+    """Completion, interception, sack, and depth shifts are relative to the
+    starter. The scramble shift replaces the starter's entirely."""
     rates = starter[[1, 20, 64, 3]] / starter[0]
     rates = np.where(rates > 0, rates, CENTER)
     x = (rates - CENTER) / SCALE
-    if prior.get(0, 0) >= LEAD_PASSER and all(k in prior for k in (1, 20, 64, 3)):
+    started = prior.get(0, 0) >= LEAD_PASSER
+    if started and all(k in prior for k in (1, 20, 64, 3)):
         own = np.array([prior[k] for k in (1, 20, 64, 3)]) / prior[0]
         a, b, c, d = fit["known_relief"].T
         pred = a + b * x + c + d * (own - CENTER) / SCALE
@@ -72,4 +84,9 @@ def relief_shift(starter: Array, prior: Mapping[int, float], fit: Fit) -> Array:
         complete = np.log(c / max(0.001, 1 - pick - c)) + 0.35 * depth
         return np.array([complete, np.log(pick), np.log(sack), depth])
 
-    return (effects(pred) - effects(rates)).clip(-1.3, 1.3)
+    scramble = (
+        scramble_shift(prior[23], prior[24])
+        if started and 23 in prior and 24 in prior
+        else 0.0
+    )
+    return np.append((effects(pred) - effects(rates)).clip(-1.3, 1.3), scramble)
