@@ -110,8 +110,8 @@ def state(
     return Fact("live_games", (SEASON, GAME), (json.dumps(record),))
 
 
-def stats(player: int, line: Mapping[int, float]) -> Fact:
-    return Fact("live_stats", (SEASON, GAME, player), (json.dumps(line),))
+def stats(player: int, line: Mapping[int, float], *, game: int = GAME) -> Fact:
+    return Fact("live_stats", (SEASON, game, player), (json.dumps(line),))
 
 
 KICKOFF = play(1, "53", "A kicks 65 yards.", spot(HOME, 1, 10, 65), team=AWAY)
@@ -837,6 +837,9 @@ def test_only_earlier_carries_as_a_specialist_on_this_club_count(
         BEFORE,
         details(15, HOME, 1, "ACTIVE"),
         line(15, {23: 1, 24: 3, 25: 0.1}),
+        scheduled(89, PERIOD - 4, EARLY - timedelta(weeks=4), HOME, AWAY),
+        rush(89, 1, 6),
+        stats(15, {64: 1}, game=89),
         scheduled(90, PERIOD - 3, EARLY - timedelta(weeks=3), 3, AWAY),
         rush(90, 1, 8, 3),
         scheduled(91, PERIOD - 2, EARLY - timedelta(weeks=2), HOME, AWAY),

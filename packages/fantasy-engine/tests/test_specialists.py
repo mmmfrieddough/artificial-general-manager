@@ -1,4 +1,4 @@
-"""A direct snap is a designed carry even when a quarterback takes it."""
+"""A reserve quarterback can take short-yardage carries without taking over at QB."""
 
 from collections import Counter
 from dataclasses import replace
@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from fantasy_engine.nfl_model import Opportunity
 from fantasy_engine.play_by_play import Forecast
-from fantasy_engine.play_by_play.allocate import touches
+from fantasy_engine.play_by_play.allocate import depth_chart, touches
 from fantasy_engine.play_by_play.parameters import Array
 from fantasy_engine.play_by_play.simulation import (
     BLOCK,
@@ -24,18 +24,25 @@ from fantasy_engine.projection_model import QB, TE
 from test_nfl_model import matchup
 
 
-def runners(f: Forecast, *, relief: bool = False, out: bool = False) -> Array:
+def runners(
+    f: Forecast,
+    *,
+    down: int = 3,
+    relief: bool = False,
+    out: bool = False,
+    starter_out: bool = False,
+) -> Array:
     roster = f.rosters[0]
     game = np.repeat(np.arange(BLOCK), 20)
     z = np.zeros((len(game), PASSER + 1), dtype=np.int16)
     z[:, KIND] = np.tile([RUSH, RUSH, RUSH, RUSH, SCRAMBLE], len(game) // 5)
-    z[:, DOWN] = 3
+    z[:, DOWN] = down
     z[:, NEED] = np.tile([1, 1, 2, 8, 1], len(game) // 5)
     z[:, SPOT] = np.tile([1, 45, 45, 45, 45], len(game) // 5)
     if relief:
         z[:, PASSER] = RELIEF
     active = roster.available({})[game]
-    active[:, 0] = not relief
+    active[:, 0] = not (relief or starter_out)
     active[:, roster.ids == 6] = not out
     who = touches(
         roster,
@@ -44,6 +51,7 @@ def runners(f: Forecast, *, relief: bool = False, out: bool = False) -> Array:
         game,
         z,
         active,
+        depth_chart(active, roster.qbs),
         np.zeros((len(game), 4), bool),
         np.zeros((BLOCK, 4)),
     )
@@ -72,7 +80,14 @@ def test_a_specialist_keeps_his_work_on_short_designed_runs(position: int) -> No
 
     short = forecast((1,) * 8)
     goal, other, two, long, scramble = runners(short)
+    first = runners(short, down=1)
+    second = runners(short, down=2)
+    fourth = runners(short, down=4)
     assert goal > other > 0.2
+    assert fourth[0] > goal > first[0]
+    assert fourth[0] > second[0] > first[0]
+    assert fourth[1] > other > 3 * second[1]
+    np.testing.assert_array_equal(fourth[2:], second[2:])
     assert max(two, long) < 0.02 and scramble == 0
     assert goal > runners(forecast((1,) * 8, td=0.02))[0]
     assert other > runners(forecast(()))[1] > runners(forecast((8,) * 8))[1]
@@ -81,5 +96,8 @@ def test_a_specialist_keeps_his_work_on_short_designed_runs(position: int) -> No
     assert not short.rosters[0].replaced
     if position == QB:
         assert not runners(short, relief=True).any()
+        assert runners(short, starter_out=True)[4] > 0
     else:
         assert runners(short, relief=True)[1] > 0.2
+        fill_in = runners(short, starter_out=True)
+        assert fill_in[1] > 0.2 and fill_in[4] == 0

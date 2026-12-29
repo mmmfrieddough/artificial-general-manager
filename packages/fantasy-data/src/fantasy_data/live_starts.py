@@ -229,7 +229,9 @@ def prior_carries(
     runs: dict[int, list[int]] = defaultdict(list)
     for game in games:
         previous = history.live_game_at(season=season, game_id=game, at=at)
-        passed = set()
+        passed = {
+            pid for pid, line in previous.stats.items() if line.get(0) or line.get(64)
+        }
         carries = []
         for play in previous.plays.values():
             start = play.get("start", {})

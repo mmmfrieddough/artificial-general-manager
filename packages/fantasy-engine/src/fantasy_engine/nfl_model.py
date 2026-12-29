@@ -129,7 +129,8 @@ class Snapshot:
 
     prior_carries: Mapping[int, tuple[int, ...]] = field(default_factory=dict)
     """Yards to go on designed runs in earlier weeks with this club this season.
-    Excludes games in which the runner threw a pass or took a sack."""
+    Exclude games in which the runner threw a pass or took a sack. Distances
+    need not be in play order."""
 
 
 @dataclass(frozen=True, slots=True)

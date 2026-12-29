@@ -95,6 +95,7 @@ def touches(
     game: Array,
     z: Array,
     active: Array,
+    qb: Array,
     benched: Array,
     volume: Array | None,
 ) -> Array:
@@ -156,8 +157,8 @@ def touches(
         short = z[:, NEED] == 1
         weight *= roster.short[td, short.astype(int)]
         role = np.where(pos <= 4, pos, 0)
-        row = z[short, DOWN] + 4 * (z[short, SPOT] == 1)
-        weight[short] *= fit["short"][row[:, None], role]
+        row = np.where(short, z[:, DOWN] + 4 * (z[:, SPOT] == 1), 0)
+        weight[short] *= fit["short"][row[short, None], role]
         # Solve for the QB share on designed runs that preserves his overall
         # share if 7% of carries are scrambles with sixfold QB odds.
         share = shares[0, 0]
@@ -192,26 +193,29 @@ def touches(
             boosted * (original.sum(1) / boosted.sum(1).clip(1e-30))[:, None]
         )
     if ground:
+        designed = z[:, KIND] == RUSH
+        relief = (z[:, PASSER] != 0) & designed
         if roster.specialists:
-            # A reserve starting in place of an absent QB keeps his own
-            # rushing projection until another passer takes over.
-            package = active[:, 0] | (z[:, PASSER] != 0)
-            regular = package & (z[:, KIND] == RUSH)
-            slots = list(roster.specialists)
-            weight[np.ix_(regular | (package & (z[:, KIND] == SCRAMBLE)), slots)] = 0
+            # Only the reserve actually starting in place of an absent QB
+            # keeps his ordinary rushing projection.
+            runs = designed | (z[:, KIND] == SCRAMBLE)
+            packages = {}
+            for slot in roster.specialists:
+                package = (qb != players[slot]) | (z[:, PASSER] != 0)
+                weight[runs & package, slot] = 0
+                packages[slot] = designed & package
             # All specialists need the same denominator, independent of order.
-            ordinary = weight[regular].sum(1)
-            group = np.where(z[regular, SPOT] == 1, 0, np.where(short[regular], 1, 2))
+            ordinary = weight.sum(1)
             for slot, odds in roster.specialists.items():
+                regular = packages[slot]
                 weight[regular, slot] = (
-                    ordinary
-                    * odds[group]
+                    ordinary[regular]
+                    * odds[row[regular]]
                     * available_role[regular, slot]
                     * roster.change[1, players[slot]]
                 )
         # Slot zero represents the active QB on designed runs in relief.
         # His own projected carries would give him a second share.
-        relief = (z[:, PASSER] != 0) & (z[:, KIND] == RUSH)
         weight[np.ix_(relief, pos == QB)] = 0
         rate = float(fit["designed"])
         weight[relief, 0] = weight[relief].sum(1) * rate / (1 - rate)
@@ -358,6 +362,7 @@ def allocate(
                 game[use],
                 event,
                 active[use],
+                qb[use],
                 benched[use],
                 volume if ground else None,
             )
