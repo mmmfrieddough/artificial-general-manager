@@ -8,7 +8,7 @@ a play's own credits stand in for a stat line that does not have them yet.
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
@@ -216,6 +216,44 @@ def live_start(
     return replace(found, heard_at=datetime.fromtimestamp(heard.finished_at, UTC))
 
 
+def prior_carries(
+    history: SqliteHistory,
+    season: int,
+    at: int,
+    games: Iterable[int],
+    club: int,
+    candidates: set[int],
+) -> dict[int, tuple[int, ...]]:
+    """Yards to go on each candidate's designed runs. A pass attempt or sack
+    suggests he filled in at quarterback, so exclude that game for him."""
+    runs: dict[int, list[int]] = defaultdict(list)
+    for game in games:
+        previous = history.live_game_at(season=season, game_id=game, at=at)
+        passed = {
+            pid for pid, line in previous.stats.items() if line.get(0) or line.get(64)
+        }
+        carries = []
+        for play in previous.plays.values():
+            start = play.get("start", {})
+            if start.get("team") != club or not candidates.intersection(
+                _roles(play).values()
+            ):
+                continue
+            for pid, stat, _ in _credits(play):
+                if pid not in candidates:
+                    continue
+                if stat in (0, 64):
+                    passed.add(pid)
+                if stat == 23 and start.get("distance", 0) > 0:
+                    text = play["text"].lower()
+                    if "kneel" not in text and "scrambl" not in text:
+                        carries.append((pid, start["distance"]))
+        for pid, distance in carries:
+            if pid not in passed:
+                runs[pid].append(distance)
+    return {pid: tuple(sorted(distances)) for pid, distances in runs.items()}
+
+
 def _prior_passers(
     history: SqliteHistory, snapshot: Snapshot, season: int, week: int, at: int
 ) -> Team:
@@ -377,6 +415,7 @@ def _snapshot(
         offense=offense,
         score=score,
         recorded=recorded,
+        prior_carries=game.prior_carries,
     )
 
 

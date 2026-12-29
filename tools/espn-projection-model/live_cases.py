@@ -47,6 +47,8 @@ EXTRA = (
     "home_opening_kickoff",
     "time_of_day",
     "play_type",
+    "qb_scramble",
+    "qb_kneel",
     "out_of_bounds",
 )
 POINTS = PPR | {19: 2, 26: 2, 44: 2, 98: 2, 103: 6, 104: 6}
@@ -205,6 +207,7 @@ class Past:
     """(play index, side, opportunity) for each offensive snap."""
 
     prior_passers: dict = field(default_factory=dict)
+    prior_carries: dict = field(default_factory=dict)
 
     @property
     def final(self):
@@ -252,6 +255,7 @@ class Past:
             self.passers(end),
             opportunities=tuple(map(tuple, history)),
             prior_passers=self.prior_passers,
+            prior_carries=self.prior_carries,
         )
 
     @cached_property
@@ -354,6 +358,7 @@ def past_season(directory, year):
     clubs = nflverse_clubs(season)
     history = prior_passers(directory, year)
     past = defaultdict(list)
+    carries = defaultdict(list)
     for key, sides, rows in games(directory, season, lines, EXTRA):
         counts["games"] += 1
         week = int(rows[0]["week"])
@@ -399,6 +404,17 @@ def past_season(directory, year):
                     running,
                 )
             )
+        downs = list(opportunities(rows, plays))
+        passed = {d.passer or d.sack for _, _, d in downs}
+        for i, side, d in downs:
+            if (
+                d.runner
+                and d.distance > 0
+                and d.runner not in passed
+                and rows[i]["qb_kneel"] != "1"
+                and rows[i]["qb_scramble"] != "1"
+            ):
+                carries[week].append(((home, away)[side], d.runner, d.distance))
         past[week].append(
             Past(
                 key,
@@ -413,7 +429,7 @@ def past_season(directory, year):
                 plays,
                 states,
                 np.nanmax([_moment(row["time_of_day"]) for row in rows]),
-                list(opportunities(rows, plays)),
+                downs,
                 {
                     p: history[week][p]
                     for side in sides
@@ -422,6 +438,17 @@ def past_season(directory, year):
                 },
             )
         )
+    previous = defaultdict(list)
+    for week in sorted(past):
+        for game in past[week]:
+            game.prior_carries = {
+                p: tuple(previous[club, p])
+                for club, side in zip(game.clubs, game.sides, strict=True)
+                for p in side
+                if (club, p) in previous
+            }
+        for club, pid, distance in carries[week]:
+            previous[club, pid].append(distance)
     return dict(past), results, counts
 
 

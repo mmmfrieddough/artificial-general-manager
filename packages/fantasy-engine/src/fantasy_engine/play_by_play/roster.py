@@ -91,6 +91,32 @@ def short_yardage(p: Array, pos: Array, fit: Fit) -> Array:
     return result
 
 
+def specialist_odds(
+    carries: float, touchdowns: float, distances: tuple[int, ...]
+) -> Array:
+    """Odds against ordinary runners, indexed like the short-yardage fit."""
+    # Half a carry per group gives an even split that a few runs can overturn.
+    short = carries * (distances.count(1) + 0.5) / (len(distances) + 1)
+    # One in five runs with a yard to go starts at the 1. Scale those 1:4
+    # odds by projected TDs per carry relative to the 8% specialist average.
+    # The signal is weak, so shrink the probability halfway back to 20%.
+    touchdowns = max(0.0, touchdowns)
+    goal = 0.1 + 0.5 * touchdowns / (touchdowns + 4 * 0.08 * carries)
+    # Divide by the team's typical designed runs per game in each situation.
+    # Treat the result as a Poisson mean per opportunity, so expm1 gives
+    # the odds of at least one carry against none.
+    rates = [short * goal / 0.5, short * (1 - goal) / 2, (carries - short) / 21]
+    line, other, longer = np.expm1(rates)
+    # Individual runners have too few carries to estimate down effects alone.
+    return np.concatenate(
+        (
+            [longer],
+            other * np.array([0.125, 0.125, 1, 2]),
+            line * np.array([0.5, 1.25, 1.25, 2]),
+        )
+    )
+
+
 def missed_work(ids: list[int], counts: Array, downs: tuple[Opportunity, ...]) -> Array:
     """Count only recorded opportunities during an absence. A stat line can lag
     the latest plays, so earlier plays claim its counts first."""
@@ -190,6 +216,13 @@ class Roster:
         self.runners = np.r_[
             np.flatnonzero((p[:, 23] > 0) | (np.arange(len(p)) == 0)), -1
         ]
+        self.specialists = {
+            slot: specialist_odds(
+                p[row, 23], p[row, 25], snapshot.prior_carries.get(ids[row], ())
+            )
+            for slot, row in enumerate(self.runners)
+            if row > 0 and self.pos[row] in (QB, TE) and p[row, 0] == 0
+        }
         self.receivers = np.r_[np.flatnonzero(p[:, 58] > 0), -1]
         self.rush = rushing(p[self.runners], self.pos[self.runners], fit)
         self.catch = receiving(p[self.receivers], self.pos[self.receivers], fit)
