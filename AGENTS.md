@@ -184,9 +184,10 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   workflow reads it every run: it is read, never set, and a run that finds it
   gone reports a lost draft.
 
-- **ESPN's league-applied pregame projection is the sole numerical forecast**
-  of what a player scores (ADR 0011). Do not invent, substitute, blend, or
-  import a replacement. A projection ESPN does not publish is zero (ADR 0113).
+- **A forecast uses whatever improves it**, judged on seasons it was not
+  fitted on (ADR 0192). ESPN's league-applied pregame projection is the main
+  input, not the only one allowed. The agent itself never adjusts a number by
+  hand. A projection ESPN does not publish is zero (ADR 0113).
   The chance he plays is this system's own, and a week is worth the two
   multiplied (ADR 0154).
 

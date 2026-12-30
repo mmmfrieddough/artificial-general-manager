@@ -178,8 +178,8 @@ Rejected:
 - kicker and D/ST construction inputs.
 
 Reason: these fields primarily exist to construct or adjust a numerical player
-forecast. ADR 0011 makes ESPN's current league-applied pregame projection the
-sole forecast, so retaining them would consume attention and encourage
+forecast, which is work for a tested model and not for the agent's reasoning
+(ADR 0192), so retaining them would consume attention and encourage
 double-counting.
 
 This does not reject fantasy-league strength of schedule, which is a
@@ -201,7 +201,8 @@ Rejected:
 Reason: no outside source met the complete free, authorized, stable, timely,
 exact-scoring, adequately covered, and demonstrably additive bar, and as
 evidence about a player, popularity signals bring scoring mismatch and crowd
-bias that ESPN's own values do not.
+bias that ESPN's own values do not. This is about what the agent reads. A
+source can still be the input of a forecast it improves (ADR 0192).
 
 ESPN's own usable league-applied rest-of-season projection remains conditional
 planned workflow data; it is not an external competing source.
@@ -318,7 +319,7 @@ A proposal that introduces an external data source, or reopens a §5 rejection,
 must additionally state:
 
 - a feasible, authorized, and reliable source;
-- evidence the behavior adds value under ADR 0011;
+- evidence the behavior adds value under ADR 0192;
 - bounded canonical schema and retention;
 - security and licensing review; and
 - product approval plus the corresponding architecture and test changes.

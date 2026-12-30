@@ -1,6 +1,6 @@
 # ADR 0011: Treat ESPN's league-applied pregame projection as authoritative
 
-**Status:** Accepted; multi-game conversion carved out by ADR 0033, whose factor
+**Status:** Superseded by ADR 0192; multi-game conversion carved out by ADR 0033, whose factor
 source was then widened by ADR 0035; an estimate of ESPN's own pending update
 carved out by ADR 0097, and extended by ADR 0106 to a change of role and a
 branch ESPN has not priced; its rule that a missing projection is unknown
