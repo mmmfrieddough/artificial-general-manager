@@ -202,6 +202,10 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
   week left and for games in progress. There is no switch back to the bell
   curve, which goes once its last uses have moved. With two methods every later
   mechanism would be built twice, and their answers could not be compared.
+- The NFL games become one of the stages the agent reads, down to each player's
+  average and range. Once games are simulated, a player's projection and spread
+  no longer explain his score by themselves, so without this stage the agent
+  could explain less than it does now.
 - NFL games do not depend on the league, so they are simulated ahead of time
   and kept, and only the fantasy part runs again for each move (ADR 0160).
   Build both NFL rosters from the same recorded cutoff, including unrostered

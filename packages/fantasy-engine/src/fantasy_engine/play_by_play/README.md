@@ -35,6 +35,7 @@ Each run gives the final score and every player's final line. One snapshot, seed
 - **Every number is fitted.** A script works it out from data, so the model can be rebuilt and a season added. Public archives come first, since anyone can download them. Our own recorded data is used where it holds something they do not, such as how ESPN moves a missing player's work to his teammates, and what a script needs of it is kept so that the fit can be repeated. Only the rules of football are written in by hand.
 - **Every part has a reason to be there.** It improves the forecasts on seasons it was not fitted on, or it is plainly how football works and does them no harm. A real effect can be too small to show above the noise, so finding no gain does not rule a part out, while a clear loss does. Parts that only make sense together are judged together.
 - **Every run adds up.** A completion has a passer and a receiver with the same yards, and both teams' lines describe one game.
+- **It can be opened up.** What went in can be read and changed, one game can be simulated on its own, and the results can be read down to each player's line in a single run. Each part that moves a player away from his projection, such as his use so far, can be switched off, and simulating the same game without it shows what it did. The fitted numbers cannot be set.
 - **It is fast.** A question takes thousands of runs, so the plays are simulated in compiled code and credited to players in arrays.
 
 ## How it works
@@ -52,6 +53,7 @@ Each run gives the final score and every player's final line. One snapshot, seed
 - A game already in overtime and an untimed down cannot be a starting point.
 - Touchdowns on kick and punt returns, blocked kicks, and bonuses for long touchdowns are missing.
 - Only quarterbacks leave a simulated game hurt.
+- No part can be switched off by itself, and nothing the agent can call reaches the model.
 - The scripts behind the fitted data are not in the repository, and some numbers in the code have none.
 
 The [evaluation suite](../../../../../tools/espn-projection-model/README.md#snapspy) has the commands that test the model on past games.
