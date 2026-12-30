@@ -251,9 +251,11 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
 - Projections move inside each run. Each player has a real level his results
   come from, set for every week left before any of that season's games is
   simulated: as likely above his projection as below, with a lasting part, a
-  drift, and jumps from events such as a role change. ESPN's figure, which is
-  what managers see, follows it, at once for news and by ESPN's measured rate
-  for each point he beats or misses it by. A simulated result never changes the
+  drift, and jumps from events such as a role change. Over all the seasons it
+  averages ESPN's projection for each week, and teammates share a small part of
+  it. ESPN's figure follows it, at once for news and by ESPN's measured rate
+  for each point he beats or misses it by, and is all that anyone in the
+  simulation sees. A simulated result never changes the
   level, so each game depends only on its own inputs and can be simulated and
   kept on its own. Simulating each game from projections updated after the one
   before was tried and set aside: new facts about one game would mean
@@ -271,9 +273,11 @@ the behavioral setting is built last.
   - Lineups: the best projected legal lineup, injured and bye-week starters
     replaced from the bench.
   - Pickups and drops: claims filed and the waiver run played by the league's
-    rules, then free agents raced for. A player is valued by his margin over
-    the starting line in each remaining week that counts for the team, times
-    his chance to play, discounted for how far projections can move by then.
+    rules, then free agents raced for. A player is valued by what he can be
+    expected to add over the starting line in each remaining week that counts
+    for the team, times his chance to play. He adds points only in the weeks he
+    projects above the line, so with projections able to move, a player just
+    below it early in a season is worth holding.
     A week that cannot matter to the team, such as its playoff bye, counts
     nothing. The same valuation is the agent's simple method. Where the model's
     own comparisons keep preferring something the rule does not, such as

@@ -1,4 +1,4 @@
-# ADR 0192: Forecasts use whatever measurably improves them
+# ADR 0192: Forecasts use whatever improves them
 
 **Status:** Accepted. Supersedes ADR 0011. Amends ADR 0106 and ADR 0154
 **Date:** December 29, 2026
@@ -11,7 +11,7 @@ The system now has forecasts of its own that are tested against results: where E
 
 ## Decision
 
-A forecast may use any input and any method that measurably improves it on seasons it was not fitted on. ESPN's projections stay the main input because they cover every player and week and nothing has been shown to do better, not because a rule says so.
+A forecast may use any input and any method that improves it, judged on seasons it was not fitted on. A real improvement can be too small to show above the noise. A change with a plain reason to help and no sign of harm can then go in, and changes that depend on each other are judged together. ESPN's projections stay the main input because they cover every player and week and nothing has been shown to do better, not because a rule says so.
 
 The agent still never adjusts a number by hand, whether for weather, a matchup, a hot streak, or a hunch. That half of ADR 0011 rested on its own evidence. A tool or a model can be tested on past seasons, and an adjustment made while reasoning cannot.
 

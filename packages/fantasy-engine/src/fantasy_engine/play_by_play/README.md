@@ -1,6 +1,6 @@
 # The NFL game model
 
-Simulates one NFL game from any moment before the final whistle, as many times as a question needs. Every run is a whole game, with its plays, its score, and a stat line for each player.
+Simulates one NFL game, from the moment before kickoff to the final whistle or from any moment in between, as many times as a question needs. Every run is a whole game, with its plays, its score, and a stat line for each player.
 
 This says what the model is and what it is held to. [Not there yet](#not-there-yet) lists where the code still falls short.
 
@@ -18,7 +18,7 @@ The snapshot holds everything known at one moment:
 
 1. **The game:** the clubs, the season and week, and where it is played.
 2. **The players:** both teams, each player with his projection for this game and whether he is active.
-3. **Where it stands:** before kickoff, or the clock, the score, the ball, and what comes next.
+3. **Where it stands:** about to kick off, or the clock, the score, the ball, and what comes next.
 4. **What has happened:** each player's stats, the plays, the injuries, and the clubs' earlier games this season.
 
 Each run gives the final score and every player's final line. One snapshot, seed, and run number always give the same game, however the runs are split up.
@@ -26,14 +26,14 @@ Each run gives the final score and every player's final line. One snapshot, seed
 ## What belongs here
 
 - **Facts come in, and interpretation stays inside.** The caller says what is true. What is worked out only because this model wants it, such as how often a club's quarterback keeps the ball with a yard to go, is worked out here, by the same code for a live game and for a test on past ones. If swapping in another model would force the caller to change, the piece belongs in the model.
-- **Who plays is settled before the game.** The snapshot says who is active and what everyone is projected for with that lineup, whether that came from ESPN, from a simulated season, or from an estimate of ours. The model decides who leaves and who steps in once the game is under way. These are different problems: a backup coming off the bench passes worse than he does as a starter.
+- **It starts the moment before kickoff, with who plays already settled.** The snapshot says who is active and what everyone is projected for with that lineup, whether that came from ESPN, from a simulated season, or from an estimate of ours. A chance that somebody sits is not an input. The caller settles it first, and simulates the game each way it can turn out. From kickoff on, the model decides who leaves and who steps in. These are different problems: a backup coming off the bench passes worse than he does as a starter.
 - **Nothing here knows about fantasy.** No league, scoring rule, or lineup reaches the model, and no result is adjusted to make fantasy points come out right. One set of games serves every league and every question.
 - **Nothing here reads anything.** The model uses no network and no database, and does not know which source a fact came from.
 
 ## What it is held to
 
-- **Every number is fitted.** A script works it out from public data, so anyone can rebuild the model and add a season. Only the rules of football are written in by hand.
-- **Every part earns its place** on seasons it was not fitted on. One that does not measurably improve the forecasts is left out, however true to football it is.
+- **Every number is fitted.** A script works it out from data, so the model can be rebuilt and a season added. Public archives come first, since anyone can download them. Our own recorded data is used where it holds something they do not, such as how ESPN moves a missing player's work to his teammates, and what a script needs of it is kept so that the fit can be repeated. Only the rules of football are written in by hand.
+- **Every part has a reason to be there.** It improves the forecasts on seasons it was not fitted on, or it is plainly how football works and does them no harm. A real effect can be too small to show above the noise, so finding no gain does not rule a part out, while a clear loss does. Parts that only make sense together are judged together.
 - **Every run adds up.** A completion has a passer and a receiver with the same yards, and both teams' lines describe one game.
 - **It is fast.** A question takes thousands of runs, so the plays are simulated in compiled code and credited to players in arrays.
 
@@ -46,7 +46,7 @@ Each run gives the final score and every player's final line. One snapshot, seed
 
 ## Not there yet
 
-- Part of where the game stands is passed beside the snapshot, and who sits is passed when runs are drawn.
+- Part of where the game stands is passed beside the snapshot, and a player's chance of sitting is still applied while runs are drawn instead of being settled first.
 - The caller works out some of what belongs inside, such as short-yardage habits and a backup's earlier projections.
 - A run gives the rest of the game, to be added to what is already recorded, and leaves out the final score.
 - A game already in overtime and an untimed down cannot be a starting point.

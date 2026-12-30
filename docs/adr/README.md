@@ -205,6 +205,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0189](0189-short-yardage-keepers.md) | Adjust quarterback carries with two or three yards to go | Accepted |
 | [0190](0190-quarterback-scrambles.md) | Give the active quarterback his scrambles and separate designed runs | Accepted |
 | [0191](0191-designed-run-gains.md) | Use the gain and fumble result to assign quarterback carries | Accepted |
-| [0192](0192-forecasts-use-what-improves-them.md) | Forecasts use whatever measurably improves them, and the agent never adjusts one by hand | Accepted; supersedes ADR 0011; amends ADR 0106 and ADR 0154 |
+| [0192](0192-forecasts-use-what-improves-them.md) | Forecasts use whatever improves them, and the agent never adjusts one by hand | Accepted; supersedes ADR 0011; amends ADR 0106 and ADR 0154 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

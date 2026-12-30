@@ -184,7 +184,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   workflow reads it every run: it is read, never set, and a run that finds it
   gone reports a lost draft.
 
-- **A forecast uses whatever measurably improves it** on seasons it was not
+- **A forecast uses whatever improves it**, judged on seasons it was not
   fitted on (ADR 0192). ESPN's league-applied pregame projection is the main
   input, not the only one allowed. The agent itself never adjusts a number by
   hand. A projection ESPN does not publish is zero (ADR 0113).

@@ -202,7 +202,7 @@ Reason: no outside source met the complete free, authorized, stable, timely,
 exact-scoring, adequately covered, and demonstrably additive bar, and as
 evidence about a player, popularity signals bring scoring mismatch and crowd
 bias that ESPN's own values do not. This is about what the agent reads. A
-source can still be the input of a forecast it measurably improves (ADR 0192).
+source can still be the input of a forecast it improves (ADR 0192).
 
 ESPN's own usable league-applied rest-of-season projection remains conditional
 planned workflow data; it is not an external competing source.

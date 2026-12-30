@@ -684,7 +684,7 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
 - Important analysis must use current authoritative state; the exact freshness rules may be refined per workflow.
 - ESPN's current pregame, league-applied player projection
   is the main input to every numerical performance forecast. A forecast uses
-  another input or method where that measurably improves it (ADR 0192). The
+  another input or method where that improves it (ADR 0192). The
   agent must not adjust a number itself using matchup, weather, usage,
   efficiency, news, betting, rankings, trends, or other football context.
   ESPN's professionally maintained forecast already
@@ -2189,8 +2189,7 @@ The initial system will not:
   purpose and the aggregation, not the arithmetic;
 - add usage, efficiency, NFL matchup, weather, betting, public-market,
   kicker-specific, or D/ST-analysis feeds without a new approved product
-  decision, except as the input of a forecast one measurably improves
-  (ADR 0192);
+  decision, except as the input of a forecast one improves (ADR 0192);
 - expose an unsupported tool or skill and rely on failed calls, approvals, or
   instructions to keep it from being used;
 - let the deployed agent discover, install, author, or enable new tools,
