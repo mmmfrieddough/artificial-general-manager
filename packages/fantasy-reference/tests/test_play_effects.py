@@ -1,6 +1,7 @@
 """An effect that takes in anything but its own play still looks like one."""
 
 from dataclasses import replace
+from statistics import NormalDist
 from typing import Any
 
 import numpy as np
@@ -38,9 +39,14 @@ def start(plays: int, *, points: int = 0, hurt: int | None = None) -> LiveStart:
     )
 
 
-def game(stood: LiveStart, mean: float, *, given: object = "poll") -> Game:
-    margins = RNG.normal(mean, 6, 2_000)
-    return Game(stood, given, {HOME: margins}, len(margins))
+def game(
+    stood: LiveStart, mean: float, *, given: object = "poll", runs: int = 2_000
+) -> Game:
+    """Its runs are spread as evenly as they can be, in no order."""
+    spread = NormalDist(mean, 6)
+    margins = np.array([spread.inv_cdf((n + 0.5) / runs) for n in range(runs)])
+    RNG.shuffle(margins)
+    return Game(stood, given, {HOME: margins}, runs)
 
 
 def counted(*games: Game, rest: np.ndarray = OTHERS) -> Counted:
@@ -103,6 +109,22 @@ def test_a_play_is_counted_from_before_its_first_piece() -> None:
     assert effects.of(0)["effects"][HOME] == pytest.approx(
         chance(whole) - chance(before), abs=0.01
     )
+
+
+def test_a_number_outlasts_too_few_runs_to_tell_unless_they_speak_against_it() -> None:
+    effects = PlayEffects()
+    shown(effects, counted(game(start(3), 0)))
+    own = shown(effects, counted(game(start(4), 0.9, runs=10_000)))["effects"]
+    assert own[HOME] == pytest.approx(0.027, abs=0.005)
+    few = game(start(4, points=1), 0.8, runs=200)
+    assert shown(effects, counted(few))["effects"] == own
+    # As many runs as gave it say it is none.
+    none = game(start(4, points=1), 0, runs=10_000)
+    assert shown(effects, counted(none))["effects"] == {}
+
+    shown(effects, counted(game(start(5), 0.9 + 6, runs=10_000)))
+    overturned = game(start(5, points=1), 0, runs=200)
+    assert shown(effects, counted(overturned))["effects"] == {}
 
 
 def test_plays_first_shown_together_share_an_effect() -> None:

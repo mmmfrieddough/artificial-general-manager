@@ -151,13 +151,22 @@ class _Play:
     """What it had done before something else changed its game."""
 
     found: _Found = field(default_factory=dict)
+    given: dict[int, float] = field(default_factory=dict)
+    """The effects told from none, by the matchup's home team."""
 
-    def numbers(self) -> dict[int, float]:
-        return {
-            home: round(effect, 4)
-            for home, (effect, variance) in self.found.items()
-            if abs(effect) >= SMALLEST and abs(effect) > CLEAR * math.sqrt(variance)
-        }
+    def find(self, home: int, margins: Vector, runs: int) -> None:
+        """Take a matchup's runs since the play."""
+        assert self.before is not None
+        effect, variance = self.before[home].effect(margins)
+        earlier, spread = self.earlier.get(home, (0.0, 0.0))
+        effect, variance = earlier + effect, spread + variance
+        self.found[home] = effect, variance
+        doubt = CLEAR * math.sqrt(variance)
+        if abs(effect) >= SMALLEST and abs(effect) > doubt:
+            self.given[home] = round(effect, 4)
+        elif runs >= KEPT or abs(effect - self.given.get(home, effect)) > doubt:
+            # Too few runs to tell are no reason to take back what more of them gave.
+            self.given.pop(home, None)
 
 
 def _before(counted: Counted, game_id: int) -> dict[int, _Before]:
@@ -211,11 +220,8 @@ class PlayEffects:
             play = self._plays.get(game_id)
             if play is None or play.before is None:
                 continue
-            for home, before in play.before.items():
-                if home in game.margins:
-                    effect, variance = before.effect(game.margins[home])
-                    earlier, spread = play.earlier.get(home, (0.0, 0.0))
-                    play.found[home] = earlier + effect, spread + variance
+            for home in play.before.keys() & game.margins.keys():
+                play.find(home, game.margins[home], game.runs)
         self._last = now
 
     def _follow(self, game_id: int, was: Game, now: Game) -> None:
@@ -253,7 +259,7 @@ class PlayEffects:
                 "plays": play.plays,
                 "effect": effect,
             }
-            for home, effect in play.numbers().items()
+            for home, effect in play.given.items()
         }
 
     def of(self, game_id: int) -> dict[str, Any]:
@@ -262,6 +268,6 @@ class PlayEffects:
         play = self._plays.get(game_id)
         return {
             "plays": play.plays if play else 1,
-            "effects": play.numbers() if play else {},
+            "effects": dict(play.given) if play else {},
             "moved": self._moved.get(game_id, {}),
         }

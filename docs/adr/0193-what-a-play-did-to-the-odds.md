@@ -13,7 +13,7 @@ A play redraws its own game alone, so its effect can be measured against the sam
 
 A play's effect on a matchup is the win chance with only its game moved on, less the chance last shown before it, with the other games' runs and the lineups as they were then. Its score and stat lines add to it as they arrive. Plays first shown together share one effect, and the page says how many they are.
 
-An effect is given only when it is well clear of its own error, which is worked out for each. The last play in each game that had one stays on the page under the plays that did not.
+An effect is given only when it is well clear of its own error, which is worked out for each. Once given it stays while a late stat line has the game drawn again, unless the new runs speak against it. The last play in each game that had one stays on the page under the plays that did not.
 
 A change of projections, rosters, or a player's pregame designation is never counted in a play's effect. A play that arrives with one has no number. An injury report during the game is left out when it arrives apart from a play, and counted when the two arrive together.
 
