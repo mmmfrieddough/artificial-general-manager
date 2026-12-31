@@ -27,7 +27,7 @@ Each run gives the final score and every player's final line. One snapshot, seed
 
 - **Facts come in, and interpretation stays inside.** The caller says what is true. What is worked out only because this model wants it, such as how often a club's quarterback keeps the ball with a yard to go, is worked out here, by the same code for a live game and for a test on past ones. If swapping in another model would force the caller to change, the piece belongs in the model.
 - **It starts the moment before kickoff, with who plays already settled.** The snapshot says who is active and what everyone is projected for with that lineup, whether that came from ESPN, from a simulated season, or from an estimate of ours. A chance that somebody sits is not an input. The caller settles it first, and simulates the game each way it can turn out. From kickoff on, the model decides who leaves and who steps in. These are different problems: a backup coming off the bench passes worse than he does as a starter.
-- **Nothing here knows about fantasy.** No league, scoring rule, or lineup reaches the model, and no result is adjusted to make fantasy points come out right. One set of games serves every league and every question.
+- **Nothing here knows about fantasy.** No league, scoring rule, lineup, or fantasy point reaches the model. Players' projections and results are stats, so one set of games serves every league and every question.
 - **Nothing here reads anything.** The model uses no network and no database, and does not know which source a fact came from.
 
 ## What it is held to
@@ -35,6 +35,7 @@ Each run gives the final score and every player's final line. One snapshot, seed
 - **Every number is fitted.** A script works it out from data, so the model can be rebuilt and a season added. Public archives come first, since anyone can download them. Our own recorded data is used where it holds something they do not, such as how ESPN moves a missing player's work to his teammates, and what a script needs of it is kept so that the fit can be repeated. Only the rules of football are written in by hand.
 - **Every part has a reason to be there.** It improves the forecasts on seasons it was not fitted on, or it is plainly how football works and does them no harm. A real effect can be too small to show above the noise, so finding no gain does not rule a part out, while a clear loss does. Parts that only make sense together are judged together.
 - **Every run adds up.** A completion has a passer and a receiver with the same yards, and both teams' lines describe one game.
+- **Results are simulated, never adjusted.** When what goes into a game changes, the game is simulated again. A kept run is used as it was or not at all, and never scaled or edited to fit. Adjusting one is a last resort, for something that cannot be done any other way.
 - **It can be opened up.** What went in can be read and changed, one game can be simulated on its own, and the results can be read down to each player's line in a single run. Each part that moves a player away from his projection, such as his use so far, can be switched off, and simulating the same game without it shows what it did. The fitted numbers cannot be set.
 - **It is fast.** A question takes thousands of runs, so the plays are simulated in compiled code and credited to players in arrays.
 

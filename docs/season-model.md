@@ -37,6 +37,18 @@ yet, so a statement here says what the model is to do, not what it does now.
   simulating a detail exactly costs more time than its effect on the answers is
   worth. Each shortcut is checked: the run with nothing fixed should match the
   best fixed run, and a fuller run shows what a cost shortcut changes.
+- Football is simulated in stats. How good a player is, how that changes, and
+  what one game says about the next are all in touches, yards, catches, and
+  touchdowns. Points would hide what lasts: ESPN carries about a quarter of a
+  back's extra carries into later weeks and almost none of an extra touchdown
+  ([measured](research/espn-read-capability-matrix.md#1115-how-far-a-played-game-moves-the-weeks-after-it)).
+  Fantasy points are worked out from those stats, and only for the fantasy
+  side: choosing lineups and pickups, and scoring matchups.
+- Results are simulated, never adjusted. When what went into a game changes, the
+  runs it affects are simulated again. A kept run is used as it was or not at
+  all. Adjusting one is a last resort, for something that cannot be done any
+  other way. The shortcuts above are something else: they decide how much
+  detail to simulate.
 - Deterministic: a fixed seed, so the same inputs and number of seasons give
   the same outputs. A call can return a completed prefix while the runner
   continues toward the requested count. A larger target extends the same
@@ -125,15 +137,16 @@ yet, so a statement here says what the model is to do, not what it does now.
   can run together. A manual run joins the same queue and can help run short
   slices. Work is identified
   by the question, effective inputs, model version, seed, and counts needed
-  for the requested detail. A past state stays pinned. A newer state of the
-  same question takes precedence over further draws on the previous state.
-  The last complete answer is separate while the new answer is pending.
+  for the requested detail. A past state stays pinned. The last complete answer
+  is separate while the new answer is pending.
 - One strict order covers everything on that queue: a requested run that
   someone is waiting on or that is due within 15 minutes, the live week until
-  its newest state has an answer, other requested runs, the background season
-  odds, then further runs of the live week (ADR 0175). The background odds wait
-  while live updates keep the runner busy. A state of the live week is dropped
-  as soon as a newer one arrives, however far it got.
+  its newest state has an answer, other requested runs, the full set of seasons
+  in progress, then further runs of the live week (ADR 0175) and of the finished
+  set, and last the history. A state of the live week is dropped as soon as a
+  newer one arrives, however far it got. A full set is not: it is finished
+  first (see [During games](#during-games)). Of the live updates, only those
+  first answers go ahead of it, so they cannot keep it from finishing.
 - A future completion notice will wake the agent when a job finishes.
   Questions registered ahead will be computed just in time, due before the real
   deadline by what has to follow: the agent's action and any approval.
@@ -253,17 +266,24 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
   show. Between games (practice, illness), an injury lands on the week's clock,
   and when it lands decides what managers can still do about it.
 - Projections move inside each run. Each player has a real level his results
-  come from, set for every week left before any of that season's games is
-  simulated: as likely above his projection as below, with a lasting part, a
-  drift, and jumps from events such as a role change. Over all the seasons it
-  averages ESPN's projection for each week, and teammates share a small part of
-  it. ESPN's figure follows it, at once for news and by ESPN's measured rate
-  for each point he beats or misses it by, and is all that anyone in the
-  simulation sees. A simulated result never changes the
-  level, so each game depends only on its own inputs and can be simulated and
-  kept on its own. Simulating each game from projections updated after the one
-  before was tried and set aside: new facts about one game would mean
-  simulating most of the later ones again.
+  come from, in stats: his touches, and what he does with them. It is set for
+  every later week before any of those games is simulated: as likely above his
+  projection as below, with a lasting part, a drift, and jumps from events such
+  as a role change. Over all the seasons it averages ESPN's projection for each
+  week, or our estimate of it until ESPN takes in this week's game, and
+  teammates share a small part of it. ESPN's figure follows it, at once for news
+  and after a game by the measured rate for each stat, and is all that anyone in
+  the simulation sees.
+- The part of a miss that lasts belongs to the level, and the rest is that
+  game's luck. Together they spread one game as far as the game model was fitted
+  to, so nothing counts twice.
+- Each season's results this week, in games finished, under way, or still to
+  start, move the level for that season's later weeks (see
+  [During games](#during-games)). After that a simulated result never
+  changes the level, so each later game depends only on its own inputs and can
+  be simulated and kept on its own. Simulating each game from projections
+  updated after the one before was tried and set aside: new facts about one game
+  would mean simulating most of the later ones again.
 
 ## Behavior
 
@@ -325,13 +345,38 @@ timeouts, and what the game so far tells us about who is playing and how they
 are used. Check forecasts at successive points in a game as well as at kickoff.
 The matchup and the estimates of later projection changes use the same outcome.
 
+What a game says about a player reaches his later weeks while it is still being
+played. Each season finishes the game its own way, and that whole game, the real
+plays and the simulated ending together, goes through our estimate of ESPN's
+coming update. The season's later weeks start from the result, so one in which
+he finishes strongly also tends to have him better later. On average over the
+seasons the estimate starts from nothing at kickoff and ends as the finished
+game's, so the odds do not jump when a game ends. It is the same for live odds,
+decisions, and the history.
+
+The estimate never goes back into the game it came from. The game model already
+moves the rest of a game toward how each player has been used so far, and the
+same plays would count twice. ESPN's update also re-rates the whole league a
+little. That part waits until the game is over, since otherwise every play would
+change every later game by next to nothing.
+
 If several plays arrive together or while a forecast runs, account for all
-of them and use the newest state for the next live odds or decision.
-A play usually changes just one game's remaining draws this week. A fantasy
-move alone changes none. Revisit the fantasy decisions that depend on what
-changed. The season can continue from each matching run's football and league
-state, even if it uses fewer runs than the live view. Later weeks can change
-across the league as projections move.
+of them and use the newest state for the next live odds or full set.
+A play usually changes just one game's remaining draws this week, and both its
+clubs' later games. The end of a game changes every later game a little. A
+fantasy move alone changes none. Revisit the fantasy decisions that depend on
+what changed. The season continues from each matching run's football and league
+state, even if it uses fewer runs than the live view.
+
+A decision starts from a full set: every week left, simulated in every season
+from one frozen moment. A set is finished before the next one starts, since on a
+busy Sunday a newer play would always arrive first. The next starts from the
+newest state, and the plays in between are left to the history. Until a set is
+finished, decisions use the one before it, or an urgent one the seasons finished
+so far. Rosters and lineups are always the current ones, and every answer says
+which moment its games are from. Where something other than a play has changed
+since, such as a player ruled out, the games it touches are simulated again
+before the decision is judged.
 
 ## History
 
@@ -343,9 +388,13 @@ across the league as projections move.
   gives one, and a lineup lock gives one even without a new read. Use the
   event time where known and keep the first observation time too.
 - Spare capacity fills in a full-season forecast with the latest model for
-  every moment that can be reconstructed, including those skipped live.
-  Cover recent gaps first, then refine estimates to a measured target. Keep
-  totals and the runs they cover so more draws can improve an estimate
+  every moment that can be reconstructed, including those skipped live. The goal
+  is every week left, simulated in full, at every play, and the rest is order.
+  This week is simulated at every play from the start. Later weeks fill in from
+  coarse to fine, at the end of each quarter, then every ten minutes or so, then
+  at every play, so the series is complete early and gets sharper. Every moment
+  gets a small number of seasons before any gets more. Cover recent gaps first.
+  Keep totals and the runs they cover so more draws can improve an estimate
   without storing every simulated season.
 - The odds computed for the league as it stands store their headline outputs
   with the as-of time and the model version, kept only where they differ from
@@ -378,6 +427,7 @@ across the league as projections move.
 - Each player-week projection carries its source: ESPN, an estimate of ESPN's
   pending update, an estimate of a promotion, or an override. Estimates are a
   setting, on by default, and the output lists which players are estimated.
+  While a game is being played, each season has an estimate of its own.
 - A check of the whole model builds up from seasons recorded this way. Past
   seasons hold each week's projection only as it stood at kickoff, so they
   check the pieces (scores, how kickoff projections move, availability) but
