@@ -106,6 +106,7 @@ them as a set is not the intended entry point.
 | the change touches verification or what an installation lets a write do | `docs/testing-strategy.md`: §1 is what decides whether a check over text is worth adding, §3.2 is the test leagues |
 | the change touches fantasy strategy | `knowledge/strategy.md`, which reaches the agent exactly as written |
 | the change touches the season model | `docs/season-model.md`, and `knowledge/season-model.md`, the agent's description of the model, which changes in the same pull request; the first one's "What the agent is told" section says what goes in it |
+| the change touches the NFL game model, its simulator in `native/snaps/`, or its fitting and evaluation in `tools/espn-projection-model/` | `packages/fantasy-engine/src/fantasy_engine/play_by_play/README.md`: what the model is for, what belongs in it, and what it is held to |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
 | you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one, and a wire fact you learn while implementing is appended to the document that owns it |
