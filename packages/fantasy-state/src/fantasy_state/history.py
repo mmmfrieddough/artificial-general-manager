@@ -92,6 +92,11 @@ its plays, where it stands, and each player's line and injury report. An attempt
 is kept when something changed, and otherwise often enough to say the last
 state stands."""
 
+STOPPAGES = frozenset({"2", "21", "65", "66", "70", "74", "75", "79"})
+"""ESPN's types for the entries in a game's plays where nobody moves the ball: the
+end of a quarter, a half, regulation, or the game, a coin toss, a timeout, and the
+two-minute warning."""
+
 ROSTERS = "rosters"
 """The part of the league's read that gives every roster."""
 
@@ -1133,6 +1138,34 @@ class SqliteHistory:
             if before[1:] != now[1:]:
                 moved.add(game_id)
         return moved, turned
+
+    def plays_since(
+        self, *, season: int, game_id: int, after: float, until: int
+    ) -> tuple[float, ...]:
+        """When each play of the game was first read, for those first read later than
+        `after` and by attempt `until`, oldest first."""
+        counted = self.latest_attempt(by=after)
+        return tuple(
+            at
+            for (at,) in self._connection.execute(
+                "SELECT MIN(a.finished_at) FROM plays p"
+                " JOIN attempts a ON a.id = p.attempt_id"
+                " WHERE p.season = :season AND p.game_id = :game"
+                " AND p.attempt_id > :counted AND p.attempt_id <= :until"
+                " AND p.play_id NOT IN (SELECT play_id FROM plays"
+                "  WHERE season = :season AND game_id = :game"
+                "  AND attempt_id <= :counted)"
+                " AND p.play ->> '$.type.id' NOT IN (SELECT value FROM json_each(:but))"
+                " GROUP BY p.play_id ORDER BY 1",
+                {
+                    "season": season,
+                    "game": game_id,
+                    "counted": 0 if counted is None else counted.attempt_id,
+                    "until": until,
+                    "but": json.dumps(sorted(STOPPAGES)),
+                },
+            )
+        )
 
     def play_times(self, *, season: int, game_id: int, by: float) -> Iterator[float]:
         """The finish times, latest first, of the reads up to `by` that gave a

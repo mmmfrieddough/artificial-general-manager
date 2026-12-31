@@ -17,6 +17,7 @@ from fantasy_state import (
     DRAFT_DAY,
     LEAGUE,
     MATCHUPS,
+    PLAYS,
     SIMULATION,
     STATE_DIR_VARIABLE,
     Fact,
@@ -120,9 +121,17 @@ class Odds:
             odds["projected"] = [101.5, 98.25]
         points = {"1": 8.5, "2": 20.0}
         held = {"B at A": "it is in overtime"} if state["play"] == 3 else {}
+        moved = {"last_play": "a run", "effect": -0.02}
         game = {"home": "PHI", "away": "HOU", "clock": "Q1 8:46"}
-        games = [game | {"teams": [2]}, game | {"teams": [4]}]
+        games = [
+            game | {"teams": [2], "effects": {1: 0.013, 3: 0.2}, "moved": {1: moved}},
+            game | {"teams": [4]},
+        ]
         answer = {"matchups": [odds], "points": points, "held": held, "games": games}
+        answer["counted"] = [
+            {"id": 101, "at": 50, "teams": [2]},
+            {"id": 102, "at": 50, "teams": [4]},
+        ]
         if state["play"] == 4:
             answer |= {"matchups": [], "points": {}, "unplayed": {"2": "no kicker"}}
         return runs, [], answer
@@ -294,6 +303,7 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             "away": {"name": "Away", "points": 12.3, "projected": None, "mine": True},
             "odds": None,
             "no_odds": None,
+            "behind": None,
             "games": [],
         }
         assert (others["home"]["name"], others["away"]) == ("Team 3", None)
@@ -335,7 +345,39 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         assert others["odds"] is None
         # Only a game that somebody in the matchup starts a player in.
         counted = {"home": "PHI", "away": "HOU", "clock": "Q1 8:46"}
-        assert (owners["games"], others["games"]) == ([counted], [])
+        did = {"effect": 0.013, "moved": {"last_play": "a run", "effect": -0.02}}
+        assert (owners["games"], others["games"]) == ([counted | did], [])
+
+        def arrive(at: float, *plays: tuple[int, int, str]) -> Any:
+            """The owner's matchup once these plays are read."""
+            with closing(open_history()) as history:
+                history.record_attempt(
+                    source=PLAYS,
+                    started_at=at,
+                    finished_at=at,
+                    outcome="read",
+                    season=2026,
+                    facts=tuple(
+                        Fact(
+                            "plays",
+                            (2026, game_id, play_id),
+                            (json.dumps({"type": {"id": kind}}), None),
+                        )
+                        for game_id, play_id, kind in plays
+                    ),
+                )
+            return json.loads(request(port, "/api/matchup")[1])["matchups"][0]
+
+        now = time.time()
+        assert owners["behind"] is None
+        # One counted already, one in a game nobody here starts, and a timeout.
+        found = arrive(50, (101, 1, "5"))
+        assert found["behind"] is None
+        assert arrive(now - 60, (102, 1, "5"), (101, 2, "21"))["behind"] is None
+        assert arrive(now, (101, 3, "5"))["behind"] is None
+        # A correction to one is no play of its own.
+        found = arrive(now - 20, (101, 4, "5"), (101, 1, "24"))
+        assert found["behind"] == {"plays": 2, "since": now - 20}
 
         found = after(2)
         assert found["no_forecast"] == "a game has no projections"

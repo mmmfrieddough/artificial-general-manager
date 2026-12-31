@@ -440,6 +440,36 @@ def test_a_play_moves_its_own_game_and_the_odds(history: SqliteHistory) -> None:
     assert now == sorted(now)
 
 
+@pytest.mark.usefixtures("refining")
+def test_a_play_is_given_what_it_did_to_the_odds_shown_before_it(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    before = played(week)
+    push(history, EARLY + timedelta(minutes=6), state(clock="9:20"), play(2))
+    (one,) = played(week)["games"]
+    assert (one["play"], one["effects"]) == (1012, {})
+
+    # The play comes first, and its stat line and score after it.
+    minutes = EARLY + timedelta(minutes=7)
+    push(history, minutes, state(clock="9:00"), play(3, yards=60))
+    first_shown(week)
+    push(
+        history,
+        minutes + timedelta(seconds=6),
+        state(clock="9:00"),
+        line_so_far(12, {23: 9, 24: 180, 25: 3}),
+    )
+    after = played(week)
+    (one,) = after["games"]
+    (was, now) = (found["matchups"][0]["win_chance"] for found in (before, after))
+    assert (one["play"], one["plays"]) == (1013, 1)
+    assert one["effects"]["2"] == pytest.approx(now - was, abs=0.03)
+    assert now < was - 0.1
+
+
 def test_the_projected_totals_are_what_the_lineups_score_on_average(
     history: SqliteHistory,
 ) -> None:
@@ -482,13 +512,30 @@ def test_only_a_starting_slot_scores(history: SqliteHistory) -> None:
     # The late game has not begun.
     assert found["games"] == [
         {
+            "id": FIRST,
             "home": "C1",
             "away": "C2",
             "score": [0, 0],
             "clock": "Q1 9:55",
             "last_play": "B up the middle for 4 yards.",
+            "play": 1011,
             "teams": [1, 2],
+            "plays": 1,
+            "effects": {},
+            "moved": {},
         }
+    ]
+    assert found["counted"] == [
+        {
+            "id": FIRST,
+            "at": (EARLY + timedelta(minutes=30)).timestamp(),
+            "teams": [1, 2],
+        },
+        {
+            "id": SECOND,
+            "at": (EARLY + timedelta(minutes=30)).timestamp(),
+            "teams": [2],
+        },
     ]
 
 

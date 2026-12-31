@@ -28,6 +28,10 @@ from fantasy_state import (
     week_runner,
 )
 
+BEHIND = 5.0
+"""Seconds a play can go uncounted before the odds are said to be behind. Most are
+counted within a second or two."""
+
 
 def _model(team: Installation) -> dict[str, object] | None:
     if not model_runs_path().is_file():
@@ -91,6 +95,14 @@ def _forecast(team: Installation, period: int) -> dict[str, Any]:
     }
 
 
+def _behind(times: list[float]) -> dict[str, object] | None:
+    """How many plays the odds do not count yet, and since when, from when each was
+    first read."""
+    if not times or time.time() - min(times) < BEHIND:
+        return None
+    return {"plays": len(times), "since": min(times)}
+
+
 def _matchup(
     history: SqliteHistory,
     team: Installation,
@@ -108,6 +120,16 @@ def _matchup(
     odds = {one.pop("home"): one for one in forecast.pop("matchups", ())}
     points = forecast.pop("points", {})
     games = forecast.pop("games", ())
+    counted = forecast.pop("counted", ())
+    waiting = {
+        one["id"]: history.plays_since(
+            season=team.season,
+            game_id=one["id"],
+            after=one["at"],
+            until=where["at"],
+        )
+        for one in counted
+    }
     unplayed = forecast.pop("unplayed", {})
     # ESPN's own total is the better one when it is newer, and while a game
     # waits at an earlier moment than it has reached.
@@ -132,6 +154,7 @@ def _matchup(
         chances = None if settled else odds.get(game.home.team_id)
         # A saved answer can be from a version that gave no projected totals.
         home, away = (chances or {}).pop("projected", (None, None))
+        key = str(game.home.team_id)
         return {
             "id": game.matchup_id,
             "bracket": game.bracket,
@@ -142,8 +165,20 @@ def _matchup(
             "no_odds": None
             if settled or not game.away
             else next((unplayed[str(t)] for t in teams if str(t) in unplayed), None),
+            "behind": _behind(
+                [
+                    at
+                    for one in counted
+                    if chances and teams.intersection(one["teams"])
+                    for at in waiting[one["id"]]
+                ]
+            ),
             "games": [
-                {key: one[key] for key in one if key != "teams"}
+                {name: one[name] for name in one if name not in ("teams", "effects")}
+                | {
+                    "effect": one.get("effects", {}).get(key),
+                    "moved": one.get("moved", {}).get(key),
+                }
                 for one in games
                 if not settled and teams.intersection(one["teams"])
             ],

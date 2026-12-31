@@ -1,6 +1,6 @@
 # ADR 0177: The live odds are kept
 
-**Status:** Accepted. Amends ADR 0138
+**Status:** Accepted. Amends ADR 0138. Amended by ADR 0193
 **Date:** December 27, 2026
 
 ## Context

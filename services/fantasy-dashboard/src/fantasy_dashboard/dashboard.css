@@ -83,7 +83,9 @@ progress { width: 100%; min-width: 0; height: .85rem; accent-color: currentColor
 .dial b { display: block; font-size: 1.25rem; line-height: 1.25; color: #555 }
 .dial.left b { color: #1a7ac0 }
 .dial.right b { color: #c93a3a }
-.dial small { font-size: .72rem; text-transform: uppercase; color: #6b6b6b }
+.dial b small { font-size: .85rem; font-weight: 500 }
+.dial figcaption > small { font-size: .72rem; text-transform: uppercase; color: #6b6b6b }
+.behind { display: block; width: fit-content; margin: .35rem auto 0; padding: .1rem .5rem; border-radius: .5rem; font-size: .8rem; font-weight: 600; text-transform: none; color: #875014; background: #fff1d9; font-variant-numeric: tabular-nums }
 .matchup { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; padding: .7rem 0; border: 0; border-top: 1px solid #e9edf0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer }
 .matchup:first-of-type { margin-top: .4rem; border: 0 }
 .matchup:last-of-type { padding-bottom: 0 }
@@ -96,3 +98,10 @@ progress { width: 100%; min-width: 0; height: .85rem; accent-color: currentColor
 .counted div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem; margin-top: .6rem; font-variant-numeric: tabular-nums }
 .counted > p { margin-top: .25rem }
 .counted div p { flex-basis: 100%; font-size: .8rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
+.counted div .effect { display: block; margin-top: .15rem; border-radius: .3rem; font-size: .88rem }
+.effect.left b { color: #1a7ac0 }
+.effect.right b { color: #c93a3a }
+.counted div .earlier { -webkit-line-clamp: 1 }
+.effect.news { animation: news 2.5s ease-out }
+@keyframes news { 0%, 40% { background: #fff1a8; box-shadow: 0 0 0 .3rem #fff1a8 } }
+@media (prefers-reduced-motion: reduce) { .effect.news { animation: none } }

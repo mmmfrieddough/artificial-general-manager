@@ -15,6 +15,7 @@ const WOBBLE = 4; // degrees either way, at most, on the chance dial
 const WOBBLE_SHARE = 1 / 8; // of the middle half of outcomes, on the margin dial
 const WOBBLE_PACE = 450; // ms per step of the slowest octave of noise
 const SWEEP = 500; // ms, the time constant of the move to a new reading
+const GLIDE = 2500; // and of the move to a closer estimate of the same one
 
 function shape(tag, attributes, text) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -120,13 +121,15 @@ class Dial {
     this.figure.querySelector("h3").after(svg);
   }
 
-  // `reach` is how far the needle wobbles either way, in degrees.
-  show(angle, reach, reading, unit) {
+  // `reach` is how far the needle wobbles either way, in degrees. `reading` and
+  // `unit` are each a list of nodes or text.
+  show(angle, reach, reading, unit, quiet) {
     this.angle = angle;
     this.reach = reach;
+    this.pace = quiet ? GLIDE : SWEEP;
     this.figure.className = "dial " + (angle < 0 ? "left" : angle > 0 ? "right" : "");
-    this.figure.querySelector("b").textContent = reading;
-    this.figure.querySelector("small").textContent = unit;
+    this.figure.querySelector("b").replaceChildren(...reading);
+    this.figure.querySelector("figcaption > small").replaceChildren(...unit);
     if (this.last === undefined) {
       this.last = performance.now();
       requestAnimationFrame(this.turn);
@@ -135,7 +138,7 @@ class Dial {
   }
 
   turn = now => {
-    const behind = still.matches ? 0 : Math.exp((this.last - now) / SWEEP);
+    const behind = still.matches ? 0 : Math.exp((this.last - now) / this.pace);
     this.rest = this.angle + (this.rest - this.angle) * behind;
     this.wobble = this.reach + (this.wobble - this.reach) * behind;
     const angle = this.rest + (still.matches ? 0 : this.wobble * noise(now / WOBBLE_PACE + this.seed));
@@ -157,19 +160,42 @@ function wobbleWithin([, p25, , p75]) {
   return WOBBLE_SHARE * 90 * (p75 - p25) / 2 / MARGIN_LIMIT;
 }
 
+// Each side's chance to a tenth of a percent. The two add up to 100, and neither
+// reads as certain before it is.
+export function chances({win_chance: chance}) {
+  const tenths = Math.round(1000 * chance);
+  if (chance > 0 && tenths === 0) return ["<0.1%", ">99.9%"];
+  if (chance < 1 && tenths === 1000) return [">99.9%", "<0.1%"];
+  return [tenths, 1000 - tenths].map(value => (value / 10).toFixed(1) + "%");
+}
+
+// How far the chance can be from what endless simulations would give.
+function within({error}) {
+  const node = document.createElement("small");
+  // An answer saved by an earlier version has none.
+  if (error) node.textContent = "±" + Math.max(0.1, 100 * error).toFixed(1);
+  return node;
+}
+
 // The odds hold the left team's `win_chance` and, as `margins`, the 5th, 25th,
 // 50th, 75th, and 95th percentiles of the points it finishes ahead by. The needle
 // is at the average instead, the gap between the totals shown under the dials.
-export function matchupDials(left, right, {win_chance: chance, margins}) {
-  const percent = Math.round(100 * Math.max(chance, 1 - chance));
+// `behind` says that plays are missing from them, and `quiet` that no play has
+// moved them since they were last shown.
+export function matchupDials(left, right, odds, {behind, quiet}) {
+  const {win_chance: chance, margins} = odds;
+  const [ours, theirs] = chances(odds);
   const margin = left.projected - right.projected;
   bands.replaceChildren(...shade(margins));
+  const reading = ours === theirs ? ["Even ", within(odds)]
+    : chance > 0.5 ? [ours + " ", within(odds), " " + left.name]
+    : [theirs + " ", within(odds), " " + right.name];
   return [
     // The wobble is widest at an even chance and none at a certain one.
     chanceDial.show(chanceAngle(chance), WOBBLE * 4 * chance * (1 - chance),
-      percent === 50 ? "Even" : `${percent}% ${(chance > 0.5 ? left : right).name}`, "AGM forecast"),
+      reading, ["AGM forecast", ...behind], quiet),
     marginDial.show(marginAngle(margin), wobbleWithin(margins),
-      margin === 0 ? "Even" : `${(margin > 0 ? left : right).name} +${Math.abs(margin).toFixed(2)}`,
-      "AGM forecast, in points"),
+      [margin === 0 ? "Even" : `${(margin > 0 ? left : right).name} +${Math.abs(margin).toFixed(2)}`],
+      ["AGM forecast, in points"], quiet),
   ];
 }

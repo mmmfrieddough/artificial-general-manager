@@ -1,0 +1,256 @@
+"""What a play did to the live odds, and how closely those are known, from the
+runs of each NFL game."""
+
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+import numpy as np
+from fantasy_data.live_starts import LiveStart
+from fantasy_engine.game_season import Vector
+from fantasy_state import week_runner
+
+LEVEL = 1e-6
+"""Margins closer to zero than this are level. Subtracting leaves roundoff."""
+
+KEPT = week_runner.WEEK_REFINED_RUNS
+"""How many runs of each game an effect is worked out from."""
+
+THIN = 1_024
+"""How many runs of each game the error of a win chance is worked out from."""
+
+WITHIN = 1.96
+"""Standard errors either side that hold the true value 95 times in 100."""
+
+CLEAR = 2.5
+"""How many standard errors from none an effect has to be to be given. Each play is
+looked at several times as its runs are drawn, and an ordinary one should pass all
+of them without a number."""
+
+SMALLEST = 0.0005
+"""An effect smaller than this rounds to no tenth of a point."""
+
+
+def repeated(values: Vector, runs: int) -> Vector:
+    """The values over again for as many runs, or a single one as it is, since adding
+    it to the rest repeats it for far less."""
+    return values if len(values) == 1 else np.resize(values, runs)
+
+
+@dataclass(frozen=True, eq=False)
+class Game:
+    """One NFL game as an answer counted it."""
+
+    start: LiveStart
+    given: object
+    """What else its runs were drawn and scored from. A change here is no play's."""
+
+    margins: Mapping[int, Vector]
+    """What its locked starters add to the home team's margin in each run, by the
+    home team of each matchup with one."""
+
+    runs: int
+
+
+@dataclass(frozen=True, eq=False)
+class Counted:
+    """What the odds of an answer were counted from."""
+
+    games: Mapping[int, Game]
+    """Those where every fantasy player is locked."""
+
+    rest: Mapping[int, Vector]
+    """Each matchup's margin from everything else, by its home team."""
+
+    rest_runs: int
+    ties: Mapping[int, float]
+    """The home team's share of a win where the two finish level."""
+
+    def others(self, home: int, but: int | None, runs: int) -> Vector:
+        """A matchup's margin without one of the games."""
+        total = np.zeros(runs) + repeated(self.rest[home], runs)
+        for game_id, game in self.games.items():
+            if game_id != but and home in game.margins:
+                total += repeated(game.margins[home], runs)
+        return total
+
+
+def _wins(margins: Vector, others: Vector, tie: float) -> Vector:
+    """The chance to win at each of `margins`, over every one of `others`, sorted."""
+    below = np.searchsorted(others, -margins - LEVEL, "left")
+    reached = np.searchsorted(others, -margins + LEVEL, "right")
+    won: Vector = (len(others) - reached + tie * (reached - below)) / len(others)
+    return won
+
+
+def error(counted: Counted, home: int) -> float:
+    """How far a matchup's win chance can be from what endless runs would give, 95
+    times in 100. Says nothing of how far the model itself is right."""
+    tie = counted.ties[home]
+    whole = counted.others(home, None, THIN)
+    parts = [(counted.rest[home], counted.rest_runs)] + [
+        (game.margins[home], game.runs)
+        for game in counted.games.values()
+        if home in game.margins
+    ]
+    variance = 0.0
+    for margins, runs in parts:
+        own = repeated(margins, THIN)
+        if np.ptp(own):
+            variance += np.var(_wins(own, np.sort(whole - own), tie)) / runs
+    return WITHIN * math.sqrt(variance)
+
+
+@dataclass(frozen=True, eq=False)
+class _Before:
+    """One matchup just before a play."""
+
+    others: Vector
+    """Its margin without the play's game, sorted."""
+
+    margins: Vector
+    """What the game added, sorted."""
+
+    tie: float
+
+    def effect(self, margins: Vector) -> tuple[float, float]:
+        """What the game's runs since did to the win chance, and the variance of
+        that. Both sides of the play are set beside the same runs of the rest."""
+        now = np.sort(margins)
+        change = _wins(self.others, now, self.tie) - _wins(
+            self.others, self.margins, self.tie
+        )
+        variance = np.var(change) / len(change)
+        for own in (now, self.margins):
+            variance += np.var(_wins(own, self.others, self.tie)) / len(own)
+        return float(np.mean(change)), float(variance)
+
+
+type _Found = dict[int, tuple[float, float]]
+"""An effect and its variance, by the matchup's home team."""
+
+
+@dataclass
+class _Play:
+    """The latest play of a game, or several that were first counted together."""
+
+    before: Mapping[int, _Before] | None
+    """Nothing where the next change to the game is measured from the last answer."""
+
+    plays: int
+    known: bool = True
+    """Whether its effect can be told from what else changed with it."""
+
+    earlier: _Found = field(default_factory=dict)
+    """What it had done before something else changed its game."""
+
+    found: _Found = field(default_factory=dict)
+
+    def numbers(self) -> dict[int, float]:
+        return {
+            home: round(effect, 4)
+            for home, (effect, variance) in self.found.items()
+            if self.known
+            and abs(effect) >= SMALLEST
+            and abs(effect) > CLEAR * math.sqrt(variance)
+        }
+
+
+def _before(counted: Counted, game_id: int) -> dict[int, _Before]:
+    return {
+        home: _Before(
+            np.sort(counted.others(home, game_id, KEPT)),
+            np.sort(margins),
+            counted.ties[home],
+        )
+        for home, margins in counted.games[game_id].margins.items()
+    }
+
+
+def _report_alone(was: LiveStart, now: LiveStart) -> bool:
+    """Whether an injury report is all that changed. The clock moves with it, since
+    the game is read again."""
+
+    def reports(start: LiveStart) -> object:
+        return start.snapshot.injuries, start.snapshot.returned
+
+    def played(start: LiveStart) -> object:
+        at = start.snapshot
+        state = at.state and replace(at.state, seconds=0)
+        return at.score, at.offense, at.recorded, at.opportunities, state, start.up_next
+
+    return reports(was) != reports(now) and played(was) == played(now)
+
+
+class PlayEffects:
+    """Follows the answers shown, and measures each game's latest play from the last
+    one shown before it. Held in memory alone, so after a restart a play has no
+    effect until the next one."""
+
+    def __init__(self) -> None:
+        self._last: Counted | None = None
+        self._plays: dict[int, _Play] = {}
+        self._moved: dict[int, dict[int, dict[str, Any]]] = {}
+        """By game and matchup, the last play before the latest to have moved it."""
+
+    def show(self, now: Counted) -> None:
+        """Take an answer about to be shown."""
+        for game_id, game in now.games.items():
+            was = self._last.games.get(game_id) if self._last else None
+            if was is not None and (
+                was.start != game.start
+                or was.start.plays != game.start.plays
+                or was.given != game.given
+            ):
+                self._follow(game_id, was, game)
+            play = self._plays.get(game_id)
+            if play is None or play.before is None:
+                continue
+            for home, before in play.before.items():
+                if home in game.margins:
+                    effect, variance = before.effect(game.margins[home])
+                    earlier, spread = play.earlier.get(home, (0.0, 0.0))
+                    play.found[home] = earlier + effect, spread + variance
+        self._last = now
+
+    def _follow(self, game_id: int, was: Game, now: Game) -> None:
+        assert self._last is not None
+        play = self._plays.get(game_id)
+        before, after = (one.start.plays for one in (was, now))
+        fresh = len(after) - len(before)
+        if after[-1:] != before[-1:]:
+            if play is not None:
+                self._moved.setdefault(game_id, {}).update(self._shown(was.start, play))
+            known = was.given == now.given and fresh > 0
+            self._plays[game_id] = _Play(
+                _before(self._last, game_id) if known else None, max(1, fresh), known
+            )
+        elif play is None or not play.known:
+            return
+        elif was.given != now.given or _report_alone(was.start, now.start):
+            play.earlier, play.before = dict(play.found), None
+        elif play.before is None:
+            play.before = _before(self._last, game_id)
+
+    @staticmethod
+    def _shown(start: LiveStart, play: _Play) -> dict[int, dict[str, Any]]:
+        return {
+            home: {
+                "clock": start.clock,
+                "last_play": start.last_play,
+                "plays": play.plays,
+                "effect": effect,
+            }
+            for home, effect in play.numbers().items()
+        }
+
+    def of(self, game_id: int) -> dict[str, Any]:
+        """What a game's latest play did to each matchup, by its home team, and the
+        last one before it to have moved each."""
+        play = self._plays.get(game_id)
+        return {
+            "plays": play.plays if play else 1,
+            "effects": play.numbers() if play else {},
+            "moved": self._moved.get(game_id, {}),
+        }

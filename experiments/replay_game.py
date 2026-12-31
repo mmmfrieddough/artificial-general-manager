@@ -41,6 +41,7 @@ from fantasy_data import (
 from fantasy_data.game_inputs import GameInput, game_inputs
 from fantasy_engine.nfl_model import defense
 from fantasy_state import (
+    LIVE,
     NFL_GAME,
     STATE_DIR_VARIABLE,
     TEMPLATE,
@@ -76,9 +77,11 @@ VOLUME = {1: 0, 2: 23, 3: 58, 4: 58, 5: 84}
 class Feed:
     """ESPN's side of the connection: one whole document, then changes to it."""
 
-    def __init__(self, document: dict[str, Any]) -> None:
-        self.saved = {1: json.dumps(document)}
-        self.latest = 1
+    def __init__(self, document: dict[str, Any], after: int) -> None:
+        """Numbers its messages from `after`, the last one kept from ESPN, since the
+        recorder passes over an older one."""
+        self.latest = after + 1
+        self.saved = {self.latest: json.dumps(document)}
         self.sockets: set[ServerConnection] = set()
 
     async def serve(self, socket: ServerConnection) -> None:
@@ -456,10 +459,17 @@ async def report(address: str, moments: dict[float, str]) -> None:
                 key=lambda one: one["home"]["mine"] or one["away"]["mine"],
             )
             home, away = own["home"], own["away"]
+            effects = [
+                f"\n    {100 * one['effect']:+.1f} to the home team from"
+                f" {one['plays']} plays"
+                for one in own["games"]
+                if one["effect"]
+            ]
             print(
                 f"{what}\n    {home['name']} {home['points']:.1f},"
                 f" {away['name']} {away['points']:.1f}, home wins"
-                f" {own['odds']['win_chance']:.1%}, {time.time() - at:.1f} s after",
+                f" {own['odds']['win_chance']:.1%} ± {100 * own['odds']['error']:.1f},"
+                f" {time.time() - at:.1f} s after" + "".join(effects),
                 flush=True,
             )
 
@@ -513,7 +523,12 @@ async def run(
     root: Path,
     names: list[str],
 ) -> None:
-    feed = Feed(game.document(-1))
+    latest = history.latest_attempt()
+    assert latest is not None
+    heard = history.last_kept(
+        source=LIVE, season=read_installation().season, at=latest.attempt_id
+    )
+    feed = Feed(game.document(-1), (heard and heard.scope or {}).get("message", 0))
     moments: dict[float, str] = {}
     kickoff = root / "kickoff"
     programs = Path(sys.executable).parent

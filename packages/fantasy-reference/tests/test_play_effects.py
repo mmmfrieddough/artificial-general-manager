@@ -1,0 +1,151 @@
+"""An effect that takes in anything but its own play still looks like one."""
+
+from dataclasses import replace
+from typing import Any
+
+import numpy as np
+import pytest
+from fantasy_data.live_starts import LiveStart
+from fantasy_engine.nfl_model import Snapshot, State
+from fantasy_reference.play_effects import Counted, Game, PlayEffects, error
+
+HOME = 1
+RNG = np.random.default_rng(0)
+OTHERS = RNG.normal(-3, 12, 10_000)
+
+
+def start(plays: int, *, points: int = 0, hurt: int | None = None) -> LiveStart:
+    """A game some plays in, whose score or stats came to `points`."""
+    snapshot = Snapshot(
+        key="101",
+        sides=({12: {}}, {}),
+        positions={12: 2},
+        state=State(1800 - plays, points, 50, 1, 10, 3, 3),
+        offense=0,
+        score=(points, 0),
+        recorded=({}, {}),
+        injuries={} if hurt is None else {hurt: 0},
+    )
+    return LiveStart(
+        snapshot, clock=f"Q3 {plays}", last_play=f"play {plays}", plays=(*range(plays),)
+    )
+
+
+def game(stood: LiveStart, mean: float, *, given: object = "poll") -> Game:
+    margins = RNG.normal(mean, 6, 2_000)
+    return Game(stood, given, {HOME: margins}, len(margins))
+
+
+def counted(*games: Game, rest: np.ndarray = OTHERS) -> Counted:
+    return Counted(dict(enumerate(games)), {HOME: rest}, len(rest), {HOME: 0.5})
+
+
+def chance(one: Counted) -> float:
+    draws = [
+        np.random.default_rng(9).choice(g.margins[HOME], 10**6)
+        for g in one.games.values()
+    ]
+    rest = np.random.default_rng(8).choice(one.rest[HOME], 10**6)
+    return float(np.mean(sum(draws, rest) > 0))
+
+
+def shown(effects: PlayEffects, one: Counted, game_id: int = 0) -> Any:
+    effects.show(one)
+    return effects.of(game_id)
+
+
+def test_an_effect_is_the_change_its_own_game_made() -> None:
+    effects = PlayEffects()
+    still, scored = game(start(3), 0), game(start(4, points=7), 6)
+    quiet, against = game(start(8), 0), game(start(9), -4)
+    before = counted(still, quiet)
+    assert shown(effects, before)["effects"] == {}
+    # Both games had a play, and the rest of the week was read again.
+    shown(effects, counted(scored, against, rest=OTHERS + 5))
+    own = effects.of(0)["effects"][HOME], effects.of(1)["effects"][HOME]
+    alone = counted(scored, quiet), counted(still, against)
+    for effect, after in zip(own, alone, strict=True):
+        assert effect == pytest.approx(chance(after) - chance(before), abs=0.01)
+    assert own[0] > 0 > own[1]
+
+
+def test_an_ordinary_play_has_no_number_and_leaves_the_last_that_had() -> None:
+    effects = PlayEffects()
+    shown(effects, counted(game(start(3), 0)))
+    (effect,) = shown(effects, counted(game(start(4), 6)))["effects"].values()
+    found = shown(effects, counted(game(start(5), 6)))
+    assert found["effects"] == {}
+    last = {"clock": "Q3 4", "last_play": "play 4", "plays": 1, "effect": effect}
+    assert found["moved"] == {HOME: last}
+    assert shown(effects, counted(game(start(6), 6)))["moved"] == {HOME: last}
+
+
+def test_a_play_is_counted_from_before_its_first_piece() -> None:
+    effects = PlayEffects()
+    before = counted(game(start(3), 0))
+    shown(effects, before)
+    first = shown(effects, counted(game(start(4), 2)))["effects"][HOME]
+    whole = counted(game(start(4, points=7), 6))
+    assert shown(effects, whole)["effects"][HOME] > first + 0.05
+    assert effects.of(0)["effects"][HOME] == pytest.approx(
+        chance(whole) - chance(before), abs=0.01
+    )
+
+
+def test_plays_first_shown_together_share_an_effect() -> None:
+    effects = PlayEffects()
+    shown(effects, counted(game(start(3), 0)))
+    found = shown(effects, counted(game(start(5), 6)))
+    assert (found["plays"], list(found["effects"])) == (2, [HOME])
+
+
+@pytest.mark.parametrize("changed", ["report", "projections"])
+def test_nothing_else_that_changes_a_game_counts_in_a_play(changed: str) -> None:
+    effects = PlayEffects()
+    shown(effects, counted(game(start(3), 0)))
+    own = shown(effects, counted(game(start(4), 6)))["effects"]
+    hurt = 12 if changed == "report" else None
+    given = "poll" if changed == "report" else "next poll"
+    lost = game(start(4, hurt=hurt), -6, given=given)
+    # The clock ran on before the game was read again.
+    lost = replace(lost, start=replace(lost.start, running=True))
+    assert shown(effects, counted(lost))["effects"] == own
+    # A stat line the play was still owed adds to it from there.
+    late = game(start(4, points=1, hurt=hurt), -3, given=given)
+    assert shown(effects, counted(late))["effects"][HOME] > own[HOME] + 0.05
+
+
+def test_a_play_that_comes_with_new_projections_has_no_number() -> None:
+    effects = PlayEffects()
+    shown(effects, counted(game(start(3), 0)))
+    assert shown(effects, counted(game(start(4), 6, given="next")))["effects"] == {}
+    late = game(start(4, points=7), 9, given="next")
+    assert shown(effects, counted(late))["effects"] == {}
+    assert shown(effects, counted(game(start(5), 0, given="next")))["effects"]
+
+
+def test_a_play_taken_back_has_no_number() -> None:
+    effects = PlayEffects()
+    shown(effects, counted(game(start(4), 6)))
+    assert shown(effects, counted(game(start(3), 0)))["effects"] == {}
+
+
+def test_the_error_is_how_far_separate_runs_land_apart() -> None:
+    draws = np.random.default_rng(2)
+
+    def sample() -> Counted:
+        live = Game(start(3), "", {HOME: draws.normal(2, 9, 500)}, 500)
+        over = Game(start(9), "", {HOME: np.full(500, 4.0)}, 500)
+        return counted(live, over, rest=draws.normal(-3, 12, 4_000))
+
+    one = [sample() for _ in range(300)]
+    # Every run of the live game beside every run of the rest, as the odds are.
+    won = [
+        np.mean(
+            np.searchsorted(np.sort(c.games[0].margins[HOME]), -c.rest[HOME] - 4) / 500
+        )
+        for c in one
+    ]
+    stated = [error(c, HOME) for c in one]
+    assert np.mean(stated) == pytest.approx(1.96 * np.std(won), rel=0.15)
+    assert error(counted(one[0].games[1], rest=np.zeros(1)), HOME) == 0

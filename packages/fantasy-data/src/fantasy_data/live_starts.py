@@ -30,7 +30,7 @@ from fantasy_engine.nfl_model import (
 )
 from fantasy_engine.play_by_play.passer import active_passer, short_runs
 from fantasy_engine.promoted_passer import LEAD_PASSER
-from fantasy_state import LIVE, NFL_CLUB, LiveRecord, SqliteHistory
+from fantasy_state import LIVE, NFL_CLUB, STOPPAGES, LiveRecord, SqliteHistory
 
 from .game_inputs import GameInput
 from .live_injuries import with_reports
@@ -50,7 +50,6 @@ OWN_FUMBLE = "9"
 BLOCKED_PUNT = "17"
 BLOCKED_FIELD_GOAL = "18"
 SAFETY = "20"
-TIMEOUT = "21"
 CATCH = "24"
 INTERCEPTION = "26"
 LOST_FUMBLE = "29"
@@ -68,15 +67,10 @@ MISSED_FIELD_GOAL = "60"
 HALFTIME = "65"
 PASS_TOUCHDOWN = "67"
 RUSH_TOUCHDOWN = "68"
-COIN_TOSS = "70"
-OFFICIAL_TIMEOUT = "74"
-TWO_MINUTE_WARNING = "75"
 END_OF_REGULATION = "79"
 SACK_LOST_FUMBLE = "80"
 
 _ENDS = frozenset({END_PERIOD, HALFTIME, END_OF_GAME, END_OF_REGULATION})
-_STOPPAGES = _ENDS | {TIMEOUT, COIN_TOSS, OFFICIAL_TIMEOUT, TWO_MINUTE_WARNING}
-"""Entries in a game's plays where nobody moves the ball."""
 
 _FIELD_GOALS = frozenset(
     {
@@ -152,6 +146,9 @@ class LiveStart:
 
     last_play: str = field(default="", compare=False)
     """What ESPN says of the last play counted here."""
+
+    plays: tuple[int, ...] = field(default=(), compare=False)
+    """ESPN's id for each play counted here, in order."""
 
     heard_at: datetime | None = field(default=None, compare=False)
     """When ESPN's push was last heard, whether or not it changed anything. Two
@@ -299,7 +296,7 @@ def _downs(
         kind = play["type"]["id"]
         if kind in (HALFTIME, KICKOFF, PUNT) or kind in _FIELD_GOALS:
             previous = None
-        if kind in _STOPPAGES:
+        if kind in STOPPAGES:
             continue
         for actor, stat, _ in _credits(play):
             if stat not in (0, 23, 64):
@@ -341,7 +338,7 @@ def _start(
     if state is None and kickoff is not None and now >= kickoff:
         raise _Unknown("it should have kicked off, and its live state was never read")
     plays = [play for _, play in sorted(record.plays.items())]
-    moves = [play for play in plays if play["type"]["id"] not in _STOPPAGES]
+    moves = [play for play in plays if play["type"]["id"] not in STOPPAGES]
     if state is not None and state["status"] == "pre" and moves:
         raise _Unknown("its live state has not been read since it kicked off")
     if state is None or state["status"] == "pre" or (not moves and _opening(state)):
@@ -403,6 +400,11 @@ def _start(
         if break_due or state["type"] == "STATUS_HALFTIME"
         else f"Q{period} {clock // 60}:{clock % 60:02d}",
         last_play=moves[-1]["text"],
+        plays=tuple(
+            play_id
+            for play_id, play in sorted(record.plays.items())
+            if play["type"]["id"] not in STOPPAGES
+        ),
     )
 
 
