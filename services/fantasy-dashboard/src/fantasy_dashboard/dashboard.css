@@ -102,8 +102,6 @@ progress { width: 100%; min-width: 0; height: .85rem; accent-color: currentColor
 .effect.left b { color: #1a7ac0 }
 .effect.right b { color: #c93a3a }
 .counted div .earlier { display: block; flex-basis: 100%; margin-top: .4rem; padding-left: .6rem; border-left: 2px solid #d7dde2 }
-.earlier p { -webkit-line-clamp: 1 }
-.earlier .effect { margin-top: 0; font-size: .8rem }
 .effect.news { animation: news 2.5s ease-out }
 @keyframes news { 0%, 40% { background: #fff1a8; box-shadow: 0 0 0 .3rem #fff1a8 } }
 @media (prefers-reduced-motion: reduce) { .effect.news { animation: none } }
