@@ -294,6 +294,8 @@ game live at a time.
   changed, and the patches after it apply to that checkpoint. A second client that
   could not read it and connected again met it each time until the next `I`.
 
+**Derived December 31, 2026**, from one installation's record of the 16 games `401873140` through `401873155`. Of 2,961 plays, six first came with `homeScore` and `awayScore` both 0 when neither the game's own score nor the plays before them were: five ordinary plays and a touchdown. Each was the game's last play, still at 0-0, for 10 to 62 seconds. None came with only one side's score missing. An earlier play can also hold points since taken back: a Chicago field goal nullified by a penalty in `401873141` still said 10-10 almost half an hour after it, while the game and the plays after it said 7-10.
+
 ### 1.4.2 Injury reports can disappear before a return is announced
 
 **Observed December 24 and 25, 2026.** Three operations from messages 2341970, 2342231, and 2342323 on the public `scoreboard-ffl-fantasycast` connection described above, one per message in receipt order.
