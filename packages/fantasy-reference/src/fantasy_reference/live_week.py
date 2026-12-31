@@ -759,6 +759,7 @@ class LiveWeek:
                 for key, adds in added.items()
             },
             rest={
+                # A slice alone would hold every run in memory.
                 home: found[: play_effects.KEPT].copy()
                 for home, found in margins.items()
             },

@@ -39,8 +39,8 @@ class Forecast(Protocol):
     """Plays out what is left of the week. A fully refined answer depends on the
     state and the seed alone, and one on the way there also on what the forecast had
     drawn before. What it says of the last plays depends on the answers shown before
-    it. Draws it keeps between slices save time, and it draws them again
-    when they are gone."""
+    it. Draws it keeps between slices save time, and it draws them again when they
+    are gone."""
 
     def version(self) -> str: ...
 

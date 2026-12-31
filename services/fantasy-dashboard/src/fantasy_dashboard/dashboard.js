@@ -142,7 +142,9 @@ function seated({home, away, odds, ...game}) {
   return {...game, games, left: away, right: home, odds: flipped, won};
 }
 
-const FLASH = 2500; // ms a play that moved the matchup is drawn attention to
+// How long, in ms, a play that moved the matchup is drawn attention to. The `news`
+// animation in dashboard.css runs as long.
+const FLASH = 2500;
 let watched;
 
 // Notes when each play was first seen to have moved the matchup on show. One it was

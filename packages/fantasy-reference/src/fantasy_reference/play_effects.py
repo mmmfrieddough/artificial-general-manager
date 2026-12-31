@@ -18,8 +18,8 @@ KEPT = week_runner.WEEK_REFINED_RUNS
 """How many runs of each game an effect is worked out from."""
 
 THIN = 1_024
-"""How many runs of each game the error of a win chance is worked out from, unless
-none of them ends another way."""
+"""How many runs of each game the error of a win chance is worked out from. Where
+they all end the same way, `KEPT` are used instead."""
 
 WITHIN = 1.96
 """Standard errors either side that hold the true value 95 times in 100."""
@@ -94,6 +94,7 @@ def error(counted: Counted, home: int) -> float:
         for game in counted.games.values()
         if home in game.margins
     ]
+    # To first order, each part adds the variance of the chance to win over its runs.
     variance = 0.0
     for size in (THIN, KEPT):
         whole = counted.others(home, None, size)
@@ -184,8 +185,8 @@ def _report_alone(was: LiveStart, now: LiveStart) -> bool:
 
 class PlayEffects:
     """Follows the answers shown, and measures each game's latest play from the last
-    one shown before it. Held in memory alone, so after a restart a play has no
-    effect until the next one."""
+    one shown before it. Held in memory alone, so after a restart a game has no
+    effects until its next play."""
 
     def __init__(self) -> None:
         self._last: Counted | None = None
