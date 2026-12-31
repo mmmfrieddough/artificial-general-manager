@@ -96,8 +96,6 @@ function wait(seconds) {
   return waited < 60 ? waited + " s" : Math.floor(waited / 60) + " min";
 }
 
-const counts = (number, noun) => number + " " + noun + (number === 1 ? "" : "s");
-
 function note(label, seconds, warning) {
   const line = element("p", label, warning ? "warning" : "note");
   if (seconds != null) {
@@ -158,7 +156,7 @@ function notice({id, games}) {
   return opened;
 }
 
-const flashed = play => performance.now() - (watched.seen.get(play) ?? -Infinity);
+const flashed = play => performance.now() - watched.seen.get(play);
 
 function flash(node, play) {
   const since = flashed(play);
@@ -206,7 +204,7 @@ function counted({polled_at, at}, game) {
 // Says that plays are missing from the odds, and for how long the first has been.
 function lag(behind) {
   if (!behind) return [];
-  const line = element("span", counts(behind.plays, "play") + " behind · ", "behind");
+  const line = element("span", behind.plays + (behind.plays === 1 ? " play" : " plays") + " behind · ", "behind");
   const waited = element("span", wait(behind.since));
   waited.dataset.waited = behind.since;
   line.append(waited);

@@ -120,16 +120,18 @@ def _matchup(
     odds = {one.pop("home"): one for one in forecast.pop("matchups", ())}
     points = forecast.pop("points", {})
     games = forecast.pop("games", ())
-    counted = forecast.pop("counted", ())
-    waiting = {
-        one["id"]: history.plays_since(
-            season=team.season,
-            game_id=one["id"],
-            after=one["at"],
-            until=where["at"],
+    waiting = [
+        (
+            one["teams"],
+            history.plays_since(
+                season=team.season,
+                game_id=one["id"],
+                after=one["at"],
+                until=where["at"],
+            ),
         )
-        for one in counted
-    }
+        for one in forecast.pop("counted", ())
+    ]
     unplayed = forecast.pop("unplayed", {})
     # ESPN's own total is the better one when it is newer, and while a game
     # waits at an earlier moment than it has reached.
@@ -168,9 +170,9 @@ def _matchup(
             "behind": _behind(
                 [
                     at
-                    for one in counted
-                    if chances and teams.intersection(one["teams"])
-                    for at in waiting[one["id"]]
+                    for starting, times in waiting
+                    if chances and teams.intersection(starting)
+                    for at in times
                 ]
             ),
             "games": [

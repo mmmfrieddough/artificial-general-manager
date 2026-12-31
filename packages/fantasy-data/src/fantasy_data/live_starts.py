@@ -150,6 +150,9 @@ class LiveStart:
     plays: tuple[int, ...] = field(default=(), compare=False)
     """ESPN's id for each play counted here, in order."""
 
+    played: object = field(default=None, compare=False)
+    """What the plays and stats alone say, without the clock or any injury report."""
+
     heard_at: datetime | None = field(default=None, compare=False)
     """When ESPN's push was last heard, whether or not it changed anything. Two
     starts that differ only here give the same forecast."""
@@ -193,8 +196,11 @@ def live_start(
             if team in clubs:
                 name = clubs[team]["abbrev"]
                 names[name] = names[_GAMEBOOK.get(name, name)] = side
+        downs = _downs(game, record.plays)
+        state = replace(found.snapshot.state, seconds=0)
         found = replace(
             found,
+            played=(replace(found.snapshot, state=state), found.up_next, downs),
             snapshot=with_reports(
                 history,
                 found.snapshot,
@@ -202,7 +208,7 @@ def live_start(
                 week=game.game.scoring_period,
                 at=at,
                 plays=record.plays,
-                downs=_downs(game, record.plays),
+                downs=downs,
                 clubs=names,
             ),
         )
@@ -338,7 +344,12 @@ def _start(
     if state is None and kickoff is not None and now >= kickoff:
         raise _Unknown("it should have kicked off, and its live state was never read")
     plays = [play for _, play in sorted(record.plays.items())]
-    moves = [play for play in plays if play["type"]["id"] not in STOPPAGES]
+    counted = {
+        play_id: play
+        for play_id, play in sorted(record.plays.items())
+        if play["type"]["id"] not in STOPPAGES
+    }
+    moves = list(counted.values())
     if state is not None and state["status"] == "pre" and moves:
         raise _Unknown("its live state has not been read since it kicked off")
     if state is None or state["status"] == "pre" or (not moves and _opening(state)):
@@ -400,11 +411,7 @@ def _start(
         if break_due or state["type"] == "STATUS_HALFTIME"
         else f"Q{period} {clock // 60}:{clock % 60:02d}",
         last_play=moves[-1]["text"],
-        plays=tuple(
-            play_id
-            for play_id, play in sorted(record.plays.items())
-            if play["type"]["id"] not in STOPPAGES
-        ),
+        plays=tuple(counted),
     )
 
 

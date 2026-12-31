@@ -77,7 +77,7 @@ class Counted:
         return total
 
 
-def _wins(margins: Vector, others: Vector, tie: float) -> Vector:
+def wins(margins: Vector, others: Vector, tie: float) -> Vector:
     """The chance to win at each of `margins`, over every one of `others`, sorted."""
     below = np.searchsorted(others, -margins - LEVEL, "left")
     reached = np.searchsorted(others, -margins + LEVEL, "right")
@@ -100,7 +100,7 @@ def error(counted: Counted, home: int) -> float:
         for margins, runs in parts:
             own = repeated(margins, size)
             if np.ptp(own):
-                variance += np.var(_wins(own, np.sort(whole - own), tie)) / runs
+                variance += np.var(wins(own, np.sort(whole - own), tie)) / runs
         if variance:
             break
     return WITHIN * math.sqrt(variance)
@@ -113,21 +113,23 @@ class _Before:
     others: Vector
     """Its margin without the play's game, sorted."""
 
-    margins: Vector
-    """What the game added, sorted."""
+    chances: Vector
+    """The chance to win at each of `others`."""
+
+    variance: float
+    """That of the win chance, from the runs of the play's game."""
 
     tie: float
 
     def effect(self, margins: Vector) -> tuple[float, float]:
         """What the game's runs since did to the win chance, and the variance of
         that. Both sides of the play are set beside the same runs of the rest."""
-        now = np.sort(margins)
-        change = _wins(self.others, now, self.tie) - _wins(
-            self.others, self.margins, self.tie
+        change = wins(self.others, np.sort(margins), self.tie) - self.chances
+        variance = (
+            np.var(change) / len(change)
+            + np.var(wins(margins, self.others, self.tie)) / len(margins)
+            + self.variance
         )
-        variance = np.var(change) / len(change)
-        for own in (now, self.margins):
-            variance += np.var(_wins(own, self.others, self.tie)) / len(own)
         return float(np.mean(change)), float(variance)
 
 
@@ -139,14 +141,11 @@ type _Found = dict[int, tuple[float, float]]
 class _Play:
     """The latest play of a game, or several that were first counted together."""
 
-    before: Mapping[int, _Before] | None
+    before: dict[int, _Before] | None
     """Nothing where the next change to the game is measured from the last answer."""
 
     clock: str
     plays: int
-    known: bool = True
-    """Whether its effect can be told from what else changed with it."""
-
     earlier: _Found = field(default_factory=dict)
     """What it had done before something else changed its game."""
 
@@ -156,41 +155,31 @@ class _Play:
         return {
             home: round(effect, 4)
             for home, (effect, variance) in self.found.items()
-            if self.known
-            and abs(effect) >= SMALLEST
-            and abs(effect) > CLEAR * math.sqrt(variance)
+            if abs(effect) >= SMALLEST and abs(effect) > CLEAR * math.sqrt(variance)
         }
 
 
 def _before(counted: Counted, game_id: int) -> dict[int, _Before]:
-    return {
-        home: _Before(
-            np.sort(counted.others(home, game_id, KEPT)),
-            np.sort(margins),
-            counted.ties[home],
+    found = {}
+    for home, margins in counted.games[game_id].margins.items():
+        others = np.sort(counted.others(home, game_id, KEPT))
+        tie = counted.ties[home]
+        found[home] = _Before(
+            others,
+            wins(others, np.sort(margins), tie),
+            float(np.var(wins(margins, others, tie)) / len(margins)),
+            tie,
         )
-        for home, margins in counted.games[game_id].margins.items()
-    }
+    return found
 
 
 def _report_alone(was: LiveStart, now: LiveStart) -> bool:
-    """Whether an injury report is all that changed. The clock moves with it, since
-    the game is read again."""
-
-    def reports(start: LiveStart) -> object:
-        return start.snapshot.injuries, start.snapshot.returned
-
-    def played(start: LiveStart) -> object:
-        at = start.snapshot
-        state = at.state and replace(at.state, seconds=0)
-        # Who was missing from a down comes from the reports.
-        downs = [
-            [replace(down, missing=frozenset()) for down in side]
-            for side in at.opportunities
-        ]
-        return at.score, at.offense, at.recorded, downs, state, start.up_next
-
-    return reports(was) != reports(now) and played(was) == played(now)
+    """Whether an injury report is all that changed. The clock can move with it,
+    since the game is read again."""
+    return (
+        was.played == now.played
+        and replace(was.snapshot, state=now.snapshot.state) != now.snapshot
+    )
 
 
 class PlayEffects:
@@ -208,12 +197,16 @@ class PlayEffects:
         """Take an answer about to be shown."""
         for game_id, game in now.games.items():
             was = self._last.games.get(game_id) if self._last else None
-            if was is not None and (
-                was.start != game.start
-                or was.start.plays != game.start.plays
-                or was.given != game.given
-            ):
-                self._follow(game_id, was, game)
+            if was is not None:
+                if (
+                    was.start != game.start
+                    or was.start.plays != game.start.plays
+                    or was.given != game.given
+                ):
+                    self._follow(game_id, was, game)
+                elif was.runs >= KEPT:
+                    # The runs an effect is worked out from are the same ones.
+                    continue
             play = self._plays.get(game_id)
             if play is None or play.before is None:
                 continue
@@ -237,14 +230,12 @@ class PlayEffects:
             self._moved[game_id] = {
                 home: one for home, one in moved.items() if one["play"] in after
             }
-            known = was.given == now.given and fresh > 0
-            self._plays[game_id] = _Play(
-                _before(self._last, game_id) if known else None,
-                now.start.clock,
-                max(1, fresh),
-                known,
-            )
-        elif play is None or not play.known:
+            if was.given == now.given and fresh > 0:
+                before_it = _before(self._last, game_id)
+                self._plays[game_id] = _Play(before_it, now.start.clock, fresh)
+            else:
+                self._plays.pop(game_id, None)
+        elif play is None:
             return
         elif was.given != now.given or _report_alone(was.start, now.start):
             play.earlier, play.before = dict(play.found), None

@@ -30,7 +30,11 @@ def start(plays: int, *, points: int = 0, hurt: int | None = None) -> LiveStart:
         opportunities=((down,), ()),
     )
     return LiveStart(
-        snapshot, clock=f"Q3 {plays}", last_play=f"play {plays}", plays=(*range(plays),)
+        snapshot,
+        clock=f"Q3 {plays}",
+        last_play=f"play {plays}",
+        plays=(*range(plays),),
+        played=(plays, points),
     )
 
 

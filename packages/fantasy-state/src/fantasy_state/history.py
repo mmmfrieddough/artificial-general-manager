@@ -1143,7 +1143,7 @@ class SqliteHistory:
         self, *, season: int, game_id: int, after: float, until: int
     ) -> tuple[float, ...]:
         """When each play of the game was first read, for those first read later than
-        `after` and by attempt `until`, oldest first."""
+        `after` and by attempt `until`."""
         counted = self.latest_attempt(by=after)
         return tuple(
             at
@@ -1156,7 +1156,7 @@ class SqliteHistory:
                 "  WHERE season = :season AND game_id = :game"
                 "  AND attempt_id <= :counted)"
                 " AND p.play ->> '$.type.id' NOT IN (SELECT value FROM json_each(:but))"
-                " GROUP BY p.play_id ORDER BY 1",
+                " GROUP BY p.play_id",
                 {
                     "season": season,
                     "game": game_id,

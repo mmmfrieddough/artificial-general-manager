@@ -46,7 +46,7 @@ from fantasy_state.runner import digest
 
 from . import play_effects
 from .assembly import recorded_league, scores_behind, season_reads
-from .play_effects import LEVEL, Counted, PlayEffects, repeated
+from .play_effects import Counted, PlayEffects, repeated
 
 SETTLED = 1.0
 """Seconds since the last poll kept anything before the league is read again. A
@@ -332,20 +332,14 @@ def _odds(open_: np.ndarray, locked: np.ndarray, tie: float) -> dict[str, Any]:
     """The home team's odds with every outcome of the one part of its margin
     beside every outcome of the other."""
     open_, locked = np.sort(open_), np.sort(locked)
-    below = np.searchsorted(open_, -locked - LEVEL, "left")
-    reached = np.searchsorted(open_, -locked + LEVEL, "right")
-    wins = len(open_) - reached + tie * (reached - below)
     thin = [
         part[((np.arange(SPREAD) + 0.5) * len(part) / SPREAD).astype(int)]
         for part in (open_, locked)
     ]
     margins = np.add.outer(*thin)
-    chance = float(np.mean(wins) / len(open_))
-    if 0 < chance < 1:
-        # Rounded no further than what is still not certain.
-        chance = min(max(chance, 0.0001), 0.9999)
     return {
-        "win_chance": round(chance, 4),
+        # Rounded, one that is nearly certain would read as certain.
+        "win_chance": float(np.mean(play_effects.wins(locked, open_, tie))),
         "margins": np.percentile(margins, PERCENTILES).round(2).tolist(),
     }
 
@@ -764,7 +758,10 @@ class LiveWeek:
                 )
                 for key, adds in added.items()
             },
-            rest={home: found[: play_effects.KEPT] for home, found in margins.items()},
+            rest={
+                home: found[: play_effects.KEPT].copy()
+                for home, found in margins.items()
+            },
             rest_runs=min(
                 (held[key] for key in still), default=week_runner.WEEK_MOST_RUNS
             ),
