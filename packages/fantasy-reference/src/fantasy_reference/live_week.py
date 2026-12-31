@@ -340,8 +340,12 @@ def _odds(open_: np.ndarray, locked: np.ndarray, tie: float) -> dict[str, Any]:
         for part in (open_, locked)
     ]
     margins = np.add.outer(*thin)
+    chance = float(np.mean(wins) / len(open_))
+    if 0 < chance < 1:
+        # Rounded no further than what is still not certain.
+        chance = min(max(chance, 0.0001), 0.9999)
     return {
-        "win_chance": round(float(np.mean(wins) / len(open_)), 4),
+        "win_chance": round(chance, 4),
         "margins": np.percentile(margins, PERCENTILES).round(2).tolist(),
     }
 
@@ -410,6 +414,7 @@ class LiveWeek:
         installation = read_installation()
         if installation != self._installation:
             self._installation, self._week = installation, None
+            self._effects = PlayEffects()
             self._seen = self._polled = 0
         with closing(open_history(readonly=True)) as history:
             latest = history.latest_attempt()

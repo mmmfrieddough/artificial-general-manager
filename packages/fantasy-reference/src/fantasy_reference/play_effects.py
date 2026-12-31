@@ -18,7 +18,8 @@ KEPT = week_runner.WEEK_REFINED_RUNS
 """How many runs of each game an effect is worked out from."""
 
 THIN = 1_024
-"""How many runs of each game the error of a win chance is worked out from."""
+"""How many runs of each game the error of a win chance is worked out from, unless
+none of them ends another way."""
 
 WITHIN = 1.96
 """Standard errors either side that hold the true value 95 times in 100."""
@@ -88,17 +89,20 @@ def error(counted: Counted, home: int) -> float:
     """How far a matchup's win chance can be from what endless runs would give, 95
     times in 100. Says nothing of how far the model itself is right."""
     tie = counted.ties[home]
-    whole = counted.others(home, None, THIN)
     parts = [(counted.rest[home], counted.rest_runs)] + [
         (game.margins[home], game.runs)
         for game in counted.games.values()
         if home in game.margins
     ]
     variance = 0.0
-    for margins, runs in parts:
-        own = repeated(margins, THIN)
-        if np.ptp(own):
-            variance += np.var(_wins(own, np.sort(whole - own), tie)) / runs
+    for size in (THIN, KEPT):
+        whole = counted.others(home, None, size)
+        for margins, runs in parts:
+            own = repeated(margins, size)
+            if np.ptp(own):
+                variance += np.var(_wins(own, np.sort(whole - own), tie)) / runs
+        if variance:
+            break
     return WITHIN * math.sqrt(variance)
 
 
@@ -138,6 +142,7 @@ class _Play:
     before: Mapping[int, _Before] | None
     """Nothing where the next change to the game is measured from the last answer."""
 
+    clock: str
     plays: int
     known: bool = True
     """Whether its effect can be told from what else changed with it."""
@@ -178,7 +183,12 @@ def _report_alone(was: LiveStart, now: LiveStart) -> bool:
     def played(start: LiveStart) -> object:
         at = start.snapshot
         state = at.state and replace(at.state, seconds=0)
-        return at.score, at.offense, at.recorded, at.opportunities, state, start.up_next
+        # Who was missing from a down comes from the reports.
+        downs = [
+            [replace(down, missing=frozenset()) for down in side]
+            for side in at.opportunities
+        ]
+        return at.score, at.offense, at.recorded, downs, state, start.up_next
 
     return reports(was) != reports(now) and played(was) == played(now)
 
@@ -220,11 +230,19 @@ class PlayEffects:
         before, after = (one.start.plays for one in (was, now))
         fresh = len(after) - len(before)
         if after[-1:] != before[-1:]:
+            moved = self._moved.get(game_id, {})
             if play is not None:
-                self._moved.setdefault(game_id, {}).update(self._shown(was.start, play))
+                moved = moved | self._shown(was.start, play)
+            # ESPN can take a play back.
+            self._moved[game_id] = {
+                home: one for home, one in moved.items() if one["play"] in after
+            }
             known = was.given == now.given and fresh > 0
             self._plays[game_id] = _Play(
-                _before(self._last, game_id) if known else None, max(1, fresh), known
+                _before(self._last, game_id) if known else None,
+                now.start.clock,
+                max(1, fresh),
+                known,
             )
         elif play is None or not play.known:
             return
@@ -237,7 +255,8 @@ class PlayEffects:
     def _shown(start: LiveStart, play: _Play) -> dict[int, dict[str, Any]]:
         return {
             home: {
-                "clock": start.clock,
+                "clock": play.clock,
+                "play": start.plays[-1],
                 "last_play": start.last_play,
                 "plays": play.plays,
                 "effect": effect,

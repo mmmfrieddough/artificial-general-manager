@@ -194,7 +194,9 @@ function counted({polled_at, at}, game) {
       flash(line, one.play);
       row.append(line);
     } else if (earlier) {
-      row.append(moved(earlier, game), element("p", `${earlier.clock} · ${earlier.last_play.trim()}`, "earlier"));
+      const last = element("div", null, "earlier");
+      last.append(element("p", `Earlier, ${earlier.clock} · ${earlier.last_play.trim()}`), moved(earlier, game));
+      row.append(last);
     }
     list.append(row);
   }

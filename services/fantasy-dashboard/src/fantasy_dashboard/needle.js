@@ -170,10 +170,10 @@ export function chances({win_chance: chance}) {
 }
 
 // How far the chance can be from what endless simulations would give.
-function within({error}) {
+function within({error}, reading) {
   const node = document.createElement("small");
-  // An answer saved by an earlier version has none.
-  if (error) node.textContent = "±" + Math.max(0.1, 100 * error).toFixed(1);
+  // An answer saved by an earlier version has none, and ">99.9%" is a range already.
+  if (error && !reading.startsWith(">")) node.textContent = "±" + Math.max(0.1, 100 * error).toFixed(1);
   return node;
 }
 
@@ -187,9 +187,9 @@ export function matchupDials(left, right, odds, {behind, quiet}) {
   const [ours, theirs] = chances(odds);
   const margin = left.projected - right.projected;
   bands.replaceChildren(...shade(margins));
-  const reading = ours === theirs ? ["Even ", within(odds)]
-    : chance > 0.5 ? [ours + " ", within(odds), " " + left.name]
-    : [theirs + " ", within(odds), " " + right.name];
+  const reading = ours === theirs ? ["Even ", within(odds, ours)]
+    : chance > 0.5 ? [ours + " ", within(odds, ours), " " + left.name]
+    : [theirs + " ", within(odds, theirs), " " + right.name];
   return [
     // The wobble is widest at an even chance and none at a certain one.
     chanceDial.show(chanceAngle(chance), WOBBLE * 4 * chance * (1 - chance),

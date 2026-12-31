@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 import pytest
 from fantasy_data.live_starts import LiveStart
-from fantasy_engine.nfl_model import Snapshot, State
+from fantasy_engine.nfl_model import Opportunity, Snapshot, State
 from fantasy_reference.play_effects import Counted, Game, PlayEffects, error
 
 HOME = 1
@@ -15,7 +15,9 @@ OTHERS = RNG.normal(-3, 12, 10_000)
 
 
 def start(plays: int, *, points: int = 0, hurt: int | None = None) -> LiveStart:
-    """A game some plays in, whose score or stats came to `points`."""
+    """A game some plays in, whose score or stats came to `points`. One hurt missed
+    its last down."""
+    down = Opportunity(1, runner=12, missing=frozenset({hurt} if hurt else ()))
     snapshot = Snapshot(
         key="101",
         sides=({12: {}}, {}),
@@ -25,6 +27,7 @@ def start(plays: int, *, points: int = 0, hurt: int | None = None) -> LiveStart:
         score=(points, 0),
         recorded=({}, {}),
         injuries={} if hurt is None else {hurt: 0},
+        opportunities=((down,), ()),
     )
     return LiveStart(
         snapshot, clock=f"Q3 {plays}", last_play=f"play {plays}", plays=(*range(plays),)
@@ -75,7 +78,13 @@ def test_an_ordinary_play_has_no_number_and_leaves_the_last_that_had() -> None:
     (effect,) = shown(effects, counted(game(start(4), 6)))["effects"].values()
     found = shown(effects, counted(game(start(5), 6)))
     assert found["effects"] == {}
-    last = {"clock": "Q3 4", "last_play": "play 4", "plays": 1, "effect": effect}
+    last = {
+        "clock": "Q3 4",
+        "play": 3,
+        "last_play": "play 4",
+        "plays": 1,
+        "effect": effect,
+    }
     assert found["moved"] == {HOME: last}
     assert shown(effects, counted(game(start(6), 6)))["moved"] == {HOME: last}
 
@@ -124,10 +133,19 @@ def test_a_play_that_comes_with_new_projections_has_no_number() -> None:
     assert shown(effects, counted(game(start(5), 0, given="next")))["effects"]
 
 
+def test_an_injury_report_that_comes_with_a_play_counts_in_it() -> None:
+    effects = PlayEffects()
+    shown(effects, counted(game(start(3), 0)))
+    lost = game(start(4, hurt=12), -6)
+    assert shown(effects, counted(lost))["effects"][HOME] < -0.1
+
+
 def test_a_play_taken_back_has_no_number() -> None:
     effects = PlayEffects()
-    shown(effects, counted(game(start(4), 6)))
-    assert shown(effects, counted(game(start(3), 0)))["effects"] == {}
+    shown(effects, counted(game(start(3), 0)))
+    assert shown(effects, counted(game(start(4), 6)))["effects"]
+    found = shown(effects, counted(game(start(3), 0)))
+    assert (found["effects"], found["moved"]) == ({}, {})
 
 
 def test_the_error_is_how_far_separate_runs_land_apart() -> None:
@@ -149,3 +167,10 @@ def test_the_error_is_how_far_separate_runs_land_apart() -> None:
     stated = [error(c, HOME) for c in one]
     assert np.mean(stated) == pytest.approx(1.96 * np.std(won), rel=0.15)
     assert error(counted(one[0].games[1], rest=np.zeros(1)), HOME) == 0
+
+
+def test_a_chance_that_is_only_nearly_certain_still_has_an_error() -> None:
+    margins = np.full(10_000, -9.0)
+    margins[-5:] = 9
+    last = Game(start(3), "", {HOME: margins}, len(margins))
+    assert error(counted(last, rest=np.zeros(1)), HOME) > 0
