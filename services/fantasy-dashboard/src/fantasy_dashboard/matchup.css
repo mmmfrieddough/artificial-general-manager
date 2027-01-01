@@ -23,6 +23,8 @@
 .right { --side: var(--red); --pale: var(--red-pale); --wash: var(--red-wash) }
 * { box-sizing: border-box; min-width: 0 }
 [hidden] { display: none !important }
+/* While a page bounces past its end, iOS drops what is stuck to the top of it. */
+html { overscroll-behavior-y: none }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100% }
 button { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: inherit; cursor: pointer }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px }
