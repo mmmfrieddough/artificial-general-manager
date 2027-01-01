@@ -987,9 +987,6 @@ def test_a_game_the_model_cannot_go_on_from_waits_where_it_was(
         assert one._week.starts[FIRST].at == last.timestamp()
 
 
-BACKUP = {58: 12, 53: 8, 42: 100, 43: 0.75}
-
-
 def withdraw(
     history: SqliteHistory,
     *more: Fact,
@@ -999,9 +996,15 @@ def withdraw(
     """ESPN pulls player 13's projection an hour before the games and gives his
     work to player 14."""
     poll(history, BEFORE - timedelta(days=1), rosters=rosters)
-    both = {stat: BACKUP[stat] + LINES[WR2][1][stat] for stat in BACKUP}
+    both = {58: 22, 53: 15, 42: 180, 43: 1.25}
     poll(
-        history, BEFORE, details(13, 1, 3, sits), line(13, None), line(14, both), *more
+        history,
+        BEFORE,
+        details(13, 1, 3, sits),
+        line(13, None),
+        line(14, both),
+        *more,
+        rosters=rosters,
     )
 
 

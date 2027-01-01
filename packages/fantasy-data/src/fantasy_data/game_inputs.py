@@ -3,10 +3,9 @@ recorder kept it: both clubs' projected stat lines and the chance each player
 sits. Nothing here depends on a fantasy league."""
 
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from functools import cache
 from itertools import combinations
 from math import nextafter
 from typing import Any, cast
@@ -165,35 +164,29 @@ def _read(
     )
 
 
-def _reads(
-    history: SqliteHistory,
-    games: Collection[NflGame],
-    *,
-    season: int,
-    week: int,
-    now: datetime,
-) -> dict[int, _Read]:
-    """The read each game's lines come from, by game, leaving out a game with
-    none."""
+def _reader(
+    history: SqliteHistory, games: Collection[NflGame], *, season: int, week: int
+) -> Callable[[float], _Read | None]:
+    """Gives the latest read by a time, or nothing where there is none."""
     playing = frozenset(
         club for game in games for club in (game.home_team_id, game.away_team_id)
     )
     kept: dict[int, _Read] = {}
-    reads = {}
-    for game in games:
-        by = now if game.kickoff is None else min(now, game.kickoff)
-        last = history.latest_attempt(by=by.timestamp())
+
+    def read_by(by: float) -> _Read | None:
+        last = history.latest_attempt(by=by)
         read = last and history.last_kept(
             source=TEMPLATE, season=season, at=last.attempt_id
         )
         if read is None:
-            continue
+            return None
         if read.attempt_id not in kept:
             kept[read.attempt_id] = _read(
                 history, read, season=season, week=week, playing=playing
             )
-        reads[game.game_id] = kept[read.attempt_id]
-    return reads
+        return kept[read.attempt_id]
+
+    return read_by
 
 
 def _side(read: _Read, club: int, players: Iterable[int]) -> Team:
@@ -291,7 +284,12 @@ def game_inputs(
         {game for (_, period), game in schedule.games.items() if period == week},
         key=lambda one: (one.kickoff is None, one.kickoff or now, one.game_id),
     )
-    reads = _reads(history, games, season=season, week=week, now=now)
+    read_by = _reader(history, games, season=season, week=week)
+    reads = {
+        game.game_id: read
+        for game in games
+        if (read := read_by(min(now, game.kickoff or now).timestamp())) is not None
+    }
     known = nfl_players_at(history, season=season, week=current, at=at)
     rosters = _rosters(games, reads, known)
     everyone = [player for roster in rosters.values() for player in roster.values()]
@@ -333,40 +331,21 @@ def game_inputs(
         other.game_id for (_, period), other in schedule.games.items() if period < week
     }
     distances, keepers = prior_rushing(history, season, at, earlier)
-    playing = frozenset(
-        club for game in games for club in (game.home_team_id, game.away_team_id)
-    )
-
-    @cache
-    def read_before(at: float) -> _Read | None:
-        last = history.latest_attempt(by=nextafter(at, 0))
-        if last is None:
-            return None
-        kept = history.last_kept(source=TEMPLATE, season=season, at=last.attempt_id)
-        if kept is None:
-            return None
-        return _read(history, kept, season=season, week=week, playing=playing)
 
     def lines_before(at: float, player: int, club: int, now: Team) -> Team | None:
         """A club's lines just before ESPN withdrew one of its players'. ESPN can
         give his work to a teammate some minutes earlier, and for that long counts it
         twice, so lines that do not add up give way to the last that did."""
-        read = read_before(at)
-        if read is None:
-            return None
-        first = lines = _side(read, club, now)
-        if player not in read.leftovers and not uneven(lines):
-            return lines
-        changes = history.weekly_changes(
-            season=season, player_ids=now, weeks=[week], until=read.attempt_id
-        )
-        times = {one.seen_at for one in changes if one.seen_at > at - _HANDOVER}
-        for changed in sorted(times, reverse=True):
-            if (read := read_before(changed)) is None:
+        changes = history.weekly_changes(season=season, player_ids=now, weeks=[week])
+        times = {one.seen_at for one in changes if at - _HANDOVER < one.seen_at < at}
+        first = None
+        for moment in (at, *sorted(times, reverse=True)):
+            if (read := read_by(nextafter(moment, 0))) is None:
                 break
             lines = _side(read, club, now)
             if player not in read.leftovers and not uneven(lines):
                 return lines
+            first = first or lines
         # A club can be uneven for reasons of its own.
         return first if uneven(now) else None
 

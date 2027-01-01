@@ -213,7 +213,7 @@ class _Team:
                     replace(s, projection=other.get(s.player_id, s.projection))
                     for s in ranked
                 )
-                able = [s for s in ranked if s.locked or s.player_id not in absent]
+                able = [s for s in ranked if s.player_id not in absent]
                 best = frozenset(s.player_id for s in self._seat(able))
             found.append(_Pattern(absent, where, ranked, best))
         return found
@@ -238,22 +238,21 @@ class _Team:
             if len(here) < least:
                 continue
             if best is not None:
-                total[here] = sum(
-                    np.resize(self._scored(p), runs)[here]
-                    for p in best
-                    if self._games.open(p)
-                )
-                continue
-            able = [
-                s
-                for s in pattern.ranked
-                if s.player_id not in absent and (s.player_id in lineup or not s.locked)
-            ]
-            # The lineup's own first, so the bench takes only the seats they leave.
-            able.sort(key=lambda spot: spot.player_id not in lineup)
-            seated = [s.player_id for s in self._seat(able)]
-            # A seat the lineup itself left empty stays empty.
-            for player in [p for p in seated if p not in lineup][: len(missing)]:
+                total[here] = 0
+                added = [p for p in best if self._games.open(p)]
+            else:
+                able = [
+                    s
+                    for s in pattern.ranked
+                    if s.player_id not in absent
+                    and (s.player_id in lineup or not s.locked)
+                ]
+                # The lineup's own first, so the bench takes only the seats they leave.
+                able.sort(key=lambda spot: spot.player_id not in lineup)
+                seated = [s.player_id for s in self._seat(able)]
+                # A seat the lineup itself left empty stays empty.
+                added = [p for p in seated if p not in lineup][: len(missing)]
+            for player in added:
                 scored = self._scored(player)
                 total[here] += scored[here] if len(scored) > 1 else scored[0]
         return total
