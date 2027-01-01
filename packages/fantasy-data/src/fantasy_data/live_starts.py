@@ -124,6 +124,9 @@ _GAMEBOOK = {
 
 _TIMEOUT = re.compile(r"Timeout #(\d) by (\w+)")
 _LOST_CHALLENGE = re.compile(r"(\w[\w. ]*) challenged .*\(Timeout #(\d)", re.DOTALL)
+_ENFORCED = re.compile(r"PENALTY on (\w+).*enforced (?!between)", re.DOTALL)
+"""The club a penalty was enforced against. One enforced between downs came after
+the play, so it does not extend the period."""
 _TRIED = re.compile(r"extra point|two-point| kick\)", re.IGNORECASE)
 _FAILED = re.compile(r"no good|blocked|fail", re.IGNORECASE)
 _OUT_OF_BOUNDS = re.compile(r"\bob at\b|out of bounds")
@@ -134,6 +137,9 @@ _KICKED = re.compile(r"\bpunts\b|\bkicks\b")
 _GAIN = re.compile(r"for (-?\d+) yards?|for no gain|(\d+) yard field goal")
 
 _PLAY_CLOCK = 40
+
+_ONE_PLAY = 13
+"""The most seconds a down can start with and run out the clock by itself."""
 
 _LONGEST_RUN = 75
 """Seconds the clock can run from one snap with no other, a little over the 67
@@ -389,9 +395,10 @@ def _start(
     ran_out = clock == 0 and period in (2, 4, 5) and moment.up_next != Next.TRY
     closed = kickoff_due or _closed(state, plays[-1])
     if ran_out and moment.up_next == Next.DOWN and not closed:
-        # The play it ran out on may not have been read yet, or an untimed down
-        # may follow.
-        raise _Unknown("its clock ran out, and ESPN has not ended the period")
+        if not _fouled(moves[-1], moment, period, sides, names):
+            # The play it ran out on may not have been read yet.
+            raise _Unknown("its clock ran out, and ESPN has not ended the period")
+        moment, ran_out = replace(moment, up_next=Next.UNTIMED), False
     break_due = ran_out and period == 2
     if break_due or (period == 3 and moves[-1]["period"]["number"] < 3):
         if receives_second is None:
@@ -590,6 +597,26 @@ def _moment(
     if gains[side] == 6 and not gains[1 - side] and not tried:
         return _Moment(score, Next.TRY, side)
     return _Moment(score, Next.KICKOFF, side)
+
+
+def _fouled(
+    last: Fields,
+    moment: _Moment,
+    period: int,
+    sides: Mapping[int, int],
+    names: Mapping[str, int],
+) -> bool:
+    """Whether the defense fouled on the play that ran out the clock, which gives
+    the offense an untimed down unless it has already won."""
+    side, other = moment.side, 1 - moment.side
+    fouled = _ENFORCED.search(last["text"])
+    return (
+        fouled is not None
+        and last["clock"]["value"] <= _ONE_PLAY
+        and sides.get(last["start"].get("team")) == side
+        and names.get(fouled[1]) == other
+        and (period == 2 or moment.score[side] <= moment.score[other])
+    )
 
 
 def _taken_over(kick: Fields, side: int, names: Mapping[str, int]) -> int:

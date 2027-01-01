@@ -692,6 +692,52 @@ def test_a_try_left_as_the_half_runs_out_comes_first(history: SqliteHistory) -> 
     assert (found.up_next, now.seconds) == (Next.TRY, 1800)
 
 
+@pytest.mark.parametrize(
+    ("period", "score", "on", "where", "clock", "up_next"),
+    [
+        (2, (7, 0), "NYJ", "at B 40", 4, Next.UNTIMED),
+        (4, (0, 3), "NYJ", "at B 40", 4, Next.UNTIMED),
+        (4, (0, 3), "BLT", "at B 40", 4, None),
+        (4, (3, 0), "NYJ", "at B 40", 4, None),
+        (4, (0, 3), "NYJ", "between downs", 4, None),
+        (4, (0, 3), "NYJ", "at B 40", 25, None),
+    ],
+    ids=[
+        "first half",
+        "trailing late",
+        "foul by the offense",
+        "already won",
+        "after the whistle",
+        "a later play to come",
+    ],
+)
+def test_a_foul_by_the_defense_as_time_runs_out_gives_another_down(
+    history: SqliteHistory,
+    period: int,
+    score: tuple[int, int],
+    on: str,
+    where: str,
+    clock: int,
+    up_next: Next | None,
+) -> None:
+    keep(history, NOW, club(HOME, "BAL", "Baltimore", "Ravens"))
+    keep(history, NOW, club(AWAY, "NYJ", "New York", "Jets"))
+    text = f"Incomplete. PENALTY on {on}-X.Y, Offside, 5 yards, enforced {where}."
+    before = play(3, "5", "B.", spot(HOME, 2, 6, 61), score=score, period=period)
+    flag = play(
+        4, "8", text, spot(HOME, 2, 1, 35), score=score, period=period, clock=clock
+    )
+    shown = state(score, period=period, clock="0:00")
+    found = start(history, (shown, KICKOFF, before, flag))
+    if up_next is None:
+        assert isinstance(found, str)
+        return
+    assert isinstance(found, LiveStart) and found.snapshot.state is not None
+    assert found.up_next == up_next
+    now = found.snapshot.state
+    assert (now.seconds, now.yardline, now.down) == (1800 * (period == 2), 35, 2)
+
+
 def test_a_kick_as_time_runs_out_is_the_last_play(history: SqliteHistory) -> None:
     last: dict[str, Any] = {"period": 4, "clock": 0, "score": (3, 0), "scoring": True}
     kick = play(3, "59", "E kicks it.", spot(HOME, -1, 10, 0), **last)

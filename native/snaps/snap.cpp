@@ -42,7 +42,7 @@ enum {
   TRY
 };
 // Values of Python's Next. A game with nothing left is never simulated.
-enum { NEXT_DOWN, NEXT_TRY, NEXT_KICKOFF };
+enum { NEXT_DOWN, NEXT_TRY, NEXT_KICKOFF, NEXT_UNTIMED = 4 };
 #include "budget.hpp"
 #include "clock.hpp"
 #include "close.hpp"
@@ -107,7 +107,7 @@ struct Game {
   int count = 0, team = 0, half = 0, t = 0, f = 0, y = 0, d = 0, drive = 0,
       pts[2] = {}, to[2] = {};
   int otposs = 0; // possessions of overtime that are over
-  bool done = false, conceded = false, overflow = false;
+  bool done = false, conceded = false, overflow = false, untimed = false;
   double passBias[2], skill[2], pace;
   // The packed fit starts with play outcomes, fourth-down choices, pass
   // depths, and yards after catch, in the order built by parameters().
@@ -205,6 +205,11 @@ struct Game {
                                ? .93
                                : ((l == -8 || l == -4) ? .36 : .015))
                         : .04;
+      // Only an answering touchdown leaves a team behind in overtime. Down one,
+      // all five teams so far went for two: .86 adds one to each side of that
+      // count. Down two, a kick would lose.
+      if (half == 2 && l < 0)
+        two = l == -1 ? .86 : 1;
       if (r.u() < two) {
         bool ok = r.u() < .47;
         record(TRY, 0, 0, 0, 0, ok ? (r.u() < .62 ? 2 : 3) : 1);
@@ -226,6 +231,7 @@ struct Game {
     t = max(0, after);
   }
   void play() {
+    untimed = false;
     int us = team, opp = 1 - us, l = margin(), left = t;
     bool last = half != 0;
     bool chase = last && l < 0;
@@ -268,18 +274,27 @@ struct Game {
     const double *hurry = timing() + 704 + 6 * 128;
     if (type < 0 && setting && d == 4)
       type = FG;
+    // The next score wins, so a team in range has no reason to wait for fourth
+    // down, or to risk a pass.
+    bool sudden = half == 2 && otposs > 0 && l == 0;
+    const double *extra = comeback() + 17 + 106 + 87 + 168 + 54 + 256;
+    if (type < 0 && sudden && d < 4 && f <= 35 &&
+        r.u() < (t > 20 ? logistic(extra[0] + extra[1] * (d - 2) +
+                                   extra[2] * (f - 25) / 10)
+                        : extra[6]))
+      type = FG;
     if (type < 0 && d < 4 && t <= 40 && f <= 56 &&
         (!last || (l >= -3 && l <= 0))) {
       if ((f <= 41 && t <= 4) ||
           r.u() < kickNow(hurry + 92, t, min(1, half), l, f, to[us]))
         type = FG;
-      else if (half == 2 && setting && winner && f < 33 && to[us] > 0 &&
-               t > 10 && r.u() < .77)
+      else if (half == 2 && !sudden && setting && winner && f < 33 &&
+               to[us] > 0 && t > 10 && r.u() < .77)
         type = KNEEL;
     }
     std::optional<Finish> finish;
     const double *closeTable = comeback() + 17;
-    if (half == 1 && winner && f <= 56 && t <= 150) {
+    if ((half == 1 || sudden) && winner && f <= 56 && t <= 150) {
       finish.emplace(closeTable, f, t, d, y, to[us], to[opp], l);
       if (type < 0 && d < 4 && f <= 41) {
         if (t <= 5 || (!to[us] && t <= 9))
@@ -349,7 +364,7 @@ struct Game {
       }
       if (t <= 12 && ((last && l <= 0) || (!last && yardKick <= 74)))
         attempt = 1;
-      if (half == 2 && l == 0 && otposs >= 1 && f < 40)
+      if (sudden && f < 40)
         attempt = .005;
       if (t <= 12 && (!last || l <= 0) && kickUseful && yardKick <= 74)
         attempt = 1 - logistic((69.5 - yardKick) / 1.6);
@@ -407,6 +422,10 @@ struct Game {
         spend(interval);
       else
         wait(min(40, interval + (!last && t > 120 ? 2 : 0)));
+      // A foul by the defense on a play that runs out the clock gives the
+      // offense another. No play lasts more than about 13 seconds, so from
+      // further out the time ran off between plays instead.
+      untimed = benefit && t <= 0 && left <= 13 && (!last || l <= 0);
       f -= move;
       y -= move;
       if (y <= 0 || (benefit && r.u() < .55))
@@ -455,6 +474,8 @@ struct Game {
             clip((150. - t) / 30, 0, 1) * clip((56. - f) / 10, 0, 1);
         run += weight * (finish->run - run);
       }
+      if (sudden && d < 4 && f <= 35)
+        run = logistic(extra[3] + extra[4] * (d - 2) + extra[5] * (f - 25) / 10);
       if (decided && l < 0 && d < 4)
         run = largeMargin(plan, 0, t, f, d, y, l);
       if (desperation)
@@ -655,12 +676,13 @@ struct Game {
         quantile = shiftOdds(quantile, .35 * mobility);
       int v = std::lower_bound(cdf, cdf + 121, quantile) - cdf;
       gain = v >= 120 ? f : min(v - 20, f - 1);
-      if (finish && type == RUSH && d < 4 && f <= 38 &&
-          r.u() < clip((150. - t) / 30, 0, 1) * clip((39. - f) / 6, 0, 1)) {
+      if ((finish || sudden) && type == RUSH && d < 4 && f <= 38 &&
+          r.u() < (sudden ? 1 : clip((150. - t) / 30, 0, 1)) *
+                      clip((39. - f) / 6, 0, 1)) {
         const double *cut = closeTable + 72;
         gain = min(f, int(std::lower_bound(cut, cut + 34, r.u()) - cut) - 8);
         // Going down short of the goal line can deny the opponent a reply.
-        if (gain == f && f <= 12 && left <= 40 * (4 - d - to[opp]) &&
+        if (!sudden && gain == f && f <= 12 && left <= 40 * (4 - d - to[opp]) &&
             r.u() < .88)
           gain = f - 1;
       }
@@ -1023,8 +1045,9 @@ struct Game {
           tryAndKick();
         else if (s[16] == NEXT_KICKOFF)
           kickoff();
+        untimed = s[16] == NEXT_UNTIMED;
       }
-      while (t > 0 && !done)
+      while ((t > 0 || untimed) && !done)
         play();
       if (half == 1) {
         out[1] = pts[0];
@@ -1051,7 +1074,7 @@ static PyObject *simulate(PyObject *, PyObject *args) {
   double strength[WEEK + 1], accuracy[240];
   constexpr size_t cells = 144 * 490 + 3200 + 4 * 20 * 99 * 4 * 81 +
                            36 * 21 * 17 * 80 + 704 + 6 * 128 + 274 + 17 + 106 +
-                           87 + 168 + 54 + 256;
+                           87 + 168 + 54 + 256 + 7;
   if (n < 1 || n > 1536 || PyBytes_GET_SIZE(tables) != cells * sizeof(double) ||
       PyBytes_GET_SIZE(goals) != sizeof strength ||
       PyBytes_GET_SIZE(chances) != sizeof accuracy ||
@@ -1070,7 +1093,8 @@ static PyObject *simulate(PyObject *, PyObject *args) {
       state[7] < 1 || state[7] > 99 || state[8] < 0 || state[8] > 999 ||
       state[9] < 0 || state[9] > 999 || state[10] < 0 || state[10] > 3 ||
       state[11] < 0 || state[11] > 3 || state[13] < 0 || state[13] > 40 ||
-      state[16] < NEXT_DOWN || state[16] > NEXT_KICKOFF || state[17] < 0)
+      state[16] < NEXT_DOWN || state[16] == 3 ||
+      state[16] > NEXT_UNTIMED || state[17] < 0)
     return PyErr_Format(PyExc_ValueError, "invalid football state");
 
   const auto *table =
