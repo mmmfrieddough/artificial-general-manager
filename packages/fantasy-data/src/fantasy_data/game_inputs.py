@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from functools import cache
 from itertools import combinations
 from math import nextafter
 from typing import Any, cast
@@ -354,15 +355,13 @@ def game_inputs(
     def offenses(game: NflGame) -> dict[int, dict[int, Listed]]:
         """Every club's offense for a game's week, as projected when it kicked off."""
         assert game.kickoff is not None
-        last = history.latest_attempt(by=game.kickoff.timestamp())
-        read = last and history.last_kept(
-            source=TEMPLATE, season=season, at=last.attempt_id
+        period = game.scoring_period
+        slate = {one for (_, when), one in schedule.games.items() if when == period}
+        then = _reader(history, slate, season=season, week=period)(
+            game.kickoff.timestamp()
         )
-        if read is None:
+        if then is None:
             return {}
-        of_week = game.scoring_period
-        clubs = frozenset(club for club, period in schedule.games if period == of_week)
-        then = _read(history, read, season=season, week=of_week, playing=clubs)
         positions = {p: one.position_id or 0 for p, one in then.players.items()}
         return {club: offense(side, positions) for club, side in then.clubs.items()}
 
