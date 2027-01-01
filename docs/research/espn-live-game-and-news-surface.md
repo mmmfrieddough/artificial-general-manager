@@ -329,7 +329,7 @@ game live at a time.
 | A sack or an incomplete pass after a fumble the passer recovered, listed as the recovery with a `passer` and no `sackedBy`, or with a `receiver` | 2 plays | until corrected, or never |
 | A timeout missing from the push, and given only by the play list (§3.1) | 2 timeouts | 1 and 5 minutes |
 
-- Over 60 finished games of the season, all 32 missed and blocked field goals ended at the line of scrimmage. The next snap of the 26 followed by one was where the ball was kicked, 110 yards less the length of the kick from the goal, or at the new offense's 20 after a kick from inside it, except once by a yard.
+- Over 60 finished games of the season, all 32 missed and blocked field goals ended at the line of scrimmage. nflverse's plays for 2021 to 2025 show where the next snap was: for 621 of 624 misses, within a yard of 110 yards less the kick's length, or the new offense's 20 after a kick from inside it. For 84 of 85 blocks it was there too, or where the text says the ball was recovered or run to.
 - In the same games the clock never ran more than 67 seconds between two snaps of a quarter.
 - After an incomplete pass on fourth down, the next snap was a yard from `end` 12 times in 39, in the finished lists too.
 - The second half's kickoff, halftime, and the final score were right at every update.

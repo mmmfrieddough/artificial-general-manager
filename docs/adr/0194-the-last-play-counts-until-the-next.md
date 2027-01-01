@@ -9,8 +9,8 @@ ADR 0168 has a play's own credits stand in for a stat line that does not have th
 
 ## Decision
 
-The last play's credits stand in for as long as it is the last. Once another follows, the two minutes of ADR 0168 apply.
+The last play's credits stand in for as long as it is the last of its quarter. Once another follows, or the quarter ends, the two minutes of ADR 0168 apply.
 
 ## Consequences
 
-- A last play that ESPN leaves out of a line for good counts until the next one, through halftime at the longest. None of the recorded games had one.
+- A last play that ESPN leaves out of a line for good counts until the next one. None of the recorded games had one.

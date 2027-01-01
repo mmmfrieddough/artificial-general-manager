@@ -345,7 +345,20 @@ def test_a_touchdown_taken_back_does_not_hide_the_next_one(
         ("60", "E 50 yard field goal is No Good, Hit Right Upright.", 32, 68, 60),
         ("60", "E 28 yard field goal is No Good, Wide Left.", 10, 90, 80),
         ("18", "E 43 yard field goal is BLOCKED (F).", 25, 75, 67),
-        # Picked up and run back, which the play's own end has.
+        (
+            "18",
+            "E 26 yard field goal is BLOCKED, RECOVERED by C2-F at C2 2. F to C2 9.",
+            8,
+            92,
+            91,
+        ),
+        (
+            "18",
+            "E 47 yard field goal is BLOCKED (F), recovered by C1-G at C2 35.",
+            29,
+            71,
+            65,
+        ),
         ("18", "E 43 yard field goal is BLOCKED (F).", 25, 40, 40),
     ],
 )
@@ -358,12 +371,32 @@ def test_a_missed_field_goal_is_taken_over_where_it_was_kicked(
     assert (now.yardline, now.down, now.distance) == (taken, 1, 10)
 
 
+def test_points_from_the_plays_stand_while_the_games_own_score_is_old(
+    history: SqliteHistory,
+) -> None:
+    after = play(4, "53", "E kicks 65 yards.", spot(AWAY, 1, 10, 70), score=(7, 0))
+    found, _ = started(history, state(), KICKOFF, touchdown(KICKED, 7), after)
+    assert (found.up_next, found.snapshot.score) == (Next.DOWN, (7, 0))
+
+
+def test_a_touchdown_lacking_its_try_does_not_take_the_next_ones(
+    history: SqliteHistory,
+) -> None:
+    after = play(4, "53", "E kicks 65 yards.", spot(AWAY, 1, 10, 70), score=(7, 0))
+    answer = play(
+        5, "67", SCORED, spot(AWAY, -1, 10, 0), score=(7, 6), scoring=True, team=AWAY
+    )
+    found, _ = started(history, state((7, 6)), KICKOFF, touchdown(), after, answer)
+    assert (found.up_next, found.snapshot.offense) == (Next.TRY, 1)
+    assert found.snapshot.score == (7, 6)
+
+
 @pytest.mark.parametrize(("snapped", "left"), [(164, 164), (126, 59)])
 def test_a_game_clock_no_play_could_have_run_down_to_is_passed_over(
     history: SqliteHistory, snapped: int, left: int
 ) -> None:
     last = play(3, "5", "B.", spot(HOME, 2, 7, 25), period=3, clock=snapped)
-    found, now = started(history, state(period=3, clock="0:59"), KICKOFF, last)
+    _, now = started(history, state(period=3, clock="0:59"), KICKOFF, last)
     assert now.seconds == 900 + left
 
 
@@ -447,8 +480,12 @@ def test_a_play_stands_in_for_a_stat_line_until_espn_has_it(
     assert found.snapshot.recorded[0][WR][43] == 1
     assert found.snapshot.recorded[0][QB][4] == 1
 
+    flag = play(4, "8", "PENALTY, no play.", spot(HOME, -1, 0, 0), score=(7, 0))
+    found, _ = started(history, flag, now=late)
+    assert found.snapshot.recorded[0][WR][43] == 1
+
     # Once the game has gone on, a line that still differs is ESPN's answer.
-    kicked = play(4, "53", "E kicks 65 yards.", spot(AWAY, 1, 10, 70), score=(7, 0))
+    kicked = play(5, "53", "E kicks 65 yards.", spot(AWAY, 1, 10, 70), score=(7, 0))
     found, _ = started(history, kicked, now=late)
     assert found.snapshot.recorded[0][WR] == before
     assert found.snapshot.recorded[0][QB] == {}
@@ -523,8 +560,7 @@ def test_a_turnover_or_sack_is_credited_to_both_sides(
             {QB: {0: 1, 1: 1, 3: 25}, WR: {53: 1, 42: 25}},
         ),
         (
-            "C to C1 28 for -5 yards. FUMBLES, and recovers at C1 28."
-            " C pass incomplete short left to D.",
+            "C to C1 28 for -5 yards. FUMBLES. C pass incomplete short left to D.",
             {"passer": QB, "fumbler": QB, "receiver": WR},
             {QB: {0: 2, 1: 1, 3: 25}, WR: {53: 1, 42: 25}},
         ),
@@ -550,11 +586,57 @@ def test_a_recovered_fumble_does_not_count_the_next_catch_twice(
             spot(HOME, 1, 10, 36),
             roles={"passer": QB, "receiver": WR},
         ),
-        *(stats(player, line) for player, line in credited.items()),
+        *(stats(player, given) for player, given in credited.items()),
     )
-    for player, line in credited.items():
+    for player, given in credited.items():
         mine = found.snapshot.recorded[0][player]
-        assert {stat: mine[stat] for stat in line} == line
+        assert {stat: mine[stat] for stat in given} == given
+
+
+def test_the_last_catch_of_a_half_is_not_added_to_a_line_short_of_an_older_one(
+    history: SqliteHistory,
+) -> None:
+    roles = {"passer": QB, "receiver": WR}
+    caught = [
+        play(
+            number,
+            "24",
+            f"C pass to D for {yards} yards.",
+            spot(HOME, 1, 10, 40),
+            at=NOW - timedelta(minutes=5),
+            period=2,
+            clock=20,
+            yards=yards,
+            roles=roles,
+        )
+        for number, yards in ((2, 4), (3, 30))
+    ]
+    ended = play(4, "65", "End of half.", {}, period=2, clock=0)
+    line = {53: 1, 42: 30}
+    found, _ = started(
+        history, state(**HALFTIME), KICKOFF, *caught, ended, stats(WR, line)
+    )
+    assert found.snapshot.recorded[0][WR] == line
+
+
+def test_a_failed_two_point_pass_leaves_the_touchdowns_catch(
+    history: SqliteHistory,
+) -> None:
+    text = (
+        "C pass to D for 9 yards. FUMBLES, RECOVERED by C2-F at C1 20. F for 20 yards,"
+        " TOUCHDOWN. TWO-POINT CONVERSION ATTEMPT. F pass to G is incomplete."
+    )
+    scored = play(
+        3,
+        "39",
+        text,
+        spot(AWAY, -1, 10, 0),
+        score=(0, 6),
+        scoring=True,
+        roles={"passer": QB, "receiver": WR, "fumbler": WR},
+    )
+    found, _ = started(history, state((0, 6)), KICKOFF, scored)
+    assert found.snapshot.recorded[0][WR][53] == 1
 
 
 def test_yards_lost_stay_in_the_line(history: SqliteHistory) -> None:
@@ -595,7 +677,7 @@ def test_timeouts_are_counted_by_half_with_lost_challenges(
     assert (now.own_timeouts, now.other_timeouts) == (3, 3)
 
 
-HALFTIME = {"kind": "STATUS_HALFTIME", "period": 2, "clock": "0:00"}
+HALFTIME: dict[str, Any] = {"kind": "STATUS_HALFTIME", "period": 2, "clock": "0:00"}
 
 
 @pytest.mark.parametrize("shown", [HALFTIME, {"period": 3, "clock": "15:00"}])
@@ -640,6 +722,13 @@ def test_a_finished_game_is_its_lines(history: SqliteHistory) -> None:
         ((state(period=5), KICKOFF, RUN), "overtime"),
         ((state(period=4, clock="0:00"), KICKOFF, RUN, LATER), "overtime"),
         ((state(period=4, clock="0:00"), KICKOFF, RUN), "has not ended the half"),
+        (
+            (
+                state(period=2, clock="0:00"),
+                play(3, "5", "B.", spot(1, 2, 6, 61), period=2, clock=90),
+            ),
+            "has not ended the half",
+        ),
         ((state(status="pre"), KICKOFF, RUN), "since it kicked off"),
         ((state(status="post", kind="STATUS_POSTPONED"),), "STATUS_POSTPONED"),
         (
