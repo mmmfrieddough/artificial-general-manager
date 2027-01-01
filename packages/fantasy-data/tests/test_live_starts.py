@@ -302,7 +302,6 @@ def test_a_score_counts_at_once_after_the_first_points_were_taken_back(
 
 
 def test_a_play_that_lost_its_points_gives_none(history: SqliteHistory) -> None:
-    # ESPN took the kick out of the game's score at once and left it in the play.
     taken = "E 26 yard field goal is GOOD, NULLIFIED by Penalty. No Play."
     before = play(
         2, "59", "Good.", spot(AWAY, -1, 10, 0), score=(7, 10), scoring=True, period=2
@@ -469,7 +468,7 @@ def test_a_play_stands_in_for_a_stat_line_until_espn_has_it(
     found, _ = started(history, stats(WR, espn))
     assert found.snapshot.recorded[0][WR] == espn
 
-    # A review can keep the last play out of the lines for minutes.
+    # However late it is, the last play still stands in.
     late = NOW + timedelta(minutes=5)
     found, _ = started(history, stats(WR, before), stats(QB, {}), now=late)
     assert found.snapshot.recorded[0][WR][43] == 1
@@ -548,7 +547,6 @@ def test_a_turnover_or_sack_is_credited_to_both_sides(
 @pytest.mark.parametrize(
     ("first", "roles", "credited"),
     [
-        # The sack's own role can be missing.
         (
             "C sacked at C1 49 for -3 yards. FUMBLES, and recovers at 50.",
             {"passer": QB, "fumbler": QB},

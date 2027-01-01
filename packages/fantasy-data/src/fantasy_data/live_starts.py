@@ -134,13 +134,13 @@ _GAIN = re.compile(r"for (-?\d+) yards?|for no gain|(\d+) yard field goal")
 _PLAY_CLOCK = 40
 
 _LONGEST_RUN = 75
-"""Seconds the clock can run from one snap with no other. The most between two
-snaps in 60 games of 2026 was 67."""
+"""Seconds the clock can run from one snap with no other, a little over the 67
+that is the most seen."""
 
 _LINES_BEHIND = timedelta(minutes=2)
-"""How long after a play its credits can stand in for a stat line once there is a
-later one. ESPN's lines have them within seconds, and one that never does
-differs for good reason."""
+"""How long after a play its credits can stand in for a stat line, once another
+play or the end of the quarter follows it. ESPN's lines have them within
+seconds, and one that never does differs for good reason."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -466,6 +466,7 @@ def _clock(state: Fields, last: Fields) -> tuple[int, int]:
         and shown[1] - played[1] > _LONGEST_RUN
     ):
         # ESPN's clock can be set wrong and stay there while plays are snapped.
+        # One at 0:00 is believed: the last plays may not have been read yet.
         shown = played
     period, elapsed = max(shown, played)
     return period, -elapsed
@@ -509,9 +510,9 @@ def _last(moves: Sequence[Fields]) -> int:
 
 
 def _standing(moves: Sequence[Fields]) -> Pair:
-    """The score the plays support. A try can show first in the play after its
-    touchdown. One that is no score and shows more than that is a play that lost
-    its points to a penalty or a review, which its entry can keep."""
+    """The score the plays support. A play that is no score can be the first to
+    show the try before it, worth 2 at most. One that adds more than that lost its
+    points to a penalty or a review, and its entry kept them."""
     home = away = 0
     for play in moves:
         after = _after(play)
@@ -540,7 +541,9 @@ def _moment(
             home, away = _standing(moves[: index + 1])
             standing = max(home, shown[0]), max(away, shown[1])
         elif index:
-            # ESPN can push a play as 0-0 at first, whatever the score is.
+            # ESPN can push a play as 0-0 at first, whatever the score is. The
+            # play before it can keep points since taken back, which the game's
+            # own score does not.
             after = _after(moves[index - 1])
         before = after = min(after[0], standing[0]), min(after[1], standing[1])
     score = max(shown[0], after[0]), max(shown[1], after[1])
@@ -583,6 +586,7 @@ def _taken_over(kick: Fields, side: int, names: Mapping[str, int]) -> int:
     if recovered and (spots := _SPOT.findall(recovered[-1].partition("PENALTY")[0])):
         club, yards = spots[-1]
         return 100 - int(yards) if names.get(club) == side else int(yards)
+    # A kick's yards include the 10 of the end zone.
     return min(80, 110 - _yards(kick))
 
 
