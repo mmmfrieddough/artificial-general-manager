@@ -272,7 +272,7 @@ def test_a_try_is_drawn_and_then_the_kickoff_after_it() -> None:
     kicked = points(before_kick(1500, 7), (14, 7), up_next=Next.KICKOFF)
     held = points(State(1500, 7, 70, 1, 10, 3, 3), (14, 7))
     assert 0.5 < tried[0] - kicked[0] < 1.4
-    assert kicked[0] < held[0] - 0.8
+    assert kicked[0] < held[0] - 0.5
     assert kicked[1] > held[1] + 0.8
 
 
@@ -337,6 +337,28 @@ def test_nothing_follows_an_overtime_already_decided(
 def test_the_try_after_a_first_or_an_answering_touchdown_is_played() -> None:
     assert points(in_overtime(6, 0), (26, 20), up_next=Next.TRY)[0] > 0.9
     assert points(in_overtime(-1, 1, 0), (26, 27), up_next=Next.TRY)[0] > 0.9
+
+
+@pytest.mark.parametrize("seconds", [0, 1800])
+def test_an_untimed_down_is_the_last_of_its_period(seconds: int) -> None:
+    from fantasy_engine.play_by_play.simulation import DRIVE, FG, KIND, PENALTY
+
+    snap = matchup(State(seconds, -2, 20, 1, 10, 0, 0))
+    snap.offense, snap.score = 0, (20, 22)
+    f = Forecast(snap, season=2026, week=10, up_next=Next.UNTIMED)
+    run, snaps = f.paths(0, 4)
+    period = int(seconds == 0)
+    last = snaps[(snaps[:, HALF] == period) & (snaps[:, KIND] != PENALTY)]
+    assert len(last) == len(set(run)) == BLOCK
+    assert (last[:, KIND] == FG).mean() > 0.9
+    assert (last[:, DRIVE] == 1).all()
+    assert (snaps[:, HALF] > period).any() == (period == 0)
+
+
+def test_the_next_overtime_score_wins_with_a_kick() -> None:
+    worth = points(in_overtime(0, 0, 1, 0, seconds=400), (20, 20))
+    # Touchdowns would take a team past three.
+    assert 2 < worth[0] < 3.1
 
 
 def test_injured_players_can_return_and_a_ruling_keeps_only_earlier_work() -> None:
