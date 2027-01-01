@@ -49,6 +49,10 @@ _WORK = {
 """Sizes a line by its volume, so whether ESPN pulled one reads the same in
 every league."""
 
+_HANDOVER = 2 * 3600.0
+"""Seconds before a withdrawal within which its work may already be a teammate's. The
+longest seen is half an hour."""
+
 
 @dataclass(frozen=True, slots=True)
 class GameInput:
@@ -226,7 +230,7 @@ def _restored(now: Team, before: Mapping[int, Team]) -> tuple[WhenPlaying[Team],
                 key=lambda lines: misplaced(lines, playing),
             )
             smaller = (one.value for one in found if one.players <= playing)
-            if lines is not next(smaller, now):
+            if lines != next(smaller, now):
                 found.insert(0, WhenPlaying(playing, lines))
     return tuple(found)
 
@@ -343,24 +347,28 @@ def game_inputs(
             return None
         return _read(history, kept, season=season, week=week, playing=playing)
 
-    def lines_before(
-        at: float, player: int, club: int, players: Collection[int]
-    ) -> Team | None:
+    def lines_before(at: float, player: int, club: int, now: Team) -> Team | None:
         """A club's lines just before ESPN withdrew one of its players'. ESPN can
-        give his work to a teammate a read earlier, and for that long counts it
-        twice, so lines that do not add up give way to the ones before them."""
+        give his work to a teammate some minutes earlier, and for that long counts it
+        twice, so lines that do not add up give way to the last that did."""
         read = read_before(at)
         if read is None:
             return None
-        lines = _side(read, club, players)
-        if player in read.leftovers or uneven(lines):
-            changes = history.weekly_changes(
-                season=season, player_ids=players, weeks=[week], until=read.attempt_id
-            )
-            earlier = read_before(max(change.seen_at for change in changes))
-            if earlier and not uneven(found := _side(earlier, club, players)):
-                return found
-        return lines
+        first = lines = _side(read, club, now)
+        if player not in read.leftovers and not uneven(lines):
+            return lines
+        changes = history.weekly_changes(
+            season=season, player_ids=now, weeks=[week], until=read.attempt_id
+        )
+        times = {one.seen_at for one in changes if one.seen_at > at - _HANDOVER}
+        for changed in sorted(times, reverse=True):
+            if (read := read_before(changed)) is None:
+                break
+            lines = _side(read, club, now)
+            if player not in read.leftovers and not uneven(lines):
+                return lines
+        # A club can be uneven for reasons of its own.
+        return first if uneven(now) else None
 
     inputs = []
     for game in games:
@@ -405,9 +413,7 @@ def game_inputs(
                 for (player_id, _), line in withdrawn.items()
                 if player_id in side
                 and 0 < chances[player_id] < 1
-                and (
-                    lines := lines_before(line.pulled_at, player_id, club, side.keys())
-                )
+                and (lines := lines_before(line.pulled_at, player_id, club, side))
                 and lines[player_id]
                 and lacking(lines) is None
             }

@@ -317,8 +317,14 @@ def test_work_given_out_before_the_withdrawal_is_not_counted_twice(
         line(15, LINES[3][1]),
     )
     assert read(history, BEFORE + minutes)[101].uneven
-    (one,) = withdrawn(history, BEFORE + 2 * minutes, 13)[101].restored[0]
+    # Another change on the club can come between.
+    keep(history, BEFORE + 2 * minutes, line(14, {84: 2.5}))
+    at = BEFORE + 3 * minutes
+    (one,) = withdrawn(history, at, 13)[101].restored[0]
     assert one.value == {**full, 15: {}}
+
+    for settled in (0.0, 1.0):
+        assert read(history, at, {13: settled})[101].restored == ((), ())
 
 
 def test_lines_from_before_bigger_changes_are_not_used(history: SqliteHistory) -> None:

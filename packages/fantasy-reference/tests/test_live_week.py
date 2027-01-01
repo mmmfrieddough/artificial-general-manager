@@ -990,10 +990,15 @@ def test_a_game_the_model_cannot_go_on_from_waits_where_it_was(
 BACKUP = {58: 12, 53: 8, 42: 100, 43: 0.75}
 
 
-def withdraw(history: SqliteHistory, *more: Fact, sits: str = "DOUBTFUL") -> None:
+def withdraw(
+    history: SqliteHistory,
+    *more: Fact,
+    sits: str = "DOUBTFUL",
+    rosters: Mapping[int, Any] = ROSTERS,
+) -> None:
     """ESPN pulls player 13's projection an hour before the games and gives his
     work to player 14."""
-    poll(history, BEFORE - timedelta(days=1))
+    poll(history, BEFORE - timedelta(days=1), rosters=rosters)
     both = {stat: BACKUP[stat] + LINES[WR2][1][stat] for stat in BACKUP}
     poll(
         history, BEFORE, details(13, 1, 3, sits), line(13, None), line(14, both), *more
