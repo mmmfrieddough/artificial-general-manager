@@ -4100,8 +4100,7 @@ def build_server(
 
         `espn_win_probability` is ESPN's own figure, always for the lineups as
         they are set. ESPN builds it as though every starter has his best week
-        at once, so it sits too close to even. They are different figures: say
-        which one is meant.
+        at once, so it sits too close to even. Say which one is meant.
 
         `simulation` says what the chance rests on: each game under way with the
         last play counted, and any scoring left out. Where there is no chance,
