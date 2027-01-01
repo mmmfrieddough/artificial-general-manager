@@ -163,24 +163,17 @@ class _Team:
     @cached_property
     def _patterns(self) -> list[tuple[frozenset[int], np.ndarray]]:
         """Each set of players who sit together, with the runs they do in."""
+        locked = {s.player_id for s in self._ranked if s.locked}
         out = {
             player: runs
-            for player in self.free.keys() | self.base
+            for player in (self.free.keys() | self.base) - locked
             if self._games.open(player)
-            and not self._locked_in(player)
             and (runs := self._games.absent(player)) is not None
         }
-        return [
-            (absent, runs)
-            for absent, runs in absence_patterns(out.keys(), out, self._games.runs)
-            if absent
-        ]
-
-    def _locked_in(self, player: int) -> bool:
-        return any(s.player_id == player and s.locked for s in self._ranked)
+        return list(absence_patterns(out.keys(), out, self._games.runs))
 
     def rest(
-        self, lineup: frozenset[int], runs: int, *, least: float = 0
+        self, lineup: frozenset[int], runs: int, *, least: float = 1
     ) -> np.ndarray:
         """What a lineup scores in the open games. A starter who sits is replaced
         by the best projected of the bench who fits, where as many runs as `least`
@@ -193,7 +186,7 @@ class _Team:
             if not (missing := absent & lineup):
                 continue
             here = where[: np.searchsorted(where, runs)]
-            if not len(here) or len(here) < least:
+            if len(here) < least:
                 continue
             able = [
                 s
@@ -268,8 +261,8 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
             variance += float(np.var(by_locked)) / locked_runs
         return sqrt(variance)
 
-    def rest_runs(*lineups: frozenset[int]) -> int:
-        counted = {*theirs.base, *ours.free}.union(*lineups)
+    def rest_runs(lineup: frozenset[int]) -> int:
+        counted = {*theirs.base, *ours.free, *lineup}
         return min(games.runs, games.drawn(p for p in counted if games.open(p)))
 
     base = count(ours.base)
@@ -327,7 +320,7 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
             "tried": len(lineups),
             "likeliest": {
                 "starters": sorted(chosen),
-                "win_chance": min(max(base.chance + gain, 0.0), 1.0),
+                "win_chance": min(base.chance + gain, 1.0),
                 "gain": gain,
                 "error": error(
                     after.by_rest - before.by_rest,

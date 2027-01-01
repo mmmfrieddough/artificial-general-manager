@@ -6,12 +6,12 @@ queue, ahead of its other work, and the caller waits.
 """
 
 import json
+import logging
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import BrokenExecutor
 from contextlib import closing
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 from . import runner, week_runner
@@ -20,6 +20,9 @@ from .season_model import SEASON_SEED
 
 KEPT_SECONDS = 3600
 """How long an answered question stays on the queue."""
+
+
+_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -82,11 +85,9 @@ class Question:
 
 @dataclass(frozen=True)
 class Answer:
-    computed: datetime
     runs: int
     """The fewest any game had."""
 
-    model: str
     result: Any
 
 
@@ -105,6 +106,7 @@ def lineup_kind(
             raise
         except Exception as error:
             # Anything else would leave the job to be tried again.
+            _logger.exception("lineup not judged")
             raise ValueError(f"{type(error).__name__}: {error}") from error
         if found is None:
             return runner.Slice(job.runs, "", "")
@@ -149,12 +151,7 @@ def ask(question: Question, *, seconds: float) -> Answer:
         if row["failure"]:
             raise ValueError(row["failure"])
         if row["computed"]:
-            return Answer(
-                datetime.fromtimestamp(row["computed"], UTC),
-                row["runs"],
-                row["model"],
-                json.loads(row["answer"]),
-            )
+            return Answer(row["runs"], json.loads(row["answer"]))
         if time.monotonic() >= deadline:
             raise ValueError(
                 f"the simulated games gave no answer within {seconds:.0f} seconds"

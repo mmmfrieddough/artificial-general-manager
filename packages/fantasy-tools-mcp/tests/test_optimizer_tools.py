@@ -15,7 +15,7 @@ import anyio
 import league_fixture
 import pytest
 from fantasy_tools_mcp import build_server
-from league_fixture import TEAM_ID, connection, games_feed, install
+from league_fixture import TEAM_ID, connection, install
 from mcp.types import CallToolResult
 
 LOCKED_QUARTERBACK, RUNNER, FLEX_RUNNER, BENCH_RUNNER = 101, 102, 103, 104
@@ -30,9 +30,7 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def call(tool: str, **arguments: Any) -> Any:
-    result = anyio.run(
-        build_server(connection(), games_feed()).call_tool, tool, arguments
-    )
+    result = anyio.run(build_server(connection()).call_tool, tool, arguments)
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content

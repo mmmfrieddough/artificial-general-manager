@@ -1,7 +1,7 @@
 """The sets of players that can fill a lineup's open seats."""
 
 from collections.abc import Collection, Mapping
-from heapq import heapify, heappop, heappush
+from heapq import heappop, heappush
 from math import fsum
 
 
@@ -29,7 +29,6 @@ def legal_lineups(
 
     found: list[frozenset[int]] = []
     queue, seen = [entry(best)], {best}
-    heapify(queue)
     while queue and len(found) < most:
         lineup = frozenset(heappop(queue)[1])
         found.append(lineup)

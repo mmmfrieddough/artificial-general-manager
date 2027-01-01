@@ -6,7 +6,6 @@ question it is asked and what becomes of its answer.
 """
 
 from copy import deepcopy
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +70,7 @@ class Service:
         self.asked = question
         if self.failure:
             raise ValueError(self.failure)
-        return Answer(datetime.now(UTC), 10_000, "a-version", self.result)
+        return Answer(10_000, self.result)
 
 
 @pytest.fixture

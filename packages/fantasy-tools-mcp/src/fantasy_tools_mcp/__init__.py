@@ -1305,18 +1305,15 @@ def _starters(
     *,
     week: int,
     now: datetime,
-) -> tuple[list[Starter], list[int]]:
-    """The lineup's starters, and the players among them who could not be
-    read as one."""
+) -> list[Starter] | None:
+    """The lineup's starters, or nothing where one cannot be read as one."""
     starters: list[Starter] = []
-    unresolved: list[int] = []
     for player_id in player_ids:
         starter = _starter(figures[player_id], nfl, played, week=week, now=now)
         if starter is None:
-            unresolved.append(player_id)
-        else:
-            starters.append(starter)
-    return starters, unresolved
+            return None
+        starters.append(starter)
+    return starters
 
 
 def _summed_chance(side: Sequence[Starter], opponent: Sequence[Starter]) -> float:
@@ -2533,13 +2530,12 @@ def build_server(
         schedule = await read_league_schedule(
             espn, season=installation.season, league_id=installation.league_id
         )
-        for one in schedule.current():
-            if one.away is None:
-                continue
-            for side, other in ((one.home, one.away), (one.away, one.home)):
-                if side.team_id == team_id:
-                    return schedule, side, other
-        raise ValueError(f"team {team_id} has no opponent in week {_period(league)}")
+        pairing = schedule.pairing(team_id)
+        if pairing is None:
+            raise ValueError(
+                f"team {team_id} has no opponent in week {_period(league)}"
+            )
+        return schedule, *pairing
 
     async def simulated(
         installation: Installation,
@@ -2982,13 +2978,9 @@ def build_server(
         ) -> float | None:
             if side is None or opponent is None:
                 return None
-            ours, unread = _starters(
-                side, figures, reads.nfl, played, week=week, now=now
-            )
-            theirs, unread_theirs = _starters(
-                opponent, figures, reads.nfl, played, week=week, now=now
-            )
-            if unread or unread_theirs:
+            ours = _starters(side, figures, reads.nfl, played, week=week, now=now)
+            theirs = _starters(opponent, figures, reads.nfl, played, week=week, now=now)
+            if ours is None or theirs is None:
                 return None
             return _summed_chance(ours, theirs)
 
@@ -3479,9 +3471,8 @@ def build_server(
             now=now,
         )
         (outcome,) = compared.scenarios
-        if outcome.lineup is None:
-            raise ValueError("a player locked while the lineups were tried: ask again")
         likeliest = outcome.lineup
+        assert likeliest is not None
         return LineupSearch(
             opponent_team_id=other.team_id,
             win_chance=_rounded(answer.result["win_chance"], 4),
