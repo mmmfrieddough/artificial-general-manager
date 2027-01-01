@@ -11,10 +11,10 @@ const NUMBERED = 0.005; // the smallest effect to get a number on the graph
 const GLIDE = 260; // ms
 
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const escaped = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+export const escaped = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const fixed = value => value.toFixed(1);
 const clock = at => new Date(1000 * at).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"}).replace(/\s*[AP]M$/i, "");
-const weekday = at => new Date(1000 * at).toLocaleDateString(undefined, {weekday: "short"});
+export const weekday = at => new Date(1000 * at).toLocaleDateString(undefined, {weekday: "short"});
 
 // The index of the last point at or before a time, or 0.
 export function before(points, at) {
@@ -101,6 +101,12 @@ export class Graph {
     this.data = data;
     if (!this.gliding) Object.assign(this, this.aim());
     this.draw();
+  }
+
+  // Goes back to all there is, at the next `show`.
+  reset() {
+    this.width = Infinity;
+    this.follows = true;
   }
 
   get zoomed() {
@@ -192,7 +198,7 @@ export class Graph {
       + `<g clip-path="url(#plot-inside)">${areas(near, x, y, even, "plot", across, tall + 4)}<path class="trace" d="${path(near, x, y)}"/></g>`
       + this.marks.map(({px, play}) => `<circle class="dot ${!play.clear ? "unclear" : play.effect > 0 ? "left" : "right"}${play.id === picked ? " picked" : ""}" cx="${fixed(px)}" cy="${fixed(y(play.chance))}" r="${fixed(3.4 + Math.min(4, 55 * Math.abs(play.effect)))}"/>`).join("")
       + labels
-      + (newest && newest[0] >= from && newest[0] <= to ? `<circle class="newest" cx="${fixed(x(newest[0]))}" cy="${fixed(y(newest[1]))}" r="4"/>` : "")
+      + (newest[0] >= from && newest[0] <= to ? `<circle class="newest" cx="${fixed(x(newest[0]))}" cy="${fixed(y(newest[1]))}" r="4"/>` : "")
       + titles + `<line class="cursor" y1="0" y2="${tall}"/><rect class="pull" height="${tall}"/>`;
     this.drawMap();
     if (this.told !== null) this.read(this.told);
@@ -272,7 +278,7 @@ export class Graph {
     this.told = px === null || px > this.across + 10 ? null : px;
     this.tip.classList.toggle("shown", this.told !== null);
     cursor?.classList.toggle("shown", this.told !== null);
-    if (this.told === null || !this.data.points.length) return;
+    if (this.told === null) return;
     const mark = this.marks.filter(one => Math.abs(one.px - px) < 14)
       .sort((a, b) => Math.abs(a.px - px) - Math.abs(b.px - px))[0];
     const at = mark ? mark.play.at : this.at(px);

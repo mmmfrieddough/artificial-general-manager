@@ -312,7 +312,7 @@ def week() -> dict[str, object]:
                     league_id=team.league_id,
                     period=schedule.current_matchup_period,
                 )
-        except (sqlite3.Error, UnknownSchema):
+        except sqlite3.Error:
             # The model's service brings an older file up to date when it next writes.
             return {}
         # ESPN can take a play back.

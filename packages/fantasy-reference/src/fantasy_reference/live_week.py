@@ -947,23 +947,24 @@ class LiveWeek:
             "id": game_id,
             "home": home,
             "away": away,
-            "teams": self._starting(league, game_id),
             "kickoff": None if kickoff is None else kickoff.timestamp(),
         }
 
     @staticmethod
     def _next(start: LiveStart) -> str:
         # The free kick after a safety is modeled as a first down.
-        if start.latest and start.latest["type"]["id"] == SAFETY:
+        assert start.latest is not None
+        if start.latest["type"]["id"] == SAFETY:
             return Next.KICKOFF.name
         return start.up_next.name
 
     def _last(self, start: LiveStart, game_id: int) -> dict[str, Any]:
         """A game's last play and what it did."""
-        latest = start.latest or {}
+        latest = start.latest
+        assert latest is not None
         return {
             "last_play": start.last_play,
-            "said": describe(latest) if latest else "",
+            "said": describe(latest),
             "who": sorted({one["athlete"] for one in latest.get("participants", ())}),
             "play": start.plays[-1],
             # ESPN's ids rise through a game, so any other after this one was taken back.

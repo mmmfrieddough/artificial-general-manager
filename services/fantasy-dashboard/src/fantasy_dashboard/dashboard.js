@@ -87,9 +87,9 @@ function note(label, seconds, warning) {
   content.append(line);
 }
 
-function poll(data, key, label, late) {
+function poll(data, key, label) {
   const source = data.polls?.[key];
-  if (source?.read != null) note(label, source.read, late);
+  if (source?.read != null) note(label, source.read);
   if (source?.failed != null) note(names[key] + " · Latest poll failed", source.failed, true);
 }
 

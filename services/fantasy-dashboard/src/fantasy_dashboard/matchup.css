@@ -82,6 +82,7 @@ main { overflow-wrap: anywhere }
 .live.late { background: var(--warn-wash); color: var(--warn) }
 .live.late i { background: currentColor }
 .sheet { display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; background: var(--panel); font-size: 14px; color: var(--soft) }
+.sheet > :first-child { text-transform: capitalize }
 .sheet b { font-weight: 600; color: var(--ink) }
 .fold { flex: none; width: 12px; height: 12px; fill: none; stroke: var(--soft); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
 .turn .fold { position: absolute; top: 5px; right: 2px; transform: rotate(180deg) }
@@ -120,8 +121,7 @@ main { overflow-wrap: anywhere }
 .bar { display: flex; gap: 2px }
 .man .bar.left { flex-direction: row-reverse }
 .bar i { display: block; height: 100%; background: var(--side) }
-.bar i:last-child { background: var(--pale) }
-.bar i:last-child { border-radius: 0 5px 5px 0 }
+.bar i:last-child { border-radius: 0 5px 5px 0; background: var(--pale) }
 .man .bar.left i:last-child { border-radius: 5px 0 0 5px }
 
 /* What stays at the top of a phone's screen once the dial has gone. */

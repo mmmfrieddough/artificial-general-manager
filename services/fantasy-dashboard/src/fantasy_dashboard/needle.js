@@ -53,7 +53,7 @@ function chanceFace() {
     return shape("text", {x, y, class: className}, text);
   };
   const face = [wedge(chanceAngle(TOSSUP), -chanceAngle(TOSSUP))];
-  const labels = [label(0, "Tossup", "tossup")];
+  const labels = [label(0, "Tossup", "")];
   for (const [low, high, text, shade] of WEDGES) {
     const [outer, inner] = [chanceAngle(high), chanceAngle(low)];
     const middle = (outer + inner) / 2;

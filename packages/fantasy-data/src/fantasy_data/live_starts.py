@@ -456,7 +456,7 @@ def _start(
         play_clock,
         clock="Halftime"
         if break_due or state["type"] == "STATUS_HALFTIME"
-        else f"{'OT' if overtime else f'Q{period}'} {clock // 60}:{clock % 60:02d}",
+        else _written(period, clock),
         last_play=moves[-1]["text"],
         latest=moves[-1],
         plays=tuple(counted),
@@ -501,7 +501,10 @@ def _closed(state: Fields, last: Fields) -> bool:
 
 def played_at(play: Fields) -> str:
     """The quarter, or overtime, and the time left in it once a play was over."""
-    period, clock = play["period"]["number"], int(play["clock"]["value"])
+    return _written(play["period"]["number"], int(play["clock"]["value"]))
+
+
+def _written(period: int, clock: int) -> str:
     return f"{'OT' if period > 4 else f'Q{period}'} {clock // 60}:{clock % 60:02d}"
 
 

@@ -539,7 +539,6 @@ def test_only_a_starting_slot_scores(history: SqliteHistory) -> None:
             "who": [12],
             "play": 1011,
             "played_at": "Q1 9:55",
-            "teams": [1, 2],
             "plays": 1,
             "effects": {},
             "found": {},
