@@ -23,6 +23,8 @@ from fantasy_engine.nfl_lines import (
     uneven,
 )
 from fantasy_engine.nfl_model import Line, ShortRuns, Team
+from fantasy_engine.playing_chance import Health, miss_chance
+from fantasy_engine.position import Position
 from fantasy_engine.projection_model import QB, TE
 from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, GAMES, TARGETS, Listed
 from fantasy_engine.scoring import ScoringRule
@@ -92,6 +94,11 @@ class GameInput:
     """Each club's other lines, by who of its players in doubt plays. Where one whose
     projection ESPN withdrew does, they are those from before it did. Where a starting
     quarterback sits, his backup has the passes. Anywhere else `sides` stand."""
+
+    backups: frozenset[int] = frozenset()
+    """The healthy backups who play where a starting quarterback sits. Few played in
+    their club's last game, which elsewhere all but rules a player out, so `sits` has
+    a healthy player's chance for them."""
 
     prior_carries: Mapping[int, tuple[int, ...]] = field(default_factory=dict)
     """Earlier distances to go for players projected to run without passing, in
@@ -223,9 +230,14 @@ def _restored(now: Team, before: Mapping[int, Team]) -> tuple[Branch[Team], ...]
                 key=lambda lines: misplaced(lines, playing),
             )
             smaller = (one.value for one in found if one.playing <= playing)
+            # Where a smaller set already gives these lines, this one adds nothing.
             if lines != next(smaller, now):
                 found.insert(0, Branch(playing, frozenset(), lines))
     return tuple(found)
+
+
+def _hurt(player: Player) -> bool:
+    return player.injury_status not in (None, "ACTIVE")
 
 
 def _rosters(
@@ -365,15 +377,9 @@ def game_inputs(
         positions = {p: one.position_id or 0 for p, one in then.players.items()}
         return {club: offense(side, positions) for club, side in then.clubs.items()}
 
-    def backed_up(
-        starter: Player,
-        side: Team,
-        branches: tuple[Branch[Team], ...],
-        chances: Mapping[int, float],
-    ) -> tuple[Branch[Team], ...]:
-        """A club's branches, with one beside each that `starter` leads, and beside
-        today's lines, where he sits and his backup leads instead."""
-        last = last_game_before(starter, schedule, week=week)
+    def backup_of(
+        starter: Player, side: Team, chances: Mapping[int, float]
+    ) -> Player | None:
         others = [
             player
             for player in side
@@ -381,14 +387,21 @@ def game_inputs(
             and known[player].default_position_id == QB
             and chances[player] < 1
         ]
-        owned = history.ownership_at(season=season, player_ids=others, at=at)
-        backup = likely_backup(
+        found = likely_backup(
             others,
             side,
-            in_doubt=in_doubt,
-            owned=lambda player: owned.get(player, 0.0),
+            hurt=[player for player in others if _hurt(known[player])],
+            owned=history.ownership_at(season=season, player_ids=others, at=at),
         )
-        if last is None or last.kickoff is None or backup is None:
+        return None if found is None else known[found]
+
+    def backed_up(
+        starter: Player, backup: int, side: Team, branches: tuple[Branch[Team], ...]
+    ) -> tuple[Branch[Team], ...]:
+        """A club's branches, with one beside each that `starter` leads, and beside
+        today's lines, where he sits and his backup leads instead."""
+        last = last_game_before(starter, schedule, week=week)
+        if last is None or last.kickoff is None:
             return branches
         found: list[Branch[Team]] = []
         for one in (*branches, Branch(frozenset(), frozenset(), side)):
@@ -446,6 +459,7 @@ def game_inputs(
             player_id: sit_chance(player) for player_id, player in roster.items()
         }
         branches = []
+        backups = set()
         for club, side in zip(clubs, (home, away), strict=True):
             before = {
                 player_id: lines
@@ -458,9 +472,19 @@ def game_inputs(
             }
             found = _restored(side, before)
             starter = starting_passer(side)
-            if starter is not None and 0 < chances[starter] < 1 and starter in in_doubt:
-                found = backed_up(roster[starter], side, found, chances)
+            if (
+                starter is not None
+                and starter in in_doubt
+                and 0 < chances[starter] < 1
+                and (backup := backup_of(roster[starter], side, chances))
+            ):
+                him = backup.player_id
+                before_him = len(found)
+                found = backed_up(roster[starter], him, side, found)
+                if len(found) > before_him and not _hurt(backup):
+                    backups.add(him)
             branches.append(found)
+        chances |= dict.fromkeys(backups, miss_chance(Health(Position.QB), 0))
         prior = {
             pid: distances[club, pid]
             for club, side, others in zip(clubs, (home, away), branches, strict=True)
@@ -491,6 +515,7 @@ def game_inputs(
                 incomplete="; ".join(short) or None,
                 uneven=uneven(home) or uneven(away),
                 branches=(branches[0], branches[1]),
+                backups=frozenset(backups),
                 prior_carries=prior,
                 short_runs=(
                     keepers.get(game.home_team_id, ()),

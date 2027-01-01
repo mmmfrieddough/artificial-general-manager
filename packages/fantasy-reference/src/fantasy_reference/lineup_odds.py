@@ -115,7 +115,8 @@ class _Pattern:
     absent: frozenset[int]
     runs: np.ndarray
     ranked: Sequence[Spot]
-    """Who could start, in seating order, by what they are projected for there."""
+    """Who could start, those who sit there included, in seating order by what they
+    are projected for there."""
 
     best: frozenset[int] | None
     """The best projected lineup there, where projections differ from today's."""
@@ -157,7 +158,8 @@ class _Team:
             else frozenset(p for p in side.starters if p in games)
         )
         self._adapts = side.starters is None
-        """Whether its lineup is the best of every run, as on the page."""
+        """Whether its lineup is picked again in the runs where projections differ,
+        since nobody named one."""
 
         self._branches = [
             one
@@ -222,8 +224,9 @@ class _Team:
         self, lineup: frozenset[int], runs: int, *, least: float = 1
     ) -> np.ndarray:
         """What a lineup scores in the open games. A starter who sits is replaced
-        by the best projected of the bench who fits, where as many runs as `least`
-        have the same players out."""
+        by the best projected of the bench who fits, and a lineup nobody named is
+        picked again where projections differ, each only where as many runs as
+        `least` have the same players out."""
         total = np.zeros(runs)
         for player in lineup:
             if self._games.open(player):

@@ -196,6 +196,25 @@ def test_a_game_and_its_lineups_follow_who_plays() -> None:
         np.testing.assert_array_equal(
             again.weeks[1]["1"].stats[player][53], nfl.weeks[1]["1"].stats[player][53]
         )
+    # His backup is worth a start over the other receiver only where he sits.
+    turned_plan = replace(
+        original,
+        weeks=[
+            replace(
+                week,
+                rosters={
+                    1: [
+                        replace(first, starter=Starter(Position.WR, 10)),
+                        replace(backup, starter=Starter(Position.WR, 0)),
+                        week.rosters[2][0],
+                    ]
+                },
+                branches=(Branch(frozenset(), when, {11: 0, 12: 9}),),
+            )
+        ],
+    )
+    scores = ScoredBatch(again, original.rules).replay(turned_plan)
+    np.testing.assert_array_equal(scores.points[1, 1], np.where(out, 7, 9))
 
 
 def test_missing_or_duplicate_games_and_unpaired_runs_are_not_silent() -> None:

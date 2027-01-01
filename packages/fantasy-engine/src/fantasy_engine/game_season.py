@@ -110,8 +110,9 @@ def _chances(week: Week) -> dict[int, float]:
 def projections_without(
     branches: Sequence[Branch[Mapping[int, float]]], absent: AbstractSet[int]
 ) -> dict[int, float]:
-    """Every projection that is another one while these players sit."""
+    """The projections that replace the usual ones while these players sit."""
     found: dict[int, float] = {}
+    # Reversed, so that the first entry that applies to a club overwrites the rest.
     for one in reversed(branches):
         if one.fits(absent):
             found |= one.value

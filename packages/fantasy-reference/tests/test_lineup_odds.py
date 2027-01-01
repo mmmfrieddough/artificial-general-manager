@@ -1,6 +1,7 @@
 """Odds counted for the wrong lineup, side, or runs look as plausible as the right
 ones, and a lineup is set on them."""
 
+import json
 from collections.abc import Mapping
 from datetime import timedelta
 from threading import Event, Thread
@@ -10,11 +11,13 @@ import pytest
 from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_reference.lineup_odds import lineup_kind
 from fantasy_reference.live_week import LiveWeek
-from fantasy_state import SqliteHistory, lineup_runner, runner
+from fantasy_state import NFL_GAME, WEEK, Fact, SqliteHistory, lineup_runner, runner
 from fantasy_state.lineup_runner import Answer, Question, Side, Spot
 from test_live_week import (
     BEFORE,
     EARLY,
+    FIRST,
+    LINES,
     ROSTERS,
     STARTS,
     details,
@@ -33,7 +36,7 @@ from test_recorded import LEAGUE_ID, SEASON, held
 __all__ = ("history",)
 
 SEATS = {int(slot): count for slot, count in STARTS.items() if slot != "20"}
-FITS = {1: (0,), 2: (2,), 3: (4,), 4: (4,)}
+FITS = {1: (0,), 2: (2,), 3: (4,), 4: (4,), 5: (0,)}
 """The seats a player fits, by the last digit of his id."""
 
 MINE = {11: 20.0, 12: 21.0, 13: 24.0, 33: 23.0}
@@ -195,6 +198,57 @@ def test_a_teammate_benched_where_another_plays_is_benched_as_on_the_page(
     found = ask(week, side(1, mine), side(2, THEIRS)).result
     assert found["win_chance"] == pytest.approx(of_team_one(page), abs=1e-4)
     assert found["projected"] == page["matchups"][0]["projected"][::-1]
+
+
+def test_a_backup_quarterback_plays_where_the_starter_sits(
+    history: SqliteHistory,
+) -> None:
+    rosters = {**ROSTERS, 1: [*ROSTERS[1], held(15, 20)]}
+    backup = details(15, 1, 1)
+    last = [
+        Fact("projections", (SEASON, club * 10 + digit, WEEK, 1), (json.dumps(stats),))
+        for club in (1, 2)
+        for digit, (_, stats) in LINES.items()
+    ]
+    record = {
+        "id": 90,
+        "scoringPeriodId": 1,
+        "homeProTeamId": 1,
+        "awayProTeamId": 2,
+        "date": int((EARLY - timedelta(weeks=1)).timestamp() * 1000),
+        "startTimeTBD": False,
+        "validForLocking": True,
+    }
+    last.append(Fact("nfl_schedule", (SEASON, NFL_GAME, 90), (json.dumps(record),)))
+    poll(history, EARLY - timedelta(weeks=1, hours=1), *last, backup, rosters=rosters)
+    hurt = details(11, 1, 1, "QUESTIONABLE")
+    poll(history, BEFORE, *last, backup, hurt, rosters=rosters)
+    week = LiveWeek()
+    page = played(week)
+    assert week._kept is not None and week._week is not None
+    assert week._week.league.sits[15] < 0.1
+
+    kept = week._kept[1]
+    (scores,) = kept.scores(str(FIRST))
+    absent = kept.filled(0, kept.held())[str(FIRST)].absent
+    out = absent[11]
+    assert 20 < out.sum() < BLOCK
+    assert scores[11][out].max() == 0
+    plays = out & ~absent[15]
+    assert scores[15][plays].mean() > 10
+    assert scores[15][~out].mean() < 1
+
+    mine = {**MINE, 33: 22.0}
+    roster = {**mine, 15: 0.0}
+    found = ask(week, side(1, roster), side(2, THEIRS)).result
+    assert found["win_chance"] == pytest.approx(of_team_one(page), abs=1e-4)
+    assert found["projected"] == page["matchups"][0]["projected"][::-1]
+    # Named or not, the starter gives way to his backup.
+    named = side(1, roster, starters=(11, 12, 13))
+    alone = side(1, mine, starters=(11, 12, 13))
+    theirs = side(2, THEIRS)
+    chance = ask(week, named, theirs).result["projected"][0]
+    assert chance > ask(week, alone, theirs).result["projected"][0] + 1
 
 
 def test_a_search_finds_the_likeliest_of_every_lineup(history: SqliteHistory) -> None:

@@ -110,9 +110,7 @@ class SplitForecast:
         )
 
     def draw(self, run: int, seed: int) -> Outcome:
-        """One game in which everyone plays."""
-        everyone = self.without(frozenset()) if self.options else self
-        return everyone.otherwise.draw(run, seed)
+        return self.without(frozenset()).otherwise.draw(run, seed)
 
     def draw_batch(
         self, runs: range, seed: int, absent: Absences

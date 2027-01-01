@@ -178,22 +178,11 @@ class _Week:
         if not back:
             return league
         (week,) = league.plan.weeks
-        rosters = {
-            team: [
-                replace(player, sits=0.0) if player.player_id in back else player
-                for player in roster
-            ]
-            for team, roster in week.rosters.items()
-        }
-        playing = replace(
-            week,
-            rosters=rosters,
-            sits={p: v for p, v in week.sits.items() if p not in back},
-        )
+        chances = dict.fromkeys(back, 0.0)
         return replace(
             league,
-            plan=replace(league.plan, weeks=[playing]),
-            sits={p: v for p, v in league.sits.items() if p not in back},
+            plan=replace(league.plan, weeks=[_with_sits(week, chances)]),
+            sits={**league.sits, **chances},
         )
 
 
@@ -204,6 +193,18 @@ class Drawn:
     league: _League
     kept: KeptWeek[_Inputs]
     basis: Mapping[str, Any]
+
+
+def _with_sits(week: Week, chances: Mapping[int, float]) -> Week:
+    """The week with these chances of sitting in place of its own."""
+    rosters = {
+        team: [
+            replace(player, sits=chances.get(player.player_id, player.sits))
+            for player in roster
+        ]
+        for team, roster in week.rosters.items()
+    }
+    return replace(week, rosters=rosters, sits={**week.sits, **chances})
 
 
 def _moment(at: float) -> datetime:
@@ -261,6 +262,9 @@ def _read_league(
     except ValueError as reason:
         raise _Refused(period, str(reason)) from reason
     (planned,) = plan.weeks
+    planned = _with_sits(
+        planned, {player: one.sits[player] for one in inputs for player in one.backups}
+    )
     stuck: dict[int, str] = {}
     for one in inputs:
         if one.incomplete is None:
@@ -303,7 +307,8 @@ def _read_league(
         for side in one.sides
         for player, line in side.items()
     }
-    # Everyone on the club, since a lineup question can name one added since.
+    # Everyone on the club, since a lineup question can name a player added to a
+    # roster after this read.
     branches = tuple(
         Branch(
             other.playing,

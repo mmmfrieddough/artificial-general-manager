@@ -2,7 +2,7 @@
 expected to project him for, before it rules on the starter."""
 
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Collection, Mapping
 
 from fantasy_engine.nfl_model import Line, Team
 from fantasy_engine.position import Position
@@ -14,25 +14,25 @@ _OFFENSE = (Position.QB, Position.RB, Position.WR, Position.TE)
 
 
 def starting_passer(lines: Team) -> int | None:
-    player = max(lines, key=lambda one: lines[one].get(ATTEMPTS, 0.0))
-    return player if lines[player].get(ATTEMPTS, 0.0) >= LEAD_PASSER else None
+    leads = [p for p, line in lines.items() if line.get(ATTEMPTS, 0.0) >= LEAD_PASSER]
+    return max(leads, key=lambda one: lines[one][ATTEMPTS], default=None)
 
 
 def likely_backup(
     others: Collection[int],
     lines: Team,
     *,
-    in_doubt: Collection[int],
-    owned: Callable[[int], float],
+    hurt: Collection[int],
+    owned: Mapping[int, float],
 ) -> int | None:
     """The one projected to throw most. ESPN projects nothing for most backups, and
-    among those one who is not `in_doubt`, then the most owned, comes first."""
+    among those one who is not `hurt`, then the most owned, comes first."""
     return max(
         others,
         key=lambda one: (
             lines[one].get(ATTEMPTS, 0.0),
-            one not in in_doubt,
-            owned(one),
+            one not in hurt,
+            owned.get(one, 0.0),
         ),
         default=None,
     )
@@ -62,7 +62,8 @@ def backup_line(
         # ESPN carries a promotion into the next week almost unchanged.
         return Counter(him.stats)
     week = league(last.values())
-    if week is None:
+    led = before.get(starter)
+    if week is None or led is None or led.stats.get(ATTEMPTS, 0.0) < LEAD_PASSER:
         return None
     found = promoted_passer(
         starter=starter,

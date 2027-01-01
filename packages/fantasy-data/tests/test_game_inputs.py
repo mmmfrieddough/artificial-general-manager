@@ -375,7 +375,13 @@ def test_two_withdrawn_players_can_each_play_without_the_other(
     assert lines(13, 15) == game.sides[0]
 
 
-def earlier_week(history: SqliteHistory, passer: int) -> None:
+def token(player: int) -> Fact:
+    """A backup's line for last week."""
+    key = (SEASON, player, WEEK, PERIOD - 1)
+    return Fact("projections", key, (json.dumps({0: 0.3, 1: 0.2, 3: 2}),))
+
+
+def earlier_week(history: SqliteHistory, passer: int, *more: Fact) -> None:
     """Clubs 1 and 2's last game, which `passer` was projected to start for club 1."""
     week, kickoff = PERIOD - 1, EARLY - timedelta(weeks=1)
     lines = {
@@ -393,7 +399,30 @@ def earlier_week(history: SqliteHistory, passer: int) -> None:
             for one, stats in lines.items()
         ),
         scheduled(90, week, kickoff, 1, 2),
+        *more,
     )
+
+
+def quarterbacks(
+    history: SqliteHistory,
+    *backups: tuple[int, str, float],
+    more: tuple[Fact, ...] = (),
+) -> None:
+    """This week, with each of club 1's backups, his status, and how widely owned he
+    is."""
+    facts = [details(player, 1, 1, status) for player, status, _ in backups]
+    facts += [
+        Fact("ownership", (SEASON, player), (json.dumps({"percentOwned": share}),))
+        for player, _, share in backups
+    ]
+    facts.append(Fact("results", (SEASON, 11, PERIOD - 1), (json.dumps({0: 30}),)))
+    keep(history, BEFORE, *week_facts(), *facts, *more)
+
+
+def questionable(history: SqliteHistory) -> GameInput:
+    at = BEFORE + timedelta(minutes=5)
+    keep(history, at, details(11, 1, 1, "QUESTIONABLE"))
+    return read(history, at)[101]
 
 
 @pytest.mark.parametrize("led_last_week", [11, 15], ids=["starter", "backup"])
@@ -402,28 +431,77 @@ def test_the_backup_has_the_passes_where_a_starter_in_doubt_sits(
 ) -> None:
     history = open_history_store(tmp_path / "history.sqlite3")
     earlier_week(history, led_last_week)
-    owned = [
-        Fact("ownership", (SEASON, player), (json.dumps({"percentOwned": share}),))
-        for player, share in ((15, 2.0), (16, 0.1))
-    ]
-    backups = [details(player, 1, 1, "ACTIVE") for player in (15, 16)]
-    played = Fact("results", (SEASON, 11, PERIOD - 1), (json.dumps({0: 30}),))
-    keep(history, BEFORE, *week_facts(), *backups, *owned, played)
+    quarterbacks(history, (15, "ACTIVE", 2.0))
+    healthy = read(history, BEFORE)[101]
     # A healthy starter's small chance of sitting is left alone.
-    assert read(history, BEFORE)[101].sits[11] > 0
-    assert read(history, BEFORE)[101].branches == ((), ())
+    assert healthy.sits[11] > 0
+    assert (healthy.branches, healthy.backups) == (((), ()), frozenset())
 
-    at = BEFORE + timedelta(minutes=5)
-    keep(history, at, details(11, 1, 1, "QUESTIONABLE"))
-    game = read(history, at)[101]
+    game = questionable(history)
     assert 0 < game.sits[11] < 1
     (one,) = game.branches[0]
     assert not one.playing and one.sitting == {11}
-    assert (one.value[11], one.value[16]) == ({}, {})
+    assert one.value[11] == {}
     assert 20 < one.value[15][0] < 40
     others = game.sides[0].keys() - {11, 15}
     assert all(one.value[player] == game.sides[0][player] for player in others)
     assert game.branches[1] == ()
+    # He did not play last week, and would.
+    assert game.backups == {15}
+    assert game.sits[15] < 0.1
+
+    assert read(history, EARLY + timedelta(minutes=30))[101].branches == ((), ())
+
+
+@pytest.mark.parametrize(
+    ("backups", "more"),
+    [
+        ([(15, "ACTIVE", 2.0), (16, "ACTIVE", 0.1)], ()),
+        ([(15, "ACTIVE", 0.1), (16, "DOUBTFUL", 50.0)], ()),
+        ([(15, "ACTIVE", 0.1), (16, "ACTIVE", 50.0)], (line(15, {0: 2, 3: 12}),)),
+        (
+            [(15, "ACTIVE", 0.1), (16, "ACTIVE", 50.0)],
+            (
+                Fact(
+                    "players",
+                    (SEASON, 16),
+                    ("Player 16", 1, 1, "[20]", "OUT", None, None),
+                ),
+            ),
+        ),
+    ],
+    ids=["most owned", "not hurt", "projected", "not ruled out"],
+)
+def test_who_backs_up_a_starter(
+    tmp_path: Path, backups: list[tuple[int, str, float]], more: tuple[Fact, ...]
+) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    earlier_week(history, 11)
+    quarterbacks(history, *backups, more=more)
+    (one,) = questionable(history).branches[0]
+    assert one.value[15][0] > 20
+    assert one.value[16].get(0, 0) == 0
+
+
+@pytest.mark.parametrize("led_last_week", [None, 16], ids=["no record", "another"])
+def test_a_starter_nothing_is_known_to_replace_leaves_the_game_alone(
+    tmp_path: Path, led_last_week: int | None
+) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    if led_last_week:
+        earlier_week(history, led_last_week, details(11, 1, 1, None), token(11))
+    quarterbacks(history, (15, "ACTIVE", 2.0))
+    game = questionable(history)
+    assert (game.branches, game.backups) == (((), ()), frozenset())
+
+
+def test_a_club_with_nobody_on_record_costs_only_its_own_game(tmp_path: Path) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    empty = [fact for fact in week_facts() if fact not in club_facts(4)]
+    keep(history, BEFORE, *empty)
+    games = read(history, BEFORE)
+    assert games[101].incomplete is None
+    assert games[102].incomplete == "C4: no defense is projected"
 
 
 def test_a_starter_in_doubt_beside_a_withdrawn_teammate(tmp_path: Path) -> None:

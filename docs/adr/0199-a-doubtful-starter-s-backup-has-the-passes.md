@@ -13,7 +13,7 @@ Until the game kicks off, and only while a starter is in doubt for it, the runs 
 
 His teammates' lines stay as they are. In ESPN's own rulings a top receiver's projection moves by about half a point, and scaling receivers and runners to the backup's totals came no closer than leaving them alone. The game model takes an offense's strength from its passer and its totals, so teammates still score less where the backup is worse.
 
-The backup is the quarterback ESPN projects for most, and where it projects none, one who is not in doubt himself, then the most owned.
+The backup is the quarterback ESPN projects for most, and where it projects none, one who is not hurt, then the most owned. Most backups did not play in their club's last game, which elsewhere all but rules a player out of the next. Here it says nothing, so a healthy backup has a healthy player's chance.
 
 In doubt means listed: on ESPN's tags or the club's final report. A healthy starter also has a small chance of sitting, about 1 in 40, which is left as it was. Covering it would draw nearly every game up to four ways for a difference too small to see.
 
