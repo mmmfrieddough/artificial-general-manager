@@ -828,17 +828,18 @@ def test_a_game_the_model_cannot_go_on_from_waits_where_it_was(
     )
     before = played(week)
     assert before["held"] == {}
-    overtime = last + timedelta(minutes=8)
+    ran_out = last + timedelta(minutes=2)
     push(
         history,
-        overtime,
-        state(score=(20, 20), period=5, clock="8:00"),
-        play(2, period=5, clock=490, score=(20, 20)),
+        ran_out,
+        state(score=(20, 20), period=4, clock="0:00"),
+        play(2, period=4, clock=0, score=(20, 20)),
     )
     # A process that starts now finds the same moment.
     for one in (week, LiveWeek()):
         found = played(one)
-        assert found["held"] == {"C2 at C1": "it is in overtime"}
+        why = "its clock ran out, and ESPN has not ended the period"
+        assert found["held"] == {"C2 at C1": why}
         assert found["matchups"] == before["matchups"]
         assert one._week is not None
         assert one._week.starts[FIRST].at == last.timestamp()
