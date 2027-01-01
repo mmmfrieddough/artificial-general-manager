@@ -138,7 +138,9 @@ def ask(question: Question, *, seconds: float) -> Answer:
             inputs=json.dumps(asdict(question)),
             seed=SEASON_SEED,
             seen=now,
-            targets=[(week_runner.WEEK_RUNS, None, now + seconds)],
+            # A play leaves its game with few runs, and waiting for more would
+            # outlast the gap to the next one.
+            targets=[(week_runner.WEEK_CHANGED_RUNS, None, now + seconds)],
         )
     deadline = time.monotonic() + seconds
     while True:

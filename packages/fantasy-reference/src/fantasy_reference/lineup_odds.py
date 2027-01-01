@@ -23,8 +23,8 @@ MOST = 2_000
 players with every seat open make about a thousand."""
 
 FINALISTS = 20
-"""How many of them are counted on every run, as one tried on the first
-`WEEK_REFINED_RUNS` can lead another by luck."""
+"""How many of them are counted on half of the runs, to choose one. Its gain is
+counted on the other half, where the luck that helped it lead is not."""
 
 THIN = 512
 """How many outcomes of the games already locked every lineup is tried against."""
@@ -195,7 +195,11 @@ class _Team:
             here = where[: np.searchsorted(where, runs)]
             if not len(here) or len(here) < least:
                 continue
-            able = [s for s in self._ranked if s.player_id not in absent]
+            able = [
+                s
+                for s in self._ranked
+                if s.player_id not in absent and (s.player_id in lineup or not s.locked)
+            ]
             # The lineup's own first, and the bench after.
             able.sort(key=lambda spot: spot.player_id not in lineup)
             seated = [s.player_id for s in self._seat(able)]
@@ -217,7 +221,6 @@ def _wins(margins: np.ndarray, others: np.ndarray, tie: float) -> np.ndarray:
 class _Count:
     """A lineup's chance to win at every outcome of each part of the margin."""
 
-    lineup: frozenset[int]
     margins: np.ndarray
     by_rest: np.ndarray
     by_locked: np.ndarray
@@ -250,10 +253,9 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
     tie = tie_share(league.plan.season, league.period, *(s.team_id for s in sides))
     ordered = np.sort(locked)
 
-    def count(lineup: frozenset[int]) -> _Count:
-        margins = ours.rest(lineup, games.runs) - faced
+    def count(lineup: frozenset[int], part: slice = slice(None)) -> _Count:
+        margins = (ours.rest(lineup, games.runs) - faced)[part]
         return _Count(
-            lineup,
             margins,
             _wins(margins, ordered, tie),
             _wins(locked, np.sort(margins), tie),
@@ -273,7 +275,7 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
     base = count(ours.base)
     result: dict[str, Any] = {
         "win_chance": base.chance,
-        "error": error(base.by_rest, base.by_locked, rest_runs(base.lineup)),
+        "error": error(base.by_rest, base.by_locked, rest_runs(ours.base)),
         "projected": [
             round(float(part.mean() + whole.mean()) + before, 2)
             for part, whole, before in (
@@ -289,39 +291,48 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
         for spot in question.side.roster:
             if spot.locked and spot.slots:
                 open_[spot.slots[0]] -= 1
-        kept_in = ours.base.difference(ours.free)
+        kept_in = ours.base & {s.player_id for s in question.side.roster if s.locked}
         pool = {p: spot for p, spot in ours.free.items() if spot.projection > 0}
         lineups = {ours.base} | {
-            kept_in | chosen
-            for chosen in legal_lineups(
+            kept_in | found
+            for found in legal_lineups(
                 {p: spot.slots for p, spot in pool.items()},
                 {p: spot.projection for p, spot in pool.items()},
                 open_,
                 most=MOST,
             )
         }
-        few = min(games.runs, week_runner.WEEK_REFINED_RUNS)
+        half = games.runs // 2
+        few = min(half, week_runner.WEEK_REFINED_RUNS)
         thin = ordered[((np.arange(THIN) + 0.5) * len(ordered) / THIN).astype(int)]
 
         def roughly(lineup: frozenset[int]) -> float:
             margins = ours.rest(lineup, few, least=RARE * few) - faced[:few]
             return float(_wins(margins, thin, tie).mean())
 
+        def leads(lineup: frozenset[int]) -> tuple[float, bool]:
+            margins = ours.rest(lineup, half) - faced[:half]
+            # A tie leaves the lineup as it is.
+            return float(_wins(margins, ordered, tie).mean()), lineup == ours.base
+
         likely = sorted(lineups, key=roughly, reverse=True)[:FINALISTS]
-        best = base
-        for found in map(count, likely):
-            if found.chance > best.chance:
-                best = found
+        chosen = max({*likely, ours.base}, key=leads)
+        before, after = (
+            count(lineup, slice(half, None)) for lineup in (ours.base, chosen)
+        )
+        gain = after.chance - before.chance
+        if gain <= 0:
+            chosen, gain, after = ours.base, 0.0, before
         result |= {
             "tried": len(lineups),
             "likeliest": {
-                "starters": sorted(best.lineup),
-                "win_chance": best.chance,
-                "gain": best.chance - base.chance,
+                "starters": sorted(chosen),
+                "win_chance": min(max(base.chance + gain, 0.0), 1.0),
+                "gain": gain,
                 "error": error(
-                    best.by_rest - base.by_rest,
-                    best.by_locked - base.by_locked,
-                    rest_runs(best.lineup),
+                    after.by_rest - before.by_rest,
+                    after.by_locked - before.by_locked,
+                    max(rest_runs(chosen) // 2, 1),
                 ),
             },
         }

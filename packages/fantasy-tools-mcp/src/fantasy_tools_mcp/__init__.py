@@ -1363,23 +1363,22 @@ def _side(
     """A team's players with a game this week, as the simulated games seat them."""
     playing = {one.player_id: one for one in players if one.game is not None}
     locks = player_locks({p: one.game for p, one in playing.items()}, now=now)
+    named = None if starters is None else tuple(p for p in starters if p in playing)
     roster = []
     for player_id, one in playing.items():
         locked = locks[player_id].state is LockState.LOCKED
-        fits = {one.slot} if locked else one.eligible_slots
+        fits: Collection[int] = one.eligible_slots
+        if locked and (one.slot in starting or player_id not in (named or ())):
+            fits = {one.slot}
         roster.append(
             Spot(
                 player_id,
-                tuple(sorted(fits & starting.keys())),
+                tuple(sorted(starting.keys() & fits)),
                 0.0 if one.ruled_out else one.projection or 0.0,
                 locked,
             )
         )
-    return Side(
-        team_id,
-        tuple(roster),
-        None if starters is None else tuple(p for p in starters if p in playing),
-    )
+    return Side(team_id, tuple(roster), named)
 
 
 def _simulated(answer: Answer) -> SimulatedGames:
@@ -4070,9 +4069,10 @@ def build_server(
             Sequence[int] | None,
             Field(
                 description=(
-                    "Player ids from that team's roster to start in place of the"
-                    " lineup it has set. Taken as given: whether the league would"
-                    " let that lineup be set is not checked."
+                    "Player ids from that team's roster to start. Omitted, its"
+                    " best projected lineup is used, so name the lineup it has"
+                    " set to judge that one. Taken as given: whether the league"
+                    " would let that lineup be set is not checked."
                 ),
             ),
         ] = None,
@@ -4095,8 +4095,7 @@ def build_server(
         `projected_points` and `opponent_projected_points` are what each lineup
         scores on average, and `spread` is one standard deviation of the final
         margin. `error` is one standard error of `win_chance`, from the number
-        of runs alone. Lineups asked about in turn are judged on the same runs,
-        so the gap between two is known more closely than either.
+        of runs alone.
 
         `espn_win_probability` is ESPN's own figure, always for the lineups as
         they are set. ESPN builds it as though every starter has his best week

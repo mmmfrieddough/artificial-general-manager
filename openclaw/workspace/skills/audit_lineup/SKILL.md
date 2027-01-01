@@ -26,7 +26,7 @@ Run it when the owner asks, when a lineup check comes due, and whenever somethin
 
 5. `fantasy_search_lineup` gives the lineup likeliest to win this week's matchup beside the highest-projected one, both judged on the simulated games behind the matchup page. Recommend the likeliest where its gain is more than twice its error, and the highest-projected otherwise, since a smaller gain may be none. Early in the week the two are usually the same lineup. They part mostly late, when the team is well ahead or behind, so run it at the lineup check ahead of each kickoff. Where it gives no chance, recommend the highest-projected lineup and say why there is none.
 
-   For a choice between two starters, ask `fantasy_calculate_win_chance` once with each.
+   For a choice between two starters, ask `fantasy_calculate_win_chance` once with each whole lineup. Compare the two only where both count the same plays, and ask again where a play landed between them.
 
 6. Price the lineup you would field without each selected player who might not play, in one call alongside the optimum it prices against and any lineup the owner has directed. Those prices are in points against the highest-projected lineup, even where you recommend the likeliest one. That is what says whether the doubt matters: where the replacement costs almost nothing, the decision is nearly free and does not need watching.
 

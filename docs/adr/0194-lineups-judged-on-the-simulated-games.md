@@ -13,7 +13,7 @@ The likeliest lineup to win and the chance of a named one are both counted on th
 
 The opponent is the one the page assumes: whoever has started stays, and the rest is its best projected lineup. ADR 0111 compared three lineups it might field. The model has one rule for every other manager, a second set of assumptions would give a second figure for the same matchup, and a seat that is never fixed counts as it is once its game starts.
 
-Every legal lineup is tried on a sample of the runs, and the leaders on all of them. The gain over the highest-projected lineup comes with its error, and the agent leaves the highest-projected lineup only for a gain of more than twice that.
+Every legal lineup is tried, and the one that leads on half of the runs is measured on the other half, since the best of many is partly luck. The gain over the highest-projected lineup comes with its error, and the agent leaves the highest-projected lineup only for a gain of more than twice that.
 
 The search is a tool apart from the highest-projected lineup, which is then never held up by the simulation.
 

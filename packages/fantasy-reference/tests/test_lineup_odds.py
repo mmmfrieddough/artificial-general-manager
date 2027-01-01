@@ -167,9 +167,40 @@ def test_a_search_finds_the_likeliest_of_every_lineup(history: SqliteHistory) ->
     likeliest = found["likeliest"]
     assert found["tried"] == len(every)
     assert found["win_chance"] == every[frozenset({11, 32, 13})]
-    assert likeliest["win_chance"] == max(every.values())
-    assert every[frozenset(likeliest["starters"])] == likeliest["win_chance"]
-    assert likeliest["gain"] == likeliest["win_chance"] - found["win_chance"]
+    # Chosen and measured on halves of the runs, it is close to the best of all.
+    assert every[frozenset(likeliest["starters"])] > max(every.values()) - 0.03
+    assert likeliest["win_chance"] == found["win_chance"] + likeliest["gain"]
+
+
+def test_a_highest_projected_starter_certain_to_sit_does_not_crowd_the_search(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE, details(13, 1, 3, "SUSPENSION"))
+    played(week)
+    assert week._week is not None and week._week.league.sits[13] == 1
+
+    highest = side(1, MINE, starters=(11, 12, 13))
+    found = ask(week, highest, side(2, THEIRS), search=True).result
+    covered = ask(week, side(1, MINE, starters=(11, 12, 33)), side(2, THEIRS)).result
+    assert found["win_chance"] == covered["win_chance"]
+    assert len(found["likeliest"]["starters"]) == 3
+
+
+def test_a_named_lineup_is_covered_only_by_players_it_left_free(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    under_way(history)
+    poll(history, EARLY + timedelta(minutes=31), details(33, 3, 3, "DOUBTFUL"))
+    played(week)
+    locked = {11: (0,), 12: (2,), 13: (4,)}
+    theirs = side(2, THEIRS, locked={23: (4,), 24: ()})
+    # 13 has started, and the lineup asked about leaves him out.
+    left_out = ask(week, side(1, MINE, locked=locked, starters=(11, 12, 33)), theirs)
+    without = {player: points for player, points in MINE.items() if player != 13}
+    absent = side(1, without, locked={11: (0,), 12: (2,)}, starters=(11, 12, 33))
+    assert left_out.result["projected"] == ask(week, absent, theirs).result["projected"]
 
 
 def test_a_question_on_games_that_cannot_be_played_says_why(

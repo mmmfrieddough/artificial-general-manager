@@ -126,6 +126,24 @@ def test_a_lineup_named_for_a_side_is_the_one_asked_about(service: Service) -> N
     )
 
 
+def test_a_benched_player_named_after_his_kickoff_takes_a_seat(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rosters = deepcopy(league_fixture.ROSTERS)
+    for _, entry in rosters[TEAM_ID]:
+        if entry["id"] == 104:
+            entry["player"]["proTeamId"] = league_fixture.EARLY_TEAM
+    monkeypatch.setattr(league_fixture, "ROSTERS", rosters)
+
+    def slots(**named: Any) -> tuple[int, ...]:
+        call(CHANCE, **named)
+        assert service.asked is not None
+        return {s.player_id: s.slots for s in service.asked.side.roster}[104]
+
+    assert slots() == ()
+    assert slots(starters=[101, 102, 104]) == (RB_SLOT, FLEX)
+
+
 @pytest.mark.usefixtures("service")
 def test_a_side_that_cannot_be_named_is_refused() -> None:
     with pytest.raises(ToolError, match="not on its roster"):
