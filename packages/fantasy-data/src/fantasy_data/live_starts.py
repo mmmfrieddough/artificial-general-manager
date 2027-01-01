@@ -131,9 +131,14 @@ _GAIN = re.compile(r"for (-?\d+) yards?|for no gain|(\d+) yard field goal")
 
 _PLAY_CLOCK = 40
 
+_LONGEST_RUN = 75
+"""Seconds the clock can run from one snap with no other. The most between two
+snaps in 60 games of 2026 was 67."""
+
 _LINES_BEHIND = timedelta(minutes=2)
-"""How long after a play its credits can stand in for a stat line. ESPN's lines
-have them within seconds, and one that never does differs for good reason."""
+"""How long after a play its credits can stand in for a stat line once there is a
+later one. ESPN's lines have them within seconds, and one that never does
+differs for good reason."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -447,6 +452,13 @@ def _clock(state: Fields, last: Fields) -> tuple[int, int]:
     be ahead of the other, and time only runs down."""
     shown = state["period"], -_seconds(state["clock"])
     played = last["period"]["number"], -int(last["clock"]["value"])
+    if (
+        state["type"] == "STATUS_IN_PROGRESS"
+        and shown[0] == played[0]
+        and shown[1] - played[1] > _LONGEST_RUN
+    ):
+        # ESPN's clock can be set wrong and stay there while plays are snapped.
+        shown = played
     period, elapsed = max(shown, played)
     return period, -elapsed
 
@@ -492,17 +504,20 @@ def _moment(
     while index and moves[index]["type"]["id"] == PENALTY and _down(moves[index]) < 1:
         index -= 1
     last = moves[index]
-    before = after = _after(last)
+    after = _after(last)
+    # A play that lost its points to a penalty or a review can go on showing them,
+    # which neither its scoring flag nor the game's own score does.
     if scored := last["scoringPlay"]:
-        home, away = zip((0, 0), *map(_after, moves[:index]), strict=True)
+        earlier = (_after(play) for play in moves[:index] if play["scoringPlay"])
+        home, away = zip((0, 0), *earlier, strict=True)
         before = max(home), max(away)
-    elif index and not any(after):
-        # ESPN can push a play as 0-0 at first, whatever the score is. The play
-        # before it can keep points since taken back, which the game's own score
-        # does not.
-        home_before, away_before = _after(moves[index - 1])
-        before = min(home_before, shown[0]), min(away_before, shown[1])
-    score = max(shown[0], after[0]), max(shown[1], after[1])
+        score = max(shown[0], after[0]), max(shown[1], after[1])
+    else:
+        if index and not any(after):
+            # ESPN can push a play as 0-0 at first, whatever the score is.
+            after = _after(moves[index - 1])
+        before = min(after[0], shown[0]), min(after[1], shown[1])
+        score = shown
     if score == before and unseen is not None:
         score = before[0] + 6 * (unseen == 0), before[1] + 6 * (unseen == 1)
 
@@ -513,6 +528,15 @@ def _moment(
         spot = end.get("yardsToEndzone", 0)
         if side_now is None or not 1 <= down <= 4 or not 1 <= spot <= 99:
             raise _Unknown("who has the ball, and where, is not known")
+        start = last["start"]
+        if (
+            last["type"]["id"] in (MISSED_FIELD_GOAL, BLOCKED_FIELD_GOAL)
+            and start.get("team") != end.get("team")
+            and start.get("yardsToEndzone") == 100 - spot
+        ):
+            # ESPN leaves the ball where it was snapped. The other side takes it
+            # where it was kicked, or at its own 20 if that is farther out.
+            spot = min(80, 110 - _yards(last))
         # A penalty can leave more to go than there is field.
         to_go = min(max(1, end["distance"]), spot)
         return _Moment(score, Next.DOWN, side_now, (spot, down, to_go))
@@ -586,14 +610,27 @@ def _roles(play: Fields) -> dict[str, int]:
     return roles
 
 
+def _ruling(play: Fields) -> str:
+    """A play's text, without the overturned ruling a reversed one gives first."""
+    return str(play["text"].rpartition("REVERSED")[2])
+
+
 def _yards(play: Fields) -> int:
     """A play's yards as its text gives them, which a penalty after it leaves
     alone where the net figure counts it."""
-    # A reversed play's text gives the overturned ruling first.
-    found = _GAIN.search(play["text"].rpartition("REVERSED")[2])
+    found = _GAIN.search(_ruling(play))
     if found is None:
         return int(play.get("statYardage") or 0)
     return int(found[1] or found[2] or 0)
+
+
+def _sacked(play: Fields) -> bool:
+    # One that ends in a fumble can come as the fumble, without who made the sack.
+    return (
+        play["type"]["id"] == SACK
+        or "sackedBy" in _roles(play)
+        or " sacked " in _ruling(play)
+    )
 
 
 def _intercepted(play: Fields) -> bool:
@@ -614,13 +651,16 @@ def _credits(play: Fields) -> Iterator[Credits]:
     if kind in _FIELD_GOALS and "kicker" in roles:
         _, counted_by, stats = field_goal(yards, int(kind == FIELD_GOAL))
         yield roles["kicker"], counted_by, dict(stats)
-    elif kind == SACK or "sackedBy" in roles:
+    elif _sacked(play):
         if "passer" in roles:
             yield roles["passer"], 64, {64: 1}
     elif "passer" in roles and kind not in (RUSH, RUSH_TOUCHDOWN):
         # A runner can also be listed as the passer on an illegal forward pass.
         caught = kind in (CATCH, PASS_TOUCHDOWN) or (
-            kind in (OWN_FUMBLE, LOST_FUMBLE, FUMBLE_TOUCHDOWN) and "receiver" in roles
+            kind in (OWN_FUMBLE, LOST_FUMBLE, FUMBLE_TOUCHDOWN)
+            and "receiver" in roles
+            # A passer can recover his own fumble and then throw the ball away.
+            and " incomplete" not in _ruling(play)
         )
         scored = kind == PASS_TOUCHDOWN
         thrown = {0: 1}
@@ -675,7 +715,7 @@ def _defense_credits(
     if kind == PENALTY or "No Play" in text or began is None:
         return
     other = defenses[1 - began]
-    if kind == SACK or "sackedBy" in _roles(play):
+    if _sacked(play):
         yield other, 99, {99: 1}
     if _intercepted(play):
         yield other, 95, {95: 1}
@@ -727,12 +767,19 @@ def _lines(
     for play in moves:
         # A push leaves the time off the latest play.
         at = play.get("wallclock")
-        fresh = at is None or now - datetime.fromisoformat(at) < _LINES_BEHIND
+        fresh = (
+            # A review can hold the last play out of the lines until it is decided.
+            play is moves[-1]
+            or at is None
+            or now - datetime.fromisoformat(at) < _LINES_BEHIND
+        )
         for player, counted_by, credit in (
             *_credits(play),
             *_defense_credits(play, defenses, sides),
         ):
             given[player, counted_by].append((fresh, credit))
+        if not play["scoringPlay"]:
+            continue
         after = _after(play)
         for side in (0, 1):
             counted[side] += after[side] - best[side] >= 6
