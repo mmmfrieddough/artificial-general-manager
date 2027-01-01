@@ -6,7 +6,7 @@ import {Graph, before, escaped, spark, weekday} from "/graph.js";
 import {ChanceDial, MarginDial, flattened} from "/needle.js";
 
 const BIG = 0.01; // the smallest effect that counts as a big play
-const FLASH = 2500; // ms a big play is marked when it arrives, as long as its animation
+const FLASH = 2500; // ms a big play is marked when it arrives, as long as the `news` animation in matchup.css
 const SPANS = [["1 h", 3600], ["15 min", 900]];
 const PAGE = 30; // plays listed at a time
 const NIGHT = 8 * 3600; // seconds, longer than between two games of one day
@@ -36,8 +36,6 @@ let picked = 0;
 let listed = PAGE;
 let about = false;
 let order = []; // the games in progress, held still while they are watched
-
-// ------------------------------------------------------------------- writing
 
 class Markup {
   constructor(text) {
@@ -88,8 +86,6 @@ const plainName = name => name.replace(/ (Jr\.|Sr\.|I{2,3}|IV|V)$/, "");
 const lastName = name => defense(name) ? name : plainName(name).split(" ").slice(1).join(" ") || name;
 const initialed = name => defense(name) ? name : `${name[0]}. ${lastName(name)}`;
 
-// ------------------------------------------------------------------ the matchups
-
 // The owner goes on the left, and otherwise the home team.
 function seated(game) {
   const {home, away, odds, decision} = game;
@@ -120,9 +116,8 @@ const chosen = all => all.find(one => String(one.id) === choice) ?? all.find(one
 const leader = (value, {sides}) => value >= 0 ? {...sides[0], side: "left"} : {...sides[1], side: "right"};
 const startersIn = (id, {starters}) => [...starters.values()].filter(one => one.game === id);
 
-// What a play did to a matchup: how much, and whether that can be told from nothing,
-// which is what gives it a color.
-// One with a number worth giving is `told`.
+// What a play did to a matchup. It is `clear` where that can be told from nothing, and
+// `told` where the number is worth giving.
 function effectOf(play, {key, flipped}) {
   const [found, clear] = play.found[key] ?? [];
   if (found === undefined) return null;
@@ -141,8 +136,6 @@ const big = (play, matchup) => {
 
 const line = ({key, flipped}) => chances.filter(([, all]) => key in all)
   .map(([at, all]) => [at, flipped ? 1 - all[key] : all[key]]);
-
-// ------------------------------------------------------------------ words
 
 const points = found => "+" + (100 * Math.abs(found.effect)).toFixed(1);
 
@@ -223,8 +216,6 @@ function setPill(node, behind, short) {
 }
 
 const period = () => data.weeks?.length > 1 ? "Weeks " + data.weeks.join(" & ") : data.weeks?.length ? "Week " + data.weeks[0] : "Period " + data.period;
-
-// ------------------------------------------------------------------ the parts
 
 const FOLD = html`<svg class="fold" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>`;
 const chanceDial = new ChanceDial(document.querySelector("#chance .face-box"));
@@ -408,8 +399,6 @@ function drawPlayers({sides}) {
     : html`<p class="empty">Players show here once the odds are ready.</p>`);
 }
 
-// ------------------------------------------------------------------ the graph and its plays
-
 // When each day's games began, for the days that have. A night without a kickoff parts
 // two days, since midnight can fall between two games of one where the reader is.
 function days() {
@@ -495,7 +484,6 @@ function drawList(matchup, own) {
     ${rows.length > listed && html`<button type="button" class="more" data-more>Show more</button>`}`);
 }
 
-// Every matchup at once.
 function drawEvery(all, quick) {
   const behind = all.map(one => one.behind).filter(Boolean).sort((a, b) => a.since - b.since)[0];
   const {words, state} = pill(behind);
@@ -554,16 +542,14 @@ function draw({quick = false, again = false} = {}) {
   drawStory();
 }
 
-// ------------------------------------------------------------------ what arrives
-
 // Adds what the view says of each game's latest play to what is known of the week.
 function count({forecast, games}, opened) {
   if (!forecast) return;
   for (const game of games) {
     if (game.play === undefined) continue;
     const was = plays.get(game.play);
-    // ESPN can take a play back. Its ids rise through a game, so none but this one
-    // comes after the one before it.
+    // ESPN's ids rise through a game, so any other play here that is later than
+    // `before` has been taken back.
     for (const one of plays.values()) {
       if (one.game === game.id && one.id > (game.before ?? 0) && one.id !== game.play) plays.delete(one.id);
     }
@@ -653,14 +639,13 @@ setInterval(() => {
   drawWhy(chosen(all));
 }, 1000);
 
-// ------------------------------------------------------------------ what is touched
-
 const behavior = () => still.matches ? "auto" : "smooth";
 
 // On a phone a tab opens with its own content at the top, under the little dial.
 function settle() {
   const tabs = $("tabs");
   if (getComputedStyle(tabs).position !== "sticky") return;
+  // While stuck, the tabs measure where they are held and not where they belong.
   tabs.classList.add("loose");
   const top = tabs.getBoundingClientRect().top + scrollY - 48;
   tabs.classList.remove("loose");

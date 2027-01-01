@@ -37,7 +37,7 @@ LAST = ("games", "rest", "lineups")
 """What is still shown of the last answer once the week cannot be played."""
 
 FLAT = 0.0005
-"""The most a chance can differ from those beside it and be left out of its line."""
+"""The most a chance can differ from those around it and be left out of its line."""
 
 
 def _model(team: Installation) -> dict[str, object] | None:
@@ -135,8 +135,8 @@ def _matchup(
     shown_last = stale or forecast
     odds = {one.pop("home"): one for one in forecast.pop("matchups", ())}
     points = forecast.pop("points", {})
-    # One from a version that said less of the games gives none of them.
     swings = forecast.pop("swings", {})
+    # An answer from a version that said less of the games gives none in progress.
     games = [
         one | {"live": live}
         for key, live in (("games", True), ("rest", False))
@@ -276,7 +276,7 @@ def _thinned(
     chances: Sequence[tuple[float, Mapping[str, float]]],
 ) -> Iterator[tuple[float, dict[str, float]]]:
     """The moments a line cannot be drawn without. One goes where every chance is
-    within `FLAT` of both its neighbors'."""
+    within `FLAT` of the last moment kept and of the next."""
     last: Mapping[str, float] = {}
     for n, (at, now) in enumerate(chances):
         after = chances[n + 1][1] if n + 1 < len(chances) else {}

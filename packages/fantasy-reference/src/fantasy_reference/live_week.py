@@ -967,7 +967,6 @@ class LiveWeek:
             "said": describe(latest),
             "who": sorted({one["athlete"] for one in latest.get("participants", ())}),
             "play": start.plays[-1],
-            # ESPN's ids rise through a game, so any other after this one was taken back.
             "before": start.plays[-2] if len(start.plays) > 1 else None,
             "played_at": start.clock,
             **self._effects.of(game_id),

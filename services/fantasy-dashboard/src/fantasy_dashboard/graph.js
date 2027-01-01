@@ -1,6 +1,6 @@
 // The chance of winning as a line over time, with the plays that moved it. It can be
-// zoomed by pinching, by dragging across it with a mouse, or with the wheel, and moved
-// by dragging it with a finger or by the small copy of the whole line below it.
+// zoomed by pinching, by dragging across it with a mouse, or with Ctrl or Cmd and the
+// wheel, and moved by dragging it with a finger or by the small copy of it below.
 
 const AXIS = 46; // px at the right, for the chances
 const FOOT = 20; // px at the bottom, for the times
@@ -183,6 +183,7 @@ export class Graph {
     const even = Math.max(0, Math.min(tall, y(0.5)));
     const room = new Room(near.map(([at, chance]) => [x(at), y(chance)]));
     const title = (name, side, base) => {
+      // Estimated, since text has no size until it is drawn.
       const wide = 6.9 * name.length;
       const box = start => [start, base - 13, start + wide, base + 4];
       const start = [2, (across - wide) / 2, across - wide - 2].find(one => room.offLine(box(one))) ?? 2;

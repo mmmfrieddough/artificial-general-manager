@@ -38,9 +38,10 @@ export async function ask(path, signal) {
   return response;
 }
 
-// Follows a stream while the page is visible, and asks again when it breaks.
-// `take` gets each new body, and the first of every connection, `opened` is called at every new connection, and `heard`
-// with nothing when the connection is well or with what is wrong with it.
+// Follows a stream while the page is visible, and asks again when it breaks. `opened`
+// is called at each new connection. `take` gets its first body and each that differs
+// from the last. `heard` gets null while all is well, and otherwise what is wrong and
+// when the stream last answered, in ms.
 export function follow(path, {take, opened, heard}) {
   let visit, answered;
 

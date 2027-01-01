@@ -125,7 +125,6 @@ def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> 
 
     keep(1, 7, {"4": [0.1, True]})
     keep(2, 7, {"4": [0.2, True]})
-    # After a restart nothing is known of the last play any more.
     keep(3, 7, {})
     keep(3, 8, {})
 

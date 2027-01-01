@@ -249,6 +249,7 @@ class SqliteModelRuns:
                         for one in json.loads(matchups)
                     },
                 )
+                # SQLite takes `matchups` from the row with the maximum.
                 for at, matchups, _ in self._connection.execute(
                     "SELECT state_at, matchups, MAX(computed_at) FROM week_odds"
                     " WHERE season = ? AND league_id = ? AND period = ?"
