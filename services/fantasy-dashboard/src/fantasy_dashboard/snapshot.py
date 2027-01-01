@@ -341,6 +341,7 @@ def week() -> dict[str, object]:
         }
     return {
         "period": period,
+        "kickoff": kickoff,
         "projected": projected,
         "chances": list(_thinned(found.chances)),
         "plays": [one for one in found.plays if one["play"] in standing[one["game"]]],

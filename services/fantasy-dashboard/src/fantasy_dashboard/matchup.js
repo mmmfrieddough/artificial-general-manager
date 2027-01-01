@@ -25,6 +25,7 @@ let data; // the newest view
 let troubled = null; // what is wrong with the connection
 let chances = []; // [time, the home team's chance by home team]
 let original = {}; // both totals projected before the week's first kickoff, by home team
+let kickoff = 0; // when that is
 const plays = new Map(); // by ESPN's id, in the order they were counted
 const arrived = new Map(); // when each big play first showed up while the page was open
 
@@ -384,7 +385,7 @@ function drawGames(matchup, again) {
 function drawPlayers({sides}) {
   const games = new Map(data.games.map(one => [one.id, one]));
   const lineups = sides.map(side => (side?.lineup ?? []).toSorted((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot)));
-  const most = Math.max(20, ...lineups.flat().map(one => Math.max(one.points, one.expected ?? 0, one.projected ?? 0)));
+  const most = Math.max(20, ...lineups.flat().map(one => Math.max(one.points, one.expected ?? 0, one.projected ?? 0))) / 0.99;
   const stands = game => !game ? "No game" : game.over ? "Final" : game.live ? shortClock(game) : game.kickoff ? kicksOff(game) : "To play";
   const man = (one, side) => {
     if (!one) return html`<span></span>`;
@@ -572,11 +573,11 @@ function count({forecast, games}, opened) {
   }
 }
 
-function extend({forecast, games, matchups: all = []}) {
+function extend({forecast, matchups: all = []}) {
   const odds = all.filter(one => one.odds);
   if (!forecast || !odds.length) return;
-  if (games.length && !games.some(one => one.live || one.over)) {
-    original = Object.fromEntries(odds.map(one => [one.home.team, [one.home.projected, one.away.projected]]));
+  if (forecast.at < kickoff) {
+    original = Object.fromEntries(odds.filter(one => one.home.projected != null).map(one => [one.home.team, [one.home.projected, one.away.projected]]));
   }
   const point = [forecast.at, Object.fromEntries(odds.map(one => [one.home.team, one.odds.win_chance]))];
   const last = chances.at(-1)?.[0];
@@ -601,6 +602,7 @@ async function remember() {
   if (turn !== asked || !past.chances || (data && past.period !== data.period)) return;
   chances = past.chances;
   original = past.projected ?? {};
+  kickoff = past.kickoff ?? 0;
   const known = [...plays.values()];
   plays.clear();
   for (const {play, ...one} of past.plays ?? []) {
@@ -621,6 +623,7 @@ follow("/matchup/stream", {
     if (data && data.period !== view.period) {
       chances = [];
       original = {};
+      kickoff = 0;
       plays.clear();
     }
     data = {...view, games: view.games ?? []};
@@ -667,8 +670,8 @@ function settle() {
 function open(next) {
   tab = next;
   listed = PAGE;
-  $("list").scrollTop = 0;
   draw();
+  $("list").scrollTop = 0;
   settle();
 }
 
@@ -681,8 +684,9 @@ page.addEventListener("click", event => {
     order = [];
     graph.read(null);
     graph.reset();
-    scrollTo({top: 0});
     draw({quick: true, again: true});
+    scrollTo({top: 0});
+    for (const id of ["hero", "games", "players", "list"]) $(id).scrollTop = 0;
   } else if (event.target.closest(".little")) {
     scrollTo({top: 0, behavior: behavior()});
   } else if (hit("fold") !== undefined) {

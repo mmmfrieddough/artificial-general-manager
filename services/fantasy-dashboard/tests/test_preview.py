@@ -558,7 +558,7 @@ def test_the_week_so_far_leaves_out_what_no_longer_stands(
 
         found = json.loads(request(port, "/api/matchup/week")[1])
         assert found["period"] == 16
-        assert found["projected"] == {"1": [102, 90]}
+        assert (found["kickoff"], found["projected"]) == (2.5, {"1": [102, 90]})
         # A moment on a level stretch is not needed to draw it.
         assert found["chances"] == [
             [0, {"1": 0.5}],

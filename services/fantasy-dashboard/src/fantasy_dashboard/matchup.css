@@ -308,8 +308,9 @@ main { overflow-wrap: anywhere }
   .page { width: 100%; margin-block: 0; overflow-y: auto }
   .page:not(.whole) { grid-template-rows: auto auto auto minmax(0, 1fr); align-items: stretch; overflow: hidden }
   .hero { grid-row: 2 / 5 }
+  .page.whole { align-content: start }
   .hero { grid-auto-rows: max-content }
-  .hero, #games, #players, #list { overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable }
+  .hero, #games, #players, #list { overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable }
   .page:not(.whole) { padding-bottom: 4px }
   .plot { height: clamp(140px, 18dvh, 190px) }
   footer { width: 100%; padding-block: 4px 8px }
@@ -325,7 +326,7 @@ main { overflow-wrap: anywhere }
 /* A player's bar moves up beside where his game stands. */
 @media (min-width: 1280px) {
   .pair { padding: 3px 0 }
-  #players { display: flex; flex-direction: column }
+  .page:not(.whole, [data-tab=plays]) #players { display: flex; flex-direction: column }
   #players > * { flex: none }
   .key { order: 1; padding: 8px 0 }
   .man { grid-template: "name name got" "stands due bar" / 58px 30px 1fr }
