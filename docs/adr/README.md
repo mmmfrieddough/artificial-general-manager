@@ -167,7 +167,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0151](0151-the-reference-scores-kept-stat-lines.md) | The reference scores the stat lines the recorder kept | Accepted; amends ADR 0011, ADR 0114, ADR 0127, and ADR 0139 |
 | [0152](0152-dashboard-owner.md) | Telegram authenticates the dashboard owner | Accepted. Amended by ADR 0166 |
 | [0153](0153-dashboard-https.md) | Public HTTPS for the dashboard on the host address | Accepted |
-| [0154](0154-each-week-counts-for-the-chance-he-plays-it.md) | Each week counts for this system's chance the player plays it | Accepted; amends ADR 0011, ADR 0033, ADR 0035, ADR 0113, and ADR 0122; amended by ADR 0192 |
+| [0154](0154-each-week-counts-for-the-chance-he-plays-it.md) | Each week counts for this system's chance the player plays it | Accepted; amends ADR 0011, ADR 0033, ADR 0035, ADR 0113, and ADR 0122; amended by ADR 0192 and ADR 0194 |
 | [0155](0155-the-reference-shows-the-news-the-recorder-kept.md) | The reference shows the NFL news the recorder kept | Accepted; amends ADR 0114 and ADR 0139; amended by ADR 0156 |
 | [0156](0156-the-reference-shows-espns-win-chance-alone.md) | The reference shows ESPN's win chance alone, and asks no source for anything | Accepted; amends ADR 0155; amended by ADR 0169 |
 | [0157](0157-a-past-run-is-played-from-the-record.md) | A run on a past league is played from the record alone | Accepted |
@@ -206,5 +206,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0190](0190-quarterback-scrambles.md) | Give the active quarterback his scrambles and separate designed runs | Accepted |
 | [0191](0191-designed-run-gains.md) | Use the gain and fumble result to assign quarterback carries | Accepted |
 | [0192](0192-forecasts-use-what-improves-them.md) | Forecasts use whatever improves them, and the agent never adjusts one by hand | Accepted; supersedes ADR 0011; amends ADR 0106 and ADR 0154 |
+| [0194](0194-a-practicing-reserve-player-may-play.md) | A player practicing on injured reserve has a measured chance to play this week | Accepted; amends ADR 0154 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
