@@ -388,9 +388,12 @@ const toPlay = one => `${Math.round(100 * one.plays)}%`;
 
 // Beside a player's name: that he is out, or how likely he is to play where that is in
 // doubt. Nearly everyone has a few chances in a hundred of sitting out.
-function doubt(one, waiting) {
-  if (one.plays === 0) return ["INJURY_RESERVE", "SUSPENSION"].includes(one.tag) ? TAGS[one.tag] : "Out";
-  return waiting && (one.tag in TAGS || one.plays < 0.95) && [TAGS[one.tag], toPlay(one)].filter(Boolean).join(" ");
+function doubt(one, {waiting, over}) {
+  const tag = TAGS[one.tag], ruled = ["OUT", "INJURY_RESERVE", "SUSPENSION"].includes(one.tag);
+  // One hurt since he played was not out for this game.
+  if (one.plays === 0) return !(over && one.before) && (ruled ? tag : "Out");
+  if (!waiting || one.plays == null || ruled && one.plays <= 0.1) return waiting && tag;
+  return (tag || one.plays < 0.95) && [tag, toPlay(one)].filter(Boolean).join(" ");
 }
 
 function drawPlayers({sides}) {
@@ -401,12 +404,13 @@ function drawPlayers({sides}) {
   const man = (one, side) => {
     if (!one) return html`<span></span>`;
     const game = games.get(one.game), scored = Math.max(0, one.points), waiting = !game?.live && !game?.over;
-    const unsure = doubt(one, waiting), espn = one.projected?.toFixed(1);
-    const more = one.plays === 0 ? [one.injury] : waiting ? [unsure && one.injury, unsure && `${toPlay(one)} to play`, espn && `ESPN projects ${espn}`]
-      : [one.before != null && `Projected ${one.before.toFixed(1)} before the game`, espn && `ESPN projected ${espn}`];
+    const unsure = doubt(one, {waiting, over: game?.over}), espn = one.projected?.toFixed(1);
+    const more = one.plays === 0 && (waiting || !one.before) ? [one.injury]
+      : waiting ? [unsure && one.injury, unsure && one.plays != null && `${toPlay(one)} to play`, espn && `ESPN projects ${espn}`]
+      : [unsure && one.injury, one.before != null && `Projected ${one.before.toFixed(1)} before the game`, espn && `ESPN projected ${espn}`];
     const tip = more.filter(Boolean).join(" · ");
     return html`<button type="button" class="man ${side} ${game?.live ? "on" : waiting && "wait"}"><span class="by"><span class="cut">${initialed(one.name)}</span>${unsure && html`<em>${unsure}</em>`}</span><b>${signed(one.points)}</b>
-      <span class="bar ${side}"><i data-style="width:${100 * scored / most}%"></i><i data-style="width:${100 * Math.max(0, (one.expected ?? 0) - scored) / most}%"></i>${!waiting && one.plays !== 0 && tick(one.before, most, side === "left" ? "right" : "left")}</span>
+      <span class="bar ${side}"><i data-style="width:${100 * scored / most}%"></i><i data-style="width:${100 * Math.max(0, (one.expected ?? 0) - scored) / most}%"></i>${!waiting && !(one.plays === 0 && !one.before) && tick(one.before, most, side === "left" ? "right" : "left")}</span>
       <small class="stands">${stands(game)}</small><small class="due">${!game?.over && one.expected?.toFixed(1)}</small>
       ${tip && html`<span class="tip">${tip}</span>`}</button>`;
   };

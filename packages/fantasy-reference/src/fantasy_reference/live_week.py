@@ -827,7 +827,9 @@ class LiveWeek:
                 )
                 playing[player] = float(scored[~absent].mean())
             self._means[key] = source, means, playing
-        return {key: self._means[key][1] for key in games}
+        # A game can stop being one that can be simulated.
+        self._means = {key: self._means[key] for key in games}
+        return {key: means for key, (_, means, _) in self._means.items()}
 
     def _matchups(
         self, stood: _Week, league: _League, kept: KeptWeek[_Inputs]
@@ -971,7 +973,7 @@ class LiveWeek:
                 "game": None,
                 "points": round(scored.get(player, 0.0), 2),
                 "expected": None,
-                "plays": round(1 - drawn.sits.get(player, 0.0), 2),
+                "plays": None,
                 "projected": None,
                 "tag": None,
                 "injury": None,
@@ -980,6 +982,7 @@ class LiveWeek:
                 if player not in means:
                     continue
                 one["game"] = int(key)
+                one["plays"] = round(1 - drawn.sits.get(player, 0.0), 2)
                 waiting = week.starts[int(key)].start.snapshot.state is None
                 mean = playing[player] if waiting else means[player][0]
                 one["expected"] = round(mean, 2)

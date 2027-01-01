@@ -1205,3 +1205,18 @@ def test_what_a_starter_was_expected_to_score_is_kept_from_before_his_game(
     now = {one["id"]: one["expected"] for one in played(week)["lineups"]["1"]}
     assert now[12] > before[12] + 10
     assert kept()[12] == before[12]
+
+
+def test_a_game_that_can_no_longer_be_simulated_leaves_the_rest_their_odds(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    assert played(week)["lineups"]["1"][0]["game"] == FIRST
+    # His club's only passer has no projection left.
+    poll(history, BEFORE + timedelta(minutes=5), line(11, None))
+    found = played(week)
+    assert found["unplayed"]
+    lineup = {one["id"]: one for one in found["lineups"]["1"]}
+    gone = [lineup[12][name] for name in ("game", "expected", "plays")]
+    assert gone == [None, None, None]
