@@ -7,6 +7,7 @@ queue, ahead of its other work, and the caller waits.
 
 import json
 import logging
+import sqlite3
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import BrokenExecutor
@@ -146,12 +147,18 @@ def ask(question: Question, *, seconds: float) -> Answer:
         )
     deadline = time.monotonic() + seconds
     while True:
-        with closing(open_work(readonly=True)) as db:
-            row = db.execute("SELECT * FROM jobs WHERE id=?", (job,)).fetchone()
-        if row["failure"]:
-            raise ValueError(row["failure"])
-        if row["computed"]:
-            return Answer(row["runs"], json.loads(row["answer"]))
+        try:
+            with closing(open_work(readonly=True)) as db:
+                row = db.execute("SELECT * FROM jobs WHERE id=?", (job,)).fetchone()
+        except sqlite3.OperationalError as error:
+            # The low byte is the error, and the rest only says which kind of lock.
+            if error.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY:
+                raise
+        else:
+            if row["failure"]:
+                raise ValueError(row["failure"])
+            if row["computed"]:
+                return Answer(row["runs"], json.loads(row["answer"]))
         if time.monotonic() >= deadline:
             raise ValueError(
                 f"the simulated games gave no answer within {seconds:.0f} seconds"

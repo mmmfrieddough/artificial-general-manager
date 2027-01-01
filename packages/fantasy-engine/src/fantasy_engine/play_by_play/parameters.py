@@ -173,6 +173,15 @@ def parameters(year: int) -> tuple[Fit, bytes]:
         if year >= 2026
         else [-2.6273, 0.8439, 0.8874, 0.1108, -0.9406, -0.942]
     )
+    # Once the next overtime score wins, logistic coefficients for kicking before
+    # fourth down and for running otherwise: an intercept, the down from second,
+    # and tens of yards from the 25. Last, the chance to kick in the final 20
+    # seconds.
+    fit["sudden"] = np.array(
+        [-2.590, 1.044, -1.317, 2.011, -0.468, -0.938, 0.824]
+        if year >= 2026
+        else [-2.522, 0.709, -1.007, 2.660, -0.493, -1.614, 0.833]
+    )
     b, c, by = fit["depth"], fit["conditional"], fit["yac"]
     # Each down, distance, and field position has a depth CDF and the
     # conditional chances of interception, completion, and no target.
@@ -197,7 +206,9 @@ def parameters(year: int) -> tuple[Fit, bytes]:
         h = expit(hazard(YAC, i - 10, left, end) @ by)
         after[i] = h
     after[..., -1] = 1
-    table = np.concatenate((fit["levels"], air.ravel(), after.ravel(), fit["clock"]))
+    table = np.concatenate(
+        (fit["levels"], air.ravel(), after.ravel(), fit["clock"], fit["sudden"])
+    )
     if not np.isfinite(table).all():
         raise ValueError("Invalid snap fit")
     return fit, table.tobytes()

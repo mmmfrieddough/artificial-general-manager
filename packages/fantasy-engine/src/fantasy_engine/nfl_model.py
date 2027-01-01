@@ -70,6 +70,8 @@ class Next(IntEnum):
     TRY = 1
     KICKOFF = 2
     NOTHING = 3
+    UNTIMED = 4
+    """One last down after the period's time ran out on a foul by the defense."""
 
 
 @dataclass(frozen=True, slots=True)
