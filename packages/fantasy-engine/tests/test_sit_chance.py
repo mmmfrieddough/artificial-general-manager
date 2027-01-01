@@ -6,7 +6,13 @@ from typing import Any
 
 import pytest
 from fantasy_engine.position import Position
-from fantasy_engine.sit_chance import Injury, PracticeLine, Tagged, sit_chance
+from fantasy_engine.sit_chance import (
+    Injury,
+    PracticeLine,
+    Tagged,
+    reserve_sit_chance,
+    sit_chance,
+)
 
 LIMITED = PracticeLine("limited", illness=False)
 FULL = PracticeLine("full", illness=False)
@@ -379,4 +385,36 @@ def test_the_injury_moves_nothing_where_it_was_not_found_to(
 ) -> None:
     assert chance("QUESTIONABLE", injury=Injury.HAMSTRING, **evidence) == chance(
         "QUESTIONABLE", **evidence
+    )
+
+
+@pytest.mark.parametrize(
+    ("designation", "practice", "deadline_passed", "expected"),
+    [
+        (None, None, False, 1.0),
+        (None, SAT_OUT, False, 1.0),
+        (None, LIMITED, False, 0.5),
+        (None, FULL, False, 0.32),
+        ("QUESTIONABLE", LIMITED, False, 0.23),
+        ("QUESTIONABLE", SAT_OUT, False, 0.23),
+        ("DOUBTFUL", LIMITED, False, 0.98),
+        ("OUT", FULL, False, 1.0),
+        ("QUESTIONABLE", FULL, True, 0.98),
+        (None, FULL, True, 0.98),
+        (None, None, True, 1.0),
+    ],
+)
+def test_a_player_on_injured_reserve(
+    designation: str | None,
+    practice: PracticeLine | None,
+    deadline_passed: bool,
+    expected: float,
+) -> None:
+    assert (
+        reserve_sit_chance(
+            designation,
+            practice=practice,
+            deadline_passed=deadline_passed,
+        )
+        == expected
     )
