@@ -5,6 +5,7 @@ The service that plays the games is stood in for, so what is seen here is the
 question it is asked and what becomes of its answer.
 """
 
+from contextlib import suppress
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -196,17 +197,22 @@ def test_the_likeliest_lineup_is_set_beside_the_highest_projected(
     } == {(103, "FLEX", None), (104, None, "FLEX")}
 
 
-def test_a_player_ruled_out_is_worth_nothing_whatever_espn_projects(
+def test_a_search_offers_nobody_espn_rules_out(
     service: Service, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rosters = deepcopy(league_fixture.ROSTERS)
     for slot, entry in rosters[TEAM_ID]:
         if slot == BENCH:
-            entry["player"]["injuryStatus"] = "OUT"
+            entry["player"]["injuryStatus"] = "INJURY_RESERVE"
     monkeypatch.setattr(league_fixture, "ROSTERS", rosters)
+    service.failure = "only the question matters here"
 
-    call(CHANCE)
+    def worth(tool: str) -> float:
+        with suppress(ToolError):
+            call(tool)
+        assert service.asked is not None
+        return {s.player_id: s.projection for s in service.asked.side.roster}[104]
 
-    assert service.asked is not None
-    worth = {spot.player_id: spot.projection for spot in service.asked.side.roster}
-    assert worth[104] == worth[105] == 0
+    assert worth(SEARCH) == 0
+    # The page lets a player his club has practicing start for the chance he plays.
+    assert worth(CHANCE) == pytest.approx(100 / WEEKS)

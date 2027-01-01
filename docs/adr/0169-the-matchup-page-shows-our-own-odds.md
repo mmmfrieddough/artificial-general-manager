@@ -1,6 +1,6 @@
 # ADR 0169: The matchup page shows the season model's odds on simulated games
 
-**Status:** Accepted. Amends ADR 0011 and ADR 0156. Amended by ADR 0170, ADR 0172, ADR 0180, and ADR 0194
+**Status:** Accepted. Amends ADR 0011 and ADR 0156. Amended by ADR 0170, ADR 0172, ADR 0180, and ADR 0195
 **Date:** December 24, 2026
 
 ## Context

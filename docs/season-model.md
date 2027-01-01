@@ -230,7 +230,7 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
   Evaluation and the host run the same prediction code, and the game model's
   version covers the code, the compiled simulator, and the data (ADR 0164,
   ADR 0167). Only this week's matchups draw from it so far, on the matchup page
-  (ADR 0169) and where the agent judges a lineup for the week (ADR 0194).
+  (ADR 0169) and where the agent judges a lineup for the week (ADR 0195).
 - Count recorded stats once. Keep the individual plays' credits for bonuses
   such as a long touchdown. Derive game yardage bonuses and defensive bands
   from final totals. Check every category the league scores, including

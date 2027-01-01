@@ -1372,7 +1372,7 @@ def _side(
             Spot(
                 player_id,
                 tuple(sorted(starting.keys() & fits)),
-                0.0 if one.ruled_out else one.projection or 0.0,
+                one.projection or 0.0,
                 locked,
             )
         )
@@ -3451,7 +3451,12 @@ def build_server(
             reads.starting,
             _side(
                 roster.team_id,
-                reads.players,
+                # As in the highest-projected lineup, one ESPN rules out is
+                # never offered, whatever his chance to play.
+                [
+                    replace(one, projection=0.0) if one.ruled_out else one
+                    for one in reads.players
+                ],
                 reads.starting,
                 starters=_started(points, reads.starting),
                 now=now,

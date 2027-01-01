@@ -6,14 +6,20 @@ import sqlite3
 from collections.abc import Collection, Container, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, closing, nullcontext
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from espn_fantasy import POSITION_NAMES, NflGame, NflSeasonSchedule, Player, Roster
 from fantasy_engine import Identity, Position, join_identity, normalized_name
 from fantasy_engine.playing_chance import Absence, Health
 from fantasy_engine.scoring import ScoringRule as Rule
-from fantasy_engine.sit_chance import Injury, PracticeLine, Tagged, sit_chance
+from fantasy_engine.sit_chance import (
+    Injury,
+    PracticeLine,
+    Tagged,
+    reserve_sit_chance,
+    sit_chance,
+)
 from fantasy_engine.sit_chance import Participation as Practice
 from fantasy_state import (
     EASTERN,
@@ -364,6 +370,47 @@ def _final_report_in(week: RecordedWeek, abbrev: str | None) -> bool:
     )
 
 
+_TAG_LAG = timedelta(hours=1)
+"""How long ESPN can take to drop the tag of a player just activated."""
+
+
+def _activation_closed(kickoff: datetime, now: datetime) -> bool:
+    """Whether a player ESPN still has on injured reserve was not activated in
+    time for this game. Clubs have until 4 PM Eastern the day before it, or the
+    same day for a night game other than Sunday's."""
+    local = kickoff.astimezone(EASTERN)
+    same_day = local.weekday() != 6 and local.hour >= 19
+    deadline = datetime.combine(
+        local.date() - timedelta(days=0 if same_day else 1), time(16), EASTERN
+    )
+    return now >= deadline + _TAG_LAG
+
+
+def _reserve_chance(
+    row: WeeklyInjuryReport | None,
+    *,
+    kickoff: datetime,
+    active: bool | None,
+    now: datetime,
+) -> tuple[float, str]:
+    """`coming_chance` for a player ESPN has on injured reserve, `row` being his
+    own on his club's report."""
+    evidence = ["on injured reserve"]
+    if row is None or active is False:
+        return 1.0, evidence[0]
+    designation = _DESIGNATED.get(row.designation)
+    practice = _practice_line(row)
+    closed = _activation_closed(kickoff, now)
+    if practice is not None:
+        evidence.append(_PRACTICE_WORDS[practice.participation])
+    if designation is not None:
+        evidence.append(f"{designation.lower()} on his club's final report")
+    if closed:
+        evidence.append("not activated by the deadline")
+    chance = reserve_sit_chance(designation, practice=practice, deadline_passed=closed)
+    return chance, ", ".join(evidence)
+
+
 def coming_chance(
     player: Player,
     *,
@@ -390,9 +437,10 @@ def coming_chance(
     filed = None if abbrev is None else week.last_filed.get(abbrev)
     final = _final_report_in(week, abbrev)
     # A Thursday game's reports before its final one estimate practices
-    # that were not held, and nothing measured what they say.
+    # that were not held, and nothing measured what they say. For a player on
+    # injured reserve, being listed at all says his club may activate him.
     thursday = kickoff.astimezone(EASTERN).weekday() == 3
-    if not final and thursday:
+    if not final and thursday and status != "INJURY_RESERVE":
         filing = None
     # Untagged and fresh from playing, he is in doubt only where his
     # club has declared him inactive or its final report designates him.
@@ -406,6 +454,8 @@ def coming_chance(
     )
     if untagged and (row is None or row.designation not in _REPORTED):
         return None
+    if status == "INJURY_RESERVE":
+        return _reserve_chance(row, kickoff=kickoff, active=active, now=now)
     held = week.tags.get(player.player_id)
     if held is None:
         set_at = listed_since = None
@@ -583,6 +633,11 @@ def health_of(
             )
         )
         eligible_for = served - RESERVE_MINIMUM
+        # A chance of playing means his club may activate him, so he has served
+        # his games and may return this season. ESPN can be late with the tag
+        # those games are counted from, and with his return date.
+        if sits is not None and sits < 1.0:
+            eligible_for, over = max(0, eligible_for), False
         absence = (
             Absence.RESERVE
             if eligible_for < 2
@@ -676,10 +731,6 @@ def health_by_player(
         sits = None
         if sat or status == "SUSPENSION":
             sits = 1.0
-        elif status == "INJURY_RESERVE":
-            # Nobody on the list plays this week's game, and nothing yet rules
-            # him out of a later one he is eligible for.
-            sits = None if game is None or begun else 1.0
         elif game is not None and not begun:
             coming = coming_chance(
                 player,
@@ -693,7 +744,9 @@ def health_by_player(
                 now=now,
             )
             sits = None if coming is None else coming[0]
-        elif status != "ACTIVE":
+        # Nothing yet rules a player on injured reserve out of a later week's
+        # game he is eligible for.
+        elif status not in ("ACTIVE", "INJURY_RESERVE"):
             # His next game is a later week's, which no report speaks to yet.
             sits = sit_chance(
                 player.injury_status,
