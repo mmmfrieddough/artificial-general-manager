@@ -28,9 +28,9 @@ from fantasy_engine.game_season import (
 )
 from fantasy_engine.nfl_draws import (
     Absences,
+    Branch,
     Counts,
     SplitForecast,
-    WhenPlaying,
     draw_nfl,
 )
 from fantasy_engine.scoring import ScoringRule
@@ -166,13 +166,13 @@ def test_a_game_and_its_lineups_follow_who_plays() -> None:
             replace(
                 week,
                 rosters={1: [first, backup], 2: week.rosters[2]},
-                restored=(WhenPlaying(when, {11: 10, 12: 0}),),
+                branches=(Branch(when, frozenset(), {11: 10, 12: 0}),),
             )
         ],
     )
     without = Usage("1", recorded=({}, {}), catches={12: 7, 21: 3})
     with_him = Usage("1", recorded=({}, {}), catches={11: 9, 12: 1, 21: 4})
-    split = SplitForecast((WhenPlaying(when, with_him),), without)
+    split = SplitForecast((Branch(when, frozenset(), with_him),), without)
     nfl = draw_nfl({1: [split]}, runs=60, seed=7, sits=original.availability)
     out = nfl.weeks[1]["1"].absent[11]
     assert 0 < out.sum() < 60
@@ -188,6 +188,14 @@ def test_a_game_and_its_lineups_follow_who_plays() -> None:
         other.draws.clear()
         draw_nfl({1: [split]}, runs=4, seed=7, sits={1: {11: chance}})
         assert drawn.draws and not other.draws
+
+    # The same game put the other way round: as it is unless he sits.
+    turned = SplitForecast((Branch(frozenset(), when, without),), with_him)
+    again = draw_nfl({1: [turned]}, runs=60, seed=7, sits=original.availability)
+    for player in (11, 12, 21):
+        np.testing.assert_array_equal(
+            again.weeks[1]["1"].stats[player][53], nfl.weeks[1]["1"].stats[player][53]
+        )
 
 
 def test_missing_or_duplicate_games_and_unpaired_runs_are_not_silent() -> None:

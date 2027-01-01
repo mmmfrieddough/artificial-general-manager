@@ -256,9 +256,6 @@ def _read_league(
                 for side in one.sides
                 for player_id, line in side.items()
             },
-            branches=[
-                branch for one in inputs for side in one.branches for branch in side
-            ],
             through=period,
         )
     except ValueError as reason:
@@ -306,6 +303,20 @@ def _read_league(
         for side in one.sides
         for player, line in side.items()
     }
+    # Everyone on the club, since a lineup question can name one added since.
+    branches = tuple(
+        Branch(
+            other.playing,
+            other.sitting,
+            {
+                player: league_points(line, rules, one.positions[player])
+                for player, line in other.value.items()
+            },
+        )
+        for one in inputs
+        for side in one.branches
+        for other in side
+    )
     statuses = {
         entry.player.player_id: entry.player.injury_status
         for roster in reads.rosters
@@ -339,7 +350,9 @@ def _read_league(
             for player, status in statuses.items()
             if status is not None
         },
-        plan=replace(plan, weeks=[replace(planned, rosters=rosters)]),
+        plan=replace(
+            plan, weeks=[replace(planned, rosters=rosters, branches=branches)]
+        ),
         games={one.game.game_id: one for one in inputs if one.incomplete is None},
         clubs=names,
         # The draw and the plan have to agree on who sits.

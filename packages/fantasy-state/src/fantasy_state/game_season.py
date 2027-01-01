@@ -1,10 +1,9 @@
 """Adapt a season read to the experimental NFL game simulation."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import replace
 
 from fantasy_engine.game_season import GameSeason, Week
-from fantasy_engine.nfl_draws import Branch
 
 from .engine_terms import PER_GAME_YARDS, league_points, scoring
 from .season_model import (
@@ -23,7 +22,6 @@ def game_plan(
     overrides: Overrides | None = None,
     *,
     lines: Mapping[tuple[int, int], Mapping[int, float]] | None = None,
-    branches: Sequence[Branch[Mapping[int, Mapping[int, float]]]] = (),
     through: int | None = None,
 ) -> GameSeason:
     """Use the ordinary schedule, moves, locks, and availability. The caller
@@ -32,8 +30,6 @@ def game_plan(
     `lines` are the stat lines those forecasts are drawn from, by player and
     week, and lineups are then chosen on them. The projections here can differ:
     they keep a hurt player's line after ESPN has given his work to teammates.
-    `branches` are the lines this week's games are drawn from where such a player
-    plays, by player.
 
     The plan stops after matchup period `through` where one is given.
     """
@@ -42,31 +38,17 @@ def game_plan(
         raise ValueError("point overrides cannot specify an NFL stat projection")
     rules = {**scoring(reads.league.scoring_rules), **given.scoring}
     rostered = {e.player.player_id: e.player for r in reads.rosters for e in r.entries}
-
-    def points(pid: int, line: Mapping[int, float]) -> float:
-        return league_points(line, rules, rostered[pid].default_position_id)
-
     if lines:
         given = replace(
             given,
             projections={
-                (pid, week): points(pid, line)
+                (pid, week): league_points(
+                    line, rules, rostered[pid].default_position_id
+                )
                 for (pid, week), line in lines.items()
                 if pid in rostered
             },
         )
-    others = tuple(
-        Branch(
-            one.playing,
-            one.sitting,
-            {
-                pid: points(pid, line)
-                for pid, line in one.value.items()
-                if pid in rostered
-            },
-        )
-        for one in branches
-    )
     stages = season_stages(reads, given)
     seats = reads.league.roster.starting_slot_counts
     held = _by_team_week(stages.players)
@@ -77,7 +59,6 @@ def game_plan(
     # A fantasy drop leaves an NFL player's status unchanged.
     pool = {p.player_id: p for p in (*reads.figures, *reads.unrostered)}
     pool.update(rostered)
-    current = reads.league.current_scoring_period
     weeks = []
     for period, periods in reads.schedule.scoring_periods.items():
         if period < reads.schedule.current_matchup_period:
@@ -85,7 +66,7 @@ def game_plan(
         if through is not None and period > through:
             continue
         for week in periods:
-            if week < current:
+            if week < reads.league.current_scoring_period:
                 continue
             rosters = {}
             sits = {}
@@ -104,9 +85,7 @@ def game_plan(
                     for c in _candidates(reads, roster, named)
                     if uncertain or c.player_id in planned[week, team]
                 ]
-            weeks.append(
-                Week(week, period, rosters, sits, others if week == current else ())
-            )
+            weeks.append(Week(week, period, rosters, sits))
 
     for stat in PER_GAME_YARDS:
         rules.pop(stat, None)

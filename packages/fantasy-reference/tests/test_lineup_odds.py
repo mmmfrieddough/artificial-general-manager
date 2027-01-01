@@ -15,6 +15,7 @@ from fantasy_state.lineup_runner import Answer, Question, Side, Spot
 from test_live_week import (
     BEFORE,
     EARLY,
+    ROSTERS,
     STARTS,
     details,
     history,
@@ -162,6 +163,20 @@ def test_a_withdrawn_player_counts_as_on_the_page(history: SqliteHistory) -> Non
     assert chance(11, 12, 13) == pytest.approx(best, abs=1e-4)
     assert chance(11, 12, 33) < best
     found = ask(week, side(1, roster, starters=(11, 12, 33)), theirs, search=True)
+    assert found.result["likeliest"]["starters"] == [11, 12, 13]
+
+
+def test_a_withdrawn_player_just_added_can_be_offered(history: SqliteHistory) -> None:
+    """The games were last read before the owner added player 13."""
+    week = LiveWeek()
+    others = {**ROSTERS, 1: [held(11, 0), held(12, 2), held(14, 4), held(33, 20)]}
+    poor = line(33, {58: 4, 53: 3, 42: 30})
+    withdraw(history, poor, sits="QUESTIONABLE", rosters=others)
+    played(week)
+    roster = {11: 20.0, 12: 21.0, 13: 0.0, 33: 6.0}
+    found = ask(
+        week, side(1, roster, starters=(11, 12, 33)), side(2, THEIRS), search=True
+    )
     assert found.result["likeliest"]["starters"] == [11, 12, 13]
 
 

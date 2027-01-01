@@ -990,10 +990,15 @@ def test_a_game_the_model_cannot_go_on_from_waits_where_it_was(
 BACKUP = {58: 12, 53: 8, 42: 100, 43: 0.75}
 
 
-def withdraw(history: SqliteHistory, *more: Fact, sits: str = "DOUBTFUL") -> None:
+def withdraw(
+    history: SqliteHistory,
+    *more: Fact,
+    sits: str = "DOUBTFUL",
+    rosters: Mapping[int, Any] = ROSTERS,
+) -> None:
     """ESPN pulls player 13's projection an hour before the games and gives his
     work to player 14."""
-    poll(history, BEFORE - timedelta(days=1))
+    poll(history, BEFORE - timedelta(days=1), rosters=rosters)
     both = {stat: BACKUP[stat] + LINES[WR2][1][stat] for stat in BACKUP}
     poll(
         history, BEFORE, details(13, 1, 3, sits), line(13, None), line(14, both), *more
@@ -1010,8 +1015,8 @@ def test_a_withdrawn_player_starts_only_where_he_plays(
     (planned,) = week._week.league.plan.weeks
     projected = {one.player_id: one.starter.projection for one in planned.rosters[1]}
     assert projected.get(13, 0.0) == 0
-    (restored,) = planned.restored
-    assert restored.players == {13}
+    (restored,) = planned.branches
+    assert restored.playing == {13}
     assert restored.value[13] > 20
 
     kept = week._kept[1]
