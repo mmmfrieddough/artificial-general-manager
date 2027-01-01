@@ -6,10 +6,14 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from functools import cache
+from itertools import combinations
+from math import nextafter
 from typing import Any, cast
 
 from espn_fantasy import NflGame, Player
 from espn_fantasy.nfl_games import FREE_AGENT_TEAM
+from fantasy_engine.nfl_draws import WhenPlaying
 from fantasy_engine.nfl_lines import (
     FIELD_GOAL_ATTEMPTS,
     lacking,
@@ -18,7 +22,7 @@ from fantasy_engine.nfl_lines import (
     recover_kickers,
     uneven,
 )
-from fantasy_engine.nfl_model import ShortRuns, Team
+from fantasy_engine.nfl_model import Line, ShortRuns, Team
 from fantasy_engine.projection_model import QB, TE
 from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, GAMES, TARGETS
 from fantasy_engine.scoring import ScoringRule
@@ -79,8 +83,16 @@ class GameInput:
     """A club's receivers are projected for more or less than its passers, as when
     ESPN has moved a player's work and not yet the rest. The lines are as given."""
 
+    restored: tuple[tuple[WhenPlaying[Team], ...], tuple[WhenPlaying[Team], ...]] = (
+        (),
+        (),
+    )
+    """Each club's lines from before ESPN withdrew the projection of a player who
+    may yet play, for when he does. `sides` are its lines without him."""
+
     prior_carries: Mapping[int, tuple[int, ...]] = field(default_factory=dict)
-    """Earlier distances to go for players projected to run without passing."""
+    """Earlier distances to go for players projected to run without passing, in
+    `sides` or in `restored`."""
 
     short_runs: tuple[ShortRuns, ShortRuns] = ((), ())
 
@@ -178,6 +190,45 @@ def _reads(
             )
         reads[game.game_id] = kept[read.attempt_id]
     return reads
+
+
+def _side(read: _Read, club: int, players: Iterable[int]) -> Team:
+    lines = read.clubs[club]
+    return {player_id: lines.get(player_id, Counter()) for player_id in players}
+
+
+def _work(line: Line) -> float:
+    return sum(line.get(stat, 0.0) for stat in _WORK)
+
+
+def _restored(now: Team, before: Mapping[int, Team]) -> tuple[WhenPlaying[Team], ...]:
+    """A club's lines for each set of its withdrawn players who may play together,
+    the largest first, given its lines from before each was withdrawn.
+
+    Lines from before a withdrawal undo whatever ESPN has changed since as well, a
+    teammate ruled out among it. So each set takes the lines, today's among them,
+    that leave the least work in the wrong place."""
+
+    def misplaced(lines: Team, playing: frozenset[int]) -> float:
+        given = sum(_work(lines[player]) for player in playing)
+        due = sum(_work(before[player][player]) for player in playing)
+        # Work that changed hands counts once where it left and once where it went.
+        moved = sum(abs(_work(lines[p]) - _work(line)) for p, line in now.items()) / 2
+        theirs = given - sum(_work(now[player]) for player in playing)
+        return max(0.0, due - given) + max(0.0, moved - theirs)
+
+    found: list[WhenPlaying[Team]] = []
+    for size in range(1, len(before) + 1):
+        for some in combinations(before, size):
+            playing = frozenset(some)
+            lines = min(
+                (*(before[player] for player in some), now),
+                key=lambda lines: misplaced(lines, playing),
+            )
+            smaller = (one.value for one in found if one.players <= playing)
+            if lines is not next(smaller, now):
+                found.insert(0, WhenPlaying(playing, lines))
+    return tuple(found)
 
 
 def _rosters(
@@ -278,6 +329,39 @@ def game_inputs(
         other.game_id for (_, period), other in schedule.games.items() if period < week
     }
     distances, keepers = prior_rushing(history, season, at, earlier)
+    playing = frozenset(
+        club for game in games for club in (game.home_team_id, game.away_team_id)
+    )
+
+    @cache
+    def read_before(at: float) -> _Read | None:
+        last = history.latest_attempt(by=nextafter(at, 0))
+        if last is None:
+            return None
+        kept = history.last_kept(source=TEMPLATE, season=season, at=last.attempt_id)
+        if kept is None:
+            return None
+        return _read(history, kept, season=season, week=week, playing=playing)
+
+    def lines_before(
+        at: float, player: int, club: int, players: Collection[int]
+    ) -> Team | None:
+        """A club's lines just before ESPN withdrew one of its players'. ESPN can
+        give his work to a teammate a read earlier, and for that long counts it
+        twice, so lines that do not add up give way to the ones before them."""
+        read = read_before(at)
+        if read is None:
+            return None
+        lines = _side(read, club, players)
+        if player in read.leftovers or uneven(lines):
+            changes = history.weekly_changes(
+                season=season, player_ids=players, weeks=[week], until=read.attempt_id
+            )
+            earlier = read_before(max(change.seen_at for change in changes))
+            if earlier and not uneven(found := _side(earlier, club, players)):
+                return found
+        return lines
+
     inputs = []
     for game in games:
         read = reads.get(game.game_id)
@@ -304,18 +388,35 @@ def game_inputs(
             at=read.attempt_id,
             history=history,
         )
+        clubs = game.home_team_id, game.away_team_id
         home, away = (
-            {
-                player_id: read.clubs[club].get(player_id, Counter())
-                for player_id, player in roster.items()
-                if player.pro_team_id == club
-            }
-            for club in (game.home_team_id, game.away_team_id)
+            _side(
+                read, club, [p for p, one in roster.items() if one.pro_team_id == club]
+            )
+            for club in clubs
         )
+        chances = {
+            player_id: sit_chance(player) for player_id, player in roster.items()
+        }
+        restored = []
+        for club, side in zip(clubs, (home, away), strict=True):
+            before = {
+                player_id: lines
+                for (player_id, _), line in withdrawn.items()
+                if player_id in side
+                and 0 < chances[player_id] < 1
+                and (
+                    lines := lines_before(line.pulled_at, player_id, club, side.keys())
+                )
+                and lines[player_id]
+                and lacking(lines) is None
+            }
+            restored.append(_restored(side, before))
         prior = {
             pid: distances[club, pid]
-            for club, side in ((game.home_team_id, home), (game.away_team_id, away))
-            for pid, line in side.items()
+            for club, side, others in zip(clubs, (home, away), restored, strict=True)
+            for lines in (side, *(one.value for one in others))
+            for pid, line in lines.items()
             if (club, pid) in distances
             and roster[pid].default_position_id in (QB, TE)
             and line.get(CARRIES, 0) > 0
@@ -335,14 +436,12 @@ def game_inputs(
                     player_id: player.default_position_id
                     for player_id, player in roster.items()
                 },
-                sits={
-                    player_id: sit_chance(player)
-                    for player_id, player in roster.items()
-                },
+                sits=chances,
                 set_aside=frozenset(player_id for player_id, _ in withdrawn)
                 | (read.leftovers & roster.keys()),
                 incomplete="; ".join(short) or None,
                 uneven=uneven(home) or uneven(away),
+                restored=(restored[0], restored[1]),
                 prior_carries=prior,
                 short_runs=(
                     keepers.get(game.home_team_id, ()),

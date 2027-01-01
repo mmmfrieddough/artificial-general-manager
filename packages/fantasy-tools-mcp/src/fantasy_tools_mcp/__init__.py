@@ -3425,6 +3425,9 @@ def build_server(
         The opponent keeps every starter whose game has started and fills the
         rest with its best projected lineup. On either side a starter who turns
         out not to play is replaced by the best projected bench player who fits.
+        A player in doubt whose projection ESPN withdrew counts zero in
+        projected points, but `likeliest` can start him, on what ESPN projected
+        before, for the games where he plays.
 
         `simulation` says what this rests on: each game under way with the last
         play counted, and any scoring left out. Where there is no chance to
@@ -3454,7 +3457,7 @@ def build_server(
                 # As in the highest-projected lineup, one ESPN rules out is
                 # never offered, whatever his chance to play.
                 [
-                    replace(one, projection=0.0) if one.ruled_out else one
+                    replace(one, eligible_slots=frozenset()) if one.ruled_out else one
                     for one in reads.players
                 ],
                 reads.starting,

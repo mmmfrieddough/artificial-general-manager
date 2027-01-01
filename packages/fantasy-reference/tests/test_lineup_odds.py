@@ -18,14 +18,16 @@ from test_live_week import (
     STARTS,
     details,
     history,
+    line,
     line_so_far,
     play,
     played,
     poll,
     push,
     state,
+    withdraw,
 )
-from test_recorded import LEAGUE_ID, SEASON
+from test_recorded import LEAGUE_ID, SEASON, held
 
 __all__ = ("history",)
 
@@ -140,6 +142,53 @@ def test_a_starter_who_may_sit_is_covered_by_the_bench_as_on_the_page(
     # With nobody behind him, his seat scores nothing when he sits.
     alone = {player: points for player, points in MINE.items() if player != 33}
     assert ask(week, side(1, alone), theirs).result["win_chance"] < (covered - 0.1)
+
+
+def test_a_withdrawn_player_counts_as_on_the_page(history: SqliteHistory) -> None:
+    week = LiveWeek()
+    withdraw(history, line(33, {58: 4, 53: 3, 42: 30}), sits="QUESTIONABLE")
+    page = played(week)
+    roster = {**MINE, 13: 0.0, 33: 6.0}
+    mine, theirs = side(1, roster), side(2, THEIRS)
+    best = ask(week, mine, theirs).result["win_chance"]
+    assert best == pytest.approx(of_team_one(page), abs=1e-4)
+
+    def chance(*starters: int) -> float:
+        named = side(1, roster, starters=starters)
+        found: float = ask(week, named, theirs).result["win_chance"]
+        return found
+
+    # Naming him starts him only where he plays, which is what the page does.
+    assert chance(11, 12, 13) == pytest.approx(best, abs=1e-4)
+    assert chance(11, 12, 33) < best
+    found = ask(week, side(1, roster, starters=(11, 12, 33)), theirs, search=True)
+    assert found.result["likeliest"]["starters"] == [11, 12, 13]
+
+
+def test_a_teammate_benched_where_another_plays_is_benched_as_on_the_page(
+    history: SqliteHistory,
+) -> None:
+    """Player 14 is worth a seat only while 13, on no roster here, sits."""
+    week = LiveWeek()
+    rosters = {
+        1: [held(11, 0), held(12, 2), held(33, 4), held(14, 20)],
+        2: [held(31, 0), held(32, 2), held(23, 4), held(24, 20)],
+    }
+    poll(history, BEFORE - timedelta(days=1), rosters=rosters)
+    both = {58: 22, 53: 15, 42: 180, 43: 1.25}
+    poll(
+        history,
+        BEFORE,
+        details(13, 1, 3, "QUESTIONABLE"),
+        line(13, None),
+        line(14, both),
+        rosters=rosters,
+    )
+    page = played(week)
+    mine = {11: 20.0, 12: 21.0, 33: 22.5, 14: 40.5}
+    found = ask(week, side(1, mine), side(2, THEIRS)).result
+    assert found["win_chance"] == pytest.approx(of_team_one(page), abs=1e-4)
+    assert found["projected"] == page["matchups"][0]["projected"][::-1]
 
 
 def test_a_search_finds_the_likeliest_of_every_lineup(history: SqliteHistory) -> None:

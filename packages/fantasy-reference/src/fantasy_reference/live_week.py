@@ -23,8 +23,8 @@ from fantasy_engine.game_season import (
     tie_share,
 )
 from fantasy_engine.kept_week import KeptWeek
-from fantasy_engine.nfl_draws import GameDraws
-from fantasy_engine.nfl_model import Next
+from fantasy_engine.nfl_draws import GameDraws, SplitForecast, WhenPlaying
+from fantasy_engine.nfl_model import Next, Snapshot, Team
 from fantasy_engine.nfl_scoring import uncovered
 from fantasy_engine.play_by_play import SUPPLIED, Forecast
 from fantasy_engine.play_by_play.simulation import BLOCK
@@ -85,8 +85,10 @@ ALL_BUT_OUT = 0.9
 """The chance of sitting from which a player is expected to score nothing, since the
 few runs where he plays say little of his week."""
 
-type _Inputs = tuple[LiveStart, tuple[str, str]]
-"""A game's starting point, and its clubs with the home one first."""
+type _Sides = tuple[Team, Team]
+type _Inputs = tuple[LiveStart, tuple[str, str], tuple[WhenPlaying[_Sides], ...]]
+"""A game's starting point, its clubs with the home one first, and both clubs' lines
+where a player whose projection was withdrawn plays."""
 
 
 @dataclass(frozen=True)
@@ -254,6 +256,9 @@ def _read_league(
                 for side in one.sides
                 for player_id, line in side.items()
             },
+            restored=[
+                other for one in inputs for side in one.restored for other in side
+            ],
             through=period,
         )
     except ValueError as reason:
@@ -406,17 +411,44 @@ def _version() -> str:
     return digest((fingerprint(LiveWeek), game_model_version()))[:12]
 
 
-def _prepare(season: int, week: int, inputs: _Inputs) -> Forecast:
-    start, clubs = inputs
-    return Forecast(
-        start.snapshot,
-        season=season,
-        week=week,
-        clubs=clubs,
-        receives_second=start.receives_second,
-        running=start.running,
-        play_clock=start.play_clock,
-        up_next=start.up_next,
+def _other_sides(game: GameInput) -> tuple[WhenPlaying[_Sides], ...]:
+    """Both clubs' lines in every combination but the one the game itself has."""
+    home, away = (
+        (*others, WhenPlaying(frozenset(), side))
+        for others, side in zip(game.restored, game.sides, strict=True)
+    )
+    every = tuple(
+        WhenPlaying(one.players | other.players, (one.value, other.value))
+        for one in home
+        for other in away
+    )
+    return every[:-1]
+
+
+def _prepare(season: int, week: int, inputs: _Inputs) -> Forecast | SplitForecast:
+    start, clubs, others = inputs
+
+    def forecast(snapshot: Snapshot) -> Forecast:
+        return Forecast(
+            snapshot,
+            season=season,
+            week=week,
+            clubs=clubs,
+            receives_second=start.receives_second,
+            running=start.running,
+            play_clock=start.play_clock,
+            up_next=start.up_next,
+        )
+
+    drawn = forecast(start.snapshot)
+    if not others:
+        return drawn
+    return SplitForecast(
+        tuple(
+            WhenPlaying(one.players, forecast(replace(start.snapshot, sides=one.value)))
+            for one in others
+        ),
+        drawn,
     )
 
 
@@ -719,7 +751,11 @@ class LiveWeek:
         kept = self._kept[1]
         if self._drawn is not week:
             games = {
-                str(game_id): (one.start, league.clubs[game_id])
+                str(game_id): (
+                    one.start,
+                    league.clubs[game_id],
+                    _other_sides(league.games[game_id]),
+                )
                 for game_id, one in week.starts.items()
             }
             kept.update(games, sits=league.sits, rules=league.plan.rules)

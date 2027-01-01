@@ -272,6 +272,103 @@ def test_a_player_whose_line_was_withdrawn_stays_in_the_game(
     assert 0.5 < game.sits[15] < 1
 
 
+SHARE = {58: 11, 53: 7.5, 42: 90, 43: 0.625}
+"""Half of what player 13 has."""
+
+
+def withdrawn(
+    history: SqliteHistory, at: datetime, player: int, *others: Fact
+) -> dict[int, GameInput]:
+    """The week once ESPN has pulled a doubtful player's line."""
+    club, position = player // 10, LINES.get(player % 10, (3,))[0]
+    facts = details(player, club, position, "DOUBTFUL"), line(player, None)
+    keep(history, at, *facts, *others)
+    return read(history, at)
+
+
+def test_a_club_keeps_its_lines_from_before_a_withdrawal(
+    history: SqliteHistory,
+) -> None:
+    full = read(history, BEFORE)[101].sides
+    at = BEFORE + timedelta(minutes=5)
+    games = withdrawn(
+        history, at, 13, details(15, 1, 3, "ACTIVE"), line(15, LINES[3][1])
+    )
+    (one,) = games[101].restored[0]
+    assert one.players == {13}
+    assert one.value == {**full[0], 15: {}}
+    assert (games[101].sides[0][13], games[101].sides[0][15]) == ({}, LINES[3][1])
+    assert (games[101].restored[1], games[102].restored) == ((), ((), ()))
+
+    keep(history, at, details(13, 1, 3, "OUT"))
+    under_way = EARLY + timedelta(minutes=30)
+    assert read(history, under_way)[101].restored == ((), ())
+
+
+def test_work_given_out_before_the_withdrawal_is_not_counted_twice(
+    history: SqliteHistory,
+) -> None:
+    full = read(history, BEFORE)[101].sides[0]
+    minutes = timedelta(minutes=5)
+    keep(
+        history,
+        BEFORE + minutes,
+        details(15, 1, 3, "ACTIVE"),
+        line(15, LINES[3][1]),
+    )
+    assert read(history, BEFORE + minutes)[101].uneven
+    (one,) = withdrawn(history, BEFORE + 2 * minutes, 13)[101].restored[0]
+    assert one.value == {**full, 15: {}}
+
+
+def test_lines_from_before_bigger_changes_are_not_used(history: SqliteHistory) -> None:
+    minutes = timedelta(minutes=5)
+    small = {58: 2, 53: 1.5, 42: 18, 43: 0.125}
+    rest = {stat: LINES[3][1][stat] - count for stat, count in small.items()}
+    keep(history, BEFORE, details(15, 1, 3, "ACTIVE"), line(15, small), line(13, rest))
+    at = BEFORE + minutes
+    assert withdrawn(history, at, 15, line(13, LINES[3][1]))[101].restored[0]
+    # The runner's work has since gone to another.
+    at += minutes
+    keep(
+        history,
+        at,
+        details(12, 1, 2, "OUT"),
+        line(12, None),
+        details(16, 1, 2, "ACTIVE"),
+        line(16, LINES[2][1]),
+    )
+    used = [one.players for one in read(history, at)[101].restored[0]]
+    assert frozenset({15}) not in used
+
+
+def test_two_withdrawn_players_can_each_play_without_the_other(
+    history: SqliteHistory,
+) -> None:
+    minutes = timedelta(minutes=5)
+    keep(
+        history,
+        BEFORE,
+        details(15, 1, 3, "ACTIVE"),
+        details(16, 1, 3, "ACTIVE"),
+        line(13, SHARE),
+        line(15, SHARE),
+    )
+    both = read(history, BEFORE)[101].sides[0]
+    taken = {stat: 2 * count for stat, count in SHARE.items()}
+    first = withdrawn(history, BEFORE + minutes, 13, line(15, taken))[101].sides[0]
+    game = withdrawn(history, BEFORE + 2 * minutes, 15, line(16, taken))[101]
+
+    def lines(*absent: int) -> Mapping[int, Mapping[int, float]]:
+        fits = (one.value for one in game.restored[0] if not one.players & {*absent})
+        return next(fits, game.sides[0])
+
+    assert lines() == both
+    assert lines(13) == first
+    assert lines(15) == both
+    assert lines(13, 15) == game.sides[0]
+
+
 def test_a_game_that_cannot_be_completed_says_why(history: SqliteHistory) -> None:
     keep(history, BEFORE, line(21, None))
     games = read(history, BEFORE)

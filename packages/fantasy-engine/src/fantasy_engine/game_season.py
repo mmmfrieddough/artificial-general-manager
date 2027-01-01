@@ -2,6 +2,7 @@
 
 import random
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from copy import copy
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
@@ -17,6 +18,7 @@ from .nfl_draws import (
     Lines,
     NFLBatch,
     Outcome,
+    WhenPlaying,
     absence_patterns,
     draw_nfl,
     recorded_counts,
@@ -46,6 +48,7 @@ __all__ = (
     "draw_scores",
     "game_odds",
     "points_so_far",
+    "projections_without",
     "tie_share",
 )
 
@@ -60,6 +63,11 @@ class Week:
     """Eligible starters and substitutes, including anyone locked into a seat."""
     sits: Mapping[int, float] = field(default_factory=dict)
     """Also include unavailable players outside the fantasy lineups."""
+
+    restored: tuple[WhenPlaying[Mapping[int, float]], ...] = ()
+    """What a club's players are projected for where a player whose projection
+    was withdrawn plays after all. Each of a club's entries covers the same
+    players."""
 
 
 @dataclass(frozen=True)
@@ -100,16 +108,45 @@ def _chances(week: Week) -> dict[int, float]:
     return {pid: p for pid, p in chances.items() if p}
 
 
+def projections_without(
+    restored: Sequence[WhenPlaying[Mapping[int, float]]], absent: AbstractSet[int]
+) -> dict[int, float]:
+    """Every projection that is another one while these players sit."""
+    found: dict[int, float] = {}
+    for one in reversed(restored):
+        if not one.players & absent:
+            found |= one.value
+    return found
+
+
 def _team_points(
     roster: Sequence[Candidate],
     seats: Mapping[int, int],
     out: Absences,
     points: Mapping[int, Vector],
     n: int,
+    restored: Sequence[WhenPlaying[Mapping[int, float]]],
 ) -> Vector:
+    ours = {p.player_id for p in roster}
+    restored = [one for one in restored if ours & one.value.keys()]
     ranked = in_seating_order(roster, seats)
     total = np.zeros(n)
-    for absent, indices in absence_patterns([p.player_id for p in roster], out, n):
+    for absent, indices in absence_patterns(
+        ours.union(*(one.players for one in restored)), out, n
+    ):
+        if restored:
+            other = projections_without(restored, absent)
+            ranked = in_seating_order(
+                [
+                    replace(
+                        p, starter=replace(p.starter, projection=other[p.player_id])
+                    )
+                    if p.player_id in other
+                    else p
+                    for p in roster
+                ],
+                seats,
+            )
         available = [
             pair for pair in ranked if pair[0].locked or pair[0].player_id not in absent
         ]
@@ -247,7 +284,9 @@ class ScoredBatch:
                 key = (week.period, team)
                 if key not in scores.points:
                     scores.points[key] = np.zeros(n)
-                scores.points[key] += _team_points(roster, plan.seats, out, points, n)
+                scores.points[key] += _team_points(
+                    roster, plan.seats, out, points, n, week.restored
+                )
         # Cancelling fractional yards should not decide ties by roundoff.
         for values in scores.points.values():
             values.round(10, out=values)

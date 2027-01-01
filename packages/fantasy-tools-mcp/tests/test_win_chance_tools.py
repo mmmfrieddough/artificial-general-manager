@@ -207,12 +207,12 @@ def test_a_search_offers_nobody_espn_rules_out(
     monkeypatch.setattr(league_fixture, "ROSTERS", rosters)
     service.failure = "only the question matters here"
 
-    def worth(tool: str) -> float:
+    def fits(tool: str) -> tuple[int, ...]:
         with suppress(ToolError):
             call(tool)
         assert service.asked is not None
-        return {s.player_id: s.projection for s in service.asked.side.roster}[104]
+        return {s.player_id: s.slots for s in service.asked.side.roster}[104]
 
-    assert worth(SEARCH) == 0
+    assert fits(SEARCH) == ()
     # The page lets a player his club has practicing start for the chance he plays.
-    assert worth(CHANCE) == pytest.approx(100 / WEEKS)
+    assert fits(CHANCE)
