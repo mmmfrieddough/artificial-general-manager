@@ -14,7 +14,9 @@ and what the injury itself adds before the final report.
 The figure for an Out is a rough estimate, which the few such cases in 2026 did
 not contradict. A line ESPN has withdrawn is evidence of its own, read from
 2026. On game day the inactive list settles it, and the fall in the last hours
-before kickoff is read from 2026.
+before kickoff is read from 2026. One still on injured reserve whose club has
+him practicing is read from the official reports of 2020 to 2025 together with
+ESPN's tags in 2026.
 """
 
 from dataclasses import dataclass
@@ -333,3 +335,42 @@ def _before_the_list(
             return CEILING
         return 0.22 if final_report and position is Position.QB else 0.04
     return None
+
+
+_RESERVE_DESIGNATED = 0.23
+"""The chance of a player still on injured reserve whom his club's final report
+lists as Questionable, whatever he did in practice."""
+
+_RESERVE_PRACTICING: dict[Participation, float] = {"limited": 0.5, "full": 0.32}
+"""The same where that report gives him no status or is not in yet, by his latest
+line on a practice report. It is higher because that report rules some of them
+out. Limited is set below the share who sat after a limited last practice, since
+some limited midweek go on to practice fully."""
+
+
+def reserve_sit_chance(
+    designation: str | None,
+    *,
+    practice: PracticeLine | None,
+    deadline_passed: bool,
+) -> float:
+    """The chance a player ESPN still has on injured reserve sits this week's
+    game: certain unless his club gives him a status short of Out, or has him
+    practicing and gives him none.
+
+    `designation` is his club's own, where its final report lists him, and
+    `practice` his latest line on its reports for the week. `deadline_passed`
+    says his club can no longer activate him for the game and ESPN has had time
+    to show it.
+    """
+    if designation == "QUESTIONABLE":
+        chance = _RESERVE_DESIGNATED
+    elif designation == "DOUBTFUL":
+        chance = CEILING
+    elif designation is None and practice is not None:
+        chance = _RESERVE_PRACTICING.get(practice.participation, 1.0)
+    else:
+        return 1.0
+    # Not certain, since ESPN is now and then later still to drop the tag of a
+    # player who was activated.
+    return max(chance, CEILING) if deadline_passed else chance

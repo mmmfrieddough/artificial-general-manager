@@ -1,4 +1,4 @@
-# ADR 0194: The last play counts until the next one
+# ADR 0196: The last play counts until the next one
 
 **Status:** Accepted; amends ADR 0168
 **Date:** December 31, 2026

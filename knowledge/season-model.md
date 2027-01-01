@@ -7,7 +7,7 @@ The season model plays the rest of the season out many times and counts how ofte
 - Every roster as it stands now.
 - Each player's ESPN projected stat line for each week left, as published now, scored by the league's rules, or by any rules the run sets in their place. In the league's own rules that is ESPN's projection exactly. Projections never move inside the model.
 - A week ESPN does not project counts as zero, and so does a bye. For a player ESPN lists as hurt, a week it stopped projecting counts at what it projected before.
-- Every player has a chance of missing each game, which the `players` detail shows as `sit_chance`. This week's comes from ESPN's tag, the practice reports, and the inactive lists. A later week's comes from his status and how many games he has missed, so an absence fades week by week. A healthy player's is small and grows the further off the game is. A player on injured reserve cannot return before he is allowed to.
+- Every player has a chance of missing each game, which the `players` detail shows as `sit_chance`. This week's comes from ESPN's tag, the practice reports, and the inactive lists. A later week's comes from his status and how many games he has missed, so an absence fades week by week. A healthy player's is small and grows the further off the game is. A player on injured reserve cannot return before he is allowed to. One whose club has him practicing may play this week, so he has a chance even while ESPN still lists him on injured reserve, until the deadline to activate him passes.
 - Each week is drawn on its own: a player who sits one week is no likelier to sit the next than his chance already says.
 
 ## How its managers decide
