@@ -1365,6 +1365,7 @@ def _side(
     for player_id, one in playing.items():
         locked = locks[player_id].state is LockState.LOCKED
         fits: Collection[int] = one.eligible_slots
+        # One locked on the bench but named to start is seated wherever he fits.
         if locked and (one.slot in starting or player_id not in (named or ())):
             fits = {one.slot}
         roster.append(
@@ -2526,7 +2527,8 @@ def build_server(
     async def meeting_of(
         installation: Installation, league: League, team_id: int
     ) -> tuple[LeagueSchedule, MatchupSide, MatchupSide]:
-        """The team's side of the matchup in progress, then its opponent's."""
+        """The schedule, the team's side of the matchup in progress, and its
+        opponent's."""
         schedule = await read_league_schedule(
             espn, season=installation.season, league_id=installation.league_id
         )
@@ -3411,13 +3413,14 @@ def build_server(
         """The legal lineup likeliest to win this week's matchup, beside your
         highest-projected one.
 
-        Every lineup your open seats still allow is tried on the same
-        simulated NFL games the matchup page uses, which go on from where each
-        game stands. `win_chance` is the highest-projected lineup's and
-        `likeliest_win_chance` the best found, with that lineup in `likeliest`
-        and the projected points it gives up in `points_given_up`. `error` and
-        `gain_error` are one standard error, from the number of runs alone. A
-        `gain` under about twice its error cannot be told from none.
+        The lineups your open seats still allow are tried, from the highest
+        projected down, on the same simulated NFL games the matchup page uses,
+        which go on from where each game stands. `win_chance` is the
+        highest-projected lineup's and `likeliest_win_chance` the best found,
+        with that lineup in `likeliest` and the projected points it gives up in
+        `points_given_up`. `error` and `gain_error` are one standard error, from
+        the number of runs alone. A `gain` under about twice its error cannot be
+        told from none.
 
         The opponent keeps every starter whose game has started and fills the
         rest with its best projected lineup. On either side a starter who turns

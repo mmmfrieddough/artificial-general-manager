@@ -56,7 +56,7 @@ class Question:
     side: Side
     opponent: Side
     search: bool
-    """Also try every other lineup `side` can still be set to."""
+    """Also look for the likeliest lineup `side` can still be set to."""
 
     @classmethod
     def read(cls, text: str) -> "Question":

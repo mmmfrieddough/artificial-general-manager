@@ -1,5 +1,5 @@
-"""What lineups make of this week's simulated games, counted as the matchup page
-counts its odds."""
+"""What lineups make of this week's simulated games, counted the way `LiveWeek`
+counts each matchup's odds."""
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -48,7 +48,7 @@ def lineup_kind(week: LiveWeek) -> runner.Kind:
 
 
 class _Games:
-    """The week's runs in the page's two parts: the games where every fantasy player
+    """The week's runs in `LiveWeek`'s two parts: the games where every fantasy player
     is locked, and the rest, whose runs stay together because who sits in one can
     decide who starts from another."""
 
@@ -83,8 +83,8 @@ class _Games:
         )
 
     def points(self, player: int) -> np.ndarray:
-        """His points in every run, a game still open running on over again to
-        as many as the others."""
+        """His points in every run, those of a game still open repeated until it
+        has as many as the others."""
         blocks = [block[player] for block in self._kept.scores(self._of[player])]
         if self.open(player):
             blocks = [blocks[n % len(blocks)] for n in range(self._blocks)]
@@ -193,9 +193,10 @@ class _Team:
                 for s in self._ranked
                 if s.player_id not in absent and (s.player_id in lineup or not s.locked)
             ]
-            # The lineup's own first, and the bench after.
+            # The lineup's own first, so the bench takes only the seats they leave.
             able.sort(key=lambda spot: spot.player_id not in lineup)
             seated = [s.player_id for s in self._seat(able)]
+            # A seat the lineup itself left empty stays empty.
             for player in [p for p in seated if p not in lineup][: len(missing)]:
                 scored = self._scored(player)
                 total[here] += scored[here] if len(scored) > 1 else scored[0]
@@ -255,7 +256,7 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
         )
 
     def error(by_rest: np.ndarray, by_locked: np.ndarray, rest: int) -> float:
-        """One standard error, to first order the sum of each part's own."""
+        """One standard error: to first order, the two parts' variances add."""
         variance = float(np.var(by_rest)) / rest
         if locked_runs is not None:
             variance += float(np.var(by_locked)) / locked_runs
