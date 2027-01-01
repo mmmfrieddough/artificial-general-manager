@@ -277,15 +277,6 @@ struct Game {
     const double *hurry = timing() + 704 + 6 * 128;
     if (type < 0 && setting && d == 4)
       type = FG;
-    if (type < 0 && d < 4 && t <= 40 && f <= 56 &&
-        (!last || (l >= -3 && l <= 0))) {
-      if ((f <= 41 && t <= 4) ||
-          r.u() < kickNow(hurry + 92, t, min(1, half), l, f, to[us]))
-        type = FG;
-      else if (half == 2 && setting && winner && f < 33 && to[us] > 0 &&
-               t > 10 && r.u() < .77)
-        type = KNEEL;
-    }
     // The next score wins, so a team in range has no reason to wait for fourth
     // down, or to risk a pass.
     bool sudden = half == 2 && otposs > 0 && l == 0;
@@ -295,6 +286,15 @@ struct Game {
                                    extra[2] * (f - 25) / 10)
                         : extra[6]))
       type = FG;
+    if (type < 0 && d < 4 && t <= 40 && f <= 56 &&
+        (!last || (l >= -3 && l <= 0))) {
+      if ((f <= 41 && t <= 4) ||
+          r.u() < kickNow(hurry + 92, t, min(1, half), l, f, to[us]))
+        type = FG;
+      else if (half == 2 && !sudden && setting && winner && f < 33 &&
+               to[us] > 0 && t > 10 && r.u() < .77)
+        type = KNEEL;
+    }
     std::optional<Finish> finish;
     const double *closeTable = comeback() + 17;
     if ((half == 1 || sudden) && winner && f <= 56 && t <= 150) {

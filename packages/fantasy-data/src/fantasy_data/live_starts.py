@@ -124,7 +124,7 @@ _GAMEBOOK = {
 
 _TIMEOUT = re.compile(r"Timeout #(\d) by (\w+)")
 _LOST_CHALLENGE = re.compile(r"(\w[\w. ]*) challenged .*\(Timeout #(\d)", re.DOTALL)
-_ENFORCED = re.compile(r"PENALTY on (\w+).*enforced", re.DOTALL)
+_ENFORCED = re.compile(r"PENALTY on (\w+).*enforced (?!between)", re.DOTALL)
 _TRIED = re.compile(r"extra point|two-point| kick\)", re.IGNORECASE)
 _FAILED = re.compile(r"no good|blocked|fail", re.IGNORECASE)
 _OUT_OF_BOUNDS = re.compile(r"\bob at\b|out of bounds")
@@ -133,6 +133,9 @@ _KICKED = re.compile(r"\bpunts\b|\bkicks\b")
 _GAIN = re.compile(r"for (-?\d+) yards?|for no gain|(\d+) yard field goal")
 
 _PLAY_CLOCK = 40
+
+_ONE_PLAY = 13
+"""The most seconds a down can start with and run out the clock by itself."""
 
 _LINES_BEHIND = timedelta(minutes=2)
 """How long after a play its credits can stand in for a stat line. ESPN's lines
@@ -555,6 +558,7 @@ def _fouled(
     fouled = _ENFORCED.search(last["text"])
     return (
         fouled is not None
+        and last["clock"]["value"] <= _ONE_PLAY
         and sides.get(last["start"].get("team")) == side
         and _names(sides, clubs).get(fouled[1]) == other
         and (period == 2 or moment.score[side] <= moment.score[other])
