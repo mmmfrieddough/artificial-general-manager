@@ -166,6 +166,7 @@ struct Game {
     return s[0] >= 2025 ? 65 : (s[0] == 2024 ? 70 : 75);
   }
   const double *comeback() const { return timing() + 704 + 6 * 128 + 274; }
+  const double *overtime() const { return comeback() + 17 + 106 + 87 + 168 + 54 + 256; }
   void kickoff() {
     if (half == 1 && t > 0 && t <= 120 && margin() < 0) {
       const double *a = comeback() + 12;
@@ -205,6 +206,11 @@ struct Game {
                                ? .93
                                : ((l == -8 || l == -4) ? .36 : .015))
                         : .04;
+      // Answering a touchdown, a team down one plays to win at once: all five
+      // did from 2025, when answering began, to Week 16 of 2026. Down two it
+      // has to.
+      if (half == 2 && l < 0)
+        two = l == -1 ? .86 : 1;
       if (r.u() < two) {
         bool ok = r.u() < .47;
         record(TRY, 0, 0, 0, 0, ok ? (r.u() < .62 ? 2 : 3) : 1);
@@ -277,9 +283,18 @@ struct Game {
                t > 10 && r.u() < .77)
         type = KNEEL;
     }
+    // The next score wins, so a team in range has no reason to wait for fourth
+    // down, or to risk a pass.
+    bool sudden = half == 2 && otposs > 0 && l == 0;
+    const double *extra = overtime();
+    if (type < 0 && sudden && d < 4 && f <= 35 &&
+        r.u() < (t > 20 ? logistic(extra[0] + extra[1] * (d - 2) +
+                                   extra[2] * (f - 25) / 10)
+                        : extra[6]))
+      type = FG;
     std::optional<Finish> finish;
     const double *closeTable = comeback() + 17;
-    if (half == 1 && winner && f <= 56 && t <= 150) {
+    if ((half == 1 || sudden) && winner && f <= 56 && t <= 150) {
       finish.emplace(closeTable, f, t, d, y, to[us], to[opp], l);
       if (type < 0 && d < 4 && f <= 41) {
         if (t <= 5 || (!to[us] && t <= 9))
@@ -455,6 +470,8 @@ struct Game {
             clip((150. - t) / 30, 0, 1) * clip((56. - f) / 10, 0, 1);
         run += weight * (finish->run - run);
       }
+      if (sudden && d < 4 && f <= 35)
+        run = logistic(extra[3] + extra[4] * (d - 2) + extra[5] * (f - 25) / 10);
       if (decided && l < 0 && d < 4)
         run = largeMargin(plan, 0, t, f, d, y, l);
       if (desperation)
@@ -655,12 +672,13 @@ struct Game {
         quantile = shiftOdds(quantile, .35 * mobility);
       int v = std::lower_bound(cdf, cdf + 121, quantile) - cdf;
       gain = v >= 120 ? f : min(v - 20, f - 1);
-      if (finish && type == RUSH && d < 4 && f <= 38 &&
-          r.u() < clip((150. - t) / 30, 0, 1) * clip((39. - f) / 6, 0, 1)) {
+      if ((finish || sudden) && type == RUSH && d < 4 && f <= 38 &&
+          r.u() < (sudden ? 1 : clip((150. - t) / 30, 0, 1)) *
+                      clip((39. - f) / 6, 0, 1)) {
         const double *cut = closeTable + 72;
         gain = min(f, int(std::lower_bound(cut, cut + 34, r.u()) - cut) - 8);
         // Going down short of the goal line can deny the opponent a reply.
-        if (gain == f && f <= 12 && left <= 40 * (4 - d - to[opp]) &&
+        if (!sudden && gain == f && f <= 12 && left <= 40 * (4 - d - to[opp]) &&
             r.u() < .88)
           gain = f - 1;
       }
@@ -1051,7 +1069,7 @@ static PyObject *simulate(PyObject *, PyObject *args) {
   double strength[WEEK + 1], accuracy[240];
   constexpr size_t cells = 144 * 490 + 3200 + 4 * 20 * 99 * 4 * 81 +
                            36 * 21 * 17 * 80 + 704 + 6 * 128 + 274 + 17 + 106 +
-                           87 + 168 + 54 + 256;
+                           87 + 168 + 54 + 256 + 7;
   if (n < 1 || n > 1536 || PyBytes_GET_SIZE(tables) != cells * sizeof(double) ||
       PyBytes_GET_SIZE(goals) != sizeof strength ||
       PyBytes_GET_SIZE(chances) != sizeof accuracy ||
