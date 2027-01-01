@@ -1014,8 +1014,8 @@ struct Game {
         } else if (s[14])
           openingSpike();
         otposs = s[17];
-        // The winning score can come before word that the game is over. After
-        // one on the first possession, the kickoff settles whether it ends.
+        // The winning score can come before word that the game is over. Where
+        // a kickoff is next, change() settles whether it ends.
         if (half == 2 && s[16] != NEXT_KICKOFF && margin() > 0 &&
             (otposs > 0 || s[0] < 2025 || t <= 0))
           done = true;

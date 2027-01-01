@@ -294,7 +294,7 @@ def test_a_tie_goes_to_overtime_unless_the_game_is_over() -> None:
 
 
 def in_overtime(margin: int, *possessions: int, seconds: int = 300) -> State:
-    """Ahead or level on the last of the possessions, 25 yards out on first down."""
+    """First down 25 yards out for the last of `possessions`, up by `margin`."""
     return State(0, margin, 25, 1, 10, 2, 2, Overtime(seconds, possessions))
 
 

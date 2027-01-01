@@ -150,7 +150,7 @@ class LiveStart:
     running: bool = False
     play_clock: int = _PLAY_CLOCK
     clock: str = field(default="", compare=False)
-    """The quarter and its time left, as a person would write them."""
+    """The quarter, or overtime, and its time left, as a person would write them."""
 
     last_play: str = field(default="", compare=False)
     """What ESPN says of the last play counted here."""
@@ -362,8 +362,8 @@ def _start(
     period, clock = _clock(state, moves[-1])
     if period > 5:
         raise _Unknown("it is in a second overtime")
-    # Until its kickoff is read, who receives is not known, and the game stands
-    # level at the end of regulation.
+    # Until overtime's kickoff is read, who receives is not known, so the game is
+    # left level at the end of regulation.
     kickoff_due = period == 5 and all(
         play["period"]["number"] < 5 or play["type"]["id"] == PENALTY for play in moves
     )

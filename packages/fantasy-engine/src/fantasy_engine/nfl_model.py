@@ -77,7 +77,7 @@ class Overtime:
     seconds: int
     possessions: tuple[int, ...]
     """The sides that have had the ball in it, in order, the one with it now last.
-    A kick gives it to the other side, even one that does not hold on to it."""
+    A kick counts as the other side having it, even if that side loses it at once."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +90,7 @@ class State:
     own_timeouts: int
     other_timeouts: int
     overtime: Overtime | None = None
-    """Once it has kicked off, with no regulation time remaining."""
+    """None until overtime kicks off, after which `seconds` is 0."""
 
 
 @dataclass(frozen=True, slots=True)

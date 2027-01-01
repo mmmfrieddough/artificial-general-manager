@@ -77,8 +77,8 @@ class Feed:
     """ESPN's side of the connection: one whole document, then changes to it."""
 
     def __init__(self, document: dict[str, Any]) -> None:
-        # The recorder passes over a message numbered below the last it kept, which
-        # the copied state can have from ESPN.
+        # The copied state can hold one of ESPN's message numbers, and the recorder
+        # passes over anything numbered below it, so these start above them.
         self.latest = int(time.time())
         self.saved = {self.latest: json.dumps(document)}
         self.sockets: set[ServerConnection] = set()
