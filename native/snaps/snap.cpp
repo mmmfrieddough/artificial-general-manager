@@ -1018,7 +1018,7 @@ struct Game {
         // The winning score can come before word that the game is over. After
         // one on the first possession, the kickoff settles whether it ends.
         if (half == 2 && s[16] != NEXT_KICKOFF && margin() > 0 &&
-            (otposs > 0 || s[0] < 2025))
+            (otposs > 0 || s[0] < 2025 || t <= 0))
           done = true;
         else if (s[16] == NEXT_TRY)
           tryAndKick();

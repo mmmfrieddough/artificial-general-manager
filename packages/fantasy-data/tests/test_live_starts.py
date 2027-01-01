@@ -505,7 +505,11 @@ def test_a_kick_as_time_runs_out_is_the_last_play(history: SqliteHistory) -> Non
 
 
 def test_overtime_is_level_until_its_kickoff(history: SqliteHistory) -> None:
-    _, now = started(history, state(period=5, clock="10:00"), KICKOFF, RUN)
+    shown = state(period=5, clock="10:00")
+    _, now = started(history, shown, KICKOFF, RUN)
+    assert (now.seconds, now.margin, now.overtime) == (0, 0, None)
+    flag = extra(9, "8", "PENALTY on B, offside.", spot(HOME, -1, 0, 0), team=AWAY)
+    _, now = started(history, flag)
     assert (now.seconds, now.margin, now.overtime) == (0, 0, None)
 
 

@@ -312,12 +312,20 @@ def test_overtime_goes_on_from_who_has_had_the_ball() -> None:
     ("state", "score", "up_next"),
     [
         (in_overtime(6, 1, 0), (26, 20), Next.TRY),
+        (in_overtime(6, 0, seconds=0), (26, 20), Next.TRY),
         (in_overtime(3, 1, 0), (23, 20), Next.KICKOFF),
         (in_overtime(-2, 1, 0), (26, 28), Next.KICKOFF),
         (in_overtime(2, 1, 0), (22, 20), Next.DOWN),
         (in_overtime(0, 0, seconds=0), (20, 20), Next.DOWN),
     ],
-    ids=["touchdown", "field goal", "answer short", "safety", "time up"],
+    ids=[
+        "touchdown",
+        "touchdown as time ran out",
+        "field goal",
+        "answer short",
+        "safety",
+        "time up",
+    ],
 )
 def test_nothing_follows_an_overtime_already_decided(
     state: State, score: tuple[int, int], up_next: Next

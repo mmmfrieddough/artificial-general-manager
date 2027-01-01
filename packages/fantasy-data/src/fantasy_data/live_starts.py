@@ -364,7 +364,9 @@ def _start(
         raise _Unknown("it is in a second overtime")
     # Until its kickoff is read, who receives is not known, and the game stands
     # level at the end of regulation.
-    kickoff_due = period == 5 and moves[-1]["period"]["number"] < 5
+    kickoff_due = period == 5 and all(
+        play["period"]["number"] < 5 or play["type"]["id"] == PENALTY for play in moves
+    )
     if kickoff_due:
         period, clock = 4, 0
 
