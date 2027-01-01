@@ -162,6 +162,9 @@ class LiveStart:
     last_play: str = field(default="", compare=False)
     """What ESPN says of the last play counted here."""
 
+    latest: Fields | None = field(default=None, compare=False)
+    """That play, under ESPN's own names."""
+
     plays: tuple[int, ...] = field(default=(), compare=False)
     """ESPN's id for each play counted here, in order."""
 
@@ -446,6 +449,7 @@ def _start(
         if break_due or state["type"] == "STATUS_HALFTIME"
         else f"{'OT' if overtime else f'Q{period}'} {clock // 60}:{clock % 60:02d}",
         last_play=moves[-1]["text"],
+        latest=moves[-1],
         plays=tuple(counted),
     )
 

@@ -39,68 +39,10 @@ footer { margin: 2rem 0; font-size: .8rem }
 #next { display: inline-block; margin-top: 1.5rem }
 #next:empty { display: none }
 main { overflow-wrap: anywhere }
-.team, .odds { align-items: center; gap: .75rem; font-variant-numeric: tabular-nums }
-.team { display: flex; justify-content: space-between; font-size: 1.12rem; font-weight: 600; padding: 1rem 0 }
-.team + .team { border-top: 1px solid #e1e7ec }
-.team:last-child { padding-bottom: 0 }
-.team span { display: inline-block; margin-left: .45rem; font-size: .8rem; color: #0965a5 }
-.team strong { text-align: right; white-space: nowrap }
-.team small { display: block; letter-spacing: 0; font: 500 .85rem system-ui; color: #536275 }
 h3 { margin: 1.2rem 0 .4rem; font-size: 1rem }
 .odds { display: grid; grid-template-columns: 3rem 1fr 4rem; font-size: .88rem; color: #0965a5; font-weight: 600; margin-top: .35rem }
 .odds b { text-align: right }
 .odds.espn { color: #586678 }
 progress { width: 100%; min-width: 0; height: .85rem; accent-color: currentColor }
 .note, .warning { font-size: .85rem; margin-top: .5rem }
-#stopped { position: sticky; bottom: .75rem }
-#stopped:empty { display: none }
 .warning { color: #875014; background: #fff1d9; padding: .65rem .85rem; border-radius: .5rem }
-.dials { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1.5rem; margin-top: 1rem; padding-bottom: 1.25rem; border-bottom: 1px solid #e1e7ec }
-.dials:empty { display: none }
-.dial { margin: 0; text-align: center; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif }
-.dial h3 { margin: 0 0 .5rem }
-.dial svg { display: block; width: 100%; max-width: 24rem; margin: auto }
-.dial svg > path { fill: #fbfbfb; stroke: #d5d5d5; stroke-width: .6 }
-.dial path.left.shade3 { fill: #edf4fb }
-.dial path.left.shade4 { fill: #dce9f6 }
-.dial path.left.shade5 { fill: #c8dff3 }
-.dial path.right.shade3 { fill: #fcf0ef }
-.dial path.right.shade4 { fill: #f8e1e1 }
-.dial path.right.shade5 { fill: #f4d0d0 }
-.dial .bands { fill-opacity: .22 }
-.dial .bands .left { fill: #2f86cb }
-.dial .bands .right { fill: #d65c5c }
-.dial text { font-size: 7.6px; text-anchor: middle; dominant-baseline: central; text-transform: uppercase }
-.dial text.left { fill: #5d8fb9 }
-.dial text.right { fill: #c07777 }
-.dial text.tossup { fill: #8a8a8a }
-.dial line { stroke: #333; stroke-width: .8 }
-.dial .tick { stroke-width: .7 }
-.dial .needle circle { stroke: white; stroke-width: 1 }
-.dial .needle { fill: #777; will-change: transform }
-.dial.left .needle { fill: #2f86cb }
-.dial.right .needle { fill: #d65c5c }
-.dial b { display: block; font-size: 1.25rem; line-height: 1.25; color: #555 }
-.dial.left b { color: #1a7ac0 }
-.dial.right b { color: #c93a3a }
-.dial figcaption > small { font-size: .72rem; text-transform: uppercase; color: #6b6b6b }
-.behind { display: block; width: fit-content; margin: .35rem auto 0; padding: .1rem .5rem; border-radius: .5rem; font-size: .8rem; font-weight: 600; text-transform: none; color: #875014; background: #fff1d9; font-variant-numeric: tabular-nums }
-.matchup { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; padding: .7rem 0; border: 0; border-top: 1px solid #e9edf0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer }
-.matchup:first-of-type { margin-top: .4rem; border: 0 }
-.matchup:last-of-type { padding-bottom: 0 }
-.matchup span { min-width: 0; overflow-wrap: anywhere }
-.matchup span + span { flex: none; text-align: right; font-variant-numeric: tabular-nums; white-space: pre-line; color: #536275 }
-.matchup[aria-pressed=true] { color: #0965a5; font-weight: 600 }
-.matchup[aria-pressed=true] span + span { color: inherit }
-.counted { padding: 1rem 0; border-bottom: 1px solid #e1e7ec; font-size: .88rem }
-.counted h3 { margin: 0; font-size: .8rem; font-weight: 500; color: #536275 }
-.counted div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem; margin-top: .6rem; font-variant-numeric: tabular-nums }
-.counted > p { margin-top: .25rem }
-.counted div p { flex-basis: 100%; font-size: .8rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden }
-.counted div .effect { display: block; margin-top: .15rem; border-radius: .3rem; font-size: .88rem }
-.effect.left b { color: #1a7ac0 }
-.effect.right b { color: #c93a3a }
-.counted div .earlier { display: block; flex-basis: 100%; margin-top: .4rem; padding-left: .6rem; border-left: 2px solid #d7dde2 }
-.effect.news { animation: news 2.5s ease-out }
-@keyframes news { 0%, 40% { background: #fff1a8; box-shadow: 0 0 0 .3rem #fff1a8 } }
-@media (prefers-reduced-motion: reduce) { .effect.news { animation: none } }

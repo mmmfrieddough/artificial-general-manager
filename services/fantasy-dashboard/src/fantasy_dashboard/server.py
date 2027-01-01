@@ -16,16 +16,25 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from .snapshot import matchup, season
+from .snapshot import matchup, season, week
 from .stream import STREAM, Matchups, recorded, snapshots
 from .telegram import TelegramOwner
 
 _SOCKET = "/run/agm-dashboard/data.sock"
 _ASSETS = Path(__file__).parent
-_PAGES = {"/", "/matchup", "/season", "/sources"}
+_PAGES = {
+    "/": "matchup.html",
+    "/matchup": "matchup.html",
+    "/season": "index.html",
+    "/sources": "index.html",
+}
 _FILES = {
+    "/connection.js": "text/javascript",
     "/dashboard.css": "text/css",
     "/dashboard.js": "text/javascript",
+    "/graph.js": "text/javascript",
+    "/matchup.css": "text/css",
+    "/matchup.js": "text/javascript",
     "/needle.js": "text/javascript",
 }
 
@@ -42,6 +51,7 @@ def sources() -> list[dict[str, object]]:
 
 _VIEWS = {
     "/api/matchup": matchup,
+    "/api/matchup/week": week,
     "/api/season": season,
     "/api/sources": sources,
 }
@@ -121,7 +131,7 @@ def dashboard(*, owner: TelegramOwner | None, port: int) -> Route:
             return Response(status_code=403)
         path = request.scope["path"]
         if path in _PAGES:
-            html = (_ASSETS / "index.html").read_text()
+            html = (_ASSETS / _PAGES[path]).read_text()
             if owner is None:
                 html = html.replace("<html ", "<html data-preview ")
             response = Response(html, media_type="text/html")

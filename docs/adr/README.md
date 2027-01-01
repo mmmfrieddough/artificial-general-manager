@@ -190,7 +190,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0174](0174-a-play-is-first-shown-at-a-thousand-runs.md) | A play is first shown at 1,000 runs | Accepted; amends ADR 0172 |
 | [0175](0175-quiet-time-goes-to-the-games-that-stay-as-they-are.md) | Quiet time goes to the games that stay as they are | Accepted; amends ADR 0163 and ADR 0172 |
 | [0176](0176-an-unlisted-kicker-is-matched-to-his-club.md) | An unlisted kicker is matched to his club, and a missing one is average | Accepted; amends ADR 0170 |
-| [0177](0177-the-live-odds-are-kept.md) | The live odds are kept | Accepted; amends ADR 0138; amended by ADR 0193 |
+| [0177](0177-the-live-odds-are-kept.md) | The live odds are kept | Accepted; amends ADR 0138; amended by ADR 0193 and ADR 0197 |
 | [0178](0178-one-pool-for-season-and-live-odds.md) | One pool of workers for the season and the live week | Accepted. Extends ADR 0173 |
 | [0179](0179-the-matchup-page-follows-commits.md) | The open matchup page follows saved answers | Accepted; amends ADR 0166; amended by ADR 0193 |
 | [0180](0180-the-page-s-projected-totals-are-the-model-s.md) | The matchup page's projected totals are the model's | Accepted; amends ADR 0169; amended by ADR 0181 |
@@ -206,9 +206,10 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0190](0190-quarterback-scrambles.md) | Give the active quarterback his scrambles and separate designed runs | Accepted |
 | [0191](0191-designed-run-gains.md) | Use the gain and fumble result to assign quarterback carries | Accepted |
 | [0192](0192-forecasts-use-what-improves-them.md) | Forecasts use whatever improves them, and the agent never adjusts one by hand | Accepted; supersedes ADR 0011; amends ADR 0106 and ADR 0154 |
-| [0193](0193-what-a-play-did-to-the-odds.md) | The matchup page says what a play did to the odds, and how current they are | Accepted; amends ADR 0177 and ADR 0179 |
+| [0193](0193-what-a-play-did-to-the-odds.md) | The matchup page says what a play did to the odds, and how current they are | Accepted; amends ADR 0177 and ADR 0179; amended by ADR 0197 |
 | [0194](0194-a-practicing-reserve-player-may-play.md) | A player practicing on injured reserve has a measured chance to play this week | Accepted; amends ADR 0154 |
 | [0195](0195-lineups-judged-on-the-simulated-games.md) | This week's lineups are judged on the matchup page's games | Accepted; amends ADR 0111 and ADR 0169 |
 | [0196](0196-the-last-play-counts-until-the-next.md) | The last play counts until the next one | Accepted; amends ADR 0168 |
+| [0197](0197-the-matchup-page-answers-why.md) | The matchup page shows what moved the odds, play by play | Accepted; amends ADR 0177 and ADR 0193 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

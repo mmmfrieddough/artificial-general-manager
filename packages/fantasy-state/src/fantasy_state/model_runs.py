@@ -1,7 +1,8 @@
 """What the season model said about the league as it stood: each team's chance
 of the playoffs, a bye, and the title, with when the league was read and the
 version of the model. Beside them, the odds it gave the current week's matchups.
-What is kept is never replaced or removed: it is what the model said then.
+What is kept of those is never replaced or removed: it is what the model said then.
+What each play did to the odds is kept as last worked out.
 """
 
 import json
@@ -57,6 +58,20 @@ MIGRATIONS = (
         ) WITHOUT ROWID
         """,
     ),
+    (
+        """
+        CREATE TABLE week_plays (
+            season    INTEGER NOT NULL,
+            league_id INTEGER NOT NULL,
+            period    INTEGER NOT NULL,
+            game_id   INTEGER NOT NULL,
+            play_id   INTEGER NOT NULL,
+            at        REAL NOT NULL,
+            record    TEXT NOT NULL,
+            PRIMARY KEY (season, league_id, period, game_id, play_id)
+        ) WITHOUT ROWID
+        """,
+    ),
 )
 
 _SELECTED = (
@@ -75,6 +90,14 @@ class KeptRun:
     odds: SeasonOdds
     """Each team's chance of the playoffs, a bye, and the title, and nothing
     finer."""
+
+
+@dataclass(frozen=True, slots=True)
+class WeekSoFar:
+    chances: tuple[tuple[float, Mapping[str, float]], ...]
+    """Each moment, and the home team's chance in each matchup, by that team."""
+
+    plays: tuple[Mapping[str, Any], ...]
 
 
 class SqliteModelRuns:
@@ -177,6 +200,69 @@ class SqliteModelRuns:
                     json.dumps(matchups, separators=(",", ":")),
                 ),
             )
+
+    def record_plays(
+        self,
+        *,
+        season: int,
+        league_id: int,
+        period: int,
+        at: datetime,
+        plays: Iterable[tuple[int, int, Mapping[str, Any]]],
+    ) -> None:
+        """Keep what plays did, by game and play. One kept already stays at the moment
+        it was first counted in, and takes the newer record unless that says nothing
+        of what it did, as after a restart."""
+        with self._connection:
+            self._connection.execute("BEGIN IMMEDIATE")
+            self._connection.executemany(
+                "INSERT INTO week_plays VALUES (?, ?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT DO UPDATE SET record = excluded.record"
+                " WHERE excluded.record ->> '$.found' IS NOT '{}'",
+                [
+                    (
+                        season,
+                        league_id,
+                        period,
+                        game_id,
+                        play_id,
+                        at.timestamp(),
+                        json.dumps(record, separators=(",", ":")),
+                    )
+                    for game_id, play_id, record in plays
+                ],
+            )
+
+    def week(self, *, season: int, league_id: int, period: int) -> WeekSoFar:
+        """Each matchup's chances at every moment kept, as last worked out for it,
+        and what the plays did."""
+        where = season, league_id, period
+        return WeekSoFar(
+            tuple(
+                (
+                    at,
+                    {
+                        str(one["home"]): one["win_chance"]
+                        for one in json.loads(matchups)
+                    },
+                )
+                for at, matchups, _ in self._connection.execute(
+                    "SELECT state_at, matchups, MAX(computed_at) FROM week_odds"
+                    " WHERE season = ? AND league_id = ? AND period = ?"
+                    " GROUP BY state_at ORDER BY state_at",
+                    where,
+                )
+            ),
+            tuple(
+                {"game": game_id, "play": play_id, "at": at, **json.loads(record)}
+                for game_id, play_id, at, record in self._connection.execute(
+                    "SELECT game_id, play_id, at, record FROM week_plays"
+                    " WHERE season = ? AND league_id = ? AND period = ?"
+                    " ORDER BY at, game_id, play_id",
+                    where,
+                )
+            ),
+        )
 
     def close(self) -> None:
         self._connection.close()

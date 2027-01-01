@@ -1,0 +1,725 @@
+// The week's matchups as their games are played: the odds, what moved them, and every
+// game and player behind them. Everything of a matchup is from its left team's side.
+
+import {ask, follow, preview} from "/connection.js";
+import {Graph, before, spark} from "/graph.js";
+import {ChanceDial, MarginDial, flattened} from "/needle.js";
+
+const BIG = 0.01; // the smallest effect that counts as a big play
+const FLASH = 2500; // ms a big play is marked when it arrives, as long as its animation
+const SPANS = [["1 h", 3600], ["15 min", 900]];
+const PAGE = 30; // plays listed at a time
+const SLOTS = ["QB", "RB", "RB/WR", "WR", "WR/TE", "TE", "FLEX", "OP", "D/ST", "K"];
+const ORDINALS = ["", "1st", "2nd", "3rd", "4th"];
+const SIDES = ["left", "right"];
+const CHOICE = "agm.matchup";
+const OPEN = "agm.margin";
+
+const $ = id => document.getElementById(id);
+const page = document.querySelector(".page");
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const wide = matchMedia("(min-width: 1060px)");
+
+let data; // the newest view
+let troubled = null; // what is wrong with the connection
+let chances = []; // [time, the home team's chance by home team]
+const plays = new Map(); // by ESPN's id, in the order they were counted
+const arrived = new Map(); // when each big play first showed up while the page was open
+
+let choice = sessionStorage.getItem(CHOICE); // a matchup's id, or "all"
+let tab = "games";
+let onlyGame = 0;
+let bigOnly = true;
+let week = false; // whether the graph covers the week or the latest day
+let picked = 0;
+let listed = PAGE;
+let about = false;
+let order = []; // the games in progress, held still while they are watched
+
+// ------------------------------------------------------------------- writing
+
+class Markup {
+  constructor(text) {
+    this.text = text;
+  }
+}
+
+// Markup with everything put into it escaped, unless it is markup itself.
+function html(strings, ...values) {
+  const plain = value => value instanceof Markup ? value.text
+    : Array.isArray(value) ? value.map(plain).join("")
+    : value === false || value == null ? ""
+    : String(value).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  return new Markup(String.raw({raw: strings}, ...values.map(plain)));
+}
+
+const written = new WeakMap();
+
+// Draws only what changed, and keeps the keyboard's place. The page's policy allows no
+// style attributes, so a size is given as `data-style`.
+function write(node, {text}) {
+  if (written.get(node) === text) return;
+  written.set(node, text);
+  const buttons = [...node.querySelectorAll("button")];
+  const focused = buttons.indexOf(document.activeElement);
+  node.innerHTML = text;
+  for (const styled of node.querySelectorAll("[data-style]")) styled.style.cssText = styled.dataset.style;
+  if (focused >= 0) node.querySelectorAll("button")[focused]?.focus({preventScroll: true});
+}
+
+const time = (at, options) => new Date(1000 * at).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit", ...options});
+const day = at => new Date(1000 * at).toLocaleDateString(undefined, {weekday: "short"});
+const date = at => new Date(1000 * at).toDateString();
+const now = () => Date.now() / 1000;
+const signed = value => (value < 0 ? "−" : "") + Math.abs(value).toFixed(1);
+const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+// Today's time, or another day's with its name.
+const moment = (at, options) => (date(at) === date(now()) ? "" : day(at) + " ") + time(at, options);
+
+function ago(at) {
+  const seconds = Math.max(0, Math.round(now() - at));
+  if (seconds < 60) return `${seconds}\u00a0s\u00a0ago`;
+  return seconds < 3600 ? `${Math.floor(seconds / 60)}\u00a0min\u00a0ago` : moment(at);
+}
+
+const defense = name => name.endsWith("D/ST");
+const plainName = name => name.replace(/ (Jr\.|Sr\.|I{2,3}|IV|V)$/, "");
+const lastName = name => defense(name) ? name : plainName(name).split(" ").slice(1).join(" ") || name;
+const initialed = name => defense(name) ? name : `${name[0]}. ${lastName(name)}`;
+
+// ------------------------------------------------------------------ the matchups
+
+// The owner goes on the left, and otherwise the home team.
+function seated(game) {
+  const {home, away, odds, swings, decision} = game;
+  const flipped = !!away?.mine;
+  const teams = flipped ? [away, home] : [home, away];
+  const games = new Map(data.games.map(one => [one.id, one]));
+  const sides = teams.map(team => team && {
+    ...team,
+    over: team.lineup.length > 0 && team.lineup.every(({game: id}) => !games.has(id) || games.get(id).over),
+  });
+  const starters = new Map(sides.flatMap((side, n) => (side?.lineup ?? []).map(one => [one.id, {...one, side: SIDES[n]}])));
+  return {
+    ...game,
+    key: String(home.team),
+    flipped,
+    sides,
+    starters,
+    swings,
+    settled: !!decision || sides.every(side => side?.over),
+    winner: decision === "HOME" ? home : decision === "AWAY" ? away : null,
+    chance: odds && (flipped ? 1 - odds.win_chance : odds.win_chance),
+    margins: odds && (flipped ? odds.margins.map(margin => -margin).reverse() : odds.margins),
+    margin: odds && sides[0].projected - sides[1].projected,
+  };
+}
+
+const matchups = () => data.matchups.map(seated);
+const chosen = all => all.find(one => String(one.id) === choice) ?? all.find(one => one.sides[0].mine) ?? all[0];
+const leader = (value, {sides}) => value >= 0 ? {...sides[0], side: "left"} : {...sides[1], side: "right"};
+const startersIn = (id, {starters}) => [...starters.values()].filter(one => one.game === id)
+  .sort((a, b) => SIDES.indexOf(a.side) - SIDES.indexOf(b.side));
+
+// What a play did to a matchup: how much, and whether that can be told from nothing,
+// which is what gives it a color.
+// One with a number worth giving is `told`.
+function effectOf(play, {key, flipped}) {
+  const [found, clear] = play.found?.[key] ?? [];
+  if (found === undefined) return null;
+  const effect = flipped ? -found : found;
+  return {effect, clear, told: key in play.effects, side: effect > 0 ? "left" : "right"};
+}
+
+const told = (play, matchup) => {
+  const found = effectOf(play, matchup);
+  return found?.told ? found : null;
+};
+const big = (play, matchup) => {
+  const found = told(play, matchup);
+  return found && Math.abs(found.effect) >= BIG ? found : null;
+};
+
+const line = ({key, flipped}) => chances.filter(([, all]) => key in all)
+  .map(([at, all]) => [at, flipped ? 1 - all[key] : all[key]]);
+
+// ------------------------------------------------------------------ words
+
+const points = found => "+" + (100 * Math.abs(found.effect)).toFixed(1);
+
+function mark(found, {sides}) {
+  const team = sides[SIDES.indexOf(found.side)];
+  return html`<b class="effect ${found.clear ? found.side : "unclear"}">${points(found)} <em>${team.short}</em></b>`;
+}
+
+// The play's own words, with each side's starters in its color.
+function worded(play, {starters}) {
+  let text = html`${play.said}`.text;
+  for (const id of play.who ?? []) {
+    const found = starters.get(id);
+    if (!found) continue;
+    const last = html`${lastName(found.name)}`.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    text = text.replace(new RegExp(`[A-Z][\\w'’-]*\\.\\s?${last}`), name => `<b class="${found.side}">${name}</b>`);
+  }
+  return new Markup(text);
+}
+
+// Whose expected points the play changed the most, which is why it moved the odds.
+function reasons(play, {starters}, most) {
+  const changed = Object.entries(play.changes ?? {})
+    .map(([id, by]) => ({...starters.get(Number(id)), by}))
+    .filter(one => one.side)
+    .sort((a, b) => Math.abs(b.by) - Math.abs(a.by));
+  return changed.slice(0, most).map((one, n) => html`${n ? ", " : ""}<b class="reason ${one.side}">${lastName(one.name)} ${one.by < 0 ? "−" : "+"}${Math.abs(one.by).toFixed(1)}</b>`);
+}
+
+const clubs = id => {
+  const game = data.games.find(one => one.id === id);
+  return game ? `${game.away}-${game.home}` : "";
+};
+
+// Two whole percents that add up to 100, neither certain before it is.
+function rounded({chance, settled}) {
+  const left = Math.round(100 * chance);
+  const shown = settled ? left : Math.max(1, Math.min(99, left));
+  return [shown, 100 - shown];
+}
+
+function reading({chance, settled}) {
+  const best = Math.max(chance, 1 - chance);
+  const sure = best > 0.9994 && !settled;
+  const [whole, tenth] = (sure ? 99.9 : 100 * best).toFixed(1).split(".");
+  return html`${sure && ">"}${whole}<small>.${tenth}%</small>`;
+}
+
+// Both teams' points so far and still expected, one above the other from the same
+// edge, so that their lengths compare.
+function banked({sides}) {
+  const most = Math.max(1, ...sides.flatMap(side => [side.points, side.projected ?? 0]));
+  return html`${sides.map((side, n) => html`<span class="total"><span>${side.name}</span><span><b>${side.points.toFixed(1)}</b> <small>${side.over ? "final" : side.projected != null && `of ${side.projected.toFixed(1)} proj.`}</small></span></span>
+    <span class="bar ${SIDES[n]}"><i data-style="width:${99 * side.points / most}%"></i><i data-style="width:${99 * Math.max(0, (side.projected ?? 0) - side.points) / most}%"></i></span>`)}`;
+}
+
+function gauge({margin, margins}) {
+  const {parts, needle} = flattened(margin, margins);
+  return html`<span class="gauge">${parts.map(([side, from, to]) => html`<i class="${side}" data-style="left:${from}%;right:${100 - to}%"></i>`)}<s></s><u class="${margin < 0 ? "right" : "left"}" data-style="left:${needle}%"></u></span>`;
+}
+
+// How current the odds are. `short` leaves out how long they have been behind.
+function pill(behind, short) {
+  const words = troubled ? "Not updating"
+    : behind ? `${behind.plays}${short ? "" : behind.plays === 1 ? " play" : " plays"} behind${short ? "" : ` · ${Math.max(0, Math.floor(now() - behind.since))} s`}`
+    : data.games.some(one => one.live) ? "Live" : "No games on";
+  const state = troubled || behind ? " late" : words === "Live" ? "" : " idle";
+  return {words: html`<i></i><span>${words}</span>`, state};
+}
+
+function setPill(node, behind, short) {
+  const {words, state} = pill(behind, short);
+  write(node, words);
+  node.classList.toggle("late", state === " late");
+  node.classList.toggle("idle", state === " idle");
+}
+
+const period = () => data.weeks?.length > 1 ? "Weeks " + data.weeks.join(" & ") : data.weeks?.length ? "Week " + data.weeks[0] : "Period " + data.period;
+
+// ------------------------------------------------------------------ the parts
+
+const FOLD = html`<svg class="fold" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>`;
+const chanceDial = new ChanceDial(document.querySelector("#chance .face-box"));
+const little = new ChanceDial(document.querySelector(".little"));
+little.svg.classList.add("plain");
+let marginDial, cards = [];
+
+function drawStrip(all, matchup) {
+  const row = (side, n, one) => {
+    const shown = one.odds ? rounded(one) : null;
+    return html`<span class="${SIDES[n]} ${shown && shown[n] >= 50 && "lead"}"><span>${side ? side.short : "Bye"}</span><span>${shown?.[n] ?? (side ? side.points.toFixed(0) : "")}</span></span>`;
+  };
+  write($("strip"), html`${all.length > 1 && html`<button type="button" class="whole" data-matchup="all" aria-pressed="${!matchup}">All</button>`}${all.map(one =>
+    html`<button type="button" data-matchup="${one.id}" aria-pressed="${one.id === matchup?.id}">${one.sides.map((side, n) => row(side, n, one))}</button>`)}`);
+}
+
+function drawHero(matchup, quick) {
+  const {sides, odds, chance, margin, margins, behind} = matchup;
+  const late = !!behind && !!odds;
+  $("hero").classList.toggle("behind", late || !!troubled);
+  setPill($("live"), late && behind);
+  document.querySelector(".period").textContent = period();
+  $("chance").classList.toggle("bare", !odds);
+  const title = $("chance").querySelector("h1");
+  const [read, name] = $("chance").querySelectorAll(".read, .name");
+  const ahead = odds ? leader(chance - 0.5, matchup) : matchup.winner && leader(matchup.winner.team === sides[0].team ? 1 : -1, matchup);
+  title.textContent = odds ? "Chance of winning" : matchup.decision ? "Final" : sides[1] ? "No odds yet" : "No opponent";
+  read.className = `read ${ahead?.side ?? ""}`;
+  name.className = `name cut ${ahead?.side ?? ""}`;
+  write(read, odds ? reading(matchup) : html``);
+  name.textContent = odds ? ahead.name : ahead ? ahead.name + " won" : matchup.decision === "TIE" ? "Tie" : "";
+  if (odds) {
+    chanceDial.show(chance, quick);
+    little.show(chance, quick);
+    drawMargin(matchup, quick);
+  }
+  $("margin").hidden = !odds;
+  document.querySelector(".little").hidden = !odds;
+  const by = odds && leader(margin, matchup);
+  write($("mini").children[1], odds
+    ? html`<b class="${ahead.side}">${Math.max(...rounded(matchup))}% ${ahead.short}</b> ${by.short} +${Math.abs(margin).toFixed(1)}`
+    : html`<b>${sides.filter(Boolean).map(side => `${side.short} ${side.points.toFixed(1)}`).join(", ")}</b>`);
+  setPill($("mini").children[2], late && behind, true);
+  write($("score"), sides[1] ? banked(matchup) : html`<span class="total"><span>${sides[0].name}</span><b>${sides[0].points.toFixed(1)}</b></span>`);
+  drawWarnings(matchup);
+  $("sheet").hidden = !about;
+  $("live").setAttribute("aria-expanded", about);
+  if (about) drawAbout();
+}
+
+function drawMargin(matchup, quick) {
+  const {margin, margins} = matchup, box = $("margin"), by = leader(margin, matchup);
+  const saved = localStorage.getItem(OPEN);
+  const opened = saved === null ? wide.matches : saved === "1";
+  const words = `+${Math.abs(margin).toFixed(1)}`;
+  if (!opened) {
+    marginDial = undefined;
+    return write(box, html`<button type="button" class="flat" data-fold aria-expanded="false"><span class="line"><span>Projected margin</span><b class="${by.side}"><span class="full cut">${by.name}</span><span class="short">${by.short}</span>${words}${FOLD}</b></span>${gauge(matchup)}</button>`);
+  }
+  if (!marginDial) {
+    write(box, html`<button type="button" class="turn" data-fold aria-expanded="true"><h2>Projected margin</h2>${FOLD}<span class="face-box"></span><strong></strong><span></span></button>`);
+    marginDial = new MarginDial(box.querySelector(".face-box"));
+  }
+  marginDial.show(margin, margins, quick);
+  const [read, name] = box.querySelectorAll(".face-box ~ *");
+  read.className = `read ${by.side}`;
+  read.textContent = words;
+  name.className = `name cut ${by.side}`;
+  name.textContent = by.name;
+}
+
+function drawWarnings(matchup) {
+  const {forecast, no_forecast: reason, polls} = data;
+  const lines = [];
+  if (troubled) lines.push(troubled);
+  if (matchup.no_odds) lines.push("No odds: " + matchup.no_odds);
+  else if (!matchup.decision && matchup.sides[1] && !matchup.odds) {
+    lines.push(reason ? "No odds: " + reason : "The odds aren’t ready yet.");
+  }
+  for (const [game, held] of Object.entries(forecast?.held ?? {})) lines.push(`${game} is simulated from an earlier moment: ${held}.`);
+  if (data.late) lines.push("ESPN’s scores are out of date.");
+  if (polls?.matchups?.failed) lines.push(`The latest read of ESPN’s scores failed at ${moment(polls.matchups.failed)}.`);
+  if (polls?.league?.failed) lines.push(`The latest read of the league failed at ${moment(polls.league.failed)}.`);
+  write($("warnings"), html`${lines.map(one => html`<p class="warning">${one}</p>`)}`);
+}
+
+// What the odds were run from. A play brings nothing newer from the league, so each
+// has its own time, and either can be behind what ESPN shows now.
+function drawAbout() {
+  const {forecast, polls} = data;
+  write($("sheet"), html`${forecast && html`
+    <p>Plays counted through <b>${moment(forecast.at, {second: "2-digit"})}</b></p>
+    <p>Rosters, projections, and injuries as of <b>${moment(forecast.polled_at)}</b></p>
+    <p><b>${forecast.runs.toLocaleString()}</b> simulations of each game</p>
+    ${forecast.uneven?.length > 0 && html`<p>ESPN’s passing and receiving projections don’t match, and are simulated as they are: ${forecast.uneven.join(", ")}</p>`}
+    ${forecast.uncovered?.length > 0 && html`<p>Left out: ${forecast.uncovered.join(", ")}</p>`}
+    <p>Model ${forecast.version}</p>`}
+    ${polls?.matchups?.read && html`<p>ESPN’s scores read at <b>${moment(polls.matchups.read)}</b></p>`}`);
+}
+
+function latestBig(matchup) {
+  return [...plays.values()].findLast(play => big(play, matchup));
+}
+
+const fresh = play => play && performance.now() - (arrived.get(play.id) ?? -Infinity) < FLASH;
+
+function drawWhy(matchup) {
+  const node = $("why"), play = latestBig(matchup);
+  node.hidden = !play;
+  if (!play) return;
+  const found = effectOf(play, matchup), why = reasons(play, matchup, 2);
+  node.className = `why ${found.side}${fresh(play) ? " news" : ""}`;
+  write(node, html`${mark(found, matchup)}<span>${worded(play, matchup)}<small>${clubs(play.game)} ${play.played_at} · ${ago(play.at)}</small>${why.length > 0 && html`<small>Expected points: ${why}</small>`}</span>`);
+}
+
+// Where a game stands: the down and how far to go, or what is next.
+function situation(game) {
+  const {clock, next, ball, down, distance, yardline, home, away} = game;
+  if (clock === "Halftime") return html`Halftime`;
+  if (next !== "DOWN") return html`${{TRY: "Extra point next", KICKOFF: "Kickoff next", UNTIMED: "One untimed down"}[next] ?? "Between plays"}`;
+  const [has, other] = ball ? [away, home] : [home, away];
+  const spot = yardline === 50 ? "midfield" : yardline > 50 ? `${has} ${100 - yardline}` : `${other} ${yardline}`;
+  return html`<i class="ball"></i>${has} ${ORDINALS[down]} & ${distance >= yardline ? "goal" : distance} at ${spot}${yardline <= 20 && html`<span class="zone">Red zone</span>`}`;
+}
+
+const starter = (one, scored = true) => html`<span class="${one.side}"><b>${lastName(one.name)}</b>${scored && ` ${signed(one.points)}`}</span>`;
+
+function drawGames(matchup, again) {
+  const games = data.games.map(one => ({...one, starters: startersIn(one.id, matchup)})).filter(one => one.starters.length);
+  const live = games.filter(one => one.live), swing = one => matchup.swings[one.id] ?? 0;
+  // The one that can still move the matchup the most comes first. They trade places
+  // only when a game starts, or the page is opened again.
+  if (again || live.some(one => !order.includes(one.id))) {
+    order = live.toSorted((a, b) => swing(b) - swing(a)).map(one => one.id);
+  }
+  live.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const all = [...plays.values()];
+  const row = (game, n) => {
+    const {away, home, score, clock} = game;
+    const own = all.filter(play => play.game === game.id), last = own.at(-1);
+    const found = last && told(last, matchup), earlier = !found && own.slice(0, -1).findLast(play => told(play, matchup));
+    return html`<button type="button" class="row" data-game="${game.id}">
+      <span class="line"><span class="teams">${away} ${score[1]} <em>at</em> ${home} ${score[0]}</span><span class="clock">${!n && live.length > 1 && html`<small>Matters most · </small>`}${clock === "Halftime" ? "Half" : clock}</span></span>
+      <span class="down">${situation(game)}</span><span class="who">${game.starters.map(one => starter(one))}</span>
+      ${last && html`<span class="what"><span>${worded(last, matchup)}</span>${found && mark(found, matchup)}</span>`}
+      ${earlier && html`<span class="was"><span>${earlier.played_at} · ${worded(earlier, matchup)}</span>${mark(told(earlier, matchup), matchup)}</span>`}</button>`;
+  };
+  const kicked = (a, b) => (a.kickoff ?? Infinity) - (b.kickoff ?? Infinity);
+  const soon = games.filter(one => !one.live && !one.over).sort(kicked), done = games.filter(one => one.over).sort(kicked).reverse();
+  write($("games"), html`${live.map(row)}
+    ${soon.length > 0 && html`<h2 class="group">Still to come</h2>${soon.map(one => html`<div class="later"><span>${one.kickoff ? moment(one.kickoff).replace(/\s*[AP]M$/i, "") : ""}</span><span>${one.away} at ${one.home}</span><span class="who">${one.starters.map(man => starter(man, false))}</span></div>`)}`}
+    ${done.length > 0 && html`<h2 class="group">Final</h2>${done.map(one => html`<button type="button" class="later" data-game="${one.id}"><span>${one.kickoff ? day(one.kickoff) : ""}</span><span>${one.away} ${one.score[1]}, ${one.home} ${one.score[0]}</span><span class="who">${one.starters.map(man => starter(man))}</span></button>`)}`}
+    ${!games.length && html`<p class="empty">Games show here once the odds are ready.</p>`}`);
+}
+
+function drawPlayers({sides}) {
+  const games = new Map(data.games.map(one => [one.id, one]));
+  const lineups = sides.map(side => (side?.lineup ?? []).toSorted((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot)));
+  const most = Math.max(20, ...lineups.flat().map(one => Math.max(one.points, one.expected ?? 0)));
+  const stands = game => !game ? "No game" : game.over ? "Final" : game.live ? (game.clock === "Halftime" ? "Half" : game.clock) : game.kickoff ? moment(game.kickoff).replace(/\s*[AP]M$/i, "") : "To play";
+  const man = (one, side) => {
+    if (!one) return html`<span></span>`;
+    const game = games.get(one.game), scored = Math.max(0, one.points);
+    return html`<div class="man ${side} ${game?.live ? "on" : !game?.over && "wait"}"><div class="line"><span class="cut">${initialed(one.name)}</span><b>${signed(one.points)}</b></div>
+      <div class="bar ${side}"><i data-style="width:${100 * scored / most}%"></i><i data-style="width:${100 * Math.max(0, (one.expected ?? 0) - scored) / most}%"></i></div>
+      <small><span>${stands(game)}</span>${!game?.over && one.expected != null && html`<span>${one.expected.toFixed(1)}</span>`}</small></div>`;
+  };
+  const left = lineup => {
+    const playing = lineup.filter(one => games.get(one.game)?.live).length;
+    const waiting = lineup.filter(one => games.has(one.game) && !games.get(one.game).live && !games.get(one.game).over).length;
+    return [playing && `${playing} playing`, waiting && `${waiting} to go`].filter(Boolean).join(", ") || "All final";
+  };
+  const rows = Math.max(...lineups.map(one => one.length));
+  write($("players"), rows ? html`<div class="heads">${sides.map((side, n) => html`<div class="${SIDES[n]}"><b>${side?.name}</b><small>${side && left(lineups[n])}</small></div>`)}</div>
+    <div class="key"><span><i></i>Scored</span><span><i class="pale"></i>Still expected</span></div>
+    ${Array.from({length: rows}, (_, n) => html`<div class="pair">${man(lineups[0][n], "left")}<small>${(lineups[0][n] ?? lineups[1][n]).slot}</small>${man(lineups[1][n], "right")}</div>`)}`
+    : html`<p class="empty">Players show here once the odds are ready.</p>`);
+}
+
+// ------------------------------------------------------------------ the graph and its plays
+
+// When the latest day with a game under way or over had its first kickoff.
+function dayStart() {
+  const kicked = data.games.map(one => one.kickoff).filter(at => at && at <= now()).sort((a, b) => a - b);
+  return kicked.find(at => date(at) === date(kicked.at(-1)));
+}
+
+// The time there is to see: one game, the latest day with games, or the whole week.
+function extent() {
+  const kicked = data.games.map(one => one.kickoff).filter(at => at && at <= now()).sort((a, b) => a - b);
+  if (!kicked.length) return null;
+  const all = [...plays.values()], live = data.games.some(one => one.live);
+  const newest = Math.max(chances.at(-1)?.[0] ?? 0, kicked.at(-1));
+  if (onlyGame) {
+    const game = data.games.find(one => one.id === onlyGame), own = all.filter(play => play.game === onlyGame);
+    const from = (game?.kickoff ?? own[0]?.at ?? kicked[0]) - 60;
+    return [from, Math.max(from + 1200, game?.live ? newest : (own.at(-1)?.at ?? from) + 120)];
+  }
+  const from = (week ? kicked[0] : dayStart()) - 120;
+  return [from, Math.max(from + 1800, live ? newest : (all.at(-1)?.at ?? newest) + 300)];
+}
+
+const severalDays = () => new Set(data.games.map(one => one.kickoff).filter(at => at && at <= now()).map(date)).size > 1;
+
+// The plays the filters leave, each with the chance once it was counted.
+function filtered(matchup, points) {
+  return [...plays.values()].filter(play => (!onlyGame || play.game === onlyGame) && startersIn(play.game, matchup).length)
+    .map(play => ({...play, ...effectOf(play, matchup), chance: points.length ? points[before(points, play.at)][1] : 0.5}))
+    .filter(play => !bigOnly || big(play, matchup));
+}
+
+const where = play => `${onlyGame ? "" : clubs(play.game) + " "}${play.played_at}`;
+
+const graph = new Graph(
+  {plot: document.querySelector(".plot"), map: document.querySelector(".map"), tip: document.querySelector(".tip")},
+  {
+    tell(at, chance, play) {
+      const matchup = chosen(matchups()), ahead = leader(chance - 0.5, matchup);
+      const why = play ? reasons(play, matchup, 2) : [];
+      return html`${moment(at)} · <b class="${ahead.side}">${Math.round(100 * Math.max(chance, 1 - chance))}% ${ahead.short}</b>${play && html`<br>${mark(play, matchup)} ${worded(play, matchup)}<br><small>${where(play)}${why.length > 0 && " · "}${why}</small>`}`.text;
+    },
+    pick(play) {
+      picked = play.id;
+      drawStory();
+    },
+    looked() {
+      drawStory();
+    },
+  },
+);
+
+function drawStory() {
+  const matchup = chosen(matchups()), range = extent(), points = line(matchup);
+  const shown = !!range && points.length > 0 && !!matchup.sides[1];
+  $("story").hidden = !shown;
+  if (!shown) return write($("list"), html`<p class="empty">Plays show here once a game starts.</p>`);
+  const playing = data.games.filter(one => (one.live || one.over) && (week || one.id === onlyGame || one.kickoff >= dayStart()))
+    .filter(one => startersIn(one.id, matchup).length)
+    .sort((a, b) => b.live - a.live || order.indexOf(a.id) - order.indexOf(b.id) || b.kickoff - a.kickoff);
+  const chip = (words, id) => html`<button type="button" data-only="${id}" aria-pressed="${id === onlyGame}">${words}</button>`;
+  write(document.querySelector(".chips"), html`${chip("All games", 0)}${playing.map(one => chip(clubs(one.id), one.id))}`);
+  $("big").setAttribute("aria-checked", bigOnly);
+  const own = filtered(matchup, points);
+  graph.show({points, plays: own.filter(play => play.found && matchup.key in play.found), names: matchup.sides.map(side => side.name), extent: range, picked});
+  const whole = graph.follows && !graph.zoomed;
+  const spans = [
+    !onlyGame && severalDays() && ["Week", "week", whole && week],
+    [onlyGame ? "Game" : "Day", "day", whole && (onlyGame || !week)],
+    ...SPANS.map(([words, width]) => [words, width, graph.follows && graph.zoomed && graph.width === width]),
+  ].filter(Boolean);
+  write(document.querySelector(".span"), html`${spans.map(([words, width, on]) => html`<button type="button" data-span="${width}" aria-pressed="${!!on}">${words}</button>`)}`);
+  drawList(matchup, own.filter(play => play.at >= graph.from && play.at <= graph.to));
+}
+
+function drawList(matchup, own) {
+  const rows = own.toReversed();
+  const number = play => play.effect === undefined ? html`<small class="none">n/a</small>`
+    : Math.abs(play.effect) < 0.0005 ? html`<span class="none">0</span>` : mark(play, matchup);
+  const row = play => {
+    const why = reasons(play, matchup, 3);
+    return html`<button type="button" class="play${play.id === picked && " picked"}" data-play="${play.id}">${number(play)}<span>${worded(play, matchup)}<small>${where(play)}${play.plays > 1 && ` · ${play.plays} plays together`}${why.length > 0 && " · "}${why}</small></span><span class="after ${play.chance >= 0.5 ? "left" : "right"}">${Math.round(100 * Math.max(play.chance, 1 - play.chance))}%</span></button>`;
+  };
+  write($("list"), html`<div class="count"><span>${plural(rows.length, bigOnly ? "big play" : "play")}${graph.zoomed && `, ${time(graph.from)} to ${time(graph.to)}`}</span><span>Odds after</span></div>
+    ${rows.length > 0 && html`<small class="hint">By each name: change in expected points</small>`}
+    ${rows.slice(0, listed).map(row)}
+    ${rows.length > listed && html`<button type="button" class="more" data-more>Show more</button>`}`);
+}
+
+// Every matchup at once.
+function drawEvery(all, quick) {
+  const behind = all.map(one => one.odds && one.behind).filter(Boolean).sort((a, b) => a.since - b.since)[0];
+  const {words, state} = pill(behind);
+  write($("now"), html`<span class="live${state}">${words}</span><span>${period()}</span>`);
+  const box = $("every");
+  if (cards.length !== all.length || all.some((one, n) => cards[n].id !== one.id)) {
+    write(box, html`${all.map(one => html`<button type="button" class="card" data-matchup="${one.id}"><span class="top"><span class="face-box"></span><span><span class="read"></span><span class="name cut"></span><span class="margin"></span></span></span><span class="score"></span><svg class="spark" aria-hidden="true"></svg><span class="last"></span></button>`)}`);
+    cards = [...box.children].map((node, n) => {
+      const dial = new ChanceDial(node.querySelector(".face-box"), 40 * n);
+      dial.svg.classList.add("plain");
+      return {id: all[n].id, node, dial, part: Object.fromEntries(["read", "name", "margin", "score", "spark", "last"].map(name => [name, node.querySelector("." + name)]))};
+    });
+  }
+  const range = extent();
+  all.forEach((one, n) => {
+    const {node, dial, part} = cards[n], ahead = one.odds ? leader(one.chance - 0.5, one) : null;
+    node.classList.toggle("bare", !one.odds);
+    if (one.odds) dial.show(one.chance, quick);
+    part.read.className = `read ${ahead?.side ?? ""}`;
+    write(part.read, one.odds ? reading(one) : html``);
+    part.name.className = `name cut ${ahead?.side ?? ""}`;
+    part.name.textContent = ahead?.name ?? (one.winner ? one.winner.name + " won" : one.decision === "TIE" ? "Tie" : one.sides[1] ? "No odds yet" : "No opponent");
+    write(part.margin, one.odds ? gauge(one) : html``);
+    write(part.score, one.sides[1] ? banked(one) : html`<span class="total"><span>${one.sides[0].name}</span><b>${one.sides[0].points.toFixed(1)}</b></span>`);
+    const play = latestBig(one);
+    write(part.last, play ? html`<span class="cut">${worded(play, one)}</span>${mark(effectOf(play, one), one)}` : html``);
+    if (range) spark(part.spark, line(one), range, "spark" + n);
+  });
+}
+
+function drawTabs() {
+  page.dataset.tab = tab;
+  write($("tabs"), html`${[["games", "Games"], ["plays", "Plays"], ["players", "Players"]].map(([key, words]) => html`<button type="button" role="tab" aria-selected="${key === tab}" data-tab="${key}">${words}</button>`)}`);
+}
+
+// `quick` moves the needles fast, as after a play. `again` puts the games back in order.
+function draw({quick = false, again = false} = {}) {
+  const ready = data?.matchups?.length;
+  page.hidden = !ready;
+  const status = troubled && !data ? troubled
+    : !data?.season ? "No history yet. " + (preview ? "Run just agent in this checkout. " : "") + "This page fills in after the recorder’s first poll."
+    : !data.matchups ? "No matchup recorded yet." : ready ? "" : period() + " · No matchups scheduled.";
+  // Writing the same text again could have a screen reader repeat it.
+  if ($("status").textContent !== status) $("status").textContent = status;
+  $("league").textContent = [data?.league, data?.season, preview && "Local preview"].filter(Boolean).join(" · ");
+  if (!ready) return;
+  const all = matchups(), whole = choice === "all" && all.length > 1, matchup = whole ? null : chosen(all);
+  page.classList.toggle("whole", whole);
+  drawStrip(all, matchup);
+  if (whole) return drawEvery(all, quick);
+  drawTabs();
+  drawHero(matchup, quick || fresh(latestBig(matchup)));
+  drawWhy(matchup);
+  drawGames(matchup, again);
+  drawPlayers(matchup);
+  drawStory();
+}
+
+// ------------------------------------------------------------------ what arrives
+
+// Adds what the view says of each game's latest play to what is known of the week.
+function count({forecast, games = []}, opened) {
+  if (!forecast) return;
+  for (const game of games) {
+    if (game.play === undefined) continue;
+    const was = plays.get(game.play);
+    // ESPN can take a play back, and the game goes on from the one before.
+    const later = was ? [...plays.values()].filter(one => one.game === game.id && one.at > was.at) : [];
+    if (game.live) for (const one of later) plays.delete(one.id);
+    // After the model restarts it knows nothing of the last play.
+    if (was && !Object.keys(game.found).length) continue;
+    plays.set(game.play, {
+      id: game.play, game: game.id, at: was?.at ?? forecast.at,
+      ...Object.fromEntries(["played_at", "said", "who", "plays", "effects", "found", "changes"].map(name => [name, game[name]])),
+    });
+    if (!arrived.has(game.play) && Object.values(game.effects).some(effect => Math.abs(effect) >= BIG)) {
+      arrived.set(game.play, opened ? -Infinity : performance.now());
+    }
+  }
+}
+
+function extend({forecast, matchups: all = []}) {
+  const odds = all.filter(one => one.odds);
+  if (!forecast || !odds.length) return;
+  const point = [forecast.at, Object.fromEntries(odds.map(one => [one.home.team, one.odds.win_chance]))];
+  const last = chances.at(-1)?.[0];
+  if (last === forecast.at) chances.pop();
+  if (last === undefined || last <= forecast.at) chances.push(point);
+}
+
+let opening = true;
+let recall = Promise.resolve();
+
+// What went before is asked for at every connection, since nothing that came while the
+// page was hidden is sent again.
+async function remember() {
+  const response = await ask("/matchup/week");
+  const past = await response.json();
+  chances = past.chances ?? [];
+  const known = [...plays.values()];
+  plays.clear();
+  for (const {play, ...one} of past.plays ?? []) {
+    plays.set(play, {id: play, ...one});
+    arrived.set(play, arrived.get(play) ?? -Infinity);
+  }
+  // Plays the stream gave while this was on its way.
+  const newest = (past.plays ?? []).at(-1)?.at ?? 0;
+  for (const one of known) if (one.at > newest) plays.set(one.id, one);
+  if (!data) return;
+  extend(data);
+  draw({again: opening});
+}
+
+follow("/matchup/stream", {
+  take(view) {
+    if (data && data.period !== view.period) {
+      chances = [];
+      plays.clear();
+    }
+    data = {...view, games: view.games ?? []};
+    count(data, opening);
+    extend(data);
+    draw({quick: opening, again: opening});
+    opening = false;
+  },
+  opened() {
+    opening = true;
+    recall = recall.then(remember).catch(() => {});
+  },
+  heard(trouble, since) {
+    const words = trouble && (since ? `Updates stopped at ${time(since / 1000)}. ${trouble}` : trouble);
+    if (words === troubled) return;
+    troubled = words;
+    draw();
+  },
+});
+
+// Ages and how far behind the odds are go on by themselves, and a mark runs out.
+setInterval(() => {
+  if (!data?.matchups?.length) return;
+  const all = matchups();
+  if (page.classList.contains("whole")) return drawEvery(all);
+  drawHero(chosen(all), fresh(latestBig(chosen(all))));
+  drawWhy(chosen(all));
+}, 1000);
+
+// ------------------------------------------------------------------ what is touched
+
+const behavior = () => still.matches ? "auto" : "smooth";
+
+// On a phone a tab opens with its own content at the top, under the little dial.
+function settle() {
+  const tabs = $("tabs");
+  if (getComputedStyle(tabs).position !== "sticky") return;
+  tabs.classList.add("loose");
+  const top = tabs.getBoundingClientRect().top + scrollY - 48;
+  tabs.classList.remove("loose");
+  scrollTo({top: tab === "games" ? 0 : top, behavior: behavior()});
+}
+
+function open(next) {
+  tab = next;
+  listed = PAGE;
+  draw();
+  settle();
+}
+
+page.addEventListener("click", event => {
+  const hit = name => event.target.closest(`[data-${name}]`)?.dataset[name];
+  if (hit("matchup") !== undefined) {
+    choice = hit("matchup");
+    sessionStorage.setItem(CHOICE, choice);
+    onlyGame = picked = 0;
+    order = [];
+    if (graph.data) graph.read(null);
+    graph.width = Infinity;
+    graph.follows = true;
+    scrollTo({top: 0});
+    draw({quick: true, again: true});
+  } else if (event.target.closest(".little")) {
+    scrollTo({top: 0, behavior: behavior()});
+  } else if (hit("fold") !== undefined) {
+    localStorage.setItem(OPEN, marginDial ? "0" : "1");
+    draw();
+  } else if (event.target.closest("#live")) {
+    about = !about;
+    draw();
+  } else if (event.target.closest("#why")) {
+    picked = latestBig(chosen(matchups()))?.id ?? 0;
+    onlyGame = 0;
+    bigOnly = true;
+    open("plays");
+  } else if (hit("game")) {
+    onlyGame = Number(hit("game"));
+    bigOnly = false;
+    graph.width = Infinity;
+    graph.follows = true;
+    open("plays");
+  } else if (hit("only")) {
+    onlyGame = Number(hit("only"));
+    listed = PAGE;
+    drawStory();
+  } else if (event.target.closest("#big")) {
+    bigOnly = !bigOnly;
+    listed = PAGE;
+    drawStory();
+  } else if (hit("span")) {
+    const span = hit("span"), all = span === "day" || span === "week";
+    if (all) week = span === "week";
+    graph.data.extent = extent();
+    graph.look(all ? Infinity : Number(span), undefined, true);
+  } else if (hit("play")) {
+    const play = plays.get(Number(hit("play")));
+    picked = picked === play.id ? 0 : play.id;
+    const near = graph.to - graph.from <= 2400 && play.at >= graph.from && play.at <= graph.to;
+    if (picked && !near) graph.look(1200, play.at + 600, true);
+    else drawStory();
+  } else if (hit("more") !== undefined) {
+    listed += 2 * PAGE;
+    drawStory();
+  } else if (hit("go")) {
+    open(hit("go"));
+  } else if (hit("tab") && event.target.closest("#tabs")) {
+    open(hit("tab"));
+  }
+});
+
+addEventListener("scroll", () => page.classList.toggle("past", $("score").getBoundingClientRect().top < 20), {passive: true});
+wide.addEventListener("change", () => draw());

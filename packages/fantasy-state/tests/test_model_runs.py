@@ -102,3 +102,39 @@ def test_a_kept_run_reads_back_exactly_once_the_file_is_reopened(
 
     reading = open_model_runs_store(path, readonly=True)
     assert reading.at(**LEAGUE, as_of=MONDAY) == KeptRun(MONDAY, "a", exact)
+
+
+def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> None:
+    runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
+    week = {**LEAGUE, "period": 16}
+    # The second answer about a moment is the closer one.
+    for computed, state, chance in ((1, 0, 0.5), (2, 0, 0.52), (3, 3, 0.7)):
+        runs.record_week(
+            **week,
+            state_at=hours(state),
+            computed_at=hours(computed),
+            model="a",
+            runs=1,
+            matchups=[{"home": 4, "win_chance": chance}],
+        )
+
+    def keep(at: int, play: int, found: dict[str, object]) -> None:
+        runs.record_plays(**week, at=hours(at), plays=[(9, play, {"found": found})])
+
+    keep(1, 7, {"4": [0.1, True]})
+    keep(2, 7, {"4": [0.2, True]})
+    # After a restart nothing is known of the last play any more.
+    keep(3, 7, {})
+    keep(3, 8, {})
+
+    found = runs.week(**week)
+    assert found.chances == (
+        (MONDAY.timestamp(), {"4": 0.52}),
+        (hours(3).timestamp(), {"4": 0.7}),
+    )
+    assert found.plays == (
+        {"game": 9, "play": 7, "at": hours(1).timestamp(), "found": {"4": [0.2, True]}},
+        {"game": 9, "play": 8, "at": hours(3).timestamp(), "found": {}},
+    )
+    other = runs.week(**LEAGUE, period=17)
+    assert (other.chances, other.plays) == ((), ())

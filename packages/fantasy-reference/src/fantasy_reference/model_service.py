@@ -38,6 +38,9 @@ IDLE_INTERVAL = 0.1
 """Seconds between looks at an empty queue. During games this adds to the age of
 every answer."""
 
+PLAY = ("played_at", "said", "who", "plays", "effects", "found", "changes")
+"""What is kept of a play."""
+
 _logger = logging.getLogger(__name__)
 
 
@@ -78,6 +81,17 @@ def keep_odds(
                 model=answer.model,
                 runs=answer.runs,
                 matchups=answer.result["matchups"],
+            )
+            runs.record_plays(
+                season=season,
+                league_id=league_id,
+                period=period,
+                at=answer.state_at,
+                plays=[
+                    (one["id"], one["play"], {name: one[name] for name in PLAY})
+                    for one in (*answer.result["games"], *answer.result["rest"])
+                    if "play" in one
+                ],
             )
     except (OSError, UnknownSchema, sqlite3.Error) as failure:
         _logger.warning("live odds not kept", extra={"detail": str(failure)})

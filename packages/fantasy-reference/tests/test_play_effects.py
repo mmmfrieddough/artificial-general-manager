@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from fantasy_data.live_starts import LiveStart
 from fantasy_engine.nfl_model import Opportunity, Snapshot, State
-from fantasy_reference.play_effects import Counted, Game, PlayEffects, error
+from fantasy_reference.play_effects import Counted, Game, PlayEffects, swings
 
 HOME = 1
 RNG = np.random.default_rng(0)
@@ -62,6 +62,10 @@ def chance(one: Counted) -> float:
     return float(np.mean(sum(draws, rest) > 0))
 
 
+def spread(one: Counted, home: int) -> float:
+    return swings(one, home)[0]
+
+
 def shown(effects: PlayEffects, one: Counted, game_id: int = 0) -> Any:
     effects.show(one)
     return effects.of(game_id)
@@ -82,21 +86,33 @@ def test_an_effect_is_the_change_its_own_game_made() -> None:
     assert own[0] > 0 > own[1]
 
 
-def test_an_ordinary_play_has_no_number_and_leaves_the_last_that_had() -> None:
+def test_every_play_is_found_and_only_a_clear_one_told() -> None:
     effects = PlayEffects()
     shown(effects, counted(game(start(3), 0)))
-    (effect,) = shown(effects, counted(game(start(4), 6)))["effects"].values()
-    found = shown(effects, counted(game(start(5), 6)))
-    assert found["effects"] == {}
-    last = {
-        "clock": "Q3 4",
-        "play": 3,
-        "last_play": "play 4",
-        "plays": 1,
-        "effect": effect,
-    }
-    assert found["moved"] == {HOME: last}
-    assert shown(effects, counted(game(start(6), 6)))["moved"] == {HOME: last}
+    big = shown(effects, counted(game(start(4), 6)))
+    assert big["found"] == {HOME: [big["effects"][HOME], True]}
+    ordinary = shown(effects, counted(game(start(5), 6.1)))
+    (effect, told) = ordinary["found"][HOME]
+    assert (ordinary["effects"], told) == ({}, False)
+    assert 0 < abs(effect) < 0.02
+
+
+def test_a_play_says_whose_points_it_changed() -> None:
+    effects = PlayEffects()
+
+    def stood(plays: int, runner: float, other: float, *, given: str = "poll") -> Game:
+        points = {12: (runner, 0.01), 13: (other, 0.01)}
+        return replace(game(start(plays), 0, given=given), points=points)
+
+    shown(effects, counted(stood(3, 10, 8)))
+    assert shown(effects, counted(stood(4, 13, 8.3)))["changes"] == {12: 3.0}
+    # As close as the runs can tell, so the number holds still.
+    assert shown(effects, counted(stood(4, 13.2, 8.3)))["changes"] == {12: 3.0}
+    # New projections are no part of the play, and the next one starts from them.
+    after = counted(stood(4, 20, 8, given="next poll"))
+    assert shown(effects, after)["changes"] == {12: 3.0}
+    fumbled = counted(stood(5, 18, 8, given="next poll"))
+    assert shown(effects, fumbled)["changes"] == {12: -2.0}
 
 
 def test_a_play_is_counted_from_before_its_first_piece() -> None:
@@ -190,7 +206,7 @@ def test_a_play_taken_back_has_no_number() -> None:
     shown(effects, counted(game(start(3), 0)))
     assert shown(effects, counted(game(start(4), 6)))["effects"]
     found = shown(effects, counted(game(start(3), 0)))
-    assert (found["effects"], found["moved"]) == ({}, {})
+    assert (found["effects"], found["found"]) == ({}, {})
 
 
 def test_the_error_is_how_far_separate_runs_land_apart() -> None:
@@ -209,13 +225,20 @@ def test_the_error_is_how_far_separate_runs_land_apart() -> None:
         )
         for c in one
     ]
-    stated = [error(c, HOME) for c in one]
+    stated = [spread(c, HOME) for c in one]
     assert np.mean(stated) == pytest.approx(1.96 * np.std(won), rel=0.15)
-    assert error(counted(one[0].games[1], rest=np.zeros(1)), HOME) == 0
+    assert spread(counted(one[0].games[1], rest=np.zeros(1)), HOME) == 0
 
 
-def test_a_chance_that_is_only_nearly_certain_still_has_an_error() -> None:
+def test_a_chance_that_is_only_nearly_certain_still_has_an_spread() -> None:
     margins = np.full(10_000, -9.0)
     margins[-5:] = 9
     last = Game(start(3), "", {HOME: margins}, len(margins))
-    assert error(counted(last, rest=np.zeros(1)), HOME) > 0
+    assert spread(counted(last, rest=np.zeros(1)), HOME) > 0
+
+
+def test_a_game_that_is_over_no_longer_moves_the_matchup() -> None:
+    over = Game(start(9), "", {HOME: np.full(500, 4.0)}, 500)
+    _, moves = swings(counted(game(start(3), 0), over, game(start(3), 0.5)), HOME)
+    assert moves.keys() == {0, 2}
+    assert moves[0] == pytest.approx(moves[2], rel=0.05)

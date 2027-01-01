@@ -459,10 +459,9 @@ async def report(address: str, moments: dict[float, str]) -> None:
             )
             home, away = own["home"], own["away"]
             effects = [
-                f"\n    {100 * one['effect']:+.1f} to the home team from"
-                f" {one['plays']} plays"
-                for one in own["games"]
-                if one["effect"]
+                f"\n    {one['said']}: {100 * effect:+.1f} to the home team"
+                for one in shown["games"]
+                if (effect := one.get("effects", {}).get(str(home["team"])))
             ]
             print(
                 f"{what}\n    {home['name']} {home['points']:.1f},"
