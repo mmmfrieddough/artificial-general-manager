@@ -130,6 +130,11 @@ class LeagueSchedule:
         Nothing where the team is unpaired."""
         if self.scoring_periods.get(self.current_matchup_period) != (scoring_period,):
             return None
+        return self.pairing(team_id)
+
+    def pairing(self, team_id: int) -> tuple[MatchupSide, MatchupSide] | None:
+        """This team's side of the matchup in progress, then its opponent's,
+        however many weeks it covers. Nothing where the team is unpaired."""
         return next(
             (
                 (one, other)

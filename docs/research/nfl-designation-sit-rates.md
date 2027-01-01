@@ -3,7 +3,7 @@
 **Research date:** October 17, 2026.
 **Status:** Dated observation. Not a specification, and it authorizes no
 feature. Its figures come from past official NFL reports, except §8, §9, and
-the 2026 rows of §10 and §11, which read ESPN's tags as recorded in 2026; §11
+the 2026 rows of §10, §11, and §15, which read ESPN's tags as recorded in 2026; §11
 reads the clubs' midweek reports from the web archive's captures of NFL.com,
 and §12 and §13 ESPN's injury listings from its captures of ESPN.
 **Method:** nflverse's official injury reports, weekly rosters, Pro Football
@@ -855,3 +855,74 @@ carries a game status, so a club that gives nobody one leaves ESPN's tags to
 stand until ESPN clears them. A club's first report of the week is for the day
 before when it was first seen before noon, which sets whether a tag came from
 it.
+
+## 15. Players practicing while on injured reserve
+
+**Research date:** December 31, 2026.
+**Method:** The table of §1 for 2020 to 2025: players on injured reserve at last
+week's game, with return window open or not (R48 and R01), who are on this
+week's report, all game days, the final regular-season week left out. For 2026,
+one installation's recorded ESPN tags, projections, and results in weeks 4 to
+16, for a QB, RB, WR, TE, or kicker ESPN still had on injured reserve, with the
+club's report from nflverse through week 13 and from the installation's own
+record from week 14. *Sat* in 2026 means ESPN gave him no result. The regular
+of §1 stands beside a 2026 player ESPN projected for the week, since those are
+the ones a lineup can use. Rates are sat/n.
+
+- **Observed.** A player on injured reserve whose window is open is on his
+  club's report. Before 2023 few were: 11 of the 270 such lines in the table.
+- **Observed.** ESPN dropped the tag of 54 players who returned in 2026. For a
+  Sunday game, 42 of 44 went on Saturday, none after 4:53 PM ET, and the other
+  two earlier in the week. For a game on Monday or Saturday night, all seven
+  went on the day of the game, between 4:05 and 4:22 PM. For a Friday afternoon
+  game both went on Thursday, one of them at 6:14 PM,
+  and for a Thursday night game the one went on Tuesday.
+  **Inferred:** a club has until 4 PM ET the day before a game to activate him,
+  or the same day for a night game other than Sunday's.
+- **Derived.** An hour after that deadline, 11 of 12 whom ESPN still had on
+  injured reserve and whose clubs had them Questionable sat; three hours after
+  it, all of them.
+- **Derived.** Three hours before the deadline, Questionable or practicing
+  without a status on the final report:
+
+  | | 2020 to 2025 | 2026 |
+  |---|---|---|
+  | Regular, or projected by ESPN | 16/57 | 4/31 |
+  | Everyone | 92/186 | 10/50 |
+
+  Regulars sat 8/34 after a full last practice and 8/22 after a limited one,
+  too close to tell apart. All 11 Doubtful and 99 Out sat, both spans together.
+- **Observed.** In weeks 14 to 16 every one of the 20 players ESPN had on
+  injured reserve when his club's final report came in had a status on it. One
+  without a status later had usually been activated, and the report changed.
+- **Derived.** By his last practice of the week, whatever status followed:
+
+  | | Did not practice | Limited | Full |
+  |---|---|---|---|
+  | Regulars, 2020 to 2025 | 6/7 | 26/40 | 13/39 |
+  | Projected by ESPN at noon the day before the deadline, 2026 | 1/2 | 4/9 | 7/24 |
+
+- **Derived.** The 2026 players ESPN did not project sat no differently enough to
+  show: 6/18 Questionable at the final report, and at noon the day before the
+  deadline 4/13 after a full last practice and 7/15 after a limited one.
+- **Derived.** In weeks 14 to 16, of 8 whose line at noon two days before the
+  deadline was limited, 4 sat, and 3 ended the week practicing fully.
+- **Observed.** All 642 whom ESPN had on injured reserve three hours before the
+  deadline, and whose clubs did not list them, sat. So did all 6 listed as not
+  practicing and given no status.
+- **Derived.** The 2020 to 2025 rates alone (0.28 at the final report; 0.33 after
+  a full practice and 0.65 after a limited one before it) score a Brier of 0.17
+  on the 50 players of 2026 at the final report, and 0.24 on 61 at noon the day
+  before the deadline, where a certain sit scores 0.80 and 0.64.
+
+The figures `reserve_sit_chance` takes from this, for a player ESPN still has on
+injured reserve, whether or not ESPN projects him: 0.23 (20/88) where the final report lists him as Questionable;
+before it, 0.32 (20/63) after a full practice; and 0.5 after a limited one, which
+is between the 0.61 (30/49) of a last practice and the 0.32, since some limited
+midweek go on to practice fully. Doubtful takes the 0.98 it has off the list, and
+so does anyone in one of these rows still on the list an hour after the deadline.
+A player the final report lists without a status keeps the figure for his
+practice, since none was seen in that state. Ruled Out, not practicing without a
+status, or not on the report, he sits. The line of a Thursday game's early report
+is read here, though it estimates a practice not held, because being on it at all
+says the window is open.

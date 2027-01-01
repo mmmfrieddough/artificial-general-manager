@@ -908,6 +908,25 @@ def test_an_out_from_the_game_he_missed_reads_his_midweek_line(
     assert RUNNER not in seats(targets)
 
 
+@pytest.mark.parametrize("practicing", [True, False])
+@pytest.mark.usefixtures("configured")
+def test_a_player_on_injured_reserve_counts_once_his_club_has_him_practicing(
+    monkeypatch: pytest.MonkeyPatch, practicing: bool
+) -> None:
+    designate(monkeypatch, RUNNER, "INJURY_RESERVE")
+    filed = sunday_game(monkeypatch)
+    if practicing:
+        report(RUNNER, "Full Participation in Practice", "", "", filed)
+    else:
+        reported_without_him(filed)
+
+    targets = call("fantasy_find_week_targets")
+
+    chances = {doubt["player_id"]: doubt["chance"] for doubt in targets["doubts"]}
+    assert chances == ({RUNNER: 0.32} if practicing else {})
+    assert (RUNNER in seats(targets)) is practicing
+
+
 @pytest.mark.usefixtures("configured")
 def test_a_starter_whose_line_espn_withdrew_is_listed_in_doubt(
     monkeypatch: pytest.MonkeyPatch,
