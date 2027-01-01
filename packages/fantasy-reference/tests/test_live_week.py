@@ -16,7 +16,7 @@ from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_engine.workers import pool
 from fantasy_reference import live_week
 from fantasy_reference.live_week import LiveWeek, _odds
-from fantasy_reference.model_service import keep_odds
+from fantasy_reference.model_service import PLAY, keep_odds
 from fantasy_state import (
     LEAGUE,
     LIVE,
@@ -33,6 +33,7 @@ from fantasy_state import (
     install_profile,
     model_runs_path,
     open_history,
+    open_model_runs,
     runner,
     week_runner,
 )
@@ -277,6 +278,15 @@ def odds(result: Mapping[str, Any]) -> tuple[float, list[float]]:
     return 1 - one["win_chance"], [-margin for margin in reversed(one["margins"])]
 
 
+def standing(result: Mapping[str, Any]) -> dict[str, Any]:
+    """An answer without what its last plays did, which depends on those before it."""
+    did = ("plays", "effects", "found", "changes")
+    return {**result} | {
+        part: [{k: v for k, v in one.items() if k not in did} for one in result[part]]
+        for part in ("games", "rest")
+    }
+
+
 def worked(week: LiveWeek) -> week_runner.Week:
     """What stands once the queue is worked through."""
     week.look()
@@ -440,6 +450,36 @@ def test_a_play_moves_its_own_game_and_the_odds(history: SqliteHistory) -> None:
     assert now == sorted(now)
 
 
+@pytest.mark.usefixtures("refining")
+def test_a_play_is_given_what_it_did_to_the_odds_shown_before_it(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    before = played(week)
+    push(history, EARLY + timedelta(minutes=6), state(clock="9:20"), play(2))
+    (one,) = played(week)["games"]
+    assert (one["play"], one["effects"]) == (1012, {})
+
+    # The play comes first, and its stat line and score after it.
+    minutes = EARLY + timedelta(minutes=7)
+    push(history, minutes, state(clock="9:00"), play(3, yards=60))
+    first_shown(week)
+    push(
+        history,
+        minutes + timedelta(seconds=6),
+        state(clock="9:00"),
+        line_so_far(12, {23: 9, 24: 180, 25: 3}),
+    )
+    after = played(week)
+    (one,) = after["games"]
+    (was, now) = (found["matchups"][0]["win_chance"] for found in (before, after))
+    assert (one["play"], one["plays"]) == (1013, 1)
+    assert one["effects"]["2"] == pytest.approx(now - was, abs=0.03)
+    assert now < was - 0.1
+
+
 def test_the_projected_totals_are_what_the_lineups_score_on_average(
     history: SqliteHistory,
 ) -> None:
@@ -482,13 +522,47 @@ def test_only_a_starting_slot_scores(history: SqliteHistory) -> None:
     # The late game has not begun.
     assert found["games"] == [
         {
+            "id": FIRST,
             "home": "C1",
             "away": "C2",
+            "kickoff": EARLY.timestamp(),
             "score": [0, 0],
             "clock": "Q1 9:55",
+            "next": "DOWN",
+            "ball": 0,
+            "down": 2,
+            "distance": 6,
+            "yardline": 61,
             "last_play": "B up the middle for 4 yards.",
-            "teams": [1, 2],
+            "said": "B up the middle for 4 yards",
+            "before": None,
+            "who": [12],
+            "play": 1011,
+            "played_at": "Q1 9:55",
+            "plays": 1,
+            "effects": {},
+            "found": {},
+            "changes": {},
         }
+    ]
+    (late,) = found["rest"]
+    assert (late["id"], late["over"], late["score"]) == (SECOND, False, [0, 0])
+    lineup = {one["id"]: one for one in found["lineups"]["2"]}
+    assert lineup[23]["points"] == 3.5
+    assert lineup[23]["expected"] > 3.5
+    assert (lineup[23]["game"], lineup[23]["slot"]) == (FIRST, 4)
+    assert 24 not in lineup
+    assert found["counted"] == [
+        {
+            "id": FIRST,
+            "at": (EARLY + timedelta(minutes=30)).timestamp(),
+            "teams": [1, 2],
+        },
+        {
+            "id": SECOND,
+            "at": (EARLY + timedelta(minutes=30)).timestamp(),
+            "teams": [2],
+        },
     ]
 
 
@@ -640,7 +714,7 @@ def test_a_play_is_first_shown_beside_every_run_of_the_games_it_left_alone(
     assert shown.result["matchups"] != settled["matchups"]
     assert shown.result != drawn_afresh(week, BLOCK)
 
-    assert played(week) == drawn_afresh(week, 4 * BLOCK)
+    assert standing(played(week)) == standing(drawn_afresh(week, 4 * BLOCK))
 
 
 @pytest.mark.usefixtures("refining")
@@ -735,6 +809,9 @@ def test_the_odds_are_those_of_every_pairing() -> None:
     assert found["win_chance"] == pytest.approx(chance, abs=1e-4)
     percentiles = np.percentile(every, [5, 25, 50, 75, 95])
     assert found["margins"] == pytest.approx(percentiles, abs=0.2)
+    rare = np.full(100_000, 6.0)
+    rare[0] = -6
+    assert _odds(np.zeros(1), rare, 0.5)["win_chance"] < 1
     assert _odds(np.zeros(4), np.full(4, 6.0), 0.5) == {
         "win_chance": 1.0,
         "margins": [6.0] * 5,
@@ -784,11 +861,74 @@ def test_the_odds_of_every_state_outlast_the_queue(
         assert len(runs) < len(given)
         assert all(n in runs or n < 2 * max(r for r in runs if r <= n) for n in given)
 
+    with closing(open_model_runs(readonly=True)) as runs:
+        so_far = runs.week(season=SEASON, league_id=LEAGUE_ID, period=2)
+    assert [at for at, _ in so_far.chances] == sorted({row[0] for row in rows})
+    first, second = so_far.plays
+    assert (first["play"], second["play"]) == (1011, 1012)
+    assert (first["at"], second["at"]) == tuple(at for at, _ in so_far.chances[1:])
+    last = shown[-1].result["games"][0]
+    assert {name: second[name] for name in PLAY} == {name: last[name] for name in PLAY}
+    assert second["found"].keys() == {"2"}
+
     # A process that has just started finds the last answer kept already.
     restarted = LiveWeek()
     restarted.look()
     keep_odds(restarted, None)
     assert recorded() == rows
+
+
+def kept_plays() -> dict[int, Any]:
+    with closing(open_model_runs(readonly=True)) as runs:
+        found = runs.week(season=SEASON, league_id=LEAGUE_ID, period=2)
+    return {one["play"]: one for one in found.plays}
+
+
+def test_every_play_is_kept_even_one_counted_with_another_or_last(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    played(week)
+    last = keep_odds(week, None)
+    push(history, EARLY + timedelta(minutes=6), state(clock="9:20"), play(2), play(3))
+    played(week)
+    last = keep_odds(week, last)
+    found = kept_plays()
+    assert [(key, one["plays"]) for key, one in found.items()] == [
+        (1011, 1),
+        (1012, 1),
+        (1013, 2),
+    ]
+    assert (found[1012]["found"], found[1012]["said"]) == (
+        {},
+        "B up the middle for 4 yards",
+    )
+    assert found[1013]["found"]
+
+    push(history, EARLY + timedelta(hours=3), state("STATUS_FINAL"), play(4))
+    played(week)
+    keep_odds(week, last)
+    assert kept_plays()[1014]["found"].keys() == {"2"}
+
+
+def test_an_answer_from_before_plays_were_kept_still_keeps_its_odds(
+    history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    played(week)
+    found = latest()
+    assert found.finished is not None
+    result = found.finished.result
+    del result["rest"]
+    result["games"] = [{"id": FIRST, "play": 1011, "last_play": "B."}]
+    monkeypatch.setattr(week_runner, "latest", lambda *_: found)
+    assert keep_odds(week, None) == found.finished
+    assert len(recorded()) == 1
+    assert kept_plays() == {}
 
 
 def test_odds_that_cannot_be_kept_hold_up_nothing(
@@ -968,7 +1108,7 @@ def test_shared_workers_redraw_only_the_changed_game_in_numbered_blocks(
         assert shown.finished and shown.finished.state_at == shown.state_at
         assert kept.held() == {str(FIRST): 2 * BLOCK, str(SECOND): 4 * BLOCK}
         assert all(a is b for a, b in zip(other, kept.scores(str(SECOND)), strict=True))
-        assert played(week) == drawn_afresh(week, 4 * BLOCK)
+        assert standing(played(week)) == standing(drawn_afresh(week, 4 * BLOCK))
 
 
 def test_reports_alone_change_the_draw_and_playing_beats_a_stale_tag(

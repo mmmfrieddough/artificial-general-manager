@@ -831,6 +831,24 @@ def test_overtime_says_who_has_had_the_ball(
     assert found.clock == "OT 7:30"
 
 
+@pytest.mark.parametrize(
+    ("period", "clocks", "facts"),
+    [(1, ("9:40", "9:20"), ()), (5, ("7:30", "7:10"), (KICKS, GAIN))],
+    ids=["regulation", "overtime"],
+)
+def test_the_clock_running_is_no_play(
+    history: SqliteHistory,
+    period: int,
+    clocks: tuple[str, str],
+    facts: tuple[Fact, ...],
+) -> None:
+    earlier, later = (state(period=period, clock=clock) for clock in clocks)
+    was, before = started(history, earlier, KICKOFF, RUN, *facts)
+    now, after = started(history, later)
+    assert before != after
+    assert was.played == now.played
+
+
 def test_losing_the_kickoff_counts_as_having_had_the_ball(
     history: SqliteHistory,
 ) -> None:
@@ -859,6 +877,7 @@ def test_a_finished_game_is_its_lines(history: SqliteHistory) -> None:
     found, _ = started(history, final, KICKOFF, touchdown(), stats(WR, line))
     assert found.up_next == Next.NOTHING
     assert found.snapshot.recorded == ({WR: line}, {})
+    assert (found.last_play, found.plays[-1]) == (SCORED, int(f"{GAME}3"))
 
 
 @pytest.mark.parametrize(

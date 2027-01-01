@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Matchup · AGM</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/matchup.css">
+  <link rel="modulepreload" href="/connection.js">
+  <link rel="modulepreload" href="/graph.js">
+  <link rel="modulepreload" href="/needle.js">
+  <script type="module" src="/matchup.js"></script>
+</head>
+<body>
+<main>
+  <p id="status" role="status">Loading…</p>
+  <div class="page" data-tab="games" hidden>
+    <nav class="strip" id="strip" aria-label="Matchups"></nav>
+    <div class="now" id="now"></div>
+    <div class="every" id="every"></div>
+    <div class="pin"><div class="mini" id="mini"><button type="button" class="little" aria-label="Back to the top"></button><span></span><span class="live"></span></div></div>
+    <section class="hero" id="hero" aria-label="Odds">
+      <div class="turn" id="chance">
+        <button type="button" class="live corner" id="live" aria-expanded="false"></button><span class="corner period"></span>
+        <h1></h1><div class="face-box"></div><strong class="read"></strong><span class="name cut"></span>
+      </div>
+      <div class="sheet" id="sheet" hidden></div>
+      <div id="margin"></div>
+      <div id="warnings"></div>
+      <button type="button" class="why" id="why"></button>
+      <button type="button" class="score" id="score" data-go="players"></button>
+    </section>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <section id="story" aria-label="Chance of winning over time">
+      <div class="filters">
+        <div class="chips"></div>
+        <div class="choices"><button type="button" class="switch" role="switch" id="big"><i></i>Big plays only</button><div class="span"></div></div>
+      </div>
+      <div class="chart">
+        <svg class="plot" tabindex="0" role="img" aria-label="Chance of winning over time"></svg>
+        <div class="tip"></div>
+        <svg class="map" aria-hidden="true"></svg>
+      </div>
+    </section>
+    <section id="games" aria-label="Games"></section>
+    <section id="players" aria-label="Players"></section>
+    <section id="list" aria-label="Plays"></section>
+  </div>
+  <footer>
+    <span id="league"></span><a href="/season">Season odds</a><a href="/sources">Sources</a>
+    <div class="span" id="theme" role="group" aria-label="Colors"><button type="button" value="auto">Auto</button><button type="button" value="light">Light</button><button type="button" value="dark">Dark</button></div>
+  </footer>
+</main>
+</body>
+</html>

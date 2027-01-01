@@ -105,7 +105,7 @@ Run it from a checkout whose agent has recorded this week for a league (`just ag
 uv run python experiments/replay_game.py 401873104 --speed 10
 ```
 
-Open the address it prints, then press Enter to kick off. `--speed` divides the gaps between plays, which are cut to 45 seconds first, `--quarter 4` begins there, and `--as-game` names the game to play. For each play it prints the points and win chance the page shows and how long the page took to have them. The example ends 39 to 38, with nine touchdowns, three interceptions, and two lost fumbles. `401873113` goes to overtime.
+Open the address it prints, then press Enter to kick off. `--speed` divides the gaps between plays, which are cut to 45 seconds first, `--quarter 4` begins there, and `--as-game` names the game to play. For each play it prints the points and win chance the page shows, what the play did to the chance where that is given, and how long the page took to have them. The example ends 39 to 38, with nine touchdowns, three interceptions, and two lost fumbles. `401873113` goes to overtime.
 
 What it cannot show:
 

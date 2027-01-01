@@ -16,7 +16,8 @@ from fantasy_engine.uncertain_week import seat_best
 from fantasy_state import lineup_runner, runner, week_runner
 from fantasy_state.lineup_runner import Question, Side, Spot
 
-from .live_week import LEVEL, Drawn, LiveWeek, _unlocked
+from .live_week import Drawn, LiveWeek, _unlocked
+from .play_effects import wins
 
 MOST = 2_000
 """How many lineups a search tries, from the highest projected down. Sixteen
@@ -203,14 +204,6 @@ class _Team:
         return total
 
 
-def _wins(margins: np.ndarray, others: np.ndarray, tie: float) -> np.ndarray:
-    """The chance to win at each of `margins`, over every one of `others`, sorted."""
-    below = np.searchsorted(others, -margins - LEVEL, "left")
-    reached = np.searchsorted(others, -margins + LEVEL, "right")
-    won: np.ndarray = (len(others) - reached + tie * (reached - below)) / len(others)
-    return won
-
-
 @dataclass(frozen=True)
 class _Count:
     """A lineup's chance to win at every outcome of each part of the margin."""
@@ -251,8 +244,8 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
         margins = (ours.rest(lineup, games.runs) - faced)[part]
         return _Count(
             margins,
-            _wins(margins, ordered, tie),
-            _wins(locked, np.sort(margins), tie),
+            wins(margins, ordered, tie),
+            wins(locked, np.sort(margins), tie),
         )
 
     def error(by_rest: np.ndarray, by_locked: np.ndarray, rest: int) -> float:
@@ -302,12 +295,12 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
 
         def roughly(lineup: frozenset[int]) -> float:
             margins = ours.rest(lineup, few, least=RARE * few) - faced[:few]
-            return float(_wins(margins, thin, tie).mean())
+            return float(wins(margins, thin, tie).mean())
 
         def leads(lineup: frozenset[int]) -> tuple[float, bool]:
             margins = ours.rest(lineup, half) - faced[:half]
             # A tie leaves the lineup as it is.
-            return float(_wins(margins, ordered, tie).mean()), lineup == ours.base
+            return float(wins(margins, ordered, tie).mean()), lineup == ours.base
 
         likely = sorted(lineups, key=roughly, reverse=True)[:FINALISTS]
         chosen = max({*likely, ours.base}, key=leads)

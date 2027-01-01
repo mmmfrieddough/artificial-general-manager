@@ -32,7 +32,7 @@ from fantasy_engine.nfl_model import (
 )
 from fantasy_engine.play_by_play.passer import active_passer, short_runs
 from fantasy_engine.promoted_passer import LEAD_PASSER
-from fantasy_state import LIVE, NFL_CLUB, LiveRecord, SqliteHistory
+from fantasy_state import LIVE, NFL_CLUB, STOPPAGES, LiveRecord, SqliteHistory
 
 from .game_inputs import GameInput
 from .live_injuries import with_reports
@@ -52,7 +52,6 @@ OWN_FUMBLE = "9"
 BLOCKED_PUNT = "17"
 BLOCKED_FIELD_GOAL = "18"
 SAFETY = "20"
-TIMEOUT = "21"
 CATCH = "24"
 INTERCEPTION = "26"
 LOST_FUMBLE = "29"
@@ -70,15 +69,10 @@ MISSED_FIELD_GOAL = "60"
 HALFTIME = "65"
 PASS_TOUCHDOWN = "67"
 RUSH_TOUCHDOWN = "68"
-COIN_TOSS = "70"
-OFFICIAL_TIMEOUT = "74"
-TWO_MINUTE_WARNING = "75"
 END_OF_REGULATION = "79"
 SACK_LOST_FUMBLE = "80"
 
 _ENDS = frozenset({END_PERIOD, HALFTIME, END_OF_GAME, END_OF_REGULATION})
-_STOPPAGES = _ENDS | {TIMEOUT, COIN_TOSS, OFFICIAL_TIMEOUT, TWO_MINUTE_WARNING}
-"""Entries in a game's plays where nobody moves the ball."""
 
 _FIELD_GOALS = frozenset(
     {
@@ -168,6 +162,15 @@ class LiveStart:
     last_play: str = field(default="", compare=False)
     """What ESPN says of the last play counted here."""
 
+    latest: Fields | None = field(default=None, compare=False)
+    """That play, under ESPN's own names."""
+
+    plays: tuple[int, ...] = field(default=(), compare=False)
+    """ESPN's id for each play counted here, in order."""
+
+    played: object = field(default=None, compare=False)
+    """What the plays and stats alone say, without the clock or any injury report."""
+
     heard_at: datetime | None = field(default=None, compare=False)
     """When ESPN's push was last heard, whether or not it changed anything. Two
     starts that differ only here give the same forecast."""
@@ -211,8 +214,13 @@ def live_start(
             if team in clubs:
                 name = clubs[team]["abbrev"]
                 names[name] = names[_GAMEBOOK.get(name, name)] = side
+        downs = _downs(game, record.plays)
+        state = replace(found.snapshot.state, seconds=0)
+        if state.overtime is not None:
+            state = replace(state, overtime=replace(state.overtime, seconds=0))
         found = replace(
             found,
+            played=(replace(found.snapshot, state=state), found.up_next, downs),
             snapshot=with_reports(
                 history,
                 found.snapshot,
@@ -220,7 +228,7 @@ def live_start(
                 week=game.game.scoring_period,
                 at=at,
                 plays=record.plays,
-                downs=_downs(game, record.plays),
+                downs=downs,
                 clubs=names,
             ),
         )
@@ -314,7 +322,7 @@ def _downs(
         kind = play["type"]["id"]
         if kind in (HALFTIME, KICKOFF, PUNT) or kind in _FIELD_GOALS:
             previous = None
-        if kind in _STOPPAGES:
+        if kind in STOPPAGES:
             continue
         for actor, stat, _ in _credits(play):
             if stat not in (0, 23, 64):
@@ -356,7 +364,12 @@ def _start(
     if state is None and kickoff is not None and now >= kickoff:
         raise _Unknown("it should have kicked off, and its live state was never read")
     plays = [play for _, play in sorted(record.plays.items())]
-    moves = [play for play in plays if play["type"]["id"] not in _STOPPAGES]
+    counted = {
+        play_id: play
+        for play_id, play in sorted(record.plays.items())
+        if play["type"]["id"] not in STOPPAGES
+    }
+    moves = list(counted.values())
     if state is not None and state["status"] == "pre" and moves:
         raise _Unknown("its live state has not been read since it kicked off")
     if state is None or state["status"] == "pre" or (not moves and _opening(state)):
@@ -369,7 +382,16 @@ def _start(
             raise _Unknown(f"ESPN gives its status as {state['type']}")
         over = State(0, shown[0] - shown[1], 15, 1, 10, 0, 0)
         recorded = _by_side(game, record.stats)
-        return LiveStart(_snapshot(game, over, 0, shown, recorded), Next.NOTHING)
+        ended = LiveStart(_snapshot(game, over, 0, shown, recorded), Next.NOTHING)
+        if not moves:
+            return ended
+        return replace(
+            ended,
+            clock=played_at(moves[-1]),
+            last_play=moves[-1]["text"],
+            latest=moves[-1],
+            plays=tuple(counted),
+        )
     if not moves:
         raise _Unknown("none of its plays has been read")
     period, clock = _clock(state, moves[-1])
@@ -434,8 +456,10 @@ def _start(
         play_clock,
         clock="Halftime"
         if break_due or state["type"] == "STATUS_HALFTIME"
-        else f"{'OT' if overtime else f'Q{period}'} {clock // 60}:{clock % 60:02d}",
+        else _written(period, clock),
         last_play=moves[-1]["text"],
+        latest=moves[-1],
+        plays=tuple(counted),
     )
 
 
@@ -473,6 +497,15 @@ def _closed(state: Fields, last: Fields) -> bool:
         state["type"] in ("STATUS_HALFTIME", "STATUS_END_PERIOD")
         or last["type"]["id"] in _ENDS
     )
+
+
+def played_at(play: Fields) -> str:
+    """The quarter, or overtime, and the time left in it once a play was over."""
+    return _written(play["period"]["number"], int(play["clock"]["value"]))
+
+
+def _written(period: int, clock: int) -> str:
+    return f"{'OT' if period > 4 else f'Q{period}'} {clock // 60}:{clock % 60:02d}"
 
 
 def _clock(state: Fields, last: Fields) -> tuple[int, int]:

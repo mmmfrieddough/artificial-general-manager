@@ -458,10 +458,16 @@ async def report(address: str, moments: dict[float, str]) -> None:
                 key=lambda one: one["home"]["mine"] or one["away"]["mine"],
             )
             home, away = own["home"], own["away"]
+            effects = [
+                f"\n    {one['said']}: {100 * effect:+.1f} to the home team"
+                for one in shown["games"]
+                if (effect := one.get("effects", {}).get(str(home["team"])))
+            ]
             print(
                 f"{what}\n    {home['name']} {home['points']:.1f},"
                 f" {away['name']} {away['points']:.1f}, home wins"
-                f" {own['odds']['win_chance']:.1%}, {time.time() - at:.1f} s after",
+                f" {own['odds']['win_chance']:.1%} ± {100 * own['odds']['error']:.1f},"
+                f" {time.time() - at:.1f} s after" + "".join(effects),
                 flush=True,
             )
 

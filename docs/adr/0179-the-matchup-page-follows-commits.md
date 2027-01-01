@@ -1,6 +1,6 @@
 # ADR 0179: The open matchup page follows saved answers
 
-**Status:** Accepted. Amends ADR 0166
+**Status:** Accepted. Amends ADR 0166. Amended by ADR 0193
 **Date:** December 27, 2026
 
 ## Decision

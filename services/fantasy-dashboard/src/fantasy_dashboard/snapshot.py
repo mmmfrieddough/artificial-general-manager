@@ -3,11 +3,12 @@ forecasts."""
 
 import sqlite3
 import time
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import closing
 from datetime import UTC, datetime
 from typing import Any
 
-from espn_fantasy import Matchup, MatchupSide, simulation_odds
+from espn_fantasy import LINEUP_SLOT_NAMES, Matchup, MatchupSide, simulation_odds
 from fantasy_state import (
     CURRENT,
     LEAGUE,
@@ -27,6 +28,16 @@ from fantasy_state import (
     schedule_at,
     week_runner,
 )
+
+BEHIND = 5.0
+"""Seconds a play can go uncounted before the odds are said to be behind. Most are
+counted within a second or two."""
+
+LAST = ("games", "rest", "lineups")
+"""What is still shown of the last answer once the week cannot be played."""
+
+FLAT = 0.0005
+"""The most a chance can differ from those around it and be left out of its line."""
 
 
 def _model(team: Installation) -> dict[str, object] | None:
@@ -77,7 +88,14 @@ def _forecast(team: Installation, period: int) -> dict[str, Any]:
     if week is None:
         return {}
     if week.failure is not None:
-        return {"no_forecast": week.failure}
+        found: dict[str, Any] = {"no_forecast": week.failure}
+        if last := week.finished:
+            # The games as they last were, without the odds.
+            found["stale"] = {
+                **{name: last.result.get(name, {}) for name in LAST},
+                "at": last.state_at.timestamp(),
+            }
+        return found
     if week.finished is None:
         return {}
     answer = week.finished
@@ -91,10 +109,18 @@ def _forecast(team: Installation, period: int) -> dict[str, Any]:
     }
 
 
+def _behind(times: list[float]) -> dict[str, object] | None:
+    """How many plays the odds do not count yet, and since when, from when each was
+    first read."""
+    if not times or time.time() - min(times) < BEHIND:
+        return None
+    return {"plays": len(times), "since": min(times)}
+
+
 def _matchup(
     history: SqliteHistory,
     team: Installation,
-    names: dict[int, str],
+    names: dict[int, tuple[str, str]],
     where: dict[str, Any],
 ) -> dict[str, object]:
     read = latest_read(history, source=MATCHUPS, **where)
@@ -105,9 +131,38 @@ def _matchup(
     found = _forecast(team, period)
     # The odds go with each matchup, and what is left speaks to all of them.
     forecast = found.get("forecast", {})
+    stale = found.pop("stale", {})
+    shown_last = stale or forecast
     odds = {one.pop("home"): one for one in forecast.pop("matchups", ())}
     points = forecast.pop("points", {})
-    games = forecast.pop("games", ())
+    swings = forecast.pop("swings", {})
+    # An answer from a version that said less of the games gives none in progress.
+    games = [
+        one | {"live": live}
+        for key, live in (("games", True), ("rest", False))
+        for one in shown_last.pop(key, ())
+        if "said" in one or not live
+    ]
+    for one in games:
+        one.pop("last_play", None)
+    lineups = {
+        int(key): [
+            one | {"slot": LINEUP_SLOT_NAMES.get(one["slot"], "")} for one in lineup
+        ]
+        for key, lineup in shown_last.pop("lineups", {}).items()
+    }
+    waiting = [
+        (
+            one["teams"],
+            history.plays_since(
+                season=team.season,
+                game_id=one["id"],
+                after=one["at"],
+                until=where["at"],
+            ),
+        )
+        for one in forecast.pop("counted", ())
+    ]
     unplayed = forecast.pop("unplayed", {})
     # ESPN's own total is the better one when it is newer, and while a game
     # waits at an earlier moment than it has reached.
@@ -117,13 +172,18 @@ def _matchup(
     def side(
         row: MatchupSide, projected: float | None, *, settled: bool
     ) -> dict[str, object]:
+        name, short = names.get(row.team_id, ("", ""))
+        name = name or f"Team {row.team_id}"
         return {
-            "name": names.get(row.team_id) or f"Team {row.team_id}",
+            "team": row.team_id,
+            "name": name,
+            "short": short or name[:4].upper(),
             "points": row.points
             if settled
             else points.get(str(row.team_id), row.points),
             "projected": projected,
             "mine": row.team_id == team.team_id,
+            "lineup": lineups.get(row.team_id, []),
         }
 
     def shown(game: Matchup) -> dict[str, object]:
@@ -142,11 +202,15 @@ def _matchup(
             "no_odds": None
             if settled or not game.away
             else next((unplayed[str(t)] for t in teams if str(t) in unplayed), None),
-            "games": [
-                {key: one[key] for key in one if key != "teams"}
-                for one in games
-                if not settled and teams.intersection(one["teams"])
-            ],
+            "behind": _behind(
+                [
+                    at
+                    for starting, times in waiting
+                    if chances and teams.intersection(starting)
+                    for at in times
+                ]
+            ),
+            "swings": swings.get(str(game.home.team_id), {}),
         }
 
     return {
@@ -155,6 +219,8 @@ def _matchup(
         "period": period,
         "weeks": schedule.scoring_periods.get(period, ()),
         "matchups": [shown(game) for game in schedule.current()],
+        "games": games,
+        "games_at": stale.get("at"),
     }
 
 
@@ -185,8 +251,11 @@ def _recorded(
     if settings is None:
         return data
     teams = history.league_state(kind="team", **where)
-    names = {key: row["name"].strip() for key, row in teams.items()}
-    data.update(league=settings["name"], name=names.get(team.team_id))
+    names = {
+        key: (row["name"].strip(), (row.get("abbrev") or "").strip())
+        for key, row in teams.items()
+    }
+    data.update(league=settings["name"], name=names.get(team.team_id, (None,))[0])
     if source == MATCHUPS:
         data.update(_matchup(history, team, names, where))
     return data
@@ -201,6 +270,63 @@ def matchup() -> dict[str, object]:
         with closing(open_history(readonly=True)) as history:
             data.update(_recorded(history, team, MATCHUPS))
     return data
+
+
+def _thinned(
+    chances: Sequence[tuple[float, Mapping[str, float]]],
+) -> Iterator[tuple[float, dict[str, float]]]:
+    """The moments a line cannot be drawn without. One goes where every chance is
+    within `FLAT` of the last moment kept and of the next."""
+    last: Mapping[str, float] = {}
+    for n, (at, now) in enumerate(chances):
+        after = chances[n + 1][1] if n + 1 < len(chances) else {}
+        if any(
+            key not in last
+            or key not in after
+            or abs(now[key] - last[key]) > FLAT
+            or abs(now[key] - after[key]) > FLAT
+            for key in now
+        ):
+            last = now
+            yield at, {key: round(chance, 4) for key, chance in now.items()}
+
+
+def week() -> dict[str, object]:
+    """How each matchup's chances went, and what every play did to them."""
+    team = bound_league()
+    if team is None or not history_path().is_file() or not model_runs_path().is_file():
+        return {}
+    with closing(open_history(readonly=True)) as history:
+        latest = history.latest_attempt()
+        if latest is None:
+            return {}
+        schedule = schedule_at(
+            history, season=team.season, league_id=team.league_id, at=latest.attempt_id
+        )
+        if schedule is None:
+            return {}
+        try:
+            with closing(open_model_runs(readonly=True)) as runs:
+                found = runs.week(
+                    season=team.season,
+                    league_id=team.league_id,
+                    period=schedule.current_matchup_period,
+                )
+        except sqlite3.Error:
+            # The model's service brings an older file up to date when it next writes.
+            return {}
+        # ESPN can take a play back.
+        standing = {
+            game_id: history.live_game_at(
+                season=team.season, game_id=game_id, at=latest.attempt_id
+            ).plays
+            for game_id in {one["game"] for one in found.plays}
+        }
+    return {
+        "period": schedule.current_matchup_period,
+        "chances": list(_thinned(found.chances)),
+        "plays": [one for one in found.plays if one["play"] in standing[one["game"]]],
+    }
 
 
 def season() -> dict[str, object]:
