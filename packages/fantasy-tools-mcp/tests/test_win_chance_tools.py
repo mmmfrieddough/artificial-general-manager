@@ -1,21 +1,32 @@
-"""A win chance read off the wrong lineup, game, or centre reads exactly like a
-right one, and the agent would weigh a decision on it."""
+"""A win chance read off the wrong lineup, side, or game reads exactly like a right
+one, and the agent would weigh a decision on it.
 
-import math
+The service that plays the games is stood in for, so what is seen here is the
+question it is asked and what becomes of its answer.
+"""
+
+from copy import deepcopy
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import anyio
 import league_fixture
 import pytest
-from fantasy_engine.surprise import SMALLEST_SCALED_PROJECTION
+from fantasy_state import lineup_runner
+from fantasy_state.lineup_runner import Answer, Question
 from fantasy_tools_mcp import build_server
 from league_fixture import (
+    BENCH,
+    FLEX,
+    LEAGUE_ID,
     OTHER_TEAM_ID,
     PERIOD,
+    QB_SLOT,
+    RB_SLOT,
+    SEASON,
     TEAM_ID,
     connection,
-    games_feed,
     install,
 )
 from mcp.server.mcpserver.exceptions import ToolError
@@ -24,133 +35,161 @@ from mcp.types import CallToolResult
 WEEKS = 17
 """Every weekly projection in the fixture is the season figure over this."""
 
-TOOL = "fantasy_calculate_win_chance"
+CHANCE, SEARCH = "fantasy_calculate_win_chance", "fantasy_search_lineup"
+
+COUNTED = {
+    "win_chance": 0.41237,
+    "error": 0.0017,
+    "projected": [101.5, 110.25],
+    "spread": 24.5,
+    "polled_at": 1_800_000_000.0,
+    "games": [
+        {
+            "home": "KC",
+            "away": "OPP",
+            "score": [7, 3],
+            "clock": "Q2 4:10",
+            "last_play": "A pass.",
+            "teams": [1],
+        }
+    ],
+    "held": {},
+    "uneven": [],
+    "uncovered": ["2pt conversions"],
+}
+
+
+class Service:
+    """Takes the question, and gives the answer or the failure it is set to."""
+
+    def __init__(self) -> None:
+        self.asked: Question | None = None
+        self.result: dict[str, Any] = dict(COUNTED)
+        self.failure: str | None = None
+
+    def ask(self, question: Question, *, seconds: float) -> Answer:
+        self.asked = question
+        if self.failure:
+            raise ValueError(self.failure)
+        return Answer(datetime.now(UTC), 10_000, "a-version", self.result)
 
 
 @pytest.fixture
-def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Service:
     install(tmp_path, monkeypatch)
+    found = Service()
+    monkeypatch.setattr(lineup_runner, "ask", found.ask)
+    return found
 
 
-def call(**arguments: Any) -> Any:
-    server = build_server(connection(), games_feed())
-    result = anyio.run(server.call_tool, TOOL, arguments)
+def call(tool: str, **arguments: Any) -> Any:
+    result = anyio.run(build_server(connection()).call_tool, tool, arguments)
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content
 
 
-def variance(per_point: float, season_points: float, share_left: float = 1.0) -> float:
-    return per_point * season_points / WEEKS * share_left
+def test_both_rosters_are_asked_about_as_they_stand(service: Service) -> None:
+    report = call(CHANCE)
 
+    asked = service.asked
+    assert asked is not None
+    assert (asked.season, asked.league_id, asked.period) == (SEASON, LEAGUE_ID, PERIOD)
+    assert (asked.side.team_id, asked.opponent.team_id) == (TEAM_ID, OTHER_TEAM_ID)
+    assert (asked.side.starters, asked.opponent.starters) == (None, None)
+    spots = {spot.player_id: spot for spot in asked.side.roster}
+    # The model lets a team start from injured reserve, and the quarterback has
+    # kicked off.
+    assert sorted(spots) == [101, 102, 103, 104, 105, 106]
+    assert (spots[101].locked, spots[101].slots) == (True, (QB_SLOT,))
+    assert (spots[104].locked, spots[104].slots) == (False, (RB_SLOT, FLEX))
+    assert spots[104].projection == pytest.approx(100 / WEEKS)
 
-@pytest.mark.usefixtures("configured")
-def test_the_chance_is_centred_on_espn_s_live_projection_and_set_beside_espn_s() -> (
-    None
-):
-    report = call()
-
-    assert (report["team_id"], report["opponent_team_id"]) == (TEAM_ID, OTHER_TEAM_ID)
-    assert (report["matchup_period"], report["week"]) == (PERIOD, PERIOD)
+    assert (report["win_chance"], report["error"]) == (0.4124, 0.0017)
+    assert report["projected_points"] == 101.5
+    assert report["opponent_projected_points"] == 110.25
     assert report["espn_win_probability"] == 0.48
-    assert report["formula_version"] == "win-chance/1"
-    assert report["unresolved"] == []
-    # The quarterback's game is half played, the rest are still to kick off,
-    # and the other side starts a quarterback with his own receiver.
-    quarterback, receiver = variance(3.37, 290.0), variance(4.73, 185.0)
-    spread = math.sqrt(
-        variance(3.37, 300.0, share_left=0.5)
-        + variance(4.23, 200.0)
-        + variance(4.23, 150.0)
-        + quarterback
-        + variance(4.23, 195.0)
-        + receiver
-        + 2 * 0.38 * math.sqrt(quarterback * receiver)
-    )
-    assert report["spread"] == pytest.approx(spread)
-    assert report["win_chance"] == pytest.approx(
-        0.5 * math.erfc(-(38.2 - 39.4) / spread / math.sqrt(2))
+    assert report["no_win_chance"] is None
+    assert report["simulation"]["under_way"][0]["last_play"] == "A pass."
+    assert report["simulation"]["uncovered"] == ["2pt conversions"]
+
+
+def test_a_lineup_named_for_a_side_is_the_one_asked_about(service: Service) -> None:
+    call(CHANCE, team_id=OTHER_TEAM_ID, opponent_starters=[101, 102, 106])
+
+    asked = service.asked
+    assert asked is not None
+    assert (asked.side.team_id, asked.side.starters) == (OTHER_TEAM_ID, None)
+    assert (asked.opponent.team_id, asked.opponent.starters) == (
+        TEAM_ID,
+        (101, 102, 106),
     )
 
 
-@pytest.mark.usefixtures("configured")
-def test_the_other_side_of_the_matchup_reads_as_the_complement() -> None:
-    mine, theirs = call(), call(team_id=OTHER_TEAM_ID)
-
-    assert theirs["espn_win_probability"] == 0.52
-    assert mine["win_chance"] + theirs["win_chance"] == pytest.approx(1.0)
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_starter_espn_publishes_no_projection_for_counts_zero(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    before = call()["spread"]
-    for _, entry in league_fixture.ROSTERS[OTHER_TEAM_ID]:
-        if entry["id"] == 202:
-            season = [
-                line for line in entry["player"]["stats"] if not line["statSplitTypeId"]
-            ]
-            monkeypatch.setitem(entry["player"], "stats", season)
-
-    report = call()
-
-    assert report["unresolved"] == []
-    assert report["win_chance"] is not None
-    assert report["spread"] < before
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_starter_ruled_out_needs_no_projection_and_adds_no_spread(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # ESPN withdraws the projection of a player it rules out.
-    before = call()["spread"]
-    for _, entry in league_fixture.ROSTERS[OTHER_TEAM_ID]:
-        if entry["id"] == 202:
-            season = [
-                line for line in entry["player"]["stats"] if not line["statSplitTypeId"]
-            ]
-            monkeypatch.setitem(entry["player"], "stats", season)
-            monkeypatch.setitem(entry["player"], "injuryStatus", "OUT")
-
-    report = call()
-
-    assert report["unresolved"] == []
-    assert report["spread"] ** 2 == pytest.approx(before**2 - variance(4.23, 195.0))
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_team_with_no_opponent_this_week_is_refused() -> None:
-    with pytest.raises(ToolError):
-        call(team_id=99)
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_lineup_named_for_a_side_is_the_one_calculated() -> None:
-    # The bench receiver takes the starter's place beside the same
-    # quarterback, so the spread and the pull between them both shrink, and
-    # both sides are centred on their own sums rather than on ESPN's
-    # projections of the lineups as set.
-    set_lineup = call()
-    named = call(opponent_starters=[201, 202, 204])
-
-    quarterback = variance(3.37, 290.0)
-    # A projection this small is scaled up to the floor a spread is read at.
-    starter, bench = variance(4.73, 185.0), 4.73 * SMALLEST_SCALED_PROJECTION
-    assert named["spread"] ** 2 == pytest.approx(
-        set_lineup["spread"] ** 2
-        - starter
-        - 2 * 0.38 * math.sqrt(quarterback * starter)
-        + bench
-        + 2 * 0.38 * math.sqrt(quarterback * bench)
-    )
-    assert named["opponent_projected_points"] == pytest.approx((290 + 195 + 20) / WEEKS)
-    assert named["projected_points"] == pytest.approx((300 / 2 + 200 + 150) / WEEKS)
-    assert named["espn_win_probability"] == set_lineup["espn_win_probability"]
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_named_starter_the_side_does_not_hold_is_refused() -> None:
+@pytest.mark.usefixtures("service")
+def test_a_side_that_cannot_be_named_is_refused() -> None:
     with pytest.raises(ToolError, match="not on its roster"):
-        call(starters=[101, 102, 201])
+        call(CHANCE, starters=[101, 102, 201])
+    with pytest.raises(ToolError, match="no opponent"):
+        call(CHANCE, team_id=99)
+
+
+def test_games_that_cannot_be_simulated_leave_the_points_lineup(
+    service: Service,
+) -> None:
+    service.failure = "KC at OPP: no projections were recorded before its kickoff"
+
+    report = call(CHANCE)
+    assert report["win_chance"] is None and report["simulation"] is None
+    assert report["no_win_chance"] == service.failure
+    assert report["espn_win_probability"] == 0.48
+    with pytest.raises(ToolError, match="no projections were recorded"):
+        call(SEARCH)
+    assert call("fantasy_optimize_current_lineup")["total_points"] > 0
+
+
+def test_the_likeliest_lineup_is_set_beside_the_highest_projected(
+    service: Service,
+) -> None:
+    service.result = COUNTED | {
+        "tried": 6,
+        "likeliest": {
+            "starters": [101, 102, 104],
+            "win_chance": 0.43311,
+            "gain": 0.02074,
+            "error": 0.0021,
+        },
+    }
+
+    found = call(SEARCH)
+
+    asked = service.asked
+    assert asked is not None and asked.search
+    assert asked.side.starters is not None
+    assert set(asked.side.starters) == {101, 102, 103}
+    assert asked.opponent.starters is None
+    # A search offers only lineups that can be set without a roster move.
+    assert 106 not in {spot.player_id for spot in asked.side.roster}
+    assert (found["win_chance"], found["likeliest_win_chance"]) == (0.4124, 0.4331)
+    assert (found["gain"], found["gain_error"]) == (0.0207, 0.0021)
+    assert found["points_given_up"] == pytest.approx((150 - 100) / WEEKS)
+    assert {
+        (move["player_id"], move["from_slot"], move["to_slot"])
+        for move in found["likeliest"]["changes"]
+    } == {(103, "FLEX", None), (104, None, "FLEX")}
+
+
+def test_a_player_ruled_out_is_worth_nothing_whatever_espn_projects(
+    service: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rosters = deepcopy(league_fixture.ROSTERS)
+    for slot, entry in rosters[TEAM_ID]:
+        if slot == BENCH:
+            entry["player"]["injuryStatus"] = "OUT"
+    monkeypatch.setattr(league_fixture, "ROSTERS", rosters)
+
+    call(CHANCE)
+
+    assert service.asked is not None
+    worth = {spot.player_id: spot.projection for spot in service.asked.side.roster}
+    assert worth[104] == worth[105] == 0

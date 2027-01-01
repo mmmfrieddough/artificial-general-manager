@@ -124,7 +124,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0108](0108-reordering-approved-claims.md) | Reordering waiver claims the owner already approved needs no further approval | Superseded by ADR 0128 |
 | [0109](0109-the-http-librarys-own-user-agent.md) | Every ESPN and NFL.com read sends the HTTP library's own `User-Agent` | Accepted; amends ADR 0023 and ADR 0093 |
 | [0110](0110-reference-at-the-end-of-the-system-prompt.md) | The current fantasy reference sits at the end of the system prompt | Accepted; amends ADR 0012 and ADR 0075 |
-| [0111](0111-lineup-for-this-weeks-win-chance.md) | This week's lineup is also chosen for the chance of winning the matchup | Accepted; amended by ADR 0124 |
+| [0111](0111-lineup-for-this-weeks-win-chance.md) | This week's lineup is also chosen for the chance of winning the matchup | Accepted; amended by ADR 0124 and ADR 0194 |
 | [0112](0112-trade-jobs-bounded-by-the-deadline.md) | The trade deadline bounds the trade search and gets a search of its own | Accepted; amends ADR 0082 |
 | [0113](0113-a-projection-espn-does-not-publish-is-zero.md) | A projection ESPN does not publish is zero | Accepted; amends ADR 0011; amended by ADR 0122 and ADR 0154 |
 | [0114](0114-projection-recorder-in-every-installation.md) | The recorder runs in every installation, and the agent may read its history | Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012; amended by ADR 0117, ADR 0123, ADR 0125, ADR 0126, ADR 0127, ADR 0132, ADR 0137, ADR 0140, ADR 0142, ADR 0148, ADR 0151, ADR 0155, and ADR 0165 |
@@ -182,7 +182,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0166](0166-the-open-matchup-page-polls.md) | An open matchup page keeps asking, for up to a day | Accepted; amends ADR 0152; amended by ADR 0179 |
 | [0167](0167-live-matchups-draw-play-by-play.md) | Live matchups draw from the play-by-play game model | Accepted; amends ADR 0159 and ADR 0164 |
 | [0168](0168-a-live-game-goes-on-from-the-first-sign-of-a-score.md) | A live game goes on from the first sign of a score | Accepted |
-| [0169](0169-the-matchup-page-shows-our-own-odds.md) | The matchup page shows the season model's odds on simulated games | Accepted; amends ADR 0011 and ADR 0156; amended by ADR 0170, ADR 0172, and ADR 0180 |
+| [0169](0169-the-matchup-page-shows-our-own-odds.md) | The matchup page shows the season model's odds on simulated games | Accepted; amends ADR 0011 and ADR 0156; amended by ADR 0170, ADR 0172, ADR 0180, and ADR 0194 |
 | [0170](0170-one-nfl-game-costs-only-its-own-matchups.md) | An NFL game that cannot be simulated costs only its own matchups their odds | Accepted; amends ADR 0169; amended by ADR 0176 |
 | [0171](0171-the-live-feed-is-put-right-without-leaving-it.md) | The live feed is put right without leaving the connection | Accepted; amends ADR 0165 |
 | [0172](0172-a-play-is-set-beside-every-run-of-the-other-games.md) | A play is set beside every run of the other games | Accepted; amends ADR 0169; amended by ADR 0174 and ADR 0175 |
@@ -206,5 +206,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0190](0190-quarterback-scrambles.md) | Give the active quarterback his scrambles and separate designed runs | Accepted |
 | [0191](0191-designed-run-gains.md) | Use the gain and fumble result to assign quarterback carries | Accepted |
 | [0192](0192-forecasts-use-what-improves-them.md) | Forecasts use whatever improves them, and the agent never adjusts one by hand | Accepted; supersedes ADR 0011; amends ADR 0106 and ADR 0154 |
+| [0194](0194-lineups-judged-on-the-simulated-games.md) | This week's lineups are judged on the matchup page's games | Accepted; amends ADR 0111 and ADR 0169 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -1,0 +1,328 @@
+"""What lineups make of this week's simulated games, counted as the matchup page
+counts its odds."""
+
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from functools import cached_property
+from math import sqrt
+from typing import Any
+
+import numpy as np
+from fantasy_engine.game_season import tie_share
+from fantasy_engine.lineup_search import legal_lineups
+from fantasy_engine.nfl_draws import absence_patterns
+from fantasy_engine.play_by_play.simulation import BLOCK
+from fantasy_engine.uncertain_week import seat_best
+from fantasy_state import lineup_runner, runner, week_runner
+from fantasy_state.lineup_runner import Question, Side, Spot
+
+from .live_week import LEVEL, Drawn, LiveWeek, _unlocked
+
+MOST = 2_000
+"""How many lineups a search tries, from the highest projected down. Sixteen
+players with every seat open make about a thousand."""
+
+FINALISTS = 20
+"""How many of them are counted on every run, as one tried on the first
+`WEEK_REFINED_RUNS` can lead another by luck."""
+
+THIN = 512
+"""How many outcomes of the games already locked every lineup is tried against."""
+
+RARE = 0.01
+"""Players who sit out together in less than this share of the runs are not replaced
+while every lineup is tried. Each healthy player sits now and then, which makes a
+hundred such combinations."""
+
+
+def lineup_kind(week: LiveWeek) -> runner.Kind:
+    def answer(
+        question: Question, runs: int, deadline: float
+    ) -> tuple[int, Any] | None:
+        drawn = week.drawn(runs, deadline=deadline)
+        if drawn is None:
+            return None
+        return min(drawn.kept.held().values()), judge(drawn, question)
+
+    return lineup_runner.lineup_kind(week.version, answer)
+
+
+class _Games:
+    """The week's runs in the page's two parts: the games where every fantasy player
+    is locked, and the rest, whose runs stay together because who sits in one can
+    decide who starts from another."""
+
+    def __init__(self, drawn: Drawn, sides: Collection[Side]) -> None:
+        self._kept, self._held = drawn.kept, drawn.kept.held()
+        games = drawn.kept.filled(0, self._held)
+        self._of = {
+            player: key for key, game in games.items() for player in game.positions
+        }
+        (week,) = drawn.league.plan.weeks
+        self.still = set(_unlocked(week, games)) | {
+            self._of[spot.player_id]
+            for side in sides
+            for spot in side.roster
+            if not spot.locked and spot.player_id in self._of
+        }
+        held = [self._held[key] for key in self.still] or [BLOCK]
+        first = min(max(held), week_runner.WEEK_REFINED_RUNS)
+        self._blocks = -(-max(min(held), first) // BLOCK)
+        self.runs = self._blocks * BLOCK
+
+    def __contains__(self, player: int) -> bool:
+        return player in self._of
+
+    def open(self, player: int) -> bool:
+        return self._of[player] in self.still
+
+    def drawn(self, players: Iterable[int]) -> int:
+        """The fewest runs that any of these players' games has."""
+        return min(
+            (self._held[self._of[player]] for player in players), default=self.runs
+        )
+
+    def points(self, player: int) -> np.ndarray:
+        """His points in every run, a game still open running on over again to
+        as many as the others."""
+        blocks = [block[player] for block in self._kept.scores(self._of[player])]
+        if self.open(player):
+            blocks = [blocks[n % len(blocks)] for n in range(self._blocks)]
+        scored = np.concatenate(blocks)
+        # A game that is over says the same in every run.
+        return scored if np.ptp(scored) else scored[:1]
+
+    def absent(self, player: int) -> np.ndarray | None:
+        """The runs he sits out of a game still open, where there are any."""
+        key = self._of[player]
+        out = [
+            self._kept.filled(n, self._held)[key].absent.get(player)
+            for n in range(self._blocks)
+        ]
+        found = [one for one in out if one is not None]
+        return np.concatenate(found) if found else None
+
+
+class _Team:
+    def __init__(
+        self,
+        side: Side,
+        games: _Games,
+        seats: Mapping[int, int],
+        sits: Mapping[int, float],
+    ) -> None:
+        self._games, self._seats = games, seats
+        named = set(side.starters or ())
+        for spot in side.roster:
+            counts = (
+                spot.player_id in named
+                or spot.slots
+                and (spot.locked or spot.projection > 0)
+            )
+            if counts and spot.player_id not in games:
+                raise ValueError(
+                    f"player {spot.player_id} is in no game that was simulated"
+                )
+        ranked = sorted(
+            (spot for spot in side.roster if spot.slots and spot.player_id in games),
+            key=lambda spot: (not spot.locked, -spot.projection, spot.player_id),
+        )
+        # One certain to sit is nobody's choice before his game.
+        self._ranked = [
+            spot for spot in ranked if spot.locked or sits.get(spot.player_id, 0.0) < 1
+        ]
+        self.free = {s.player_id: s for s in self._ranked if not s.locked}
+        self.base = (
+            frozenset(spot.player_id for spot in self._seat(self._ranked))
+            if side.starters is None
+            else frozenset(p for p in side.starters if p in games)
+        )
+        self._points: dict[int, np.ndarray] = {}
+
+    def _seat(self, ranked: Sequence[Spot]) -> tuple[Spot, ...]:
+        return seat_best([(spot, spot.slots) for spot in ranked], self._seats)
+
+    def _scored(self, player: int) -> np.ndarray:
+        if player not in self._points:
+            self._points[player] = self._games.points(player)
+        return self._points[player]
+
+    def locked(self) -> tuple[np.ndarray, int | None]:
+        """What the lineup's players in the locked games add, and the fewest runs
+        any of those games has, or nothing where all are over."""
+        scored = {p: self._scored(p) for p in self.base if not self._games.open(p)}
+        left = [p for p, values in scored.items() if len(values) > 1]
+        runs = max((len(values) for values in scored.values()), default=1)
+        return (
+            sum(
+                (np.resize(values, runs) for values in scored.values()), np.zeros(runs)
+            ),
+            self._games.drawn(left) if left else None,
+        )
+
+    @cached_property
+    def _patterns(self) -> list[tuple[frozenset[int], np.ndarray]]:
+        """Each set of players who sit together, with the runs they do in."""
+        out = {
+            player: runs
+            for player in self.free.keys() | self.base
+            if self._games.open(player)
+            and not self._locked_in(player)
+            and (runs := self._games.absent(player)) is not None
+        }
+        return [
+            (absent, runs)
+            for absent, runs in absence_patterns(out.keys(), out, self._games.runs)
+            if absent
+        ]
+
+    def _locked_in(self, player: int) -> bool:
+        return any(s.player_id == player and s.locked for s in self._ranked)
+
+    def rest(
+        self, lineup: frozenset[int], runs: int, *, least: float = 0
+    ) -> np.ndarray:
+        """What a lineup scores in the open games. A starter who sits is replaced
+        by the best projected of the bench who fits, where as many runs as `least`
+        have the same players out."""
+        total = np.zeros(runs)
+        for player in lineup:
+            if self._games.open(player):
+                total += self._scored(player)[:runs]
+        for absent, where in self._patterns:
+            if not (missing := absent & lineup):
+                continue
+            here = where[: np.searchsorted(where, runs)]
+            if not len(here) or len(here) < least:
+                continue
+            able = [s for s in self._ranked if s.player_id not in absent]
+            # The lineup's own first, and the bench after.
+            able.sort(key=lambda spot: spot.player_id not in lineup)
+            seated = [s.player_id for s in self._seat(able)]
+            for player in [p for p in seated if p not in lineup][: len(missing)]:
+                scored = self._scored(player)
+                total[here] += scored[here] if len(scored) > 1 else scored[0]
+        return total
+
+
+def _wins(margins: np.ndarray, others: np.ndarray, tie: float) -> np.ndarray:
+    """The chance to win at each of `margins`, over every one of `others`, sorted."""
+    below = np.searchsorted(others, -margins - LEVEL, "left")
+    reached = np.searchsorted(others, -margins + LEVEL, "right")
+    won: np.ndarray = (len(others) - reached + tie * (reached - below)) / len(others)
+    return won
+
+
+@dataclass(frozen=True)
+class _Count:
+    """A lineup's chance to win at every outcome of each part of the margin."""
+
+    lineup: frozenset[int]
+    margins: np.ndarray
+    by_rest: np.ndarray
+    by_locked: np.ndarray
+
+    @property
+    def chance(self) -> float:
+        return float(self.by_rest.mean())
+
+
+def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
+    """The side's chance to win with its lineup, and with the likeliest other one
+    where the question asks for a search."""
+    league = drawn.league
+    sides = question.side, question.opponent
+    for side in sides:
+        if reason := league.unplayed.get(side.team_id):
+            raise ValueError(reason)
+    if question.period != league.period:
+        raise ValueError("the matchup period has changed since it was asked")
+    games = _Games(drawn, sides)
+    ours, theirs = (_Team(one, games, question.seats, league.sits) for one in sides)
+    (fixed, mine), (against, other) = ours.locked(), theirs.locked()
+    runs = max(len(fixed), len(against))
+    locked = np.resize(fixed, runs) - np.resize(against, runs)
+    locked_runs = min((n for n in (mine, other) if n is not None), default=None)
+    scored = league.plan.scored
+    earlier = [scored.get((league.period, side.team_id), 0.0) for side in sides]
+    locked += earlier[0] - earlier[1]
+    faced = theirs.rest(theirs.base, games.runs)
+    tie = tie_share(league.plan.season, league.period, *(s.team_id for s in sides))
+    ordered = np.sort(locked)
+
+    def count(lineup: frozenset[int]) -> _Count:
+        margins = ours.rest(lineup, games.runs) - faced
+        return _Count(
+            lineup,
+            margins,
+            _wins(margins, ordered, tie),
+            _wins(locked, np.sort(margins), tie),
+        )
+
+    def error(by_rest: np.ndarray, by_locked: np.ndarray, rest: int) -> float:
+        """One standard error, to first order the sum of each part's own."""
+        variance = float(np.var(by_rest)) / rest
+        if locked_runs is not None:
+            variance += float(np.var(by_locked)) / locked_runs
+        return sqrt(variance)
+
+    def rest_runs(*lineups: frozenset[int]) -> int:
+        counted = {*theirs.base, *ours.free}.union(*lineups)
+        return min(games.runs, games.drawn(p for p in counted if games.open(p)))
+
+    base = count(ours.base)
+    result: dict[str, Any] = {
+        "win_chance": base.chance,
+        "error": error(base.by_rest, base.by_locked, rest_runs(base.lineup)),
+        "projected": [
+            round(float(part.mean() + whole.mean()) + before, 2)
+            for part, whole, before in (
+                (base.margins + faced, fixed, earlier[0]),
+                (faced, against, earlier[1]),
+            )
+        ],
+        "spread": round(sqrt(float(np.var(base.margins) + np.var(locked))), 2),
+        **drawn.basis,
+    }
+    if question.search:
+        open_ = dict(question.seats)
+        for spot in question.side.roster:
+            if spot.locked and spot.slots:
+                open_[spot.slots[0]] -= 1
+        kept_in = ours.base.difference(ours.free)
+        pool = {p: spot for p, spot in ours.free.items() if spot.projection > 0}
+        lineups = {ours.base} | {
+            kept_in | chosen
+            for chosen in legal_lineups(
+                {p: spot.slots for p, spot in pool.items()},
+                {p: spot.projection for p, spot in pool.items()},
+                open_,
+                most=MOST,
+            )
+        }
+        few = min(games.runs, week_runner.WEEK_REFINED_RUNS)
+        thin = ordered[((np.arange(THIN) + 0.5) * len(ordered) / THIN).astype(int)]
+
+        def roughly(lineup: frozenset[int]) -> float:
+            margins = ours.rest(lineup, few, least=RARE * few) - faced[:few]
+            return float(_wins(margins, thin, tie).mean())
+
+        likely = sorted(lineups, key=roughly, reverse=True)[:FINALISTS]
+        best = base
+        for found in map(count, likely):
+            if found.chance > best.chance:
+                best = found
+        result |= {
+            "tried": len(lineups),
+            "likeliest": {
+                "starters": sorted(best.lineup),
+                "win_chance": best.chance,
+                "gain": best.chance - base.chance,
+                "error": error(
+                    best.by_rest - base.by_rest,
+                    best.by_locked - base.by_locked,
+                    rest_runs(best.lineup),
+                ),
+            },
+        }
+    return result

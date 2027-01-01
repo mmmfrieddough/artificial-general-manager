@@ -60,6 +60,7 @@
             "fantasy_build_deviation_log",
             "fantasy_rank_rosters",
             "fantasy_optimize_current_lineup",
+            "fantasy_search_lineup",
             "fantasy_compare_lineup_scenarios",
             "fantasy_find_week_targets",
             "fantasy_validate_lineup_change",

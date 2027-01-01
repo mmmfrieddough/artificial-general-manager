@@ -24,9 +24,11 @@ Run it when the owner asks, when a lineup check comes due, and whenever somethin
 
 4. A negative projection is the rare case where an empty seat is the better answer. A low positive number still beats zero, so never leave a seat empty to clinch a matchup. A change worth no points is still worth making where it keeps a seat swappable for longer.
 
-5. The optimizer also gives, under `win_chance`, the lineup with the best chance of winning this week's matchup against each of three lineups the opponent might field. Recommend the one against `obvious fixes`: managers overwhelmingly make those, and many do not chase every projection. At the lineup check ahead of a kickoff, the last look before it locks, an opponent starter who locks then and has not been fixed is going to stay that way, so where that is the difference between `as set` and `obvious fixes`, recommend the one against `as set`. Where the answers against the three differ in a decision you have to make before the opponent's lineup settles, say so and say which you chose. Where the chance cannot be read, recommend the highest-projected lineup.
+5. `fantasy_search_lineup` gives the lineup likeliest to win this week's matchup beside the highest-projected one, both judged on the simulated games behind the matchup page. Recommend the likeliest where its gain is more than twice its error, and the highest-projected otherwise, since a smaller gain may be none. Early in the week the two are usually the same lineup. They part mostly late, when the team is well ahead or behind, so run it at the lineup check ahead of each kickoff. Where it gives no chance, recommend the highest-projected lineup and say why there is none.
 
-6. Price the lineup you would field without each selected player who might not play, in one call alongside the optimum it prices against and any lineup the owner has directed. Those prices are in points against the highest-projected lineup, even where you recommend a win-chance one. That is what says whether the doubt matters: where the replacement costs almost nothing, the decision is nearly free and does not need watching.
+   For a choice between two starters, ask `fantasy_calculate_win_chance` once with each.
+
+6. Price the lineup you would field without each selected player who might not play, in one call alongside the optimum it prices against and any lineup the owner has directed. Those prices are in points against the highest-projected lineup, even where you recommend the likeliest one. That is what says whether the doubt matters: where the replacement costs almost nothing, the decision is nearly free and does not need watching.
 
    His deadline is the earlier of his own lock and the last lock at which the replacement could still be seated. The second is usually the earlier, and missing it is how a fallback quietly becomes unusable while the player it covers is still unresolved, so settle him at the lineup check ahead of that lock rather than his own.
 
@@ -42,7 +44,7 @@ Run it when the owner asks, when a lineup check comes due, and whenever somethin
 
 ## What is yours
 
-The feasible placements, the optimization and what it totals, the equal-total tiebreak, the win-chance lineups and their chances, the fallback lineups and their prices, the deadlines, the legality check, the write, and the classification of what the write did are all deterministic. Take them as they come.
+The feasible placements, the optimization and what it totals, the equal-total tiebreak, the likeliest lineup and the chances, the fallback lineups and their prices, the deadlines, the legality check, the write, and the classification of what the write did are all deterministic. Take them as they come.
 
 Yours is whether a missing or aging number is material here, what the smallest useful follow-up is, whether an unfillable seat is worth an acquisition, and how to explain the lineup. What a player is going to score is never yours.
 
@@ -50,4 +52,4 @@ Yours is whether a missing or aging number is material here, what the smallest u
 
 A lineup carries a deadline the owner can still act on, which is what makes a run with a change to make loud. A run that finds the lineup already correct and nothing unresolved says none of this.
 
-What a finished run has to say: the league and the scoring period; the lineup as it stands and the one you recommend, seat by seat; the actionable total and the gain, with the locked contribution kept separate; the constraints that forced a placement; every unresolved starter with his fallback and the time to look again; any seat that cannot be filled; the deadline; where you recommend a win-chance lineup over the highest-projected one, both chances and the points it gives up; the cost of any departure the owner directed; and whether the change was approved, applied, and verified.
+What a finished run has to say: the league and the scoring period; the lineup as it stands and the one you recommend, seat by seat; the actionable total and the gain, with the locked contribution kept separate; the constraints that forced a placement; every unresolved starter with his fallback and the time to look again; any seat that cannot be filled; the deadline; where you recommend the likeliest lineup over the highest-projected one, both chances, the error of the gain, and the points it gives up; the cost of any departure the owner directed; and whether the change was approved, applied, and verified.
