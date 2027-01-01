@@ -54,7 +54,9 @@ main { overflow-wrap: anywhere }
 /* The dials. */
 .hero { display: grid; gap: 13px; align-content: start }
 .turn { position: relative; display: block; width: 100%; text-align: center }
-.title { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 30px }
+/* What does not fit beside the status wraps out of sight. */
+.title { display: flex; flex-wrap: wrap; align-items: center; align-content: start; justify-content: space-between; gap: 10px 8px; height: 30px; overflow: clip; overflow-clip-margin: 4px }
+.title > * { line-height: 30px }
 #chance.bare .face-box { display: none }
 .dial { display: block; width: 100%; max-width: 340px; margin: 2px auto 0 }
 .dial > path { fill: var(--face); stroke: var(--edge); stroke-width: .7 }
@@ -202,7 +204,7 @@ main { overflow-wrap: anywhere }
 .tip small b { font-size: inherit }
 
 /* The plays. */
-.count { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 2px; font-size: 13px; color: var(--soft); white-space: nowrap }
+.count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin: 8px 0 2px; font-size: 13px; color: var(--soft); white-space: nowrap }
 .hint { display: flex; justify-content: space-between; padding-bottom: 4px; font-size: 12.5px; color: var(--soft) }
 .play { display: grid; grid-template-columns: 50px 1fr 44px; gap: 10px; align-items: baseline; width: 100%; padding: 9px 0; border-top: 1px solid var(--rule) }
 .hint + .play { border-top: 0 }
@@ -258,7 +260,6 @@ main { overflow-wrap: anywhere }
 .card .last { display: grid; grid-template-columns: 1fr auto; gap: 10px; font-size: 13px; color: var(--soft) }
 .card .spark { display: none }
 
-@media (max-width: 345px) { .behind h1 { visibility: hidden } }
 @media (max-width: 1059px) {
   .page[data-tab=games] :is(#story, #list, #players), .page[data-tab=plays] :is(#games, #players), .page[data-tab=players] :is(#games, #story, #list) { display: none }
 }
@@ -266,7 +267,6 @@ main { overflow-wrap: anywhere }
   .page:not(.whole) { grid-template-columns: 300px minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; column-gap: 32px }
   .strip { grid-column: 1 / 3 }
   .hero { grid-row: 2 / 6 }
-  .title .idle ~ .period { display: none }
   .tabs { position: static; grid-column: 2; grid-row: 2; margin: 0; padding: 0 }
   .page > section:not(.hero) { grid-column: 2 }
   .pin { display: none }

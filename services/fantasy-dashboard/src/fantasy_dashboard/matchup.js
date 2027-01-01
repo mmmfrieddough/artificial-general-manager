@@ -501,12 +501,13 @@ function drawStory() {
 function drawList(matchup, own) {
   const rows = own.toReversed(), size = play => play.effect === undefined ? -1 : Math.abs(play.effect);
   if (biggest) rows.sort((a, b) => size(b) - size(a));
-  const several = days().filter(at => at <= graph.to).length - days().filter(at => at <= graph.from).length > 1;
+  const began = days(), day = play => began.findLast(at => at <= play.at) ?? began[0];
+  const several = new Set(own.map(day)).size > 1;
   const number = play => play.effect === undefined ? html`<small class="none">n/a</small>`
     : Math.abs(play.effect) < 0.0005 ? html`<span class="none">0</span>` : mark(play, matchup);
   const row = play => {
     const why = reasons(play, matchup, 3);
-    return html`<button type="button" class="play${play.id === picked && " picked"}" data-play="${play.id}">${number(play)}<span>${worded(play, matchup)}<small>${several && weekday(play.at) + " "}${where(play)}${play.plays > 1 && ` · ${play.plays} plays together`}${why.length > 0 && " · "}${why}</small></span><span class="after ${play.chance >= 0.5 ? "left" : "right"}">${Math.round(100 * Math.max(play.chance, 1 - play.chance))}%</span></button>`;
+    return html`<button type="button" class="play${play.id === picked && " picked"}" data-play="${play.id}">${number(play)}<span>${worded(play, matchup)}<small>${several && weekday(day(play)) + " "}${where(play)}${play.plays > 1 && ` · ${play.plays} plays together`}${why.length > 0 && " · "}${why}</small></span><span class="after ${play.chance >= 0.5 ? "left" : "right"}">${Math.round(100 * Math.max(play.chance, 1 - play.chance))}%</span></button>`;
   };
   write($("list"), html`<div class="count"><span>${plural(rows.length, bigOnly ? "big play" : "play")}${graph.zoomed && `, ${time(graph.from)} to ${time(graph.to)}`}</span><span class="sort">${[["Newest", false], ["Biggest", true]].map(([words, on]) => html`<button type="button" data-sort="${words}" aria-pressed="${on === biggest}">${words}</button>`)}</span></div>
     ${rows.length > 0 && html`<div class="hint"><span>By each name: change in expected points</span><span>Odds after</span></div>`}
