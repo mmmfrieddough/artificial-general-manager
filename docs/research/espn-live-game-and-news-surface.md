@@ -333,7 +333,7 @@ game live at a time.
 - In the same games the clock never ran more than 67 seconds between two snaps of a quarter.
 - After an incomplete pass on fourth down, the next snap was a yard from `end` 12 times in 39, in the finished lists too.
 - The second half's kickoff, halftime, and the final score were right at every update.
-- No starting point could be read for 1,315 seconds, all of them overtime in `401873149`.
+- The 138 updates of overtime in `401873149`, over 1,315 seconds, were wrong only in the spot, on 21 of them.
 
 ### 1.5 When the client connects
 

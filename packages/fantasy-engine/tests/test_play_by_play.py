@@ -8,7 +8,7 @@ from typing import Any, cast
 import numpy as np
 import pytest
 from fantasy_engine.nfl_draws import draw_nfl
-from fantasy_engine.nfl_model import Next, State, totals
+from fantasy_engine.nfl_model import Next, Overtime, State, totals
 from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.play_by_play.allocate import choose
 from fantasy_engine.play_by_play.roster import AVERAGE_KICKER
@@ -291,6 +291,52 @@ def test_a_tie_goes_to_overtime_unless_the_game_is_over() -> None:
     assert min(points(tied, (14, 14))) > 1
     assert points(tied, (14, 14), up_next=Next.NOTHING) == [0, 0]
     assert points(tied, (14, 14), overtime=False) == [0, 0]
+
+
+def in_overtime(margin: int, *possessions: int, seconds: int = 300) -> State:
+    """First down 25 yards out for the last of `possessions`, up by `margin`."""
+    return State(0, margin, 25, 1, 10, 2, 2, Overtime(seconds, possessions))
+
+
+def test_overtime_goes_on_from_who_has_had_the_ball() -> None:
+    first = points(in_overtime(0, 0), (20, 20))
+    later = points(in_overtime(0, 1, 0), (20, 20))
+    # Only the first possession's score gives the other side a chance to answer.
+    assert first[1] > later[1] + 0.3
+    # Trailing by three, it plays on for the tie or the win.
+    assert points(in_overtime(-3, 1, 0), (20, 23))[0] > 2
+    kicked = points(in_overtime(3, 0), (23, 20), up_next=Next.KICKOFF)
+    assert kicked[1] > 1
+
+
+@pytest.mark.parametrize(
+    ("state", "score", "up_next"),
+    [
+        (in_overtime(6, 1, 0), (26, 20), Next.TRY),
+        (in_overtime(6, 0, seconds=0), (26, 20), Next.TRY),
+        (in_overtime(3, 1, 0), (23, 20), Next.KICKOFF),
+        (in_overtime(-2, 1, 0), (26, 28), Next.KICKOFF),
+        (in_overtime(2, 1, 0), (22, 20), Next.DOWN),
+        (in_overtime(0, 0, seconds=0), (20, 20), Next.DOWN),
+    ],
+    ids=[
+        "touchdown",
+        "touchdown as time ran out",
+        "field goal",
+        "answer short",
+        "safety",
+        "time up",
+    ],
+)
+def test_nothing_follows_an_overtime_already_decided(
+    state: State, score: tuple[int, int], up_next: Next
+) -> None:
+    assert points(state, score, up_next=up_next) == [0, 0]
+
+
+def test_the_try_after_a_first_or_an_answering_touchdown_is_played() -> None:
+    assert points(in_overtime(6, 0), (26, 20), up_next=Next.TRY)[0] > 0.9
+    assert points(in_overtime(-1, 1, 0), (26, 27), up_next=Next.TRY)[0] > 0.9
 
 
 def test_injured_players_can_return_and_a_ruling_keeps_only_earlier_work() -> None:
