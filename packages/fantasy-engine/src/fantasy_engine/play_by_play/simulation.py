@@ -173,5 +173,5 @@ class Matchup:
 
 def kickoff(season: int, overtime: bool) -> Array:
     return np.array(
-        [season, -1, 0, -1, 0, 65, 1, 10, 0, 0, 3, 3, 0, 0, 0, overtime, 0], np.int32
+        [season, -1, 0, -1, 0, 65, 1, 10, 0, 0, 3, 3, 0, 0, 0, overtime, 0, 0], np.int32
     )

@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from fantasy_data import live_starts, parse_live_games
 from fantasy_data.live_starts import LiveStart, live_start
-from fantasy_engine.nfl_model import Next, Opportunity, State
+from fantasy_engine.nfl_model import Next, Opportunity, Overtime, State
 from fantasy_state import (
     LIVE,
     NFL_CLUB,
@@ -504,6 +504,114 @@ def test_a_kick_as_time_runs_out_is_the_last_play(history: SqliteHistory) -> Non
     assert (found.up_next, now.seconds, now.margin) == (Next.KICKOFF, 0, 3)
 
 
+def test_overtime_is_level_until_its_kickoff(history: SqliteHistory) -> None:
+    shown = state(period=5, clock="10:00")
+    _, now = started(history, shown, KICKOFF, RUN)
+    assert (now.seconds, now.margin, now.overtime) == (0, 0, None)
+    flag = extra(9, "8", "PENALTY on B, offside.", spot(HOME, -1, 0, 0), team=AWAY)
+    _, now = started(history, flag)
+    assert (now.seconds, now.margin, now.overtime) == (0, 0, None)
+
+
+def extra(number: int, kind: str, text: str, end: dict[str, int], **more: Any) -> Fact:
+    return play(number, kind, text, end, period=5, clock=600 - 10 * number, **more)
+
+
+KICKS = extra(10, "53", "A kicks 65 yards.", spot(HOME, 1, 10, 70), team=AWAY)
+GAIN = extra(11, "5", "B.", spot(HOME, 2, 6, 66), roles=CARRY)
+
+
+@pytest.mark.parametrize(
+    ("after", "score", "possessions", "up_next"),
+    [
+        ((), (0, 0), (0,), Next.DOWN),
+        ((GAIN,), (0, 0), (0,), Next.DOWN),
+        (
+            (GAIN, extra(12, "52", "E punts 50 yards.", spot(AWAY, 1, 10, 80))),
+            (0, 0),
+            (0, 1),
+            Next.DOWN,
+        ),
+        (
+            (extra(12, "52", "E punts. MUFFS, RECOVERED.", spot(HOME, 1, 10, 30)),),
+            (0, 0),
+            (0, 1, 0),
+            Next.DOWN,
+        ),
+        (
+            (extra(12, "52", "E punts. PENALTY. No Play.", spot(HOME, 4, 1, 50)),),
+            (0, 0),
+            (0,),
+            Next.DOWN,
+        ),
+        (
+            (
+                extra(
+                    12, "59", "Good.", spot(HOME, -1, 10, 0), **SIX | {"score": (3, 0)}
+                ),
+            ),
+            (3, 0),
+            (0,),
+            Next.KICKOFF,
+        ),
+        (
+            (
+                extra(
+                    12, "36", SCORED, spot(AWAY, -1, 10, 0), **SIX | {"score": (0, 6)}
+                ),
+            ),
+            (0, 6),
+            (0, 1),
+            Next.TRY,
+        ),
+    ],
+    ids=[
+        "kickoff returned",
+        "first possession",
+        "punt",
+        "muffed punt",
+        "punt called back",
+        "field goal",
+        "interception returned",
+    ],
+)
+def test_overtime_says_who_has_had_the_ball(
+    history: SqliteHistory,
+    after: tuple[Fact, ...],
+    score: tuple[int, int],
+    possessions: tuple[int, ...],
+    up_next: Next,
+) -> None:
+    shown = state(score, period=5, clock="7:00")
+    found, now = started(history, shown, KICKOFF, RUN, KICKS, *after)
+    assert now.seconds == 0
+    assert now.overtime == Overtime(420, possessions)
+    assert (found.up_next, found.snapshot.score) == (up_next, score)
+    assert found.clock == "OT 7:00"
+
+
+def test_losing_the_kickoff_counts_as_having_had_the_ball(
+    history: SqliteHistory,
+) -> None:
+    lost = extra(
+        10, "29", "A kicks 65 yards. FUMBLES.", spot(AWAY, 1, 10, 30), team=AWAY
+    )
+    _, now = started(history, state(period=5, clock="9:55"), KICKOFF, RUN, lost)
+    assert now.overtime == Overtime(500, (0, 1))
+
+
+def test_each_side_gets_two_timeouts_in_overtime(history: SqliteHistory) -> None:
+    keep(history, NOW, club(HOME, "BAL", "Baltimore", "Ravens"))
+    down = spot(HOME, 1, 10, 65)
+    facts = [
+        play(3, "21", "Timeout #3 by BLT at 00:17.", down, period=4, clock=17),
+        extra(12, "21", "Timeout #1 by BLT at 08:00.", down),
+    ]
+    shown = state(period=5, clock="7:50")
+    _, now = started(history, shown, KICKOFF, RUN, KICKS, GAIN, *facts)
+    assert (now.own_timeouts, now.other_timeouts) == (1, 2)
+
+
 def test_a_finished_game_is_its_lines(history: SqliteHistory) -> None:
     final = state((7, 7), status="post", kind="STATUS_FINAL", period=5, clock="0:00")
     line = {53: 1, 42: 5}
@@ -517,9 +625,9 @@ def test_a_finished_game_is_its_lines(history: SqliteHistory) -> None:
     [
         ((), "never read"),
         ((state(),), "none of its plays"),
-        ((state(period=5), KICKOFF, RUN), "overtime"),
-        ((state(period=4, clock="0:00"), KICKOFF, RUN, LATER), "overtime"),
-        ((state(period=4, clock="0:00"), KICKOFF, RUN), "has not ended the half"),
+        ((state(period=6), KICKOFF, RUN), "second overtime"),
+        ((state(period=4, clock="0:00"), KICKOFF, RUN), "has not ended the period"),
+        ((state(period=5, clock="0:00"), KICKOFF, LATER), "has not ended the period"),
         ((state(status="pre"), KICKOFF, RUN), "since it kicked off"),
         ((state(status="post", kind="STATUS_POSTPONED"),), "STATUS_POSTPONED"),
         (

@@ -114,17 +114,21 @@ class Forecast:
                 != st.margin
             ):
                 raise ValueError("Score and possession margin disagree")
+            extra = st.overtime
+            if extra and (st.seconds or extra.possessions[-1:] != (snapshot.offense,)):
+                raise ValueError("Overtime disagrees with the clock or possession")
             self.seconds = st.seconds
             self.over = up_next == Next.NOTHING or (
-                not st.seconds
+                extra is None
+                and not st.seconds
                 and up_next != Next.TRY
                 and not (overtime and st.margin == 0)
             )
             # A try left when the first half runs out still belongs to it.
             second = st.seconds < 1800 or (st.seconds == 1800 and up_next != Next.TRY)
             self.state[1:15] = [
-                int(second),
-                st.seconds - 1800 * int(not second),
+                2 if extra else int(second),
+                extra.seconds if extra else st.seconds - 1800 * int(not second),
                 -1 if receives_second is None else receives_second,
                 snapshot.offense,
                 st.yardline,
@@ -138,6 +142,7 @@ class Forecast:
                 snap_running,
             ]
             self.state[16] = up_next
+            self.state[17] = len(extra.possessions) - 1 if extra else 0
 
     def without(self, absent: Collection[int]) -> "Forecast":
         result = copy(self)
