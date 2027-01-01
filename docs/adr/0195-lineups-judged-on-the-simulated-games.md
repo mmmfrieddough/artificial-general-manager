@@ -1,6 +1,6 @@
 # ADR 0195: This week's lineups are judged on the matchup page's games
 
-**Status:** Accepted. Amends ADR 0111 and ADR 0169
+**Status:** Accepted. Amends ADR 0111 and ADR 0169. Amended by ADR 0198
 **Date:** December 31, 2026
 
 ## Context

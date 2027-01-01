@@ -26,7 +26,13 @@ from fantasy_engine.game_season import (
     game_odds,
     tie_share,
 )
-from fantasy_engine.nfl_draws import draw_nfl
+from fantasy_engine.nfl_draws import (
+    Absences,
+    Counts,
+    SplitForecast,
+    WhenPlaying,
+    draw_nfl,
+)
 from fantasy_engine.scoring import ScoringRule
 from fantasy_engine.season_odds import TIEBREAKERS
 from fantasy_engine.uncertain_week import Candidate
@@ -126,6 +132,62 @@ def test_absences_change_both_workload_and_starters_and_survive_slicing() -> Non
     (locked,) = draw_scores([plan(1, True)], games(), runs=3, seed=0)
     assert out.points[2, 1].tolist() == [5] * 3
     assert locked.points[2, 1].tolist() == [2] * 3
+
+
+@dataclass
+class Usage(Game):
+    """Everyone who plays catches what he is given, drawn by the block."""
+
+    catches: dict[int, int] = field(default_factory=dict)
+
+    def draw_batch(
+        self, runs: range, seed: int, absent: Absences
+    ) -> tuple[dict[int, dict[int, Counts]], Counts]:
+        self.draws += runs
+        n = len(runs)
+        caught = {
+            player: {
+                53: np.full(n, count, np.int16) * ~absent.get(player, np.zeros(n, bool))
+            }
+            for player, count in self.catches.items()
+        }
+        return caught, np.full((n, 2), self.catches[21], np.int16)
+
+
+def test_a_game_and_its_lineups_follow_who_plays() -> None:
+    (week,) = plan(0.5).weeks[:1]
+    first, backup = week.rosters[1]
+    # He is projected for nothing now, and his backup for nothing where he plays.
+    first = replace(first, starter=Starter(Position.WR, 0))
+    when = frozenset({11})
+    original = replace(
+        plan(),
+        weeks=[
+            replace(
+                week,
+                rosters={1: [first, backup], 2: week.rosters[2]},
+                restored=(WhenPlaying(when, {11: 10, 12: 0}),),
+            )
+        ],
+    )
+    without = Usage("1", recorded=({}, {}), catches={12: 7, 21: 3})
+    with_him = Usage("1", recorded=({}, {}), catches={11: 9, 12: 1, 21: 4})
+    split = SplitForecast((WhenPlaying(when, with_him),), without)
+    nfl = draw_nfl({1: [split]}, runs=60, seed=7, sits=original.availability)
+    out = nfl.weeks[1]["1"].absent[11]
+    assert 0 < out.sum() < 60
+    scores = ScoredBatch(nfl, original.rules).replay(original)
+    np.testing.assert_array_equal(scores.points[1, 1], np.where(out, 7, 9))
+    np.testing.assert_array_equal(scores.points[1, 2], np.where(out, 6, 8))
+    drives = nfl.weeks[1]["1"].drives
+    assert drives is not None
+    np.testing.assert_array_equal(drives[:, 0], np.where(out, 3, 4))
+
+    # Where he is sure to play or to sit, only that game is drawn.
+    for chance, drawn, other in ((0.0, with_him, without), (1.0, without, with_him)):
+        other.draws.clear()
+        draw_nfl({1: [split]}, runs=4, seed=7, sits={1: {11: chance}})
+        assert drawn.draws and not other.draws
 
 
 def test_missing_or_duplicate_games_and_unpaired_runs_are_not_silent() -> None:

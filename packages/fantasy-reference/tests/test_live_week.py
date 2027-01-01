@@ -987,26 +987,73 @@ def test_a_game_the_model_cannot_go_on_from_waits_where_it_was(
         assert one._week.starts[FIRST].at == last.timestamp()
 
 
-def test_a_withdrawn_projection_leaves_him_out_of_the_lineup(
+def withdraw(
     history: SqliteHistory,
+    *more: Fact,
+    sits: str = "DOUBTFUL",
+    rosters: Mapping[int, Any] = ROSTERS,
 ) -> None:
-    """The season model restores what ESPN projected before, and the game is
-    drawn from what it projects now."""
-    poll(history, BEFORE - timedelta(days=1))
+    """ESPN pulls player 13's projection an hour before the games and gives his
+    work to player 14."""
+    poll(history, BEFORE - timedelta(days=1), rosters=rosters)
+    both = {58: 22, 53: 15, 42: 180, 43: 1.25}
     poll(
         history,
         BEFORE,
-        details(13, 1, 3, "DOUBTFUL"),
+        details(13, 1, 3, sits),
         line(13, None),
-        line(14, {58: 22, 53: 15, 42: 180, 43: 1.25}),
+        line(14, both),
+        *more,
+        rosters=rosters,
     )
+
+
+def test_a_withdrawn_player_starts_only_where_he_plays(
+    history: SqliteHistory,
+) -> None:
+    withdraw(history)
     week = LiveWeek()
-    week.look()
-    assert week._week is not None
+    result = played(week)
+    assert week._week is not None and week._kept is not None
     (planned,) = week._week.league.plan.weeks
     projected = {one.player_id: one.starter.projection for one in planned.rosters[1]}
     assert projected.get(13, 0.0) == 0
-    assert projected[33] > 10
+    (restored,) = planned.restored
+    assert restored.players == {13}
+    assert restored.value[13] > 20
+
+    kept = week._kept[1]
+    (scores,) = kept.scores(str(FIRST))
+    out = kept.filled(0, kept.held())[str(FIRST)].absent[13]
+    assert scores[13][out].max() == 0
+    assert scores[13][~out].mean() > 15
+    # His replacement has the extra work only without him.
+    assert scores[14][out].mean() > scores[14][~out].mean() + 8
+
+    (theirs,) = kept.scores(str(SECOND))
+    (one,) = result["matchups"]
+    filled = np.where(out, theirs[33], scores[13])
+    assert one["projected"][1] == pytest.approx(
+        (scores[11] + scores[12] + filled).mean(), abs=0.5
+    )
+
+
+def test_a_game_with_nobody_in_doubt_is_drawn_as_before(
+    history: SqliteHistory,
+) -> None:
+    poll(history, BEFORE)
+    usual = LiveWeek()
+    played(usual)
+    assert usual._kept is not None
+    (before,) = usual._kept[1].scores(str(SECOND))
+    withdraw(history)
+    week = LiveWeek()
+    played(week)
+    assert week._kept is not None
+    (after,) = week._kept[1].scores(str(SECOND))
+    assert before.keys() == after.keys()
+    for player, points in before.items():
+        np.testing.assert_array_equal(points, after[player])
 
 
 def test_a_period_of_two_weeks_counts_the_first_and_waits_for_the_last(

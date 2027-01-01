@@ -2,21 +2,21 @@
 counts each matchup's odds."""
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from math import sqrt
 from typing import Any
 
 import numpy as np
-from fantasy_engine.game_season import tie_share
+from fantasy_engine.game_season import projections_without, tie_share
 from fantasy_engine.lineup_search import legal_lineups
-from fantasy_engine.nfl_draws import absence_patterns
+from fantasy_engine.nfl_draws import WhenPlaying, absence_patterns
 from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_engine.uncertain_week import seat_best
 from fantasy_state import lineup_runner, runner, week_runner
 from fantasy_state.lineup_runner import Question, Side, Spot
 
-from .live_week import Drawn, LiveWeek, _unlocked
+from .live_week import ALL_BUT_OUT, Drawn, LiveWeek, _unlocked
 from .play_effects import wins
 
 MOST = 2_000
@@ -46,6 +46,10 @@ def lineup_kind(week: LiveWeek) -> runner.Kind:
         return min(drawn.kept.held().values()), judge(drawn, question)
 
     return lineup_runner.lineup_kind(week.version, answer)
+
+
+def _in_order(spots: Iterable[Spot]) -> list[Spot]:
+    return sorted(spots, key=lambda s: (not s.locked, -s.projection, s.player_id))
 
 
 class _Games:
@@ -104,6 +108,20 @@ class _Games:
         return np.concatenate(found) if found else None
 
 
+@dataclass(frozen=True)
+class _Pattern:
+    """The runs where the same players sit."""
+
+    absent: frozenset[int]
+    runs: np.ndarray
+    ranked: Sequence[Spot]
+    """Who could start, those who sit there included, in seating order by what they
+    are projected for there."""
+
+    best: frozenset[int] | None
+    """The best projected lineup there, where projections differ from today's."""
+
+
 class _Team:
     def __init__(
         self,
@@ -111,6 +129,7 @@ class _Team:
         games: _Games,
         seats: Mapping[int, int],
         sits: Mapping[int, float],
+        restored: Sequence[WhenPlaying[Mapping[int, float]]],
     ) -> None:
         self._games, self._seats = games, seats
         named = set(side.starters or ())
@@ -124,20 +143,37 @@ class _Team:
                 raise ValueError(
                     f"player {spot.player_id} is in no game that was simulated"
                 )
-        ranked = sorted(
-            (spot for spot in side.roster if spot.slots and spot.player_id in games),
-            key=lambda spot: (not spot.locked, -spot.projection, spot.player_id),
-        )
         # One certain to sit is nobody's choice before his game.
-        self._ranked = [
-            spot for spot in ranked if spot.locked or sits.get(spot.player_id, 0.0) < 1
-        ]
+        self._ranked = _in_order(
+            spot
+            for spot in side.roster
+            if spot.slots
+            and spot.player_id in games
+            and (spot.locked or sits.get(spot.player_id, 0.0) < 1)
+        )
         self.free = {s.player_id: s for s in self._ranked if not s.locked}
         self.base = (
             frozenset(spot.player_id for spot in self._seat(self._ranked))
             if side.starters is None
             else frozenset(p for p in side.starters if p in games)
         )
+        self._adapts = side.starters is None
+        """Whether its lineup is picked again in the runs where projections differ,
+        since nobody named one."""
+
+        self._restored = [
+            one
+            for one in restored
+            if one.value.keys() & {s.player_id for s in self._ranked}
+        ]
+        self.worth = {p: spot.projection for p, spot in self.free.items()}
+        """What each is projected for if he plays. One who almost surely will not
+        stays at what ESPN has for him now, and is not worth a seat."""
+
+        for one in self._restored:
+            for player in one.players & self.free.keys():
+                if sits[player] < ALL_BUT_OUT:
+                    self.worth[player] = one.value[player]
         self._points: dict[int, np.ndarray] = {}
 
     def _seat(self, ranked: Sequence[Spot]) -> tuple[Spot, ...]:
@@ -162,43 +198,64 @@ class _Team:
         )
 
     @cached_property
-    def _patterns(self) -> list[tuple[frozenset[int], np.ndarray]]:
-        """Each set of players who sit together, with the runs they do in."""
+    def _patterns(self) -> list[_Pattern]:
         locked = {s.player_id for s in self._ranked if s.locked}
+        deciding = {player for one in self._restored for player in one.players}
         out = {
             player: runs
-            for player in (self.free.keys() | self.base) - locked
+            for player in (self.free.keys() | self.base | deciding) - locked
             if self._games.open(player)
             and (runs := self._games.absent(player)) is not None
         }
-        return list(absence_patterns(out.keys(), out, self._games.runs))
+        found = []
+        for absent, where in absence_patterns(out.keys(), out, self._games.runs):
+            ranked, best = self._ranked, None
+            if other := projections_without(self._restored, absent):
+                ranked = _in_order(
+                    replace(s, projection=other.get(s.player_id, s.projection))
+                    for s in ranked
+                )
+                able = [s for s in ranked if s.player_id not in absent]
+                best = frozenset(s.player_id for s in self._seat(able))
+            found.append(_Pattern(absent, where, ranked, best))
+        return found
 
     def rest(
         self, lineup: frozenset[int], runs: int, *, least: float = 1
     ) -> np.ndarray:
         """What a lineup scores in the open games. A starter who sits is replaced
-        by the best projected of the bench who fits, where as many runs as `least`
-        have the same players out."""
+        by the best projected of the bench who fits, and a lineup nobody named is
+        picked again where projections differ, each only where as many runs as
+        `least` have the same players out."""
         total = np.zeros(runs)
         for player in lineup:
             if self._games.open(player):
                 total += self._scored(player)[:runs]
-        for absent, where in self._patterns:
-            if not (missing := absent & lineup):
+        adapts = self._adapts and lineup == self.base
+        for pattern in self._patterns:
+            absent, best = pattern.absent, pattern.best if adapts else None
+            missing = absent & lineup
+            if not missing and best is None:
                 continue
-            here = where[: np.searchsorted(where, runs)]
+            here = pattern.runs[: np.searchsorted(pattern.runs, runs)]
             if len(here) < least:
                 continue
-            able = [
-                s
-                for s in self._ranked
-                if s.player_id not in absent and (s.player_id in lineup or not s.locked)
-            ]
-            # The lineup's own first, so the bench takes only the seats they leave.
-            able.sort(key=lambda spot: spot.player_id not in lineup)
-            seated = [s.player_id for s in self._seat(able)]
-            # A seat the lineup itself left empty stays empty.
-            for player in [p for p in seated if p not in lineup][: len(missing)]:
+            if best is not None:
+                total[here] = 0
+                added = [p for p in best if self._games.open(p)]
+            else:
+                able = [
+                    s
+                    for s in pattern.ranked
+                    if s.player_id not in absent
+                    and (s.player_id in lineup or not s.locked)
+                ]
+                # The lineup's own first, so the bench takes only the seats they leave.
+                able.sort(key=lambda spot: spot.player_id not in lineup)
+                seated = [s.player_id for s in self._seat(able)]
+                # A seat the lineup itself left empty stays empty.
+                added = [p for p in seated if p not in lineup][: len(missing)]
+            for player in added:
                 scored = self._scored(player)
                 total[here] += scored[here] if len(scored) > 1 else scored[0]
         return total
@@ -228,7 +285,10 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
     if question.period != league.period:
         raise ValueError("the matchup period has changed since it was asked")
     games = _Games(drawn, sides)
-    ours, theirs = (_Team(one, games, question.seats, league.sits) for one in sides)
+    (week,) = league.plan.weeks
+    ours, theirs = (
+        _Team(one, games, question.seats, league.sits, week.restored) for one in sides
+    )
     (fixed, mine), (against, other) = ours.locked(), theirs.locked()
     runs = max(len(fixed), len(against))
     locked = np.resize(fixed, runs) - np.resize(against, runs)
@@ -279,12 +339,12 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
             if spot.locked and spot.slots:
                 open_[spot.slots[0]] -= 1
         kept_in = ours.base & {s.player_id for s in question.side.roster if s.locked}
-        pool = {p: spot for p, spot in ours.free.items() if spot.projection > 0}
+        pool = {p: spot for p, spot in ours.free.items() if ours.worth[p] > 0}
         lineups = {ours.base} | {
             kept_in | found
             for found in legal_lineups(
                 {p: spot.slots for p, spot in pool.items()},
-                {p: spot.projection for p, spot in pool.items()},
+                {p: ours.worth[p] for p in pool},
                 open_,
                 most=MOST,
             )

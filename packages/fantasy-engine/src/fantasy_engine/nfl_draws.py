@@ -1,7 +1,7 @@
 """Joint NFL outcomes, indexed by game and run, independent of fantasy leagues."""
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Protocol, Self, runtime_checkable
 
@@ -22,8 +22,8 @@ class Outcome(Protocol):
 
 
 class Forecast(Protocol):
-    key: str
-
+    @property
+    def key(self) -> str: ...
     @property
     def positions(self) -> Mapping[int, int]: ...
     @property
@@ -60,6 +60,79 @@ class BatchForecast(Protocol):
     def draw_batch(
         self, runs: range, seed: int, absent: Absences
     ) -> tuple[dict[int, dict[int, Counts]], Counts]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class WhenPlaying[T]:
+    """What stands in the runs where all of `players` play. Of several, the first
+    whose players all do counts."""
+
+    players: frozenset[int]
+    value: T
+
+
+class _Batched(Forecast, BatchForecast, Protocol): ...
+
+
+@dataclass(frozen=True)
+class SplitForecast:
+    """One game drawn from different projections depending on who plays. Every
+    forecast has the same players and record."""
+
+    options: tuple[WhenPlaying[_Batched], ...]
+    otherwise: _Batched
+
+    @property
+    def key(self) -> str:
+        return self.otherwise.key
+
+    @property
+    def positions(self) -> Mapping[int, int]:
+        return self.otherwise.positions
+
+    @property
+    def recorded(self) -> Lines:
+        return self.otherwise.recorded
+
+    def without(self, absent: frozenset[int]) -> Self:
+        return replace(
+            self,
+            options=tuple(
+                replace(one, value=one.value.without(absent))
+                for one in self.options
+                if not one.players & absent
+            ),
+            otherwise=self.otherwise.without(absent),
+        )
+
+    def draw(self, run: int, seed: int) -> Outcome:
+        # `without` has dropped every option that needs someone who sits.
+        first = self.options[0].value if self.options else self.otherwise
+        return first.draw(run, seed)
+
+    def draw_batch(
+        self, runs: range, seed: int, absent: Absences
+    ) -> tuple[dict[int, dict[int, Counts]], Counts]:
+        n = len(runs)
+        stats: dict[int, dict[int, Counts]] = {}
+        drives = np.zeros((n, 2), dtype=np.int16)
+        left = np.ones(n, dtype=bool)
+        for one in (*self.options, WhenPlaying(frozenset(), self.otherwise)):
+            mine = left.copy()
+            for player in one.players & absent.keys():
+                mine &= ~absent[player]
+            left &= ~mine
+            if not mine.any():
+                continue
+            drawn, counts = one.value.draw_batch(runs, seed, absent)
+            drives[mine] = counts[mine]
+            for player, line in drawn.items():
+                columns = stats.setdefault(player, {})
+                for stat, values in line.items():
+                    if stat not in columns:
+                        columns[stat] = np.zeros(n, dtype=np.int16)
+                    columns[stat][mine] = values[mine]
+        return stats, drives
 
 
 def absence_patterns(
