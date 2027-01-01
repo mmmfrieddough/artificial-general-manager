@@ -81,6 +81,10 @@ SPREAD = 512
 """How many outcomes of each part of a margin, evenly spaced by rank, its
 percentiles are taken from. Pairing 100,000 with 100,000 would be ten billion."""
 
+ALL_BUT_OUT = 0.9
+"""The chance of sitting from which a player is expected to score nothing, since the
+few runs where he plays say little of his week."""
+
 type _Inputs = tuple[LiveStart, tuple[str, str]]
 """A game's starting point, and its clubs with the home one first."""
 
@@ -118,6 +122,10 @@ class _League:
 
     projected: Mapping[int, float]
     """What ESPN projected each of them for, as last read before his kickoff."""
+
+    tags: Mapping[int, tuple[str, str | None]]
+    """ESPN's injury status of each who is not active, and the injury where its
+    listings name one."""
 
     plan: GameSeason
     games: Mapping[int, GameInput]
@@ -293,6 +301,15 @@ def _read_league(
         for side in one.sides
         for player, line in side.items()
     }
+    statuses = {
+        entry.player.player_id: entry.player.injury_status
+        for roster in reads.rosters
+        for entry in roster.entries
+        if entry.player.injury_status not in (None, "ACTIVE")
+    }
+    listings = history.injury_listings_at(
+        season=installation.season, player_ids=statuses, at=attempt
+    )
     return _League(
         installation=installation,
         read=polled,
@@ -311,6 +328,11 @@ def _read_league(
             for roster in reads.rosters
             for entry in roster.entries
             if entry.player.player_id in lines
+        },
+        tags={
+            player: (status, listings.get(player, {}).get("injury"))
+            for player, status in statuses.items()
+            if status is not None
         },
         plan=replace(plan, weeks=[replace(planned, rosters=rosters)]),
         games={one.game.game_id: one for one in inputs if one.incomplete is None},
@@ -431,9 +453,11 @@ class LiveWeek:
         self._plan: GameSeason | None = None
         """The lineups `_open` was played with."""
 
-        self._means: dict[str, tuple[Any, dict[int, tuple[float, float]]]] = {}
-        """By game, what its starters are expected to score, and what that was taken
-        from."""
+        self._means: dict[
+            str, tuple[Any, dict[int, tuple[float, float]], dict[int, float]]
+        ] = {}
+        """By game, what its starters are expected to score, and again over the runs
+        where each plays, with what those were taken from."""
 
         self._effects = PlayEffects()
 
@@ -784,12 +808,25 @@ class LiveWeek:
             if was and was[0][0] is game and was[0][1:] == source[1:]:
                 continue
             scores = kept.scores(key)[:blocks]
-            means = {}
+            means, playing = {}, {}
             for player in players:
                 scored = np.concatenate([block[player] for block in scores])
                 variance = float(scored.var()) / len(scored)
                 means[player] = float(scored.mean()), variance
-            self._means[key] = source, means
+                playing[player] = means[player][0]
+                if not (sits := game.chances.get(player)):
+                    continue
+                if sits >= ALL_BUT_OUT:
+                    playing[player] = 0.0
+                    continue
+                absent = np.concatenate(
+                    [
+                        kept.filled(index, {key: held[key]})[key].absent[player]
+                        for index in range(blocks)
+                    ]
+                )
+                playing[player] = float(scored[~absent].mean())
+            self._means[key] = source, means, playing
         return {key: self._means[key][1] for key in games}
 
     def _matchups(
@@ -916,6 +953,43 @@ class LiveWeek:
             if team not in league.unplayed
         }
 
+    def _lineup(
+        self,
+        week: _Week,
+        drawn: _League,
+        lineup: Sequence[tuple[int, int, str]],
+        scored: Mapping[int, float],
+    ) -> list[dict[str, Any]]:
+        """Each starter's points and what he is expected to end with. Until his game
+        kicks off that is over the runs where he plays, beside the chance he does."""
+        found = []
+        for player, slot, name in lineup:
+            one: dict[str, Any] = {
+                "id": player,
+                "slot": slot,
+                "name": name,
+                "game": None,
+                "points": round(scored.get(player, 0.0), 2),
+                "expected": None,
+                "plays": round(1 - drawn.sits.get(player, 0.0), 2),
+                "projected": None,
+                "tag": None,
+                "injury": None,
+            }
+            for key, (_, means, playing) in self._means.items():
+                if player not in means:
+                    continue
+                one["game"] = int(key)
+                waiting = week.starts[int(key)].start.snapshot.state is None
+                mean = playing[player] if waiting else means[player][0]
+                one["expected"] = round(mean, 2)
+            if player in week.league.projected:
+                one["projected"] = round(week.league.projected[player], 2)
+            if player in week.league.tags:
+                one["tag"], one["injury"] = week.league.tags[player]
+            found.append(one)
+        return found
+
     def _games(self, week: _Week) -> list[dict[str, Any]]:
         """Each game in progress as it is counted here, with the fantasy teams that
         start somebody in it and what its last play did."""
@@ -1040,11 +1114,6 @@ class LiveWeek:
         if ready >= runs or runs >= week_runner.WEEK_MOST_RUNS:
             self._effects.show(counted)
         scored = self._scored(week)
-        of = {
-            player: (int(key), mean)
-            for key, (_, means) in self._means.items()
-            for player, (mean, _) in means.items()
-        }
         return (
             ready,
             None,
@@ -1055,22 +1124,7 @@ class LiveWeek:
                 "rest": self._rest(week),
                 "swings": swings,
                 "lineups": {
-                    team: [
-                        {
-                            "id": player,
-                            "slot": slot,
-                            "name": name,
-                            "game": of[player][0] if player in of else None,
-                            "points": round(scored.get(player, 0.0), 2),
-                            "expected": round(of[player][1], 2)
-                            if player in of
-                            else None,
-                            "projected": round(week.league.projected[player], 2)
-                            if player in week.league.projected
-                            else None,
-                        }
-                        for player, slot, name in lineup
-                    ]
+                    team: self._lineup(week, league, lineup, scored)
                     for team, lineup in week.league.lineups.items()
                 },
                 "counted": [

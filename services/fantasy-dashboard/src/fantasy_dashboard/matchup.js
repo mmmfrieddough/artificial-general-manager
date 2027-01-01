@@ -382,18 +382,33 @@ function drawGames(matchup, again) {
     ${!games.length && html`<p class="empty">Games show here once the odds are ready.</p>`}`);
 }
 
+const TAGS = {QUESTIONABLE: "Q", DOUBTFUL: "D", OUT: "Out", INJURY_RESERVE: "IR", SUSPENSION: "Susp."};
+
+const toPlay = one => `${Math.round(100 * one.plays)}%`;
+
+// Beside a player's name: that he is out, or how likely he is to play where that is in
+// doubt. Nearly everyone has a few chances in a hundred of sitting out.
+function doubt(one, waiting) {
+  if (one.plays === 0) return ["INJURY_RESERVE", "SUSPENSION"].includes(one.tag) ? TAGS[one.tag] : "Out";
+  return waiting && (one.tag in TAGS || one.plays < 0.95) && [TAGS[one.tag], toPlay(one)].filter(Boolean).join(" ");
+}
+
 function drawPlayers({sides}) {
   const games = new Map(data.games.map(one => [one.id, one]));
   const lineups = sides.map(side => (side?.lineup ?? []).toSorted((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot)));
-  const most = Math.max(20, ...lineups.flat().map(one => Math.max(one.points, one.expected ?? 0, one.projected ?? 0))) / 0.99;
+  const most = Math.max(20, ...lineups.flat().map(one => Math.max(one.points, one.expected ?? 0, one.before ?? 0))) / 0.99;
   const stands = game => !game ? "No game" : game.over ? "Final" : game.live ? shortClock(game) : game.kickoff ? kicksOff(game) : "To play";
   const man = (one, side) => {
     if (!one) return html`<span></span>`;
-    const game = games.get(one.game), scored = Math.max(0, one.points);
-    return html`<button type="button" class="man ${side} ${game?.live ? "on" : !game?.over && "wait"}"><span class="cut">${initialed(one.name)}</span><b>${signed(one.points)}</b>
-      <span class="bar ${side}"><i data-style="width:${100 * scored / most}%"></i><i data-style="width:${100 * Math.max(0, (one.expected ?? 0) - scored) / most}%"></i>${tick(one.projected, most, side === "left" ? "right" : "left")}</span>
+    const game = games.get(one.game), scored = Math.max(0, one.points), waiting = !game?.live && !game?.over;
+    const unsure = doubt(one, waiting), espn = one.projected?.toFixed(1);
+    const more = one.plays === 0 ? [one.injury] : waiting ? [unsure && one.injury, unsure && `${toPlay(one)} to play`, espn && `ESPN projects ${espn}`]
+      : [one.before != null && `Projected ${one.before.toFixed(1)} before the game`, espn && `ESPN projected ${espn}`];
+    const tip = more.filter(Boolean).join(" · ");
+    return html`<button type="button" class="man ${side} ${game?.live ? "on" : waiting && "wait"}"><span class="by"><span class="cut">${initialed(one.name)}</span>${unsure && html`<em>${unsure}</em>`}</span><b>${signed(one.points)}</b>
+      <span class="bar ${side}"><i data-style="width:${100 * scored / most}%"></i><i data-style="width:${100 * Math.max(0, (one.expected ?? 0) - scored) / most}%"></i>${!waiting && one.plays !== 0 && tick(one.before, most, side === "left" ? "right" : "left")}</span>
       <small class="stands">${stands(game)}</small><small class="due">${!game?.over && one.expected?.toFixed(1)}</small>
-      ${one.projected != null && html`<span class="tip">Projected ${one.projected.toFixed(1)} before the game</span>`}</button>`;
+      ${tip && html`<span class="tip">${tip}</span>`}</button>`;
   };
   const left = lineup => {
     const playing = lineup.filter(one => games.get(one.game)?.live).length;
@@ -402,7 +417,7 @@ function drawPlayers({sides}) {
   };
   const rows = Math.max(...lineups.map(one => one.length));
   write($("players"), rows ? html`<div class="heads">${sides.map((side, n) => html`<div class="${SIDES[n]}"><b>${side?.name}</b><small>${side && left(lineups[n])}</small></div>`)}</div>
-    <div class="key"><span><i></i>Scored</span><span><i class="pale"></i>Still expected</span><span><s></s>Projected before the game</span></div>
+    <div class="key"><span><i></i>Scored</span><span><i class="pale"></i>Still expected</span>${lineups.flat().some(one => one.before != null && (games.get(one.game)?.live || games.get(one.game)?.over)) && html`<span><s></s>Projected before the game</span>`}</div>
     ${Array.from({length: rows}, (_, n) => html`<div class="pair">${man(lineups[0][n], "left")}<small>${(lineups[0][n] ?? lineups[1][n]).slot}</small>${man(lineups[1][n], "right")}</div>`)}`
     : html`<p class="empty">Players show here once the odds are ready.</p>`);
 }

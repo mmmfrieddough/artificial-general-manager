@@ -1143,3 +1143,65 @@ def test_reports_alone_change_the_draw_and_playing_beats_a_stale_tag(
     played(week)
     assert week._week.starts[FIRST].start.snapshot.returned == {12}
     assert not week._week.for_draw().sits.get(12)
+
+
+def test_a_starter_in_doubt_is_expected_to_score_what_he_does_when_he_plays(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+
+    def starter(player: int, team: str = "2") -> dict[str, Any]:
+        lineup = played(week)["lineups"][team]
+        found: dict[str, Any] = next(one for one in lineup if one["id"] == player)
+        return found
+
+    poll(history, BEFORE, details(32, 3, 2, "QUESTIONABLE"))
+    doubtful = starter(32)
+    assert week._week is not None and week._kept is not None
+    sits = week._week.league.sits[32]
+    assert 0 < sits < 0.9
+    assert doubtful["tag"] == "QUESTIONABLE"
+    assert doubtful["plays"] == round(1 - sits, 2)
+    points = np.concatenate([one[32] for one in week._kept[1].scores(str(SECOND))])
+    # He scores nothing in the runs he sits, and hardly ever where he plays.
+    assert doubtful["expected"] == pytest.approx(points[points != 0].mean(), rel=0.03)
+    assert doubtful["expected"] > 1.1 * points.mean()
+
+    poll(history, BEFORE + timedelta(minutes=5), details(32, 3, 2, "OUT"))
+    out = starter(32)
+    assert (out["expected"], out["tag"]) == (0, "OUT")
+
+    # Under way, everything that can still happen counts.
+    poll(history, BEFORE + timedelta(minutes=10), details(12, 1, 2, "QUESTIONABLE"))
+    before = starter(12, "1")
+    push(history, EARLY + timedelta(minutes=1), state(), play(1))
+    after = starter(12, "1")
+    assert before["game"] == after["game"] == FIRST
+    scores = np.concatenate([one[12] for one in week._kept[1].scores(str(FIRST))])
+    assert after["expected"] == round(float(scores.mean()), 2)
+
+
+def test_what_a_starter_was_expected_to_score_is_kept_from_before_his_game(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+
+    def kept() -> dict[int, float]:
+        keep_odds(week, None)
+        with closing(open_model_runs(readonly=True)) as runs:
+            return runs.players(season=SEASON, league_id=LEAGUE_ID, period=2)
+
+    poll(history, BEFORE)
+    lineups = played(week)["lineups"]
+    before = {one["id"]: one["expected"] for row in lineups.values() for one in row}
+    assert kept() == before
+    push(
+        history,
+        EARLY + timedelta(minutes=30),
+        state(),
+        play(1),
+        line_so_far(12, {23: 9, 24: 180, 25: 4}),
+    )
+    now = {one["id"]: one["expected"] for one in played(week)["lineups"]["1"]}
+    assert now[12] > before[12] + 10
+    assert kept()[12] == before[12]

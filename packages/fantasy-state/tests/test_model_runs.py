@@ -146,6 +146,14 @@ def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> 
     assert (other.chances, other.plays) == ((), ())
 
 
+def test_a_player_has_what_was_last_kept_of_him(tmp_path: Path) -> None:
+    runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
+    runs.record_players(**LEAGUE, period=16, expected={7: 11.2, 8: 4.0})
+    runs.record_players(**LEAGUE, period=16, expected={7: 12.5})
+    assert runs.players(**LEAGUE, period=16) == {7: 12.5, 8: 4.0}
+    assert runs.players(**LEAGUE, period=17) == {}
+
+
 def test_a_file_from_before_plays_were_kept_still_gives_the_odds(
     tmp_path: Path,
 ) -> None:
