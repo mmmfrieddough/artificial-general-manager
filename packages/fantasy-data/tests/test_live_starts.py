@@ -129,6 +129,7 @@ RUN = play(
     clock=595,
 )
 LATER = play(3, "5", "B.", spot(HOME, 2, 6, 61), period=5, clock=580)
+RETURNED = play(4, "53", "E kicks 65 yards.", spot(AWAY, 1, 10, 70), score=(7, 0))
 SCORED = "C pass to D for 61 yards, TOUCHDOWN."
 KICKED = f"{SCORED} E extra point is GOOD."
 
@@ -302,14 +303,12 @@ def test_a_score_counts_at_once_after_the_first_points_were_taken_back(
 
 def test_a_play_that_lost_its_points_gives_none(history: SqliteHistory) -> None:
     # ESPN took the kick out of the game's score at once and left it in the play.
-    late: dict[str, Any] = {"period": 3, "clock": "3:58"}
     taken = "E 26 yard field goal is GOOD, NULLIFIED by Penalty. No Play."
     before = play(
         2, "59", "Good.", spot(AWAY, -1, 10, 0), score=(7, 10), scoring=True, period=2
     )
     kick = play(3, "8", taken, spot(HOME, 4, 1, 4), score=(10, 10), period=3)
-    first = play(1, "67", KICKED, spot(HOME, -1, 10, 0), score=(7, 0), scoring=True)
-    found, now = started(history, state((7, 10), **late), first, before, kick)
+    found, now = started(history, state((7, 10), period=3, clock="3:58"), before, kick)
     assert (found.up_next, found.snapshot.score) == (Next.DOWN, (7, 10))
     assert (now.margin, now.down, now.yardline) == (-3, 4, 4)
 
@@ -330,9 +329,8 @@ def test_a_play_that_lost_its_points_gives_none(history: SqliteHistory) -> None:
 def test_a_touchdown_taken_back_does_not_hide_the_next_one(
     history: SqliteHistory,
 ) -> None:
-    taken = play(3, "8", "B, TOUCHDOWN NULLIFIED. No Play.", spot(HOME, 1, 9, 9))
-    fields = json.loads(taken.values[0]) | {"homeScore": 6}
-    taken = replace(taken, values=(json.dumps(fields), None))
+    text = "B, TOUCHDOWN NULLIFIED. No Play."
+    taken = play(3, "8", text, spot(HOME, 1, 9, 9), score=(6, 0))
     found, _ = started(
         history, state(), KICKOFF, RUN, taken, stats(WR, {53: 1, 42: 9, 43: 1})
     )
@@ -374,19 +372,17 @@ def test_a_missed_field_goal_is_taken_over_where_it_was_kicked(
 def test_points_from_the_plays_stand_while_the_games_own_score_is_old(
     history: SqliteHistory,
 ) -> None:
-    after = play(4, "53", "E kicks 65 yards.", spot(AWAY, 1, 10, 70), score=(7, 0))
-    found, _ = started(history, state(), KICKOFF, touchdown(KICKED, 7), after)
+    found, _ = started(history, state(), KICKOFF, touchdown(KICKED, 7), RETURNED)
     assert (found.up_next, found.snapshot.score) == (Next.DOWN, (7, 0))
 
 
 def test_a_touchdown_lacking_its_try_does_not_take_the_next_ones(
     history: SqliteHistory,
 ) -> None:
-    after = play(4, "53", "E kicks 65 yards.", spot(AWAY, 1, 10, 70), score=(7, 0))
     answer = play(
         5, "67", SCORED, spot(AWAY, -1, 10, 0), score=(7, 6), scoring=True, team=AWAY
     )
-    found, _ = started(history, state((7, 6)), KICKOFF, touchdown(), after, answer)
+    found, _ = started(history, state((7, 6)), KICKOFF, touchdown(), RETURNED, answer)
     assert (found.up_next, found.snapshot.offense) == (Next.TRY, 1)
     assert found.snapshot.score == (7, 6)
 
@@ -401,12 +397,11 @@ def test_a_game_clock_no_play_could_have_run_down_to_is_passed_over(
 
 
 def test_the_kickoff_after_a_score_ends_it(history: SqliteHistory) -> None:
-    returned = play(4, "53", "E kicks 65 yards.", spot(AWAY, 1, 10, 70), score=(7, 0))
     penalty = play(
         5, "8", "PENALTY, before the snap.", spot(AWAY, 1, 15, 75), score=(7, 0)
     )
     # The touchdown's own entry can still lack its try.
-    found, now = started(history, state((7, 0)), KICKOFF, touchdown(), returned)
+    found, now = started(history, state((7, 0)), KICKOFF, touchdown(), RETURNED)
     assert (found.up_next, found.snapshot.offense, now.margin) == (Next.DOWN, 1, -7)
     found, now = started(history, penalty)
     assert (now.yardline, now.distance) == (75, 15)

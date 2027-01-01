@@ -611,8 +611,9 @@ def _names(sides: Mapping[int, int], clubs: Mapping[int, Fields]) -> dict[str, i
     names: dict[str, int] = {}
     for club, side in sides.items():
         record = clubs[club]
+        abbrev: str = record["abbrev"]
         place = record.get("location", "")
-        names[_GAMEBOOK.get(record["abbrev"], record["abbrev"])] = side
+        names[_GAMEBOOK.get(abbrev, abbrev)] = side
         names[place] = side
         names[f"{place} {record.get('name', '')}"] = side
     return names
