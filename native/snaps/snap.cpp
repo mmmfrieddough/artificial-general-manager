@@ -166,9 +166,6 @@ struct Game {
     return s[0] >= 2025 ? 65 : (s[0] == 2024 ? 70 : 75);
   }
   const double *comeback() const { return timing() + 704 + 6 * 128 + 274; }
-  const double *overtime() const {
-    return comeback() + 17 + 106 + 87 + 168 + 54 + 256;
-  }
   void kickoff() {
     if (half == 1 && t > 0 && t <= 120 && margin() < 0) {
       const double *a = comeback() + 12;
@@ -208,9 +205,9 @@ struct Game {
                                ? .93
                                : ((l == -8 || l == -4) ? .36 : .015))
                         : .04;
-      // Answering a touchdown, a team down one plays to win at once: all five
-      // did from 2025, when answering began, to Week 16 of 2026. Down two it
-      // has to.
+      // Only an answering touchdown leaves a team behind in overtime. Down one,
+      // all five teams so far went for two: .86 adds one to each side of that
+      // count. Down two, a kick would lose.
       if (half == 2 && l < 0)
         two = l == -1 ? .86 : 1;
       if (r.u() < two) {
@@ -280,7 +277,7 @@ struct Game {
     // The next score wins, so a team in range has no reason to wait for fourth
     // down, or to risk a pass.
     bool sudden = half == 2 && otposs > 0 && l == 0;
-    const double *extra = overtime();
+    const double *extra = comeback() + 17 + 106 + 87 + 168 + 54 + 256;
     if (type < 0 && sudden && d < 4 && f <= 35 &&
         r.u() < (t > 20 ? logistic(extra[0] + extra[1] * (d - 2) +
                                    extra[2] * (f - 25) / 10)
@@ -367,7 +364,7 @@ struct Game {
       }
       if (t <= 12 && ((last && l <= 0) || (!last && yardKick <= 74)))
         attempt = 1;
-      if (half == 2 && l == 0 && otposs >= 1 && f < 40)
+      if (sudden && f < 40)
         attempt = .005;
       if (t <= 12 && (!last || l <= 0) && kickUseful && yardKick <= 74)
         attempt = 1 - logistic((69.5 - yardKick) / 1.6);
@@ -426,7 +423,8 @@ struct Game {
       else
         wait(min(40, interval + (!last && t > 120 ? 2 : 0)));
       // A foul by the defense on a play that runs out the clock gives the
-      // offense another. A longer wait is the clock running between plays.
+      // offense another. No play lasts more than about 13 seconds, so from
+      // further out the time ran off between plays instead.
       untimed = benefit && t <= 0 && left <= 13 && (!last || l <= 0);
       f -= move;
       y -= move;

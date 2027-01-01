@@ -10,11 +10,12 @@ from replay import read_plays
 
 FIELDS = ("play_type", "quarter_seconds_remaining")
 CHOICES = ("run", "pass", "qb_kneel", "field_goal")
-SEASONS = range(2018, 2027)
+SEASONS = range(2018, 2026)
 
 
 def sudden_death(path):
-    """Snaps of overtime with the score level after the first possession."""
+    """Snaps of overtime with the score level after the first possession, each as its
+    down, yards to goal, seconds left, and play type."""
     plays = (r for r in read_plays(path, FIELDS) if r["qtr"] == "5" and r["down"])
     for _, rows in groupby(plays, lambda r: r["game_id"]):
         first = None
@@ -30,9 +31,9 @@ def sudden_death(path):
                 )
 
 
-def fit(x, y, penalty=1.0):
-    ridge = np.diag([0.0, *[penalty] * (x.shape[1] - 1)])
-    beta = np.zeros(x.shape[1])
+def fit(x, y):
+    ridge = np.diag([0.0, 1.0, 1.0])
+    beta = np.zeros(3)
     for _ in range(30):
         chance = expit(x @ beta)
         hessian = (x.T * (chance * (1 - chance))) @ x + ridge

@@ -125,6 +125,8 @@ _GAMEBOOK = {
 _TIMEOUT = re.compile(r"Timeout #(\d) by (\w+)")
 _LOST_CHALLENGE = re.compile(r"(\w[\w. ]*) challenged .*\(Timeout #(\d)", re.DOTALL)
 _ENFORCED = re.compile(r"PENALTY on (\w+).*enforced (?!between)", re.DOTALL)
+"""The club a penalty was enforced against. One enforced between downs came after
+the play, so it does not extend the period."""
 _TRIED = re.compile(r"extra point|two-point| kick\)", re.IGNORECASE)
 _FAILED = re.compile(r"no good|blocked|fail", re.IGNORECASE)
 _OUT_OF_BOUNDS = re.compile(r"\bob at\b|out of bounds")
@@ -608,7 +610,7 @@ def _running(
 
 
 def _names(sides: Mapping[int, int], clubs: Mapping[int, Fields]) -> dict[str, int]:
-    """The side each way a play's text can name a club."""
+    """Each name a play's text can give a club, and that club's side."""
     names: dict[str, int] = {}
     for club, side in sides.items():
         record = clubs[club]

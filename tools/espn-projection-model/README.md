@@ -420,7 +420,7 @@ Fit the chance his role has ended. If he got another opportunity the role contin
 
 ## overtime.py
 
-Run `uv run python overtime.py "$data"` with the play-by-play files for 2018 to 2026. It takes the possessions after an overtime's first with the score level, where the next score wins, and the downs before fourth inside the opponent's 35. With more than 20 seconds left it fits the chance of kicking at once, and the chance of running on a down that does neither kick nor kneel, each by the down and the spot, with a penalty of 1 on both slopes. For the last 20 seconds it prints one rate, adding a kick and a down without one to the count. Penalties and spikes are left out.
+Run `uv run python overtime.py "$data"` with the play-by-play files for 2018 to 2025. It takes the possessions after an overtime's first with the score level, where the next score wins, and the downs before fourth inside the opponent's 35. With more than 20 seconds left it fits the chance of kicking at once, and the chance of running on a down that does neither kick nor kneel, each by the down and the spot, with a penalty of 1 on both slopes. For the last 20 seconds it prints one rate, adding a kick and a down without one to the count. Penalties and spikes are left out.
 
 The fit through 2021 serves 2022 through 2025, and the one through 2025 serves 2026 onward.
 
