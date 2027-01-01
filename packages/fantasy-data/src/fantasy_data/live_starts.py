@@ -124,6 +124,7 @@ _GAMEBOOK = {
 
 _TIMEOUT = re.compile(r"Timeout #(\d) by (\w+)")
 _LOST_CHALLENGE = re.compile(r"(\w[\w. ]*) challenged .*\(Timeout #(\d)", re.DOTALL)
+_ENFORCED = re.compile(r"PENALTY on (\w+).*enforced", re.DOTALL)
 _TRIED = re.compile(r"extra point|two-point| kick\)", re.IGNORECASE)
 _FAILED = re.compile(r"no good|blocked|fail", re.IGNORECASE)
 _OUT_OF_BOUNDS = re.compile(r"\bob at\b|out of bounds")
@@ -377,9 +378,10 @@ def _start(
     ran_out = clock == 0 and period in (2, 4, 5) and moment.up_next != Next.TRY
     closed = kickoff_due or _closed(state, plays[-1])
     if ran_out and moment.up_next == Next.DOWN and not closed:
-        # The play it ran out on may not have been read yet, or an untimed down
-        # may follow.
-        raise _Unknown("its clock ran out, and ESPN has not ended the period")
+        if not _fouled(moves[-1], moment, period, sides, clubs):
+            # The play it ran out on may not have been read yet.
+            raise _Unknown("its clock ran out, and ESPN has not ended the period")
+        moment, ran_out = replace(moment, up_next=Next.UNTIMED), False
     break_due = ran_out and period == 2
     if break_due or (period == 3 and moves[-1]["period"]["number"] < 3):
         if receives_second is None:
@@ -540,6 +542,25 @@ def _moment(
     return _Moment(score, Next.KICKOFF, side)
 
 
+def _fouled(
+    last: Fields,
+    moment: _Moment,
+    period: int,
+    sides: Mapping[int, int],
+    clubs: Mapping[int, Fields],
+) -> bool:
+    """Whether the defense fouled on the play that ran out the clock, which gives
+    the offense an untimed down unless it has already won."""
+    side, other = moment.side, 1 - moment.side
+    fouled = _ENFORCED.search(last["text"])
+    return (
+        fouled is not None
+        and sides.get(last["start"].get("team")) == side
+        and _names(sides, clubs).get(fouled[1]) == other
+        and (period == 2 or moment.score[side] <= moment.score[other])
+    )
+
+
 def _possessions(
     moves: Sequence[Fields], now: int, sides: Mapping[int, int]
 ) -> tuple[int, ...]:
@@ -582,6 +603,18 @@ def _running(
     return runs, max(0, _PLAY_CLOCK - since) if runs else _PLAY_CLOCK
 
 
+def _names(sides: Mapping[int, int], clubs: Mapping[int, Fields]) -> dict[str, int]:
+    """The side each way a play's text can name a club."""
+    names: dict[str, int] = {}
+    for club, side in sides.items():
+        record = clubs[club]
+        abbrev, place = str(record["abbrev"]), record.get("location", "")
+        names[_GAMEBOOK.get(abbrev, abbrev)] = side
+        names[place] = side
+        names[f"{place} {record.get('name', '')}"] = side
+    return names
+
+
 def _timeouts(
     plays: Sequence[Fields],
     period: int,
@@ -592,13 +625,7 @@ def _timeouts(
     gives no count, but its text numbers each one, among them those lost to a failed
     challenge."""
     given = 2 if period == 5 else 3
-    names = {}
-    for club, side in sides.items():
-        record = clubs[club]
-        place = record.get("location", "")
-        names[_GAMEBOOK.get(record["abbrev"], record["abbrev"])] = side
-        names[place] = side
-        names[f"{place} {record.get('name', '')}"] = side
+    names = _names(sides, clubs)
     used = [0, 0]
     for play in plays:
         # Quarters 1 and 2, 3 and 4, then overtime.

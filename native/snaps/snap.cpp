@@ -42,7 +42,7 @@ enum {
   TRY
 };
 // Values of Python's Next. A game with nothing left is never simulated.
-enum { NEXT_DOWN, NEXT_TRY, NEXT_KICKOFF };
+enum { NEXT_DOWN, NEXT_TRY, NEXT_KICKOFF, NEXT_UNTIMED = 4 };
 #include "budget.hpp"
 #include "clock.hpp"
 #include "close.hpp"
@@ -107,7 +107,7 @@ struct Game {
   int count = 0, team = 0, half = 0, t = 0, f = 0, y = 0, d = 0, drive = 0,
       pts[2] = {}, to[2] = {};
   int otposs = 0; // possessions of overtime that are over
-  bool done = false, conceded = false, overflow = false;
+  bool done = false, conceded = false, overflow = false, untimed = false;
   double passBias[2], skill[2], pace;
   // The packed fit starts with play outcomes, fourth-down choices, pass
   // depths, and yards after catch, in the order built by parameters().
@@ -232,6 +232,7 @@ struct Game {
     t = max(0, after);
   }
   void play() {
+    untimed = false;
     int us = team, opp = 1 - us, l = margin(), left = t;
     bool last = half != 0;
     bool chase = last && l < 0;
@@ -422,6 +423,9 @@ struct Game {
         spend(interval);
       else
         wait(min(40, interval + (!last && t > 120 ? 2 : 0)));
+      // A foul by the defense on a play that runs out the clock gives the
+      // offense another. A longer wait is the clock running between plays.
+      untimed = benefit && t <= 0 && left <= 13 && (!last || l <= 0);
       f -= move;
       y -= move;
       if (y <= 0 || (benefit && r.u() < .55))
@@ -1041,8 +1045,9 @@ struct Game {
           tryAndKick();
         else if (s[16] == NEXT_KICKOFF)
           kickoff();
+        untimed = s[16] == NEXT_UNTIMED;
       }
-      while (t > 0 && !done)
+      while ((t > 0 || untimed) && !done)
         play();
       if (half == 1) {
         out[1] = pts[0];
@@ -1088,7 +1093,8 @@ static PyObject *simulate(PyObject *, PyObject *args) {
       state[7] < 1 || state[7] > 99 || state[8] < 0 || state[8] > 999 ||
       state[9] < 0 || state[9] > 999 || state[10] < 0 || state[10] > 3 ||
       state[11] < 0 || state[11] > 3 || state[13] < 0 || state[13] > 40 ||
-      state[16] < NEXT_DOWN || state[16] > NEXT_KICKOFF || state[17] < 0)
+      state[16] < NEXT_DOWN || state[16] == 3 ||
+      state[16] > NEXT_UNTIMED || state[17] < 0)
     return PyErr_Format(PyExc_ValueError, "invalid football state");
 
   const auto *table =

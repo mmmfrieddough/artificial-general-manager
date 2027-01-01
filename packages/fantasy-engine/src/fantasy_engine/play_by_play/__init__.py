@@ -121,11 +121,13 @@ class Forecast:
             self.over = up_next == Next.NOTHING or (
                 extra is None
                 and not st.seconds
-                and up_next != Next.TRY
+                and up_next not in (Next.TRY, Next.UNTIMED)
                 and not (overtime and st.margin == 0)
             )
-            # A try left when the first half runs out still belongs to it.
-            second = st.seconds < 1800 or (st.seconds == 1800 and up_next != Next.TRY)
+            # A try or a down left when the first half runs out still belongs to it.
+            second = st.seconds < 1800 or (
+                st.seconds == 1800 and up_next not in (Next.TRY, Next.UNTIMED)
+            )
             self.state[1:15] = [
                 2 if extra else int(second),
                 extra.seconds if extra else st.seconds - 1800 * int(not second),
