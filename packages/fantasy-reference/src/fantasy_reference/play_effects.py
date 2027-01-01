@@ -32,6 +32,9 @@ of them without a number."""
 SMALLEST = 0.005
 """The smallest effect worth a number. Most plays move the odds by less."""
 
+NOTICED = 0.2
+"""The smallest change to a player's expected points given as part of why."""
+
 
 def repeated(values: Vector, runs: int) -> Vector:
     """The values over again for as many runs, or a single one as it is, since adding
@@ -52,6 +55,10 @@ class Game:
     home team of each matchup with one."""
 
     runs: int
+
+    points: Mapping[int, tuple[float, float]] = field(default_factory=dict)
+    """What each of its starters is expected to score, and the variance of that from
+    the runs."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -85,26 +92,30 @@ def wins(margins: Vector, others: Vector, tie: float) -> Vector:
     return won
 
 
-def error(counted: Counted, home: int) -> float:
+def swings(counted: Counted, home: int) -> tuple[float, dict[int, float]]:
     """How far a matchup's win chance can be from what endless runs would give, 95
-    times in 100. Says nothing of how far the model itself is right."""
+    times in 100, which says nothing of how far the model itself is right. Then how
+    far what is left of each game still moves it, as a standard deviation."""
     tie = counted.ties[home]
-    parts = [(counted.rest[home], counted.rest_runs)] + [
-        (game.margins[home], game.runs)
-        for game in counted.games.values()
+    parts = [(None, counted.rest[home], counted.rest_runs)] + [
+        (game_id, game.margins[home], game.runs)
+        for game_id, game in counted.games.items()
         if home in game.margins
     ]
     # To first order, each part adds the variance of the chance to win over its runs.
-    variance = 0.0
+    variance, moves = 0.0, {}
     for size in (THIN, KEPT):
         whole = counted.others(home, None, size)
-        for margins, runs in parts:
+        for game_id, margins, runs in parts:
             own = repeated(margins, size)
             if np.ptp(own):
-                variance += np.var(wins(own, np.sort(whole - own), tie)) / runs
+                spread = float(np.var(wins(own, np.sort(whole - own), tie)))
+                variance += spread / runs
+                if game_id is not None:
+                    moves[game_id] = math.sqrt(spread)
         if variance:
             break
-    return WITHIN * math.sqrt(variance)
+    return WITHIN * math.sqrt(variance), moves
 
 
 @dataclass(frozen=True, eq=False)
@@ -135,7 +146,24 @@ class _Before:
 
 
 type _Found = dict[int, tuple[float, float]]
-"""An effect and its variance, by the matchup's home team."""
+"""An effect and its variance, by the matchup's home team, or a change to a player's
+expected points and its variance."""
+
+
+def _hold(
+    given: dict[int, float], key: int, value: float, variance: float, least: float
+) -> None:
+    """Give a value that is large enough and told from none, and leave one given
+    already until closer runs show it was wrong."""
+    doubt = math.sqrt(variance)
+    held = given.get(key)
+    if held is not None and abs(value - held) <= WITHIN * doubt:
+        # The same number, as far as these runs can tell.
+        return
+    if abs(value) >= least and abs(value) > CLEAR * doubt:
+        given[key] = round(value, 4)
+    else:
+        given.pop(key, None)
 
 
 @dataclass
@@ -145,7 +173,9 @@ class _Play:
     before: dict[int, _Before] | None
     """Nothing where the next change to the game is measured from the last answer."""
 
-    clock: str
+    points: Mapping[int, tuple[float, float]]
+    """What the game's starters were expected to score before it."""
+
     plays: int
     earlier: _Found = field(default_factory=dict)
     """What it had done before something else changed its game."""
@@ -154,6 +184,11 @@ class _Play:
     given: dict[int, float] = field(default_factory=dict)
     """The effects told from none, by the matchup's home team."""
 
+    moved_before: _Found = field(default_factory=dict)
+    moved: _Found = field(default_factory=dict)
+    changes: dict[int, float] = field(default_factory=dict)
+    """The same for its starters' expected points, by player."""
+
     def find(self, home: int, margins: Vector) -> None:
         """Take a matchup's runs since the play."""
         assert self.before is not None
@@ -161,15 +196,16 @@ class _Play:
         earlier, spread = self.earlier.get(home, (0.0, 0.0))
         effect, variance = earlier + effect, spread + variance
         self.found[home] = effect, variance
-        doubt = math.sqrt(variance)
-        given = self.given.get(home)
-        if given is not None and abs(effect - given) <= WITHIN * doubt:
-            # The same number, as far as these runs can tell.
-            return
-        if abs(effect) >= SMALLEST and abs(effect) > CLEAR * doubt:
-            self.given[home] = round(effect, 4)
-        else:
-            self.given.pop(home, None)
+        _hold(self.given, home, effect, variance, SMALLEST)
+
+    def reckon(self, points: Mapping[int, tuple[float, float]]) -> None:
+        """Take what the starters are expected to score since the play."""
+        for player in points.keys() & self.points.keys():
+            (after, spread), (was, doubt) = points[player], self.points[player]
+            earlier, more = self.moved_before.get(player, (0.0, 0.0))
+            change, variance = earlier + after - was, spread + doubt + more
+            self.moved[player] = change, variance
+            _hold(self.changes, player, change, variance, NOTICED)
 
 
 def _before(counted: Counted, game_id: int) -> dict[int, _Before]:
@@ -203,8 +239,6 @@ class PlayEffects:
     def __init__(self) -> None:
         self._last: Counted | None = None
         self._plays: dict[int, _Play] = {}
-        self._moved: dict[int, dict[int, dict[str, Any]]] = {}
-        """By game and matchup, the last play before the latest to have moved it."""
 
     def show(self, now: Counted) -> None:
         """Take an answer about to be shown."""
@@ -225,6 +259,7 @@ class PlayEffects:
                 continue
             for home in play.before.keys() & game.margins.keys():
                 play.find(home, game.margins[home])
+            play.reckon(game.points)
         self._last = now
 
     def _follow(self, game_id: int, was: Game, now: Game) -> None:
@@ -233,44 +268,36 @@ class PlayEffects:
         before, after = (one.start.plays for one in (was, now))
         fresh = len(after) - len(before)
         if after[-1:] != before[-1:]:
-            moved = self._moved.get(game_id, {})
-            if play is not None:
-                moved = moved | self._shown(was.start, play)
-            # ESPN can take a play back.
-            self._moved[game_id] = {
-                home: one for home, one in moved.items() if one["play"] in after
-            }
             if was.given == now.given and fresh > 0:
                 before_it = _before(self._last, game_id)
-                self._plays[game_id] = _Play(before_it, now.start.clock, fresh)
+                self._plays[game_id] = _Play(before_it, was.points, fresh)
             else:
                 self._plays.pop(game_id, None)
         elif play is None:
             return
         elif was.given != now.given or _report_alone(was.start, now.start):
             play.earlier, play.before = dict(play.found), None
+            play.moved_before = dict(play.moved)
         elif play.before is None:
             play.before = _before(self._last, game_id)
-
-    @staticmethod
-    def _shown(start: LiveStart, play: _Play) -> dict[int, dict[str, Any]]:
-        return {
-            home: {
-                "clock": play.clock,
-                "play": start.plays[-1],
-                "last_play": start.last_play,
-                "plays": play.plays,
-                "effect": effect,
-            }
-            for home, effect in play.given.items()
-        }
+            play.points = was.points
 
     def of(self, game_id: int) -> dict[str, Any]:
-        """What a game's latest play did to each matchup, by its home team, and the
-        last one before it to have moved each."""
+        """What a game's latest play did. `effects` are the numbers worth giving, by
+        each matchup's home team. `found` has every one, and whether it is told from
+        none. `changes` are to what its starters are expected to score."""
         play = self._plays.get(game_id)
+        if play is None:
+            return {"plays": 1, "effects": {}, "found": {}, "changes": {}}
         return {
-            "plays": play.plays if play else 1,
-            "effects": dict(play.given) if play else {},
-            "moved": self._moved.get(game_id, {}),
+            "plays": play.plays,
+            "effects": dict(play.given),
+            "found": {
+                home: [
+                    play.given.get(home, round(effect, 4)),
+                    home in play.given or abs(effect) > CLEAR * math.sqrt(variance),
+                ]
+                for home, (effect, variance) in play.found.items()
+            },
+            "changes": {player: round(by, 1) for player, by in play.changes.items()},
         }

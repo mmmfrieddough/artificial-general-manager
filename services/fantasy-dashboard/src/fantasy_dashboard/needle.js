@@ -16,6 +16,7 @@ const WOBBLE_SHARE = 1 / 8; // of the middle half of outcomes, on the margin dia
 const WOBBLE_PACE = 450; // ms per step of the slowest octave of noise
 const SWEEP = 500; // ms, the time constant of the move to a new reading
 const GLIDE = 2500; // and of the move to a closer estimate of the same one
+const ARRIVED = 0.5; // degrees from a reading that count as at it
 
 function shape(tag, attributes, text) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -52,7 +53,7 @@ function chanceFace() {
     return shape("text", {x, y, class: className}, text);
   };
   const face = [wedge(chanceAngle(TOSSUP), -chanceAngle(TOSSUP))];
-  const labels = [label(0, "Tossup", "tossup")];
+  const labels = [label(0, "Tossup", "")];
   for (const [low, high, text, shade] of WEDGES) {
     const [outer, inner] = [chanceAngle(high), chanceAngle(low)];
     const middle = (outer + inner) / 2;
@@ -61,8 +62,6 @@ function chanceFace() {
   }
   return [...face, ...labels];
 }
-
-const bands = shape("g", {class: "bands"});
 
 // Each side's part of the middle nine in ten outcomes, then of the middle half.
 function shade([p5, p25, , p75, p95]) {
@@ -73,7 +72,7 @@ function shade([p5, p25, , p75, p95]) {
 }
 
 function marginFace() {
-  const face = [wedge(-90, 90), bands, mark(0, HOLE)];
+  const face = [wedge(-90, 90), shape("g", {class: "bands"}), mark(0, HOLE)];
   for (let margin = 5; margin < MARGIN_LIMIT; margin += 5) {
     for (const [sign, className] of [[1, "left"], [-1, "right"]]) {
       const angle = marginAngle(sign * margin);
@@ -109,32 +108,28 @@ class Dial {
   rest = 0;
   wobble = 0;
 
-  constructor(title, seed, face) {
+  constructor(box, seed, face) {
     this.seed = seed;
     this.needle = shape("g", {class: "needle"});
     this.needle.append(shape("path", {d: `M-6 0L-0.8 ${-RADIUS}H0.8L6 0Z`}), shape("circle", {r: 7.5}));
-    const svg = shape("svg", {viewBox: "-146 -138 292 148", "aria-hidden": "true"});
-    svg.append(...face, shape("line", {x1: -140, x2: 140}), this.needle);
-    this.figure = document.createElement("figure");
-    this.figure.innerHTML = "<h3></h3><figcaption><b></b><small></small></figcaption>";
-    this.figure.querySelector("h3").textContent = title;
-    this.figure.querySelector("h3").after(svg);
+    this.svg = shape("svg", {class: "dial", viewBox: "-146 -138 292 148", "aria-hidden": "true"});
+    this.svg.append(...face, shape("line", {x1: -140, x2: 140}), this.needle);
+    box.replaceChildren(this.svg);
   }
 
-  // `reach` is how far the needle wobbles either way, in degrees. `unit` is a list
-  // of nodes or text.
-  show(angle, reach, reading, unit, quiet) {
+  // `reach` is how far the needle wobbles either way, in degrees. A `quick` move
+  // goes on until it arrives, whatever is shown meanwhile.
+  point(angle, reach, quick) {
+    if (this.angle === undefined) this.rest = angle;
     this.angle = angle;
     this.reach = reach;
-    this.pace = quiet ? GLIDE : SWEEP;
-    this.figure.className = "dial " + (angle < 0 ? "left" : angle > 0 ? "right" : "");
-    this.figure.querySelector("b").textContent = reading;
-    this.figure.querySelector("figcaption > small").replaceChildren(...unit);
+    if (quick) this.pace = SWEEP;
+    else if (!this.pace || Math.abs(this.rest - angle) < ARRIVED) this.pace = GLIDE;
+    this.needle.setAttribute("class", "needle " + (angle < 0 ? "left" : angle > 0 ? "right" : ""));
     if (this.last === undefined) {
       this.last = performance.now();
       requestAnimationFrame(this.turn);
     }
-    return this.figure;
   }
 
   turn = now => {
@@ -143,7 +138,7 @@ class Dial {
     this.wobble = this.reach + (this.wobble - this.reach) * behind;
     const angle = this.rest + (still.matches ? 0 : this.wobble * noise(now / WOBBLE_PACE + this.seed));
     this.needle.setAttribute("transform", `rotate(${Math.max(-90, Math.min(90, angle)).toFixed(2)})`);
-    if (this.figure.isConnected && !still.matches) {
+    if (this.svg.isConnected && !still.matches) {
       this.last = now;
       requestAnimationFrame(this.turn);
     } else {
@@ -153,40 +148,39 @@ class Dial {
   };
 }
 
-const chanceDial = new Dial("Chance of winning", 0, chanceFace());
-const marginDial = new Dial("Projected margin", 100, marginFace());
+// The chance that the left team wins.
+export class ChanceDial extends Dial {
+  constructor(box, seed = 0) {
+    super(box, seed, chanceFace());
+  }
 
-function wobbleWithin([, p25, , p75]) {
-  return WOBBLE_SHARE * 90 * (p75 - p25) / 2 / MARGIN_LIMIT;
-}
-
-// Each side's chance to a tenth of a percent. The two add up to 100, and neither
-// reads as certain before it is.
-export function chances({win_chance: chance}) {
-  const tenths = Math.round(1000 * chance);
-  if (chance > 0 && tenths === 0) return ["<0.1%", ">99.9%"];
-  if (chance < 1 && tenths === 1000) return [">99.9%", "<0.1%"];
-  return [tenths, 1000 - tenths].map(value => (value / 10).toFixed(1) + "%");
-}
-
-// The odds hold the left team's `win_chance` and, as `margins`, the 5th, 25th,
-// 50th, 75th, and 95th percentiles of the points it finishes ahead by. The needle
-// is at the average instead, the gap between the totals shown under the dials.
-// `behind` says that plays are missing from them, and `quiet` that no play has
-// moved them since they were last shown.
-export function matchupDials(left, right, odds, {behind, quiet}) {
-  const {win_chance: chance, margins} = odds;
-  const [ours, theirs] = chances(odds);
-  const margin = left.projected - right.projected;
-  bands.replaceChildren(...shade(margins));
-  const reading = ours === theirs ? "Even"
-    : chance > 0.5 ? `${ours} ${left.name}` : `${theirs} ${right.name}`;
-  return [
+  show(chance, quick) {
     // The wobble is widest at an even chance and none at a certain one.
-    chanceDial.show(chanceAngle(chance), WOBBLE * 4 * chance * (1 - chance),
-      reading, ["AGM forecast", ...behind], quiet),
-    marginDial.show(marginAngle(margin), wobbleWithin(margins),
-      margin === 0 ? "Even" : `${(margin > 0 ? left : right).name} +${Math.abs(margin).toFixed(2)}`,
-      ["AGM forecast, in points"], quiet),
-  ];
+    this.point(chanceAngle(chance), WOBBLE * 4 * chance * (1 - chance), quick);
+  }
+}
+
+// How many points the left team is expected to finish ahead by. `margins` are the
+// 5th, 25th, 50th, 75th, and 95th percentiles of it.
+export class MarginDial extends Dial {
+  constructor(box) {
+    super(box, 100, marginFace());
+  }
+
+  show(margin, margins, quick) {
+    const [, p25, , p75] = margins;
+    this.svg.querySelector(".bands").replaceChildren(...shade(margins));
+    this.point(marginAngle(margin), WOBBLE_SHARE * 90 * (p75 - p25) / 2 / MARGIN_LIMIT, quick);
+  }
+}
+
+// The margin dial on a straight line: parts of its width, as [side, from, to] in
+// percent with the left team's end first, and where the needle stands.
+export function flattened(margin, [p5, p25, , p75, p95]) {
+  const at = value => 50 - 50 * Math.max(-1, Math.min(1, value / MARGIN_LIMIT));
+  const parts = [[p5, p95], [p25, p75]].flatMap(([low, high]) => [
+    ["left", at(Math.max(0, high)), at(Math.max(0, low))],
+    ["right", at(Math.min(0, high)), at(Math.min(0, low))],
+  ]);
+  return {parts: parts.filter(([, from, to]) => to > from), needle: at(margin)};
 }

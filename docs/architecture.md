@@ -1531,6 +1531,8 @@ user and requests just the recorded views over a private Unix socket (ADR 0153).
 While the matchup page is visible, the backend streams changes until the
 signed launch expires. A local notification wakes the reader after a live
 answer commits. It also checks for changes after a quiet second (ADR 0179).
+Each time it connects, the page also asks for the week's odds and plays so
+far, which the model keeps beside the season odds (ADR 0197).
 
 #### Delivery and silence
 

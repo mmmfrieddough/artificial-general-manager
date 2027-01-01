@@ -1,6 +1,6 @@
 # ADR 0193: The matchup page says what a play did to the odds, and how current they are
 
-**Status:** Accepted. Amends ADR 0177 and ADR 0179
+**Status:** Accepted. Amends ADR 0177 and ADR 0179. Amended by ADR 0197
 **Date:** December 31, 2026
 
 ## Context

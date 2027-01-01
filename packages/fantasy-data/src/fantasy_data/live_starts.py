@@ -162,6 +162,9 @@ class LiveStart:
     last_play: str = field(default="", compare=False)
     """What ESPN says of the last play counted here."""
 
+    latest: Fields | None = field(default=None, compare=False)
+    """That play, under ESPN's own names."""
+
     plays: tuple[int, ...] = field(default=(), compare=False)
     """ESPN's id for each play counted here, in order."""
 
@@ -379,7 +382,16 @@ def _start(
             raise _Unknown(f"ESPN gives its status as {state['type']}")
         over = State(0, shown[0] - shown[1], 15, 1, 10, 0, 0)
         recorded = _by_side(game, record.stats)
-        return LiveStart(_snapshot(game, over, 0, shown, recorded), Next.NOTHING)
+        ended = LiveStart(_snapshot(game, over, 0, shown, recorded), Next.NOTHING)
+        if not moves:
+            return ended
+        return replace(
+            ended,
+            clock=played_at(moves[-1]),
+            last_play=moves[-1]["text"],
+            latest=moves[-1],
+            plays=tuple(counted),
+        )
     if not moves:
         raise _Unknown("none of its plays has been read")
     period, clock = _clock(state, moves[-1])
@@ -444,8 +456,9 @@ def _start(
         play_clock,
         clock="Halftime"
         if break_due or state["type"] == "STATUS_HALFTIME"
-        else f"{'OT' if overtime else f'Q{period}'} {clock // 60}:{clock % 60:02d}",
+        else _written(period, clock),
         last_play=moves[-1]["text"],
+        latest=moves[-1],
         plays=tuple(counted),
     )
 
@@ -484,6 +497,15 @@ def _closed(state: Fields, last: Fields) -> bool:
         state["type"] in ("STATUS_HALFTIME", "STATUS_END_PERIOD")
         or last["type"]["id"] in _ENDS
     )
+
+
+def played_at(play: Fields) -> str:
+    """The quarter, or overtime, and the time left in it once a play was over."""
+    return _written(play["period"]["number"], int(play["clock"]["value"]))
+
+
+def _written(period: int, clock: int) -> str:
+    return f"{'OT' if period > 4 else f'Q{period}'} {clock // 60}:{clock % 60:02d}"
 
 
 def _clock(state: Fields, last: Fields) -> tuple[int, int]:

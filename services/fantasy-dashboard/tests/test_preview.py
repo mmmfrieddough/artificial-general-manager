@@ -68,14 +68,20 @@ def test_previews_follow_only_their_own_checkout(tmp_path: Path) -> None:
             "/matchup",
             "/season",
             "/sources",
-            "/dashboard.js",
-            "/needle.js",
+            "/connection.js",
             "/dashboard.css",
+            "/dashboard.js",
+            "/graph.js",
+            "/matchup.css",
+            "/matchup.js",
+            "/needle.js",
+            "/theme.js",
         ):
             assert request(one, route)[0] == 200
         assert request(one, "/api/sources") == (200, b"[]")
         assert request(one, "/api/matchup") == (200, b"{}")
         assert request(one, "/api/season") == (200, b"{}")
+        assert request(one, "/api/matchup/week") == (200, b"{}")
         assert not (first / ".run").exists()
 
         path = first / ".run/state/history.sqlite3"
@@ -121,13 +127,17 @@ class Odds:
             odds["projected"] = [101.5, 98.25]
         points = {"1": 8.5, "2": 20.0}
         held = {"B at A": "it is in overtime"} if state["play"] == 3 else {}
-        moved = {"last_play": "a run", "effect": -0.02}
-        game = {"home": "PHI", "away": "HOU", "clock": "Q1 8:46"}
-        games = [
-            game | {"teams": [2], "effects": {1: 0.013, 3: 0.2}, "moved": {1: moved}},
-            game | {"teams": [4]},
-        ]
-        answer = {"matchups": [odds], "points": points, "held": held, "games": games}
+        game = {"id": 101, "home": "PHI", "away": "HOU", "said": "A run", "play": 1}
+        starter = {"id": 7, "slot": 2, "name": "A Back", "game": 101, "points": 8.5}
+        answer = {
+            "matchups": [odds],
+            "points": points,
+            "held": held,
+            "games": [game | {"last_play": "A. up the middle", "effects": {1: 0.013}}],
+            "rest": [{"id": 102, "home": "NYJ", "away": "NE", "over": True}],
+            "swings": {1: {101: 0.2}},
+            "lineups": {"1": [starter]},
+        }
         answer["counted"] = [
             {"id": 101, "at": 50, "teams": [2]},
             {"id": 102, "at": 50, "teams": [4]},
@@ -223,7 +233,7 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
                         12,
                         "team",
                         {
-                            1: {"name": "Home"},
+                            1: {"name": "Home", "abbrev": "HOM"},
                             2: {"name": "Away", "owners": ["private"]},
                         },
                     ),
@@ -299,13 +309,30 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             "id": 1,
             "bracket": "winner's bracket",
             "decision": None,
-            "home": {"name": "Home", "points": 0, "projected": None, "mine": False},
-            "away": {"name": "Away", "points": 12.3, "projected": None, "mine": True},
+            "home": {
+                "team": 1,
+                "name": "Home",
+                "short": "HOM",
+                "points": 0,
+                "projected": None,
+                "mine": False,
+                "lineup": [],
+            },
+            "away": {
+                "team": 2,
+                "name": "Away",
+                "short": "AWAY",
+                "points": 12.3,
+                "projected": None,
+                "mine": True,
+                "lineup": [],
+            },
             "odds": None,
             "no_odds": None,
             "behind": None,
-            "games": [],
+            "swings": {},
         }
+        assert matchup["games"] == []
         assert (others["home"]["name"], others["away"]) == ("Team 3", None)
         assert not (state / "model-runs.work.sqlite3").exists()
         assert matchup["polls"][MATCHUPS] == {"read": 14, "failed": 18}
@@ -343,10 +370,14 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         assert owners["odds"] == {"win_chance": 0.7, "margins": [1, 2, 3, 4, 5]}
         assert (owners["home"]["points"], owners["away"]["points"]) == (8.5, 20.0)
         assert others["odds"] is None
-        # Only a game that somebody in the matchup starts a player in.
-        counted = {"home": "PHI", "away": "HOU", "clock": "Q1 8:46"}
-        did = {"effect": 0.013, "moved": {"last_play": "a run", "effect": -0.02}}
-        assert (owners["games"], others["games"]) == ([counted | did], [])
+        assert (owners["swings"], others["swings"]) == ({"101": 0.2}, {})
+        (back,) = owners["home"]["lineup"]
+        assert (back["name"], back["slot"]) == ("A Back", "RB")
+        live = {"id": 101, "home": "PHI", "away": "HOU", "said": "A run", "play": 1}
+        assert found["games"] == [
+            live | {"effects": {"1": 0.013}, "live": True},
+            {"id": 102, "home": "NYJ", "away": "NE", "over": True, "live": False},
+        ]
 
         def arrive(at: float, *plays: tuple[int, int, str]) -> Any:
             """The owner's matchup once these plays are read."""
@@ -384,6 +415,10 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         assert "forecast" not in found
         assert found["matchups"][0]["odds"] is None
         assert found["matchups"][0]["away"]["points"] == 12.3
+        # What was last known of the games stays, with when that was.
+        assert [one["id"] for one in found["games"]] == [101, 102]
+        assert found["games_at"] == 101
+        assert found["matchups"][0]["home"]["lineup"]
 
         # A held game's points stopped where it did, and ESPN's went on.
         found = after(3)
@@ -423,6 +458,105 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         partial = json.loads(request(port, "/api/season")[1])
         assert partial["history_error"]
         assert partial["model"] == season["model"]
+
+
+def test_the_week_so_far_leaves_out_what_no_longer_stands(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout = tmp_path / "checkout"
+    monkeypatch.setenv(STATE_DIR_VARIABLE, str(checkout / ".run/state"))
+
+    def plays(at: float, **found: Any) -> None:
+        with closing(open_history()) as history:
+            history.record_attempt(
+                source=PLAYS,
+                started_at=at,
+                finished_at=at,
+                outcome="read",
+                season=2026,
+                facts=tuple(
+                    Fact(
+                        "plays",
+                        (2026, 101, int(play_id[1:])),
+                        (None if play is None else json.dumps(play), None),
+                    )
+                    for play_id, play in found.items()
+                ),
+            )
+
+    with preview(checkout) as port:
+        install_profile(Installation(season=2026, league_id=12, team_id=2))
+        settings = {
+            "name": "League",
+            "scheduleSettings": {
+                "matchupPeriodCount": 14,
+                "matchupPeriods": {"16": [16]},
+                "divisions": [],
+            },
+        }
+        with closing(open_history()) as history:
+            history.record_attempt(
+                source=LEAGUE,
+                started_at=1,
+                finished_at=2,
+                outcome="read",
+                scope={"league_id": 12},
+                season=2026,
+                facts=(
+                    *league_facts(2026, 12, "settings", {0: settings}),
+                    *league_facts(
+                        2026, 12, "status", {0: {"currentMatchupPeriod": 16}}
+                    ),
+                ),
+            )
+            game: dict[str, Any] = {
+                "id": 1,
+                "matchupPeriodId": 16,
+                "winner": "UNDECIDED",
+                "playoffTierType": "NONE",
+                "home": {"teamId": 1, "totalPoints": 0},
+                "away": {"teamId": 2, "totalPoints": 0},
+            }
+            history.record_attempt(
+                source=MATCHUPS,
+                started_at=2,
+                finished_at=2.5,
+                outcome="read",
+                scope={"league_id": 12, "matchup_period": 16},
+                season=2026,
+                facts=league_facts(2026, 12, "matchup", {1: game}),
+            )
+        plays(3, p1={"text": "a run"}, p2={"text": "a pass"})
+        week = {"season": 2026, "league_id": 12, "period": 16}
+        with closing(open_model_runs()) as runs:
+            for at, chance in enumerate((0.5, 0.5001, 0.5002, 0.7, 0.7)):
+                moment = datetime.fromtimestamp(at, UTC)
+                runs.record_week(
+                    **week,
+                    state_at=moment,
+                    computed_at=moment,
+                    model="a",
+                    runs=1,
+                    matchups=[{"home": 1, "win_chance": chance}],
+                )
+            did: list[Any] = [(101, play, {"found": {}}) for play in (1, 2)]
+            runs.record_plays(**week, at=datetime.fromtimestamp(3, UTC), plays=did)
+
+        found = json.loads(request(port, "/api/matchup/week")[1])
+        assert found["period"] == 16
+        # A moment on a level stretch is not needed to draw it.
+        assert found["chances"] == [
+            [0, {"1": 0.5}],
+            [2, {"1": 0.5002}],
+            [3, {"1": 0.7}],
+            [4, {"1": 0.7}],
+        ]
+        assert [one["play"] for one in found["plays"]] == [1, 2]
+
+        # ESPN took the second one back.
+        plays(5, p2=None)
+        found = json.loads(request(port, "/api/matchup/week")[1])
+        assert [one["play"] for one in found["plays"]] == [1]
 
 
 def test_stream_follows_saved_state_without_a_model(

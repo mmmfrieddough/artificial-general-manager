@@ -10,11 +10,16 @@ import os
 import signal
 import sqlite3
 import time
+from collections.abc import Mapping
 from concurrent.futures import BrokenExecutor
 from contextlib import closing, suppress
+from typing import Any
 
+from fantasy_data.live_starts import played_at
+from fantasy_data.play_words import describe
 from fantasy_engine.workers import Workers, pool
 from fantasy_state import (
+    STOPPAGES,
     NotConfigured,
     UnknownSchema,
     open_history,
@@ -38,6 +43,9 @@ IDLE_INTERVAL = 0.1
 """Seconds between looks at an empty queue. During games this adds to the age of
 every answer."""
 
+PLAY = ("played_at", "said", "who", "plays", "effects", "found", "changes")
+"""What is kept of a play."""
+
 _logger = logging.getLogger(__name__)
 
 
@@ -46,6 +54,49 @@ def _prepare() -> None:
     read_credentials()
     with closing(open_history(readonly=True)) as history:
         prepare(installation, history)
+
+
+def _plays(
+    season: int, answer: week_runner.Answer
+) -> list[tuple[int, int, dict[str, Any]]]:
+    """Each game's last play in an answer, and any first counted together with it,
+    whose effect that one has."""
+    found = answer.result
+    # An answer from before plays were kept says too little of them.
+    last = [one for one in (*found["games"], *found.get("rest", ())) if "said" in one]
+    plays = [
+        (one["id"], one["play"], {name: one[name] for name in PLAY}) for one in last
+    ]
+    if several := [one for one in last if one["plays"] > 1]:
+        with closing(open_history(readonly=True)) as history:
+            at = history.latest_attempt()
+            assert at is not None
+            for one in several:
+                known = history.live_game_at(
+                    season=season, game_id=one["id"], at=at.attempt_id
+                ).plays
+                earlier = [
+                    play_id
+                    for play_id, play in sorted(known.items())
+                    if play_id < one["play"] and play["type"]["id"] not in STOPPAGES
+                ]
+                plays += [
+                    (one["id"], play_id, _alone(known[play_id]))
+                    for play_id in earlier[1 - one["plays"] :]
+                ]
+    return plays
+
+
+def _alone(play: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "played_at": played_at(play),
+        "said": describe(play),
+        "who": sorted({one["athlete"] for one in play.get("participants", ())}),
+        "plays": 1,
+        "effects": {},
+        "found": {},
+        "changes": {},
+    }
 
 
 def keep_odds(
@@ -78,6 +129,13 @@ def keep_odds(
                 model=answer.model,
                 runs=answer.runs,
                 matchups=answer.result["matchups"],
+            )
+            runs.record_plays(
+                season=season,
+                league_id=league_id,
+                period=period,
+                at=answer.state_at,
+                plays=_plays(season, answer),
             )
     except (OSError, UnknownSchema, sqlite3.Error) as failure:
         _logger.warning("live odds not kept", extra={"detail": str(failure)})
