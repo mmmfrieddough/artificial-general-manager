@@ -97,9 +97,6 @@ def open_work(*, readonly: bool = False) -> sqlite3.Connection:
     path = model_runs_path().with_suffix(".work.sqlite3")
     db = open_database(path, _MIGRATIONS, readonly=readonly)
     db.row_factory = sqlite3.Row
-    if readonly:
-        # SQLite locks the file for a moment while its last connection closes.
-        db.execute("PRAGMA busy_timeout=100")
     return db
 
 
