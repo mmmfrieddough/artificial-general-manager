@@ -106,7 +106,7 @@ struct Game {
   // and y (yards to a first down) decrease as the offense advances.
   int count = 0, team = 0, half = 0, t = 0, f = 0, y = 0, d = 0, drive = 0,
       pts[2] = {}, to[2] = {};
-  int otposs = 0;
+  int otposs = 0; // possessions of overtime that are over
   bool done = false, conceded = false, overflow = false;
   double passBias[2], skill[2], pace;
   // The packed fit starts with play outcomes, fourth-down choices, pass
@@ -980,9 +980,9 @@ struct Game {
           clip(.16 * (a[1] / a[0] - 7) / 7, -.045, .045) + .032 * r.noise();
     }
     for (half = max(0, start); half <= (s[15] ? 2 : 1); half++) {
-      if (half == 2 && pts[0] != pts[1])
-        break;
       bool current = half == start;
+      if (half == 2 && pts[0] != pts[1] && !current)
+        break;
       t = half == 2 ? 600 : 1800;
       conceded = false;
       team = half == 2 ? int(r.u() < .5)
@@ -1013,7 +1013,14 @@ struct Game {
             wait(min(s[13], t < 100 && margin() <= 0 ? 14 : 32));
         } else if (s[14])
           openingSpike();
-        if (s[16] == NEXT_TRY)
+        if (half == 2)
+          otposs = s[17];
+        // The winning score can come before word that the game is over. After
+        // one on the first possession, the kickoff settles whether it ends.
+        if (half == 2 && s[16] != NEXT_KICKOFF && margin() > 0 &&
+            (otposs > 0 || s[0] < 2025))
+          done = true;
+        else if (s[16] == NEXT_TRY)
           tryAndKick();
         else if (s[16] == NEXT_KICKOFF)
           kickoff();
@@ -1041,7 +1048,7 @@ static PyObject *simulate(PyObject *, PyObject *args) {
                         &PyBytes_Type, &goals, &PyBytes_Type, &chances,
                         &PyBytes_Type, &situation, &PyBytes_Type, &changes))
     return nullptr;
-  int state[17];
+  int state[18];
   double strength[WEEK + 1], accuracy[240];
   constexpr size_t cells = 144 * 490 + 3200 + 4 * 20 * 99 * 4 * 81 +
                            36 * 21 * 17 * 80 + 704 + 6 * 128 + 274 + 17 + 106 +
@@ -1057,13 +1064,14 @@ static PyObject *simulate(PyObject *, PyObject *args) {
   std::memcpy(accuracy, PyBytes_AS_STRING(chances), sizeof accuracy);
   // Keep these indices in sync with the state packed by Forecast.
   // Down, distance, and spot feed directly into table offsets.
-  if (state[1] < -1 || state[1] > 1 || state[2] < 0 || state[2] > 1800 ||
+  if (state[1] < -1 || state[1] > 2 || state[2] < 0 ||
+      state[2] > (state[1] == 2 ? 600 : 1800) ||
       state[3] < -1 || state[3] > 1 || state[4] < 0 || state[4] > 1 ||
       state[5] < 1 || state[5] > 99 || state[6] < 1 || state[6] > 4 ||
       state[7] < 1 || state[7] > 99 || state[8] < 0 || state[8] > 999 ||
       state[9] < 0 || state[9] > 999 || state[10] < 0 || state[10] > 3 ||
       state[11] < 0 || state[11] > 3 || state[13] < 0 || state[13] > 40 ||
-      state[16] < NEXT_DOWN || state[16] > NEXT_KICKOFF)
+      state[16] < NEXT_DOWN || state[16] > NEXT_KICKOFF || state[17] < 0)
     return PyErr_Format(PyExc_ValueError, "invalid football state");
 
   const auto *table =

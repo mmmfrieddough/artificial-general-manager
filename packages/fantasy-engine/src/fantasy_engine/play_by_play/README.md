@@ -51,7 +51,7 @@ Each run gives the final score and every player's final line. One snapshot, seed
 - Part of where the game stands is passed beside the snapshot, and a player's chance of sitting is still applied while runs are drawn instead of being settled first.
 - The caller works out some of what belongs inside, such as short-yardage habits and a backup's earlier projections.
 - A run gives the rest of the game, to be added to what is already recorded, and leaves out the final score.
-- A game already in overtime and an untimed down cannot be a starting point.
+- An untimed down cannot be a starting point, and no simulated half ends with one.
 - Touchdowns on kick and punt returns, blocked kicks, and bonuses for long touchdowns are missing.
 - Only quarterbacks leave a simulated game hurt.
 - No part can be switched off by itself, and nothing the agent can call reaches the model.
