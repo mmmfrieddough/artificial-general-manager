@@ -14,6 +14,7 @@ from fantasy_state import (
     LEAGUE,
     MATCHUPS,
     MISSED,
+    NFL_GAME,
     POLL_INTERVAL,
     SIMULATION,
     Installation,
@@ -305,13 +306,29 @@ def week() -> dict[str, object]:
         )
         if schedule is None:
             return {}
+        period = schedule.current_matchup_period
+        games = history.nfl_schedule(
+            season=team.season, kind=NFL_GAME, at=latest.attempt_id
+        )
+        # Only the last week of a period has odds.
+        last = max(schedule.scoring_periods.get(period, ()), default=None)
+        kickoff = min(
+            (
+                game["date"] / 1000
+                for game in games.values()
+                if game["scoringPeriodId"] == last and "date" in game
+            ),
+            default=0.0,
+        )
+        where = {
+            "season": team.season,
+            "league_id": team.league_id,
+            "period": period,
+        }
         try:
             with closing(open_model_runs(readonly=True)) as runs:
-                found = runs.week(
-                    season=team.season,
-                    league_id=team.league_id,
-                    period=schedule.current_matchup_period,
-                )
+                found = runs.week(**where)
+                projected = runs.projected_before(**where, at=kickoff)
         except sqlite3.Error:
             # The model's service brings an older file up to date when it next writes.
             return {}
@@ -323,7 +340,9 @@ def week() -> dict[str, object]:
             for game_id in {one["game"] for one in found.plays}
         }
     return {
-        "period": schedule.current_matchup_period,
+        "period": period,
+        "kickoff": kickoff,
+        "projected": projected,
         "chances": list(_thinned(found.chances)),
         "plays": [one for one in found.plays if one["play"] in standing[one["game"]]],
     }

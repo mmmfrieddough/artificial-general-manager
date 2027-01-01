@@ -41,6 +41,7 @@ from fantasy_state import (
     read_installation,
     week_runner,
 )
+from fantasy_state.engine_terms import league_points, scoring
 from fantasy_state.game_season import game_plan
 from fantasy_state.model_version import fingerprint, game_model_version
 from fantasy_state.runner import digest
@@ -114,6 +115,9 @@ class _League:
 
     lineups: Mapping[int, Sequence[tuple[int, int, str]]]
     """The same with each one's slot and name."""
+
+    projected: Mapping[int, float]
+    """What ESPN projected each of them for, as last read before his kickoff."""
 
     plan: GameSeason
     games: Mapping[int, GameInput]
@@ -282,6 +286,13 @@ def _read_league(
         ]
         for roster in reads.rosters
     }
+    rules = scoring(reads.league.scoring_rules)
+    lines = {
+        player: line
+        for one in inputs
+        for side in one.sides
+        for player, line in side.items()
+    }
     return _League(
         installation=installation,
         read=polled,
@@ -293,6 +304,14 @@ def _read_league(
         unplayed=unplayed,
         starters={team: [one for one, _, _ in row] for team, row in lineups.items()},
         lineups=lineups,
+        projected={
+            entry.player.player_id: league_points(
+                lines[entry.player.player_id], rules, entry.player.default_position_id
+            )
+            for roster in reads.rosters
+            for entry in roster.entries
+            if entry.player.player_id in lines
+        },
         plan=replace(plan, weeks=[replace(planned, rosters=rosters)]),
         games={one.game.game_id: one for one in inputs if one.incomplete is None},
         clubs=names,
@@ -1045,6 +1064,9 @@ class LiveWeek:
                             "points": round(scored.get(player, 0.0), 2),
                             "expected": round(of[player][1], 2)
                             if player in of
+                            else None,
+                            "projected": round(week.league.projected[player], 2)
+                            if player in week.league.projected
                             else None,
                         }
                         for player, slot, name in lineup

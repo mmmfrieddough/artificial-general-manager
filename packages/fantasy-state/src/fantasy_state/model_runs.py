@@ -270,6 +270,23 @@ class SqliteModelRuns:
             else (),
         )
 
+    def projected_before(
+        self, *, season: int, league_id: int, period: int, at: float
+    ) -> dict[str, list[float]]:
+        """The home and away totals projected in the last answer about the week as it
+        stood before a time, by each matchup's home team."""
+        found = self._connection.execute(
+            "SELECT matchups FROM week_odds"
+            " WHERE season = ? AND league_id = ? AND period = ? AND state_at < ?"
+            " ORDER BY state_at DESC, computed_at DESC LIMIT 1",
+            (season, league_id, period, at),
+        ).fetchone()
+        return {
+            str(one["home"]): one["projected"]
+            for one in (json.loads(found[0]) if found else ())
+            if "projected" in one
+        }
+
     def close(self) -> None:
         self._connection.close()
 

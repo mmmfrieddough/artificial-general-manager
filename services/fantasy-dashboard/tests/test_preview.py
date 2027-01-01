@@ -526,6 +526,18 @@ def test_the_week_so_far_leaves_out_what_no_longer_stands(
                 season=2026,
                 facts=league_facts(2026, 12, "matchup", {1: game}),
             )
+            kickoff = {"scoringPeriodId": 16, "date": 2500}
+            history.record_attempt(
+                source=LEAGUE,
+                started_at=2.5,
+                finished_at=2.6,
+                outcome="read",
+                scope={"league_id": 12},
+                season=2026,
+                facts=(
+                    Fact("nfl_schedule", (2026, "game", 101), (json.dumps(kickoff),)),
+                ),
+            )
         plays(3, p1={"text": "a run"}, p2={"text": "a pass"})
         week = {"season": 2026, "league_id": 12, "period": 16}
         with closing(open_model_runs()) as runs:
@@ -537,13 +549,16 @@ def test_the_week_so_far_leaves_out_what_no_longer_stands(
                     computed_at=moment,
                     model="a",
                     runs=1,
-                    matchups=[{"home": 1, "win_chance": chance}],
+                    matchups=[
+                        {"home": 1, "win_chance": chance, "projected": [100 + at, 90]}
+                    ],
                 )
             did: list[Any] = [(101, play, {"found": {}}) for play in (1, 2)]
             runs.record_plays(**week, at=datetime.fromtimestamp(3, UTC), plays=did)
 
         found = json.loads(request(port, "/api/matchup/week")[1])
         assert found["period"] == 16
+        assert (found["kickoff"], found["projected"]) == (2.5, {"1": [102, 90]})
         # A moment on a level stretch is not needed to draw it.
         assert found["chances"] == [
             [0, {"1": 0.5}],

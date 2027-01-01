@@ -118,11 +118,12 @@ main { overflow-wrap: anywhere }
 .total b { font-size: 19px; letter-spacing: -.01em }
 .score .bar { height: 10px; margin-top: 3px }
 .score .bar + .total { margin-top: 7px }
-.bar { display: flex; gap: 2px }
+.bar { position: relative; display: flex; gap: 2px }
+.bar s { position: absolute; top: -2px; bottom: -2px; width: 2px; margin: 0 -1px; background: var(--ink); box-shadow: 0 0 0 1px var(--bg) }
 .man .bar.left { flex-direction: row-reverse }
 .bar i { display: block; height: 100%; background: var(--side) }
-.bar i:last-child { border-radius: 0 5px 5px 0; background: var(--pale) }
-.man .bar.left i:last-child { border-radius: 5px 0 0 5px }
+.bar i + i { border-radius: 0 5px 5px 0; background: var(--pale) }
+.man .bar.left i + i { border-radius: 5px 0 0 5px }
 
 /* What stays at the top of a phone's screen once the dial has gone. */
 .pin { position: sticky; top: 0; z-index: 5; height: 0 }
@@ -217,19 +218,26 @@ main { overflow-wrap: anywhere }
 .heads { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding-bottom: 9px }
 .heads b { display: block; color: var(--side) }
 .heads .right { text-align: right }
-.key { display: flex; justify-content: center; gap: 14px; padding-bottom: 8px; font-size: 13px; color: var(--soft) }
+.key { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; padding-bottom: 8px; font-size: 13px; color: var(--soft) }
 .key i { display: inline-block; width: 14px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--soft) }
 .key .pale { opacity: .35 }
+.key s { display: inline-block; width: 2px; height: 11px; margin: 0 6px -1px 0; background: var(--ink) }
 .pair { display: grid; grid-template-columns: 1fr 40px 1fr; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--rule) }
 .pair > small { text-align: center }
-.man .line { gap: 6px }
-.man .line span { font-size: 14px; font-weight: 600 }
-.man .bar { height: 7px; margin: 4px 0 2px }
-.man small { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap }
-.man.right .line, .man.right small { flex-direction: row-reverse }
-.man.right .line > :last-child { margin: 0 auto 0 0 }
-.wait .line b { font-weight: 400; color: var(--soft) }
-.on small > :first-child { font-weight: 600; color: var(--ink) }
+.man { position: relative; display: grid; grid-template: "name got" "bar bar" "stands due" / 1fr auto; column-gap: 6px; align-items: center }
+.man.right { grid-template: "got name" "bar bar" "due stands" / auto 1fr }
+.man > .cut { grid-area: name; font-size: 14px; font-weight: 600 }
+.man > b { grid-area: got; justify-self: end }
+.man .bar { grid-area: bar; height: 7px; margin: 4px 0 2px }
+.man .stands { grid-area: stands; white-space: nowrap }
+.man .due { grid-area: due; justify-self: end }
+.man.right > b, .man.right .due { justify-self: start }
+.man.right > .cut, .man.right .stands { text-align: right }
+.man .tip { top: auto; bottom: 100%; left: 0; max-width: none; white-space: nowrap }
+.man.right .tip { right: 0; left: auto }
+.man:is(:hover, :focus-visible) .tip { visibility: visible }
+.wait > b { font-weight: 400; color: var(--soft) }
+.on .stands { font-weight: 600; color: var(--ink) }
 
 /* Every matchup at once. */
 .every, .now { display: none }
@@ -272,14 +280,15 @@ main { overflow-wrap: anywhere }
   .page:not(.whole) { grid-template-columns: 330px minmax(0, 1.06fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; column-gap: 40px; align-items: start }
   .page:not(.whole) .strip { grid-column: 1 / 4 }
   .pin { display: none }
-  .hero { position: sticky; top: 12px; grid-column: 1; grid-row: 2 / 6 }
+  .hero { grid-column: 1; grid-row: 2 / 6 }
   #story { grid-column: 2 / 4; grid-row: 2 }
   #games { grid-column: 2; grid-row: 3 / 6 }
   #players, #list { grid-column: 3; grid-row: 4 }
   .tabs { position: static; grid-column: 3; grid-row: 3; grid-template-columns: 1fr 1fr; margin: 0; padding: 0 }
   .tabs [data-tab=games] { display: none }
-  .page:not([data-tab=players]) #players, .page[data-tab=players] #list { display: none }
-  .page[data-tab=games] .tabs [data-tab=plays] { background: var(--panel); color: var(--ink) }
+  .page[data-tab=plays] #players, .page:not([data-tab=plays]) #list { display: none }
+  .tabs [data-tab=players] { order: -1 }
+  .page[data-tab=games] .tabs [data-tab=players] { background: var(--panel); color: var(--ink) }
   .filters { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px }
   .choices { gap: 16px }
   .chips { margin: 0; padding: 0 }
@@ -291,6 +300,38 @@ main { overflow-wrap: anywhere }
   .card .name { font-size: 18px }
   .card .spark { display: block; width: 100%; height: 64px }
   .card .last { font-size: 14px }
+}
+/* With room for it the page stays still, and each column moves by itself. */
+@media (min-width: 680px) and (min-height: 640px) {
+  main { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100dvh }
+  #status:not(:empty) { grid-row: 1 }
+  .page { width: 100%; margin-block: 0; overflow-y: auto }
+  .page:not(.whole) { grid-template-rows: auto auto auto minmax(0, 1fr); align-items: stretch; overflow: hidden }
+  .hero { grid-row: 2 / 5 }
+  .page.whole { align-content: start }
+  .hero { grid-auto-rows: max-content }
+  .hero, #games, #players, #list { overflow: hidden auto; scrollbar-width: thin; scrollbar-gutter: stable }
+  .page:not(.whole) { padding-bottom: 4px }
+  .plot { height: clamp(140px, 18dvh, 190px) }
+  footer { width: 100%; padding-block: 4px 8px }
+}
+@media (min-width: 680px) and (max-width: 1059px) and (min-height: 640px) {
+  #games, #players { grid-row: 3 / 5 }
+  #story { grid-row: 3 }
+  #list { grid-row: 4 }
+}
+@media (min-width: 1060px) and (min-height: 640px) {
+  #games { grid-row: 3 / 5 }
+}
+/* A player's bar moves up beside where his game stands. */
+@media (min-width: 1280px) {
+  .pair { padding: 3px 0 }
+  .page:not(.whole, [data-tab=plays]) #players { display: flex; flex-direction: column }
+  #players > * { flex: none }
+  .key { order: 1; padding: 8px 0 }
+  .man { grid-template: "name name got" "stands due bar" / 58px 30px 1fr }
+  .man.right { grid-template: "got name name" "bar due stands" / 1fr 30px 58px }
+  .man .bar { margin: 0 }
 }
 @media (min-width: 1700px) {
   .page { max-width: 1900px }
