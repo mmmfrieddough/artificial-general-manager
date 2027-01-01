@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from fantasy_engine.game_season import GameSeason, Week
-from fantasy_engine.nfl_draws import WhenPlaying
+from fantasy_engine.nfl_draws import Branch
 
 from .engine_terms import PER_GAME_YARDS, league_points, scoring
 from .season_model import (
@@ -23,7 +23,7 @@ def game_plan(
     overrides: Overrides | None = None,
     *,
     lines: Mapping[tuple[int, int], Mapping[int, float]] | None = None,
-    restored: Sequence[WhenPlaying[Mapping[int, Mapping[int, float]]]] = (),
+    branches: Sequence[Branch[Mapping[int, Mapping[int, float]]]] = (),
     through: int | None = None,
 ) -> GameSeason:
     """Use the ordinary schedule, moves, locks, and availability. The caller
@@ -32,7 +32,7 @@ def game_plan(
     `lines` are the stat lines those forecasts are drawn from, by player and
     week, and lineups are then chosen on them. The projections here can differ:
     they keep a hurt player's line after ESPN has given his work to teammates.
-    `restored` are the lines this week's games are drawn from where such a player
+    `branches` are the lines this week's games are drawn from where such a player
     plays, by player.
 
     The plan stops after matchup period `through` where one is given.
@@ -56,15 +56,16 @@ def game_plan(
             },
         )
     others = tuple(
-        WhenPlaying(
-            one.players,
+        Branch(
+            one.playing,
+            one.sitting,
             {
                 pid: points(pid, line)
                 for pid, line in one.value.items()
                 if pid in rostered
             },
         )
-        for one in restored
+        for one in branches
     )
     stages = season_stages(reads, given)
     seats = reads.league.roster.starting_slot_counts

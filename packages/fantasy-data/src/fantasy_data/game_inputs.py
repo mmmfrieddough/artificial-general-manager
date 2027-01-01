@@ -13,7 +13,7 @@ from typing import Any, cast
 
 from espn_fantasy import NflGame, Player
 from espn_fantasy.nfl_games import FREE_AGENT_TEAM
-from fantasy_engine.nfl_draws import WhenPlaying
+from fantasy_engine.nfl_draws import Branch
 from fantasy_engine.nfl_lines import (
     FIELD_GOAL_ATTEMPTS,
     lacking,
@@ -24,7 +24,7 @@ from fantasy_engine.nfl_lines import (
 )
 from fantasy_engine.nfl_model import Line, ShortRuns, Team
 from fantasy_engine.projection_model import QB, TE
-from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, GAMES, TARGETS
+from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, GAMES, TARGETS, Listed
 from fantasy_engine.scoring import ScoringRule
 from fantasy_state import (
     TEMPLATE,
@@ -40,7 +40,8 @@ from fantasy_state import (
     period_at,
 )
 
-from .playing import health_by_player, lines_before_pulled
+from .backup_passer import backup_line, likely_backup, offense, starting_passer
+from .playing import health_by_player, last_game_before, lines_before_pulled
 
 _WORK = {
     stat: ScoringRule(points=1.0)
@@ -83,16 +84,14 @@ class GameInput:
     """A club's receivers are projected for more or less than its passers, as when
     ESPN has moved a player's work and not yet the rest. The lines are as given."""
 
-    restored: tuple[tuple[WhenPlaying[Team], ...], tuple[WhenPlaying[Team], ...]] = (
-        (),
-        (),
-    )
-    """Each club's lines from before ESPN withdrew the projection of a player who
-    may yet play, for when he does. `sides` are its lines without him."""
+    branches: tuple[tuple[Branch[Team], ...], tuple[Branch[Team], ...]] = ((), ())
+    """Each club's other lines, by who of its players in doubt plays. Where one whose
+    projection ESPN withdrew does, they are those from before it did. Where a starting
+    quarterback sits, his backup has the passes. Anywhere else `sides` stand."""
 
     prior_carries: Mapping[int, tuple[int, ...]] = field(default_factory=dict)
     """Earlier distances to go for players projected to run without passing, in
-    `sides` or in `restored`."""
+    `sides` or in `branches`."""
 
     short_runs: tuple[ShortRuns, ShortRuns] = ((), ())
 
@@ -201,7 +200,7 @@ def _work(line: Line) -> float:
     return sum(line.get(stat, 0.0) for stat in _WORK)
 
 
-def _restored(now: Team, before: Mapping[int, Team]) -> tuple[WhenPlaying[Team], ...]:
+def _restored(now: Team, before: Mapping[int, Team]) -> tuple[Branch[Team], ...]:
     """A club's lines for each set of its withdrawn players who may play together,
     the largest first, given its lines from before each was withdrawn.
 
@@ -217,7 +216,7 @@ def _restored(now: Team, before: Mapping[int, Team]) -> tuple[WhenPlaying[Team],
         theirs = given - sum(_work(now[player]) for player in playing)
         return max(0.0, due - given) + max(0.0, moved - theirs)
 
-    found: list[WhenPlaying[Team]] = []
+    found: list[Branch[Team]] = []
     for size in range(1, len(before) + 1):
         for some in combinations(before, size):
             playing = frozenset(some)
@@ -225,9 +224,9 @@ def _restored(now: Team, before: Mapping[int, Team]) -> tuple[WhenPlaying[Team],
                 (*(before[player] for player in some), now),
                 key=lambda lines: misplaced(lines, playing),
             )
-            smaller = (one.value for one in found if one.players <= playing)
+            smaller = (one.value for one in found if one.playing <= playing)
             if lines is not next(smaller, now):
-                found.insert(0, WhenPlaying(playing, lines))
+                found.insert(0, Branch(playing, frozenset(), lines))
     return tuple(found)
 
 
@@ -362,6 +361,68 @@ def game_inputs(
                 return found
         return lines
 
+    in_doubt = {p for p, one in health.items() if one.sits is not None}
+
+    @cache
+    def offenses(game: NflGame) -> dict[int, dict[int, Listed]]:
+        """Every club's offense for a game's week, as projected when it kicked off."""
+        assert game.kickoff is not None
+        last = history.latest_attempt(by=game.kickoff.timestamp())
+        read = last and history.last_kept(
+            source=TEMPLATE, season=season, at=last.attempt_id
+        )
+        if read is None:
+            return {}
+        of_week = game.scoring_period
+        clubs = frozenset(club for club, period in schedule.games if period == of_week)
+        then = _read(history, read, season=season, week=of_week, playing=clubs)
+        positions = {p: one.position_id or 0 for p, one in then.players.items()}
+        return {club: offense(side, positions) for club, side in then.clubs.items()}
+
+    def backed_up(
+        starter: Player,
+        side: Team,
+        branches: tuple[Branch[Team], ...],
+        chances: Mapping[int, float],
+    ) -> tuple[Branch[Team], ...]:
+        """A club's branches, with one beside each that `starter` leads, and beside
+        today's lines, where he sits and his backup leads instead."""
+        last = last_game_before(starter, schedule, week=week)
+        others = [
+            player
+            for player in side
+            if player != starter.player_id
+            and known[player].default_position_id == QB
+            and chances[player] < 1
+        ]
+        owned = history.ownership_at(season=season, player_ids=others, at=at)
+        backup = likely_backup(
+            others,
+            side,
+            in_doubt=in_doubt,
+            owned=lambda player: owned.get(player, 0.0),
+        )
+        if last is None or last.kickoff is None or backup is None:
+            return branches
+        found: list[Branch[Team]] = []
+        for one in (*branches, Branch(frozenset(), frozenset(), side)):
+            if starting_passer(one.value) == starter.player_id:
+                line = backup_line(
+                    starter.player_id,
+                    backup,
+                    lines=offense(
+                        one.value, {p: known[p].default_position_id for p in side}
+                    ),
+                    last=offenses(last),
+                    club=starter.pro_team_id,
+                )
+                if line is not None:
+                    his = {starter.player_id: Counter(), backup: line}
+                    sits = frozenset({starter.player_id})
+                    found.append(Branch(one.playing, sits, {**one.value, **his}))
+            found.append(one)
+        return tuple(found[:-1])
+
     inputs = []
     for game in games:
         read = reads.get(game.game_id)
@@ -398,7 +459,7 @@ def game_inputs(
         chances = {
             player_id: sit_chance(player) for player_id, player in roster.items()
         }
-        restored = []
+        branches = []
         for club, side in zip(clubs, (home, away), strict=True):
             before = {
                 player_id: lines
@@ -411,10 +472,14 @@ def game_inputs(
                 and lines[player_id]
                 and lacking(lines) is None
             }
-            restored.append(_restored(side, before))
+            found = _restored(side, before)
+            starter = starting_passer(side)
+            if starter is not None and 0 < chances[starter] < 1 and starter in in_doubt:
+                found = backed_up(roster[starter], side, found, chances)
+            branches.append(found)
         prior = {
             pid: distances[club, pid]
-            for club, side, others in zip(clubs, (home, away), restored, strict=True)
+            for club, side, others in zip(clubs, (home, away), branches, strict=True)
             for lines in (side, *(one.value for one in others))
             for pid, line in lines.items()
             if (club, pid) in distances
@@ -441,7 +506,7 @@ def game_inputs(
                 | (read.leftovers & roster.keys()),
                 incomplete="; ".join(short) or None,
                 uneven=uneven(home) or uneven(away),
-                restored=(restored[0], restored[1]),
+                branches=(branches[0], branches[1]),
                 prior_carries=prior,
                 short_runs=(
                     keepers.get(game.home_team_id, ()),

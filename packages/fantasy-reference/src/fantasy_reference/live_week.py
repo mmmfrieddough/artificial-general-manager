@@ -23,7 +23,7 @@ from fantasy_engine.game_season import (
     tie_share,
 )
 from fantasy_engine.kept_week import KeptWeek
-from fantasy_engine.nfl_draws import GameDraws, SplitForecast, WhenPlaying
+from fantasy_engine.nfl_draws import Branch, GameDraws, SplitForecast
 from fantasy_engine.nfl_model import Next, Snapshot, Team
 from fantasy_engine.nfl_scoring import uncovered
 from fantasy_engine.play_by_play import SUPPLIED, Forecast
@@ -86,7 +86,7 @@ ALL_BUT_OUT = 0.9
 few runs where he plays say little of his week."""
 
 type _Sides = tuple[Team, Team]
-type _Inputs = tuple[LiveStart, tuple[str, str], tuple[WhenPlaying[_Sides], ...]]
+type _Inputs = tuple[LiveStart, tuple[str, str], tuple[Branch[_Sides], ...]]
 """A game's starting point, its clubs with the home one first, and both clubs' lines
 where a player whose projection was withdrawn plays."""
 
@@ -256,8 +256,8 @@ def _read_league(
                 for side in one.sides
                 for player_id, line in side.items()
             },
-            restored=[
-                other for one in inputs for side in one.restored for other in side
+            branches=[
+                branch for one in inputs for side in one.branches for branch in side
             ],
             through=period,
         )
@@ -411,14 +411,18 @@ def _version() -> str:
     return digest((fingerprint(LiveWeek), game_model_version()))[:12]
 
 
-def _other_sides(game: GameInput) -> tuple[WhenPlaying[_Sides], ...]:
+def _other_sides(game: GameInput) -> tuple[Branch[_Sides], ...]:
     """Both clubs' lines in every combination but the one the game itself has."""
     home, away = (
-        (*others, WhenPlaying(frozenset(), side))
-        for others, side in zip(game.restored, game.sides, strict=True)
+        (*branches, Branch(frozenset(), frozenset(), side))
+        for branches, side in zip(game.branches, game.sides, strict=True)
     )
     every = tuple(
-        WhenPlaying(one.players | other.players, (one.value, other.value))
+        Branch(
+            one.playing | other.playing,
+            one.sitting | other.sitting,
+            (one.value, other.value),
+        )
         for one in home
         for other in away
     )
@@ -445,7 +449,11 @@ def _prepare(season: int, week: int, inputs: _Inputs) -> Forecast | SplitForecas
         return drawn
     return SplitForecast(
         tuple(
-            WhenPlaying(one.players, forecast(replace(start.snapshot, sides=one.value)))
+            Branch(
+                one.playing,
+                one.sitting,
+                forecast(replace(start.snapshot, sides=one.value)),
+            )
             for one in others
         ),
         drawn,

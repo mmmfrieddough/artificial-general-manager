@@ -1245,6 +1245,27 @@ class SqliteHistory:
             )
         }
 
+    def ownership_at(
+        self, *, season: int, player_ids: Iterable[int], at: int
+    ) -> dict[int, float]:
+        """The percentage of ESPN's leagues each of these players was on a roster in
+        as of attempt `at`, by player, leaving out any none was kept for."""
+        wanted = sorted(set(player_ids))
+        marks = ", ".join("?" * len(wanted))
+        return {
+            player_id: owned
+            for player_id, owned in self._connection.execute(
+                "SELECT o.player_id, json_extract(o.ownership, '$.percentOwned')"
+                " FROM ownership o JOIN (SELECT player_id, MAX(attempt_id) AS kept"
+                f"  FROM ownership WHERE season = ? AND player_id IN ({marks})"
+                "  AND attempt_id <= ? GROUP BY player_id) latest"
+                " ON latest.player_id = o.player_id AND latest.kept = o.attempt_id"
+                " WHERE o.season = ?",
+                (season, *wanted, at, season),
+            )
+            if owned is not None
+        }
+
     def injury_listings_at(
         self, *, season: int, player_ids: Iterable[int], at: int
     ) -> dict[int, dict[str, Any]]:
