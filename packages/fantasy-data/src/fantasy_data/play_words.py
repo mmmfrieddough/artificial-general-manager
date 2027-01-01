@@ -24,7 +24,7 @@ _LEAD = re.compile(
 )
 """What can come before the play itself, such as the formation."""
 
-_WHO = r"([A-Z][\w'’-]*\.\s?[\w'’-]+(?: St\. Brown)?)"
+_WHO = r"([A-Z][\w'’-]*\.\s?(?:St\. )?[\w'’-]+)"
 _FLAG = re.compile(r"PENALTY on (\w+)(?:-[^,]+)?, ([^,]+), (\d+) yards?")
 _LOST = re.compile(r"RECOVERED by (\w+)-([\w.'-]+?)(?= at| \(|\.\s|\.$)(.*)", re.DOTALL)
 
@@ -103,6 +103,8 @@ def _play(text: str, kind: str, yards: int) -> str:
             done = "makes" if kind == FIELD_GOAL else "misses"
             return f"{found[1]} {done} a {found[2]}-yard field goal"
     if found := says(r" punts (\d+) yards?"):
+        if scored and (back := re.search(rf"\. {_WHO} [^.]*?for \d+ yards?", before)):
+            return f"{back[1]} returns the punt for a touchdown"
         return f"{found[1]} punts {_count(int(found[2]))}"
     if found := says(r" punt is BLOCKED"):
         return f"{found[1]} has a punt blocked"

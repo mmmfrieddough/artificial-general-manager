@@ -118,6 +118,16 @@ def play(kind: str, text: str, yards: int = 0) -> dict[str, Any]:
             "C.Hand returns the kickoff 23 yards",
         ),
         (
+            "34",
+            "P.Foot punts 58 yards to X 12, Center-A.B. C.Hand for 88 yards, TOUCHDOWN.",
+            "C.Hand returns the punt for a touchdown",
+        ),
+        (
+            "24",
+            "B.Arm pass short left to A.St. Brown to X 30 for 9 yards (C.Foe).",
+            "B.Arm to A.St. Brown, 9 yards",
+        ),
+        (
             "99",
             "Something else happened (oddly). Then more.",
             "Something else happened",

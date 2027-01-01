@@ -33,6 +33,9 @@ BEHIND = 5.0
 """Seconds a play can go uncounted before the odds are said to be behind. Most are
 counted within a second or two."""
 
+LAST = ("games", "rest", "lineups")
+"""What is still shown of the last answer once the week cannot be played."""
+
 FLAT = 0.0005
 """The most a chance can differ from those beside it and be left out of its line."""
 
@@ -85,7 +88,14 @@ def _forecast(team: Installation, period: int) -> dict[str, Any]:
     if week is None:
         return {}
     if week.failure is not None:
-        return {"no_forecast": week.failure}
+        found: dict[str, Any] = {"no_forecast": week.failure}
+        if last := week.finished:
+            # The games as they last were, without the odds.
+            found["stale"] = {
+                **{name: last.result.get(name, {}) for name in LAST},
+                "at": last.state_at.timestamp(),
+            }
+        return found
     if week.finished is None:
         return {}
     answer = week.finished
@@ -121,6 +131,8 @@ def _matchup(
     found = _forecast(team, period)
     # The odds go with each matchup, and what is left speaks to all of them.
     forecast = found.get("forecast", {})
+    stale = found.pop("stale", {})
+    shown_last = stale or forecast
     odds = {one.pop("home"): one for one in forecast.pop("matchups", ())}
     points = forecast.pop("points", {})
     # One from a version that said less of the games gives none of them.
@@ -128,7 +140,7 @@ def _matchup(
     games = [
         one | {"live": live}
         for key, live in (("games", True), ("rest", False))
-        for one in forecast.pop(key, ())
+        for one in shown_last.pop(key, ())
         if "said" in one or not live
     ]
     for one in games:
@@ -137,7 +149,7 @@ def _matchup(
         int(key): [
             one | {"slot": LINEUP_SLOT_NAMES.get(one["slot"], "")} for one in lineup
         ]
-        for key, lineup in forecast.pop("lineups", {}).items()
+        for key, lineup in shown_last.pop("lineups", {}).items()
     }
     waiting = [
         (
@@ -208,6 +220,7 @@ def _matchup(
         "weeks": schedule.scoring_periods.get(period, ()),
         "matchups": [shown(game) for game in schedule.current()],
         "games": games,
+        "games_at": stale.get("at"),
     }
 
 

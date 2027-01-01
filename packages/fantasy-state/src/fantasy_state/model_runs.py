@@ -235,8 +235,11 @@ class SqliteModelRuns:
 
     def week(self, *, season: int, league_id: int, period: int) -> WeekSoFar:
         """Each matchup's chances at every moment kept, as last worked out for it,
-        and what the plays did."""
+        and what the plays did. A file last written before plays were kept has none."""
         where = season, league_id, period
+        (plays_kept,) = self._connection.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE name = 'week_plays'"
+        ).fetchone()
         return WeekSoFar(
             tuple(
                 (
@@ -261,7 +264,9 @@ class SqliteModelRuns:
                     " ORDER BY at, game_id, play_id",
                     where,
                 )
-            ),
+            )
+            if plays_kept
+            else (),
         )
 
     def close(self) -> None:

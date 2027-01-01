@@ -7,6 +7,8 @@ from pathlib import Path
 
 from fantasy_engine import SeasonOdds, TeamOdds
 from fantasy_state import KeptRun, open_model_runs_store
+from fantasy_state.model_runs import MIGRATIONS
+from fantasy_state.store import open_database
 
 LEAGUE = {"season": 2026, "league_id": 12345}
 MONDAY = datetime(2026, 12, 14, 18, tzinfo=UTC)
@@ -138,3 +140,15 @@ def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> 
     )
     other = runs.week(**LEAGUE, period=17)
     assert (other.chances, other.plays) == ((), ())
+
+
+def test_a_file_from_before_plays_were_kept_still_gives_the_odds(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "model-runs.sqlite3"
+    open_database(path, MIGRATIONS[:2]).execute(
+        "INSERT INTO week_odds VALUES (2026, 12345, 16, 1, 1, 'a', 1, ?)",
+        ('[{"home": 4, "win_chance": 0.5}]',),
+    )
+    found = open_model_runs_store(path, readonly=True).week(**LEAGUE, period=16)
+    assert (found.chances, found.plays) == (((1.0, {"4": 0.5}),), ())

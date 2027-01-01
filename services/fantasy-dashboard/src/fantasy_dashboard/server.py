@@ -1,5 +1,6 @@
 """The dashboard's loopback backend and local development preview."""
 
+import gzip
 import os
 import signal
 import socket
@@ -36,6 +37,7 @@ _FILES = {
     "/matchup.css": "text/css",
     "/matchup.js": "text/javascript",
     "/needle.js": "text/javascript",
+    "/theme.js": "text/javascript",
 }
 
 
@@ -157,6 +159,11 @@ def dashboard(*, owner: TelegramOwner | None, port: int) -> Route:
                 )
             else:
                 response = _data(path) if owner is None else _recorded(path)
+                if "gzip" in request.headers.get("accept-encoding", ""):
+                    # A week of plays is most of a megabyte.
+                    response.body = gzip.compress(response.body, compresslevel=5)
+                    response.headers["Content-Encoding"] = "gzip"
+                    response.headers["Content-Length"] = str(len(response.body))
         ancestors = "'none'" if owner is None else "https://web.telegram.org"
         response.headers["Content-Security-Policy"] = (
             f"default-src 'self'; frame-ancestors {ancestors}"

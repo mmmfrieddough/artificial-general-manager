@@ -877,6 +877,7 @@ def test_a_finished_game_is_its_lines(history: SqliteHistory) -> None:
     found, _ = started(history, final, KICKOFF, touchdown(), stats(WR, line))
     assert found.up_next == Next.NOTHING
     assert found.snapshot.recorded == ({WR: line}, {})
+    assert (found.last_play, found.plays[-1]) == (SCORED, int(f"{GAME}3"))
 
 
 @pytest.mark.parametrize(

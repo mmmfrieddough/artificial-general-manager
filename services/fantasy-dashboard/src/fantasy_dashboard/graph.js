@@ -95,7 +95,8 @@ export class Graph {
   }
 
   // `points` are [time, the left team's chance], and `extent` all the time there is to
-  // see. Each play has an `at`, a `chance` after it, and the `effect` on the left team.
+  // see. Each play has an `at`, a `chance` after it, and the `effect` on the left team,
+  // `clear` where it can be told from none.
   show(data) {
     this.data = data;
     if (!this.gliding) Object.assign(this, this.aim());
@@ -189,7 +190,7 @@ export class Graph {
     plot.innerHTML = `<clipPath id="plot-inside"><rect width="${across}" height="${tall + 4}"/></clipPath>`
       + this.scale(whole) + this.times(x, height)
       + `<g clip-path="url(#plot-inside)">${areas(near, x, y, even, "plot", across, tall + 4)}<path class="trace" d="${path(near, x, y)}"/></g>`
-      + this.marks.map(({px, play}) => `<circle class="dot ${play.effect > 0 ? "left" : "right"}${play.id === picked ? " picked" : ""}" cx="${fixed(px)}" cy="${fixed(y(play.chance))}" r="${fixed(3.4 + Math.min(4, 55 * Math.abs(play.effect)))}"/>`).join("")
+      + this.marks.map(({px, play}) => `<circle class="dot ${!play.clear ? "unclear" : play.effect > 0 ? "left" : "right"}${play.id === picked ? " picked" : ""}" cx="${fixed(px)}" cy="${fixed(y(play.chance))}" r="${fixed(3.4 + Math.min(4, 55 * Math.abs(play.effect)))}"/>`).join("")
       + labels
       + (newest && newest[0] >= from && newest[0] <= to ? `<circle class="newest" cx="${fixed(x(newest[0]))}" cy="${fixed(y(newest[1]))}" r="4"/>` : "")
       + titles + `<line class="cursor" y1="0" y2="${tall}"/><rect class="pull" height="${tall}"/>`;
@@ -237,7 +238,7 @@ export class Graph {
       if (this.marks.some(mark => Math.abs(mark.px - px) < 8) || !room.free(dot)) continue;
       this.marks.push({px, play});
       room.take(dot);
-      if (Math.abs(play.effect) < NUMBERED) continue;
+      if (!play.clear || Math.abs(play.effect) < NUMBERED) continue;
       const number = "+" + fixed(100 * Math.abs(play.effect)), half = 4 * number.length;
       const above = [0, middle - 25], below = [0, middle + 10];
       const beside = [[half + 9, middle - 8], [-half - 9, middle - 8]];

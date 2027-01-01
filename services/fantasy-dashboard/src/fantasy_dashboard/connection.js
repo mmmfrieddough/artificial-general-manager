@@ -39,13 +39,14 @@ export async function ask(path, signal) {
 }
 
 // Follows a stream while the page is visible, and asks again when it breaks.
-// `take` gets each new body, `opened` is called at every new connection, and `heard`
+// `take` gets each new body, and the first of every connection, `opened` is called at every new connection, and `heard`
 // with nothing when the connection is well or with what is wrong with it.
 export function follow(path, {take, opened, heard}) {
-  let visit, shown, answered;
+  let visit, answered;
 
   async function refresh() {
     const connection = visit = new AbortController();
+    let shown;
     const timeout = () => setTimeout(() => connection.abort(), PATIENCE);
     let timer = timeout();
     try {
@@ -75,7 +76,7 @@ export function follow(path, {take, opened, heard}) {
     } catch (error) {
       if (visit !== connection) return;
       if (error instanceof Refused) return heard(error.message, answered);
-      if (!shown || Date.now() - answered >= PATIENCE) heard("Couldn’t load the dashboard. Trying again…", answered);
+      if (!answered || Date.now() - answered >= PATIENCE) heard("Couldn’t load the dashboard. Trying again…", answered);
       setTimeout(() => {
         if (visit === connection) refresh();
       }, 1000);

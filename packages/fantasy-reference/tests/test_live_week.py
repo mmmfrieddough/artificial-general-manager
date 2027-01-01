@@ -535,6 +535,7 @@ def test_only_a_starting_slot_scores(history: SqliteHistory) -> None:
             "yardline": 61,
             "last_play": "B up the middle for 4 yards.",
             "said": "B up the middle for 4 yards",
+            "before": None,
             "who": [12],
             "play": 1011,
             "played_at": "Q1 9:55",
@@ -876,6 +877,59 @@ def test_the_odds_of_every_state_outlast_the_queue(
     restarted.look()
     keep_odds(restarted, None)
     assert recorded() == rows
+
+
+def kept_plays() -> dict[int, Any]:
+    with closing(open_model_runs(readonly=True)) as runs:
+        found = runs.week(season=SEASON, league_id=LEAGUE_ID, period=2)
+    return {one["play"]: one for one in found.plays}
+
+
+def test_every_play_is_kept_even_one_counted_with_another_or_last(
+    history: SqliteHistory,
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    played(week)
+    last = keep_odds(week, None)
+    push(history, EARLY + timedelta(minutes=6), state(clock="9:20"), play(2), play(3))
+    played(week)
+    last = keep_odds(week, last)
+    found = kept_plays()
+    assert [(key, one["plays"]) for key, one in found.items()] == [
+        (1011, 1),
+        (1012, 1),
+        (1013, 2),
+    ]
+    assert (found[1012]["found"], found[1012]["said"]) == (
+        {},
+        "B up the middle for 4 yards",
+    )
+    assert found[1013]["found"]
+
+    push(history, EARLY + timedelta(hours=3), state("STATUS_FINAL"), play(4))
+    played(week)
+    keep_odds(week, last)
+    assert kept_plays()[1014]["found"].keys() == {"2"}
+
+
+def test_an_answer_from_before_plays_were_kept_still_keeps_its_odds(
+    history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    week = LiveWeek()
+    poll(history, BEFORE)
+    push(history, EARLY + timedelta(minutes=5), state(), play(1))
+    played(week)
+    found = latest()
+    assert found.finished is not None
+    result = found.finished.result
+    del result["rest"]
+    result["games"] = [{"id": FIRST, "play": 1011, "last_play": "B."}]
+    monkeypatch.setattr(week_runner, "latest", lambda *_: found)
+    assert keep_odds(week, None) == found.finished
+    assert len(recorded()) == 1
+    assert kept_plays() == {}
 
 
 def test_odds_that_cannot_be_kept_hold_up_nothing(

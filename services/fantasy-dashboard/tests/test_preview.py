@@ -75,6 +75,7 @@ def test_previews_follow_only_their_own_checkout(tmp_path: Path) -> None:
             "/matchup.css",
             "/matchup.js",
             "/needle.js",
+            "/theme.js",
         ):
             assert request(one, route)[0] == 200
         assert request(one, "/api/sources") == (200, b"[]")
@@ -414,6 +415,10 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         assert "forecast" not in found
         assert found["matchups"][0]["odds"] is None
         assert found["matchups"][0]["away"]["points"] == 12.3
+        # What was last known of the games stays, with when that was.
+        assert [one["id"] for one in found["games"]] == [101, 102]
+        assert found["games_at"] == 101
+        assert found["matchups"][0]["home"]["lineup"]
 
         # A held game's points stopped where it did, and ESPN's went on.
         found = after(3)

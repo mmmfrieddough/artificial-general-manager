@@ -17,6 +17,8 @@
   --face: light-dark(#fbfcfd, #141c24);
   --edge: light-dark(#d3dae0, #2c3844);
 }
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
 .left { --side: var(--blue); --pale: var(--blue-pale); --wash: var(--blue-wash) }
 .right { --side: var(--red); --pale: var(--red-pale); --wash: var(--red-wash) }
 * { box-sizing: border-box; min-width: 0 }
@@ -34,7 +36,7 @@ b.left, b.right, .read, .name { color: var(--side, var(--ink)) }
 .empty { padding: 20px 0; text-align: center; color: var(--soft) }
 #status { padding: 24px 16px; color: var(--soft) }
 #status:empty { display: none }
-footer { display: flex; flex-wrap: wrap; gap: 4px 18px; max-width: 1500px; margin: auto; padding: 12px 16px 28px; font-size: 13px; color: var(--soft) }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; max-width: 1500px; margin: auto; padding: 12px 16px 28px; font-size: 13px; color: var(--soft) }
 footer span { margin-right: auto }
 a { color: var(--blue) }
 
@@ -188,7 +190,7 @@ main { overflow-wrap: anywhere }
 .chart text.side { fill: var(--side); font-weight: 600 }
 .chart text.middle { text-anchor: middle }
 .chart text.number { font-size: 13px; font-weight: 700 }
-.dot { fill: var(--side); stroke: var(--bg); stroke-width: 2 }
+.dot { fill: var(--side, var(--soft)); stroke: var(--bg); stroke-width: 2 }
 .dot.picked { stroke: var(--ink) }
 .newest { fill: var(--ink) }
 .cursor { stroke: var(--soft); opacity: 0 }

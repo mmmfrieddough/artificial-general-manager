@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 from espn_fantasy import stat_name
 from fantasy_data.game_inputs import GameInput, game_inputs
-from fantasy_data.live_starts import LiveStart, live_start
+from fantasy_data.live_starts import SAFETY, LiveStart, live_start
 from fantasy_data.play_words import describe
 from fantasy_engine.game_season import (
     GameSeason,
@@ -671,6 +671,7 @@ class LiveWeek:
             )
             self._drawn = None
             self._open.clear()
+            self._means.clear()
             self._effects = PlayEffects()
         kept = self._kept[1]
         if self._drawn is not week:
@@ -776,9 +777,9 @@ class LiveWeek:
         self, stood: _Week, league: _League, kept: KeptWeek[_Inputs]
     ) -> tuple[list[dict[str, Any]], dict[int, dict[int, float]], Counted]:
         """Each matchup's odds and its teams' average scores, home first, how far each
-        game can still move them, and what they were counted from. Scores come in two parts: what the games where everyone is
-        locked add, and the rest. Only the rest needs lineups set, so it is kept
-        through a play in one of those games."""
+        game can still move them, and what they were counted from. Scores come in two
+        parts: what the games where everyone is locked add, and the rest. Only the rest
+        needs lineups set, so it is kept through a play in one of those games."""
         (week,) = league.plan.weeks
         held = kept.held()
         games = kept.filled(0, held)
@@ -910,7 +911,7 @@ class LiveWeek:
                     **self._game(week.league, game_id),
                     "score": snapshot.score,
                     "clock": one.start.clock,
-                    "next": one.start.up_next.name,
+                    "next": self._next(one.start),
                     # Who has the ball, 0 for the home side, and where.
                     "ball": snapshot.offense,
                     "down": state.down,
@@ -950,6 +951,13 @@ class LiveWeek:
             "kickoff": None if kickoff is None else kickoff.timestamp(),
         }
 
+    @staticmethod
+    def _next(start: LiveStart) -> str:
+        # The free kick after a safety is modeled as a first down.
+        if start.latest and start.latest["type"]["id"] == SAFETY:
+            return Next.KICKOFF.name
+        return start.up_next.name
+
     def _last(self, start: LiveStart, game_id: int) -> dict[str, Any]:
         """A game's last play and what it did."""
         latest = start.latest or {}
@@ -958,6 +966,8 @@ class LiveWeek:
             "said": describe(latest) if latest else "",
             "who": sorted({one["athlete"] for one in latest.get("participants", ())}),
             "play": start.plays[-1],
+            # ESPN's ids rise through a game, so any other after this one was taken back.
+            "before": start.plays[-2] if len(start.plays) > 1 else None,
             "played_at": start.clock,
             **self._effects.of(game_id),
         }

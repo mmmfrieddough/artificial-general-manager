@@ -9,6 +9,7 @@ const BIG = 0.01; // the smallest effect that counts as a big play
 const FLASH = 2500; // ms a big play is marked when it arrives, as long as its animation
 const SPANS = [["1 h", 3600], ["15 min", 900]];
 const PAGE = 30; // plays listed at a time
+const NIGHT = 8 * 3600; // seconds, longer than between two games of one day
 const SLOTS = ["QB", "RB", "RB/WR", "WR", "WR/TE", "TE", "FLEX", "OP", "D/ST", "K"];
 const ORDINALS = ["", "1st", "2nd", "3rd", "4th"];
 const SIDES = ["left", "right"];
@@ -210,6 +211,7 @@ function gauge({margin, margins}) {
 function pill(behind, short) {
   const words = troubled ? "Not updating"
     : behind ? `${behind.plays}${short ? "" : behind.plays === 1 ? " play" : " plays"} behind${short ? "" : ` · ${Math.max(0, Math.floor(now() - behind.since))} s`}`
+    : !data.forecast || !data.games.length ? "No odds yet"
     : data.games.some(one => one.live) ? "Live" : "No games on";
   const state = troubled || behind ? " late" : words === "Live" ? "" : " idle";
   return {words: html`<i></i><span>${words}</span>`, state};
@@ -303,6 +305,7 @@ function drawWarnings(matchup) {
   if (matchup.no_odds) lines.push("No odds: " + matchup.no_odds);
   else if (!matchup.decision && matchup.sides[1] && !matchup.odds) {
     lines.push(reason ? "No odds: " + reason : "The odds aren’t ready yet.");
+    if (data.games_at) lines.push(`The games are as they stood at ${moment(data.games_at)}.`);
   }
   for (const [game, held] of Object.entries(forecast?.held ?? {})) lines.push(`${game} is simulated from an earlier moment: ${held}.`);
   if (data.late) lines.push("ESPN’s scores are out of date.");
@@ -344,6 +347,7 @@ function drawWhy(matchup) {
 function situation(game) {
   const {clock, next, ball, down, distance, yardline, home, away} = game;
   if (clock === "Halftime") return html`Halftime`;
+  if (/^Q\d 0:00$/.test(clock) && next === "DOWN") return html`Between periods`;
   if (next !== "DOWN") return html`${{TRY: "Extra point next", KICKOFF: "Kickoff next", UNTIMED: "One untimed down"}[next] ?? "Between plays"}`;
   const [has, other] = ball ? [away, home] : [home, away];
   const spot = yardline === 50 ? "midfield" : yardline > 50 ? `${has} ${100 - yardline}` : `${other} ${yardline}`;
@@ -406,28 +410,28 @@ function drawPlayers({sides}) {
 
 // ------------------------------------------------------------------ the graph and its plays
 
-// When the latest day with a game under way or over had its first kickoff.
-function dayStart() {
+// When each day's games began, for the days that have. A night without a kickoff parts
+// two days, since midnight can fall between two games of one where the reader is.
+function days() {
   const kicked = data.games.map(one => one.kickoff).filter(at => at && at <= now()).sort((a, b) => a - b);
-  return kicked.find(at => date(at) === date(kicked.at(-1)));
+  if (!kicked.length && plays.size) return [Math.min(...[...plays.values()].map(play => play.at))];
+  return kicked.filter((at, n) => !n || at - kicked[n - 1] > NIGHT);
 }
 
 // The time there is to see: one game, the latest day with games, or the whole week.
 function extent() {
-  const kicked = data.games.map(one => one.kickoff).filter(at => at && at <= now()).sort((a, b) => a - b);
-  if (!kicked.length) return null;
+  const began = days();
+  if (!began.length) return null;
   const all = [...plays.values()], live = data.games.some(one => one.live);
-  const newest = Math.max(chances.at(-1)?.[0] ?? 0, kicked.at(-1));
+  const newest = Math.max(chances.at(-1)?.[0] ?? 0, began.at(-1));
   if (onlyGame) {
     const game = data.games.find(one => one.id === onlyGame), own = all.filter(play => play.game === onlyGame);
-    const from = (game?.kickoff ?? own[0]?.at ?? kicked[0]) - 60;
+    const from = (game?.kickoff ?? own[0]?.at ?? began[0]) - 60;
     return [from, Math.max(from + 1200, game?.live ? newest : (own.at(-1)?.at ?? from) + 120)];
   }
-  const from = (week ? kicked[0] : dayStart()) - 120;
+  const from = began.at(week ? 0 : -1) - 120;
   return [from, Math.max(from + 1800, live ? newest : (all.at(-1)?.at ?? newest) + 300)];
 }
-
-const severalDays = () => new Set(data.games.map(one => one.kickoff).filter(at => at && at <= now()).map(date)).size > 1;
 
 // The plays the filters leave, each with the chance once it was counted.
 function filtered(matchup, points) {
@@ -461,7 +465,7 @@ function drawStory() {
   const shown = !!range && points.length > 0 && !!matchup.sides[1];
   $("story").hidden = !shown;
   if (!shown) return write($("list"), html`<p class="empty">Plays show here once a game starts.</p>`);
-  const playing = data.games.filter(one => (one.live || one.over) && (week || one.id === onlyGame || one.kickoff >= dayStart()))
+  const playing = data.games.filter(one => (one.live || one.over) && (week || one.id === onlyGame || one.kickoff >= days().at(-1)))
     .filter(one => startersIn(one.id, matchup).length)
     .sort((a, b) => b.live - a.live || order.indexOf(a.id) - order.indexOf(b.id) || b.kickoff - a.kickoff);
   const chip = (words, id) => html`<button type="button" data-only="${id}" aria-pressed="${id === onlyGame}">${words}</button>`;
@@ -471,7 +475,7 @@ function drawStory() {
   graph.show({points, plays: own.filter(play => play.found && matchup.key in play.found), names: matchup.sides.map(side => side.name), extent: range, picked});
   const whole = graph.follows && !graph.zoomed;
   const spans = [
-    !onlyGame && severalDays() && ["Week", "week", whole && week],
+    !onlyGame && days().length > 1 && ["Week", "week", whole && week],
     [onlyGame ? "Game" : "Day", "day", whole && (onlyGame || !week)],
     ...SPANS.map(([words, width]) => [words, width, graph.follows && graph.zoomed && graph.width === width]),
   ].filter(Boolean);
@@ -560,9 +564,11 @@ function count({forecast, games = []}, opened) {
   for (const game of games) {
     if (game.play === undefined) continue;
     const was = plays.get(game.play);
-    // ESPN can take a play back, and the game goes on from the one before.
-    const later = was ? [...plays.values()].filter(one => one.game === game.id && one.at > was.at) : [];
-    if (game.live) for (const one of later) plays.delete(one.id);
+    // ESPN can take a play back. Its ids rise through a game, so none but this one
+    // comes after the one before it.
+    for (const one of plays.values()) {
+      if (one.game === game.id && one.id > (game.before ?? 0) && one.id !== game.play) plays.delete(one.id);
+    }
     // After the model restarts it knows nothing of the last play.
     if (was && !Object.keys(game.found).length) continue;
     plays.set(game.play, {
@@ -584,15 +590,22 @@ function extend({forecast, matchups: all = []}) {
   if (last === undefined || last <= forecast.at) chances.push(point);
 }
 
-let opening = true;
-let recall = Promise.resolve();
+let opening = true; // whether the page is just being looked at
+let asked = 0;
 
 // What went before is asked for at every connection, since nothing that came while the
 // page was hidden is sent again.
 async function remember() {
-  const response = await ask("/matchup/week");
-  const past = await response.json();
-  chances = past.chances ?? [];
+  const turn = ++asked;
+  let past;
+  try {
+    past = await (await ask("/matchup/week", AbortSignal.timeout(20_000))).json();
+  } catch {
+    setTimeout(() => turn === asked && !document.hidden && remember(), 5000);
+    return;
+  }
+  if (turn !== asked || !past.chances || (data && past.period !== data.period)) return;
+  chances = past.chances;
   const known = [...plays.values()];
   plays.clear();
   for (const {play, ...one} of past.plays ?? []) {
@@ -603,8 +616,9 @@ async function remember() {
   const newest = (past.plays ?? []).at(-1)?.at ?? 0;
   for (const one of known) if (one.at > newest) plays.set(one.id, one);
   if (!data) return;
+  count(data, true);
   extend(data);
-  draw({again: opening});
+  draw();
 }
 
 follow("/matchup/stream", {
@@ -619,16 +633,17 @@ follow("/matchup/stream", {
     draw({quick: opening, again: opening});
     opening = false;
   },
-  opened() {
-    opening = true;
-    recall = recall.then(remember).catch(() => {});
-  },
+  opened: remember,
   heard(trouble, since) {
     const words = trouble && (since ? `Updates stopped at ${time(since / 1000)}. ${trouble}` : trouble);
     if (words === troubled) return;
     troubled = words;
     draw();
   },
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) opening = true;
 });
 
 // Ages and how far behind the odds are go on by themselves, and a mark runs out.
@@ -685,6 +700,9 @@ page.addEventListener("click", event => {
     picked = latestBig(chosen(matchups()))?.id ?? 0;
     onlyGame = 0;
     bigOnly = true;
+    week = plays.get(picked)?.at < days().at(-1);
+    graph.width = Infinity;
+    graph.follows = true;
     open("plays");
   } else if (hit("game")) {
     onlyGame = Number(hit("game"));

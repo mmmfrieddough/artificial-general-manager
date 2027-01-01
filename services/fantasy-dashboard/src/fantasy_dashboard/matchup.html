@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Matchup · AGM</title>
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/matchup.css">
   <link rel="modulepreload" href="/connection.js">
   <link rel="modulepreload" href="/graph.js">
@@ -46,7 +47,10 @@
     <section id="players" aria-label="Players"></section>
     <section id="list" aria-label="Plays"></section>
   </div>
-  <footer><span id="league"></span><a href="/season">Season odds</a><a href="/sources">Sources</a></footer>
+  <footer>
+    <span id="league"></span><a href="/season">Season odds</a><a href="/sources">Sources</a>
+    <div class="span" id="theme" role="group" aria-label="Colors"><button type="button" value="auto">Auto</button><button type="button" value="light">Light</button><button type="button" value="dark">Dark</button></div>
+  </footer>
 </main>
 </body>
 </html>
