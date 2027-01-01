@@ -17,6 +17,7 @@ from espn_fantasy import (
     StatSurface,
 )
 from fantasy_data import playing
+from fantasy_data.injuries import filed_report
 from fantasy_data.playing import (
     RecordedWeek,
     health_by_player,
@@ -198,19 +199,26 @@ def test_a_game_espn_lists_with_nothing_in_it_was_missed() -> None:
     assert not missed_game(rebuilt, last, season=SEASON)
 
 
+NO_NEWS = RecordedWeek()
+
+
 def looked_up(
     player: Player,
     monkeypatch: pytest.MonkeyPatch,
     *,
     now: datetime = NOW,
     set_at: datetime | None = None,
+    week: RecordedWeek = NO_NEWS,
+    schedule: NflSeasonSchedule = SCHEDULE,
 ) -> Health:
-    tags = {1: (player.injury_status or "ACTIVE", set_at, set_at)} if set_at else {}
-    monkeypatch.setattr(playing, "recorded_week", lambda **_: RecordedWeek(tags=tags))
+    if set_at is not None:
+        tag = player.injury_status or "ACTIVE", set_at, set_at
+        week = replace(week, tags={1: tag})
+    monkeypatch.setattr(playing, "recorded_week", lambda **_: week)
     return health_by_player(
         [player],
         projected={1: 12.0},
-        schedule=SCHEDULE,
+        schedule=schedule,
         season=SEASON,
         period=WEEK,
         now=now,
@@ -282,3 +290,100 @@ def test_a_reserve_player_may_be_back_for_the_first_game_he_can_play(
     )
     assert (health.since, health.reserve_games) == (WEEK, 1)
     assert miss_chance(health, 1) == pytest.approx(0.82)
+
+
+FULL = "Full Participation in Practice"
+LIMITED = "Limited Participation in Practice"
+
+
+def on_reserve(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    practice: str,
+    status: str = "",
+    kicks_off: datetime | None = None,
+    now: datetime = NOW,
+    set_at: datetime | None = None,
+    returns: str | None = None,
+) -> Health:
+    """A back on injured reserve who last played in week 2, as his club's report
+    for the week lists him."""
+    row = ["A Back", "RB", "", practice, status]
+    report = filed_report(
+        {"CHI": {"a-back": row}}, season=SEASON, week=WEEK, observed_at=now
+    )
+    coming = replace(SCHEDULE.games[CLUB, WEEK], kickoff=kicks_off or kickoff(WEEK))
+    return looked_up(
+        back("INJURY_RESERVE", last_played=2),
+        monkeypatch,
+        now=now,
+        set_at=set_at,
+        week=RecordedWeek(
+            reports={"CHI": report}, listings={1: {"return_date": returns}}
+        ),
+        schedule=NflSeasonSchedule(
+            teams={CLUB: ProTeam(CLUB, "CHI", None)},
+            games={**SCHEDULE.games, (CLUB, WEEK): coming},
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("practice", "status", "sits"),
+    [
+        (LIMITED, "", 0.5),
+        (LIMITED, "Questionable", 0.23),
+    ],
+)
+def test_a_reserve_player_his_club_has_practicing_may_play(
+    monkeypatch: pytest.MonkeyPatch, practice: str, status: str, sits: float
+) -> None:
+    health = on_reserve(monkeypatch, practice=practice, status=status)
+    assert (health.sits, miss_chance(health, 0)) == (sits, sits)
+
+
+def test_a_practicing_reserve_player_has_no_games_left_to_miss(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    health = on_reserve(
+        monkeypatch,
+        practice=FULL,
+        set_at=kickoff(WEEK - 1) - timedelta(days=1),
+        returns="2027-02-15",
+    )
+    assert miss_chance(health, 0) == 0.32
+    assert miss_chance(health, 1) < 0.5
+
+
+@pytest.mark.parametrize(
+    ("kicks_off", "closes"),
+    [
+        # Noon Eastern on Sunday, and Sunday night: Saturday at 5 PM.
+        (kickoff(WEEK), kickoff(WEEK) - timedelta(hours=19)),
+        (kickoff(WEEK) + timedelta(hours=8), kickoff(WEEK) - timedelta(hours=19)),
+        # Monday night: 5 PM the same day.
+        (
+            kickoff(WEEK) + timedelta(days=1, hours=8),
+            kickoff(WEEK) + timedelta(days=1, hours=5),
+        ),
+        # Saturday afternoon: 5 PM on Friday.
+        (
+            kickoff(WEEK) - timedelta(hours=20),
+            kickoff(WEEK) - timedelta(days=1, hours=19),
+        ),
+    ],
+)
+def test_a_reserve_player_not_activated_by_the_deadline_all_but_surely_sits(
+    monkeypatch: pytest.MonkeyPatch, kicks_off: datetime, closes: datetime
+) -> None:
+    before, after = (
+        on_reserve(
+            monkeypatch,
+            practice=FULL,
+            status="Questionable",
+            kicks_off=kicks_off,
+            now=now,
+        ).sits
+        for now in (closes - timedelta(minutes=1), closes)
+    )
+    assert (before, after) == (0.23, 0.98)

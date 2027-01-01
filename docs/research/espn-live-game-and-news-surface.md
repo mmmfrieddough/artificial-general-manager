@@ -314,6 +314,27 @@ game live at a time.
 
 **Observed December 28, 2026.** The final core play lists for the same 15 games (401873140 through 401873154) held 81 mentions by that count, all present in the push. Two extra live mentions were Burden and Monangai on 4018731413281. The drive removed the wording there and added it on the earlier 4018731413206. Monangai returned on 4018731413859 and was injured again on 4018731413881. The third extra mention was R.Jenkins on 4018731493289. A final list cannot establish the first time its wording was visible.
 
+### 1.4.3 What the push gets wrong about where a game stands
+
+**Derived December 31, 2026**, from the recorded pushes of `401873140` through `401873155`, 45 hours of play without halftime. Each of 13,934 updates was read as the live odds read it, for who has the ball or kicks off, the down, distance, spot, score, clock, timeouts, and stat lines. What it gave was set beside the finished play list and nflverse's next snap. ESPN's own record was wrong in these ways, the ones that change the odds most first.
+
+| What ESPN gave | How often | For how long |
+| --- | --- | --- |
+| The wrong ball, down, or score, mostly until a ruling was overturned | 22 plays | up to 137 s each, 24 minutes in all |
+| A field goal taken back by a penalty, still 10-10 in the kick's own entry while the game said 7-10 | once | almost half an hour |
+| A game clock reading 0:59 while plays were snapped at 2:59, 2:44, and 2:38 | once | 6 minutes |
+| A missed or blocked field goal's `end` at the line of scrimmage, not where the ball was kicked | 11 of 11 | never corrected |
+| A spot or distance a yard or two off, rarely more | 190 plays | 39 s on average, 2 hours in all |
+| A play under review left out of the stat lines past two minutes | 19 plays | up to 79 s past them |
+| A sack or an incomplete pass after a fumble the passer recovered, listed as the recovery with a `passer` and no `sackedBy`, or with a `receiver` | 2 plays | until corrected, or never |
+| A timeout missing from the push, and given only by the play list (§3.1) | 2 timeouts | 1 and 5 minutes |
+
+- Over 60 finished games of the season, all 32 missed and blocked field goals ended at the line of scrimmage. nflverse's plays for 2021 to 2025 show where the next snap was: for 621 of 624 misses, within a yard of 110 yards less the kick's length, or the new offense's 20 after a kick from inside it. For 84 of 85 blocks it was there too, or where the text says the ball was recovered or run to.
+- In the same games the clock never ran more than 67 seconds between two snaps of a quarter.
+- After an incomplete pass on fourth down, the next snap was a yard from `end` 12 times in 39, in the finished lists too.
+- The second half's kickoff, halftime, and the final score were right at every update.
+- The 138 updates of overtime in `401873149`, over 1,315 seconds, were wrong only in the spot, on 21 of them.
+
 ### 1.5 When the client connects
 
 From the page bundle, with `Y` at `9e5` and `Q` at `864e5`:

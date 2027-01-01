@@ -1,7 +1,8 @@
 """The Fantasy Model service.
 
-It keeps the season odds and the live week's odds up to date, playing the
-queue's jobs on a single pool of workers.
+It keeps the season odds and the live week's odds up to date, and answers what
+lineups make of the week's games, playing the queue's jobs on a single pool of
+workers.
 """
 
 import logging
@@ -27,6 +28,7 @@ from fantasy_state import (
 from fantasy_telemetry import configure, log_file
 
 from .assembly import prepare
+from .lineup_odds import lineup_kind
 from .live_week import LiveWeek
 from .service import CHECK_INTERVAL, recorded_state
 
@@ -97,7 +99,7 @@ def _serve(workers: Workers | None) -> None:
     look = 0.0
     week = LiveWeek(workers)
     kept: week_runner.Answer | None = None
-    kinds = (season_runner.SEASON, week.kind)
+    kinds = (season_runner.SEASON, week.kind, lineup_kind(week))
     while True:
         if time.monotonic() >= look:
             look = time.monotonic() + CHECK_INTERVAL

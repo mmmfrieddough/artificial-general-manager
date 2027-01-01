@@ -43,6 +43,7 @@ from fantasy_state import (
 from fantasy_state.game_season import game_plan
 from fantasy_state.model_version import fingerprint, game_model_version
 from fantasy_state.runner import digest
+from fantasy_state.season_model import SEASON_SEED
 
 from . import play_effects
 from .assembly import recorded_league, scores_behind, season_reads
@@ -176,6 +177,15 @@ class _Week:
             plan=replace(league.plan, weeks=[playing]),
             sits={p: v for p, v in league.sits.items() if p not in back},
         )
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """The newest state's games, and what they rest on."""
+
+    league: _League
+    kept: KeptWeek[_Inputs]
+    basis: Mapping[str, Any]
 
 
 def _moment(at: float) -> datetime:
@@ -662,6 +672,33 @@ class LiveWeek:
             self._drawn = week
         return kept
 
+    def drawn(self, runs: int, *, deadline: float) -> Drawn | None:
+        """The newest state with at least `runs` of every game, or nothing where
+        there are more to draw."""
+        if (week := self._week) is None:
+            raise ValueError("this week's games cannot be simulated as they stand")
+        league = week.for_draw()
+        kept = self._draws(week, league, SEASON_SEED)
+        kept.draw(0, runs, deadline=deadline)
+        if min(kept.held().values()) < runs:
+            return None
+        return Drawn(league, kept, {"games": self._games(week), **self._rests_on(week)})
+
+    def _rests_on(self, week: _Week) -> dict[str, Any]:
+        league = week.league
+        return {
+            "polled_at": league.polled.finished_at,
+            "held": week.state["held"],
+            "uneven": [
+                league.name(game_id)
+                for game_id, game in league.games.items()
+                if game.uneven and week.starts[game_id].start.up_next != Next.NOTHING
+            ],
+            "uncovered": [
+                stat_name(stat) for stat in uncovered(league.plan.rules, SUPPLIED)
+            ],
+        }
+
     def _replay(
         self, league: _League, kept: KeptWeek[_Inputs], *, deadline: float
     ) -> bool:
@@ -858,7 +895,6 @@ class LiveWeek:
         draws it counts. Nothing is left for the next slice, since they are kept."""
         week = self._read(state)
         league = week.for_draw()
-        plan = league.plan
         kept = self._draws(week, league, seed)
         kept.draw(0, min(runs, week_runner.WEEK_REFINED_RUNS), deadline=deadline)
         ready = min(kept.held().values())
@@ -899,17 +935,7 @@ class LiveWeek:
                     for game_id, one in week.starts.items()
                     if one.start.up_next != Next.NOTHING
                 ],
-                "polled_at": league.polled.finished_at,
-                "held": state["held"],
                 "unplayed": league.unplayed,
-                "uneven": [
-                    league.name(game_id)
-                    for game_id, game in league.games.items()
-                    if game.uneven
-                    and week.starts[game_id].start.up_next != Next.NOTHING
-                ],
-                "uncovered": [
-                    stat_name(stat) for stat in uncovered(plan.rules, SUPPLIED)
-                ],
+                **self._rests_on(week),
             },
         )

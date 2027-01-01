@@ -106,6 +106,8 @@ class Week:
     state_at: datetime
     runs: int
     failure: str | None
+    model: str
+    """The version that plays the newest state."""
 
 
 def _question(season: int, league: int, period: int) -> str:
@@ -197,4 +199,5 @@ def latest(season: int, league: int, period: int) -> Week | None:
         datetime.fromtimestamp(newest["seen"], UTC),
         newest["runs"],
         newest["failure"],
+        newest["model"],
     )

@@ -41,7 +41,6 @@ from fantasy_data import (
 from fantasy_data.game_inputs import GameInput, game_inputs
 from fantasy_engine.nfl_model import defense
 from fantasy_state import (
-    LIVE,
     NFL_GAME,
     STATE_DIR_VARIABLE,
     TEMPLATE,
@@ -77,10 +76,10 @@ VOLUME = {1: 0, 2: 23, 3: 58, 4: 58, 5: 84}
 class Feed:
     """ESPN's side of the connection: one whole document, then changes to it."""
 
-    def __init__(self, document: dict[str, Any], after: int) -> None:
-        """Numbers its messages from `after`, the last one kept from ESPN, since the
-        recorder passes over an older one."""
-        self.latest = after + 1
+    def __init__(self, document: dict[str, Any]) -> None:
+        # The copied state can hold one of ESPN's message numbers, and the recorder
+        # passes over anything numbered below it, so these start above them.
+        self.latest = int(time.time())
         self.saved = {self.latest: json.dumps(document)}
         self.sockets: set[ServerConnection] = set()
 
@@ -523,12 +522,7 @@ async def run(
     root: Path,
     names: list[str],
 ) -> None:
-    latest = history.latest_attempt()
-    assert latest is not None
-    heard = history.last_kept(
-        source=LIVE, season=read_installation().season, at=latest.attempt_id
-    )
-    feed = Feed(game.document(-1), (heard and heard.scope or {}).get("message", 0))
+    feed = Feed(game.document(-1))
     moments: dict[float, str] = {}
     kickoff = root / "kickoff"
     programs = Path(sys.executable).parent

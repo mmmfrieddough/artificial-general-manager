@@ -73,6 +73,14 @@ class Next(IntEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class Overtime:
+    seconds: int
+    possessions: tuple[int, ...]
+    """The sides that have had the ball in it, in order, the one with it now last.
+    A kick counts as the other side having it, even if that side loses it at once."""
+
+
+@dataclass(frozen=True, slots=True)
 class State:
     seconds: int  # regulation time remaining
     margin: int  # possession team minus opponent
@@ -81,6 +89,8 @@ class State:
     distance: int
     own_timeouts: int
     other_timeouts: int
+    overtime: Overtime | None = None
+    """None until overtime kicks off, after which `seconds` is 0."""
 
 
 @dataclass(frozen=True, slots=True)

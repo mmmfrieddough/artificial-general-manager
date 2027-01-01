@@ -7,7 +7,7 @@ The season model plays the rest of the season out many times and counts how ofte
 - Every roster as it stands now.
 - Each player's ESPN projected stat line for each week left, as published now, scored by the league's rules, or by any rules the run sets in their place. In the league's own rules that is ESPN's projection exactly. Projections never move inside the model.
 - A week ESPN does not project counts as zero, and so does a bye. For a player ESPN lists as hurt, a week it stopped projecting counts at what it projected before.
-- Every player has a chance of missing each game, which the `players` detail shows as `sit_chance`. This week's comes from ESPN's tag, the practice reports, and the inactive lists. A later week's comes from his status and how many games he has missed, so an absence fades week by week. A healthy player's is small and grows the further off the game is. A player on injured reserve cannot return before he is allowed to.
+- Every player has a chance of missing each game, which the `players` detail shows as `sit_chance`. This week's comes from ESPN's tag, the practice reports, and the inactive lists. A later week's comes from his status and how many games he has missed, so an absence fades week by week. A healthy player's is small and grows the further off the game is. A player on injured reserve cannot return before he is allowed to. One whose club has him practicing may play this week, so he has a chance even while ESPN still lists him on injured reserve, until the deadline to activate him passes.
 - Each week is drawn on its own: a player who sits one week is no likelier to sit the next than his chance already says.
 
 ## How its managers decide
@@ -21,7 +21,7 @@ Every team, yours included, is run the same way.
 
 ## How a matchup is played
 
-- For the installed season odds, a team's score is drawn on a bell curve around what its lineup is projected for, averaged over who plays. How widely it spreads comes from how far results usually land from ESPN's projections, and grows or shrinks where its starters share an NFL game. Opposing fantasy teams still draw their scores independently, even when their starters share an NFL game. The installed odds do not simulate individual NFL plays.
+- For the installed season odds, a team's score is drawn on a bell curve around what its lineup is projected for, averaged over who plays. How widely it spreads comes from how far results usually land from ESPN's projections, and grows or shrinks where its starters share an NFL game. Opposing fantasy teams still draw their scores independently, even when their starters share an NFL game. They do not play the NFL games out. `fantasy_search_lineup` and `fantasy_calculate_win_chance` do, for this week alone, so their chance for this week's matchup can differ.
 - A matchup in the current matchup period is played from pregame projections until ESPN settles it, whatever has been scored in it so far. One from a period already over counts as the score stands.
 
 ## How the season is settled

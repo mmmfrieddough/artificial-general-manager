@@ -94,7 +94,7 @@ class Health:
     position: Position
     sits: float | None = None
     """His chance of sitting the coming game, and nothing where he is not in
-    doubt for it, or is on reserve and it is one he may be back for."""
+    doubt for it, or is on reserve and it is not this week's."""
 
     absence: Absence | None = None
     """Nothing for one who is not listed."""

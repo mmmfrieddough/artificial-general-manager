@@ -11,6 +11,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from itertools import groupby
 from typing import Any, cast
 
 from fantasy_engine.nfl_model import (
@@ -20,6 +21,7 @@ from fantasy_engine.nfl_model import (
     Line,
     Next,
     Opportunity,
+    Overtime,
     ShortRuns,
     Snapshot,
     State,
@@ -120,14 +122,21 @@ _TRIED = re.compile(r"extra point|two-point| kick\)", re.IGNORECASE)
 _FAILED = re.compile(r"no good|blocked|fail", re.IGNORECASE)
 _OUT_OF_BOUNDS = re.compile(r"\bob at\b|out of bounds")
 
+_RECOVERED = re.compile(r"recovered by", re.IGNORECASE)
+_SPOT = re.compile(r"\b(?:at|to) (?:(\w+) )?(\d+)\b")
 _KICKED = re.compile(r"\bpunts\b|\bkicks\b")
 _GAIN = re.compile(r"for (-?\d+) yards?|for no gain|(\d+) yard field goal")
 
 _PLAY_CLOCK = 40
 
+_LONGEST_RUN = 75
+"""Seconds the clock can run from one snap with no other, a little over the 67
+that is the most seen."""
+
 _LINES_BEHIND = timedelta(minutes=2)
-"""How long after a play its credits can stand in for a stat line. ESPN's lines
-have them within seconds, and one that never does differs for good reason."""
+"""How long after a play its credits can stand in for a stat line, once another
+play or the end of the quarter follows it. ESPN's lines have them within
+seconds, and one that never does differs for good reason."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,7 +151,7 @@ class LiveStart:
     running: bool = False
     play_clock: int = _PLAY_CLOCK
     clock: str = field(default="", compare=False)
-    """The quarter and its time left, as a person would write them."""
+    """The quarter, or overtime, and its time left, as a person would write them."""
 
     last_play: str = field(default="", compare=False)
     """What ESPN says of the last play counted here."""
@@ -198,6 +207,8 @@ def live_start(
                 names[name] = names[_GAMEBOOK.get(name, name)] = side
         downs = _downs(game, record.plays)
         state = replace(found.snapshot.state, seconds=0)
+        if state.overtime is not None:
+            state = replace(state, overtime=replace(state.overtime, seconds=0))
         found = replace(
             found,
             played=(replace(found.snapshot, state=state), found.up_next, downs),
@@ -366,18 +377,31 @@ def _start(
     if not moves:
         raise _Unknown("none of its plays has been read")
     period, clock = _clock(state, moves[-1])
-    if period > 4:
-        raise _Unknown("it is in overtime")
+    if period > 5:
+        raise _Unknown("it is in a second overtime")
+    # Until overtime's kickoff is read, who receives is not known, so the game is
+    # left level at the end of regulation.
+    kickoff_due = period == 5 and all(
+        play["period"]["number"] < 5 or play["type"]["id"] == PENALTY for play in moves
+    )
+    if kickoff_due:
+        period, clock = 4, 0
 
-    lines, unseen = _lines(game, moves, record.stats, sides, now)
-    moment = _moment(moves, shown, unseen, sides)
-    seconds = 900 * (4 - period) + clock
+    names = _names(sides, clubs)
+    last = _last(moves)
+    # A review can hold the last play out of the lines until it is decided, but
+    # none outlasts the quarter.
+    waiting = None if plays[-1]["type"]["id"] in _ENDS else moves[last]
+    lines, unseen = _lines(game, moves, record.stats, sides, now, waiting)
+    moment = _moment(moves, last, shown, unseen, sides, names)
+    seconds = 900 * max(0, 4 - period) + clock
     receives_second = _receives_second(moves, sides)
-    ran_out = clock == 0 and period in (2, 4) and moment.up_next != Next.TRY
-    if ran_out and moment.up_next == Next.DOWN and not _closed(state, plays[-1]):
+    ran_out = clock == 0 and period in (2, 4, 5) and moment.up_next != Next.TRY
+    closed = kickoff_due or _closed(state, plays[-1])
+    if ran_out and moment.up_next == Next.DOWN and not closed:
         # The play it ran out on may not have been read yet, or an untimed down
         # may follow.
-        raise _Unknown("its clock ran out, and ESPN has not ended the half")
+        raise _Unknown("its clock ran out, and ESPN has not ended the period")
     break_due = ran_out and period == 2
     if break_due or (period == 3 and moves[-1]["period"]["number"] < 3):
         if receives_second is None:
@@ -385,19 +409,23 @@ def _start(
         moment = _Moment(moment.score, Next.KICKOFF, 1 - receives_second)
         seconds, left = 1800, (3, 3)
     else:
-        left = _timeouts(plays, period, sides, clubs)
+        left = _timeouts(plays, period, names)
 
     side = moment.side
+    overtime = None
+    if period == 5:
+        overtime = Overtime(clock, _possessions(moves, side, sides))
     running, play_clock = _running(plays, moves[-1], moment, seconds, clock)
     return LiveStart(
         _snapshot(
             game,
             State(
-                seconds,
+                0 if overtime else seconds,
                 moment.score[side] - moment.score[1 - side],
                 *moment.spot,
                 left[side],
                 left[1 - side],
+                overtime,
             ),
             side,
             moment.score,
@@ -409,7 +437,7 @@ def _start(
         play_clock,
         clock="Halftime"
         if break_due or state["type"] == "STATUS_HALFTIME"
-        else f"Q{period} {clock // 60}:{clock % 60:02d}",
+        else f"{'OT' if overtime else f'Q{period}'} {clock // 60}:{clock % 60:02d}",
         last_play=moves[-1]["text"],
         plays=tuple(counted),
     )
@@ -456,6 +484,15 @@ def _clock(state: Fields, last: Fields) -> tuple[int, int]:
     be ahead of the other, and time only runs down."""
     shown = state["period"], -_seconds(state["clock"])
     played = last["period"]["number"], -int(last["clock"]["value"])
+    if (
+        state["type"] == "STATUS_IN_PROGRESS"
+        and shown[0] == played[0]
+        and shown[1]
+        and shown[1] - played[1] > _LONGEST_RUN
+    ):
+        # ESPN's clock can be set wrong and stay there while plays are snapped.
+        # One at 0:00 is believed: the last plays may not have been read yet.
+        shown = played
     period, elapsed = max(shown, played)
     return period, -elapsed
 
@@ -488,29 +525,52 @@ def _down(play: Fields) -> int:
     return int(play["end"].get("down", 0))
 
 
-def _moment(
-    moves: Sequence[Fields],
-    shown: Pair,
-    unseen: int | None,
-    sides: Mapping[int, int],
-) -> _Moment:
-    """What follows the last play. `unseen` is the side whose stat lines hold a
-    touchdown no play has shown."""
+def _last(moves: Sequence[Fields]) -> int:
+    """The index of the play the game goes on from."""
     # A penalty on a try, or before the kickoff after it, says nothing of the ball.
     index = len(moves) - 1
     while index and moves[index]["type"]["id"] == PENALTY and _down(moves[index]) < 1:
         index -= 1
+    return index
+
+
+def _standing(moves: Sequence[Fields]) -> Pair:
+    """The score the plays support. A play that is no score can be the first to
+    show the try before it, worth 2 at most. One that adds more than that lost its
+    points to a penalty or a review, and its entry kept them."""
+    home = away = 0
+    for play in moves:
+        after = _after(play)
+        if play["scoringPlay"] or (after[0] - home <= 2 and after[1] - away <= 2):
+            home, away = max(home, after[0]), max(away, after[1])
+    return home, away
+
+
+def _moment(
+    moves: Sequence[Fields],
+    index: int,
+    shown: Pair,
+    unseen: int | None,
+    sides: Mapping[int, int],
+    names: Mapping[str, int],
+) -> _Moment:
+    """What follows the play at `index`. `unseen` is the side whose stat lines hold
+    a touchdown no play has shown."""
     last = moves[index]
-    before = after = _after(last)
+    after = _after(last)
     if scored := last["scoringPlay"]:
-        home, away = zip((0, 0), *map(_after, moves[:index]), strict=True)
-        before = max(home), max(away)
-    elif index and not any(after):
-        # ESPN can push a play as 0-0 at first, whatever the score is. The play
-        # before it can keep points since taken back, which the game's own score
-        # does not.
-        home_before, away_before = _after(moves[index - 1])
-        before = min(home_before, shown[0]), min(away_before, shown[1])
+        before = _standing(moves[:index])
+    else:
+        standing = shown
+        if any(after):
+            home, away = _standing(moves[: index + 1])
+            standing = max(home, shown[0]), max(away, shown[1])
+        elif index:
+            # ESPN can push a play as 0-0 at first, whatever the score is. The
+            # play before it can keep points since taken back, which the game's
+            # own score does not.
+            after = _after(moves[index - 1])
+        before = after = min(after[0], standing[0]), min(after[1], standing[1])
     score = max(shown[0], after[0]), max(shown[1], after[1])
     if score == before and unseen is not None:
         score = before[0] + 6 * (unseen == 0), before[1] + 6 * (unseen == 1)
@@ -522,6 +582,14 @@ def _moment(
         spot = end.get("yardsToEndzone", 0)
         if side_now is None or not 1 <= down <= 4 or not 1 <= spot <= 99:
             raise _Unknown("who has the ball, and where, is not known")
+        start = last["start"]
+        if (
+            last["type"]["id"] in (MISSED_FIELD_GOAL, BLOCKED_FIELD_GOAL)
+            and start.get("team") != end.get("team")
+            and start.get("yardsToEndzone") == 100 - spot
+        ):
+            # ESPN leaves the ball where it was snapped.
+            spot = _taken_over(last, side_now, names)
         # A penalty can leave more to go than there is field.
         to_go = min(max(1, end["distance"]), spot)
         return _Moment(score, Next.DOWN, side_now, (spot, down, to_go))
@@ -535,10 +603,44 @@ def _moment(
     return _Moment(score, Next.KICKOFF, side)
 
 
+def _taken_over(kick: Fields, side: int, names: Mapping[str, int]) -> int:
+    """How far the side taking over a field goal that failed has to go: from where
+    a blocked one was picked up or run to, or else from where it was kicked or its
+    own 20, whichever is farther out."""
+    _, *recovered = _RECOVERED.split(kick["text"])
+    if recovered and (spots := _SPOT.findall(recovered[-1].partition("PENALTY")[0])):
+        club, yards = spots[-1]
+        return 100 - int(yards) if names.get(club) == side else int(yards)
+    # A kick's yards include the 10 of the end zone.
+    return min(80, 110 - _yards(kick))
+
+
+def _possessions(
+    moves: Sequence[Fields], now: int, sides: Mapping[int, int]
+) -> tuple[int, ...]:
+    """The sides that have had the ball in overtime, in order, up to the one with it
+    now."""
+    had: list[int] = []
+    for play in moves:
+        began = sides.get(play["start"].get("team"))
+        kind, text = play["type"]["id"], play["text"]
+        if play["period"]["number"] < 5 or began is None:
+            continue
+        if kind == PENALTY or "No Play" in text:
+            continue
+        # The side kicking off is not one that had the ball.
+        if " kicks " not in text:
+            had.append(began)
+        if _KICKED.search(text) or _intercepted(play):
+            had.append(1 - began)
+    return tuple(side for side, _ in groupby((*had, now)))
+
+
 def _running(
     plays: Sequence[Fields], last: Fields, moment: _Moment, seconds: int, clock: int
 ) -> tuple[bool, int]:
-    """Whether the clock runs before the next snap, and the play clock left."""
+    """Whether the clock runs before the next snap, and the play clock left.
+    `seconds` is what is left of regulation, or of overtime."""
     # Going out of bounds keeps the clock stopped until the snap only in the
     # last two minutes of the first half and the last five of the second.
     late = seconds <= 300 or 1800 < seconds <= 1920
@@ -555,24 +657,28 @@ def _running(
     return runs, max(0, _PLAY_CLOCK - since) if runs else _PLAY_CLOCK
 
 
-def _timeouts(
-    plays: Sequence[Fields],
-    period: int,
-    sides: Mapping[int, int],
-    clubs: Mapping[int, Fields],
-) -> Pair:
-    """How many each side has left this half. ESPN gives no count, but its text
-    numbers each one, among them those lost to a failed challenge."""
-    names = {}
+def _names(sides: Mapping[int, int], clubs: Mapping[int, Fields]) -> dict[str, int]:
+    """The side each of a play's names for a club stands for."""
+    names: dict[str, int] = {}
     for club, side in sides.items():
         record = clubs[club]
+        abbrev: str = record["abbrev"]
         place = record.get("location", "")
-        names[_GAMEBOOK.get(record["abbrev"], record["abbrev"])] = side
+        names[_GAMEBOOK.get(abbrev, abbrev)] = side
         names[place] = side
         names[f"{place} {record.get('name', '')}"] = side
+    return names
+
+
+def _timeouts(plays: Sequence[Fields], period: int, names: Mapping[str, int]) -> Pair:
+    """How many each side has left this half, or of the two it gets in overtime. ESPN
+    gives no count, but its text numbers each one, among them those lost to a failed
+    challenge."""
+    given = 2 if period == 5 else 3
     used = [0, 0]
     for play in plays:
-        if (play["period"]["number"] > 2) != (period > 2):
+        # Quarters 1 and 2, 3 and 4, then overtime.
+        if (play["period"]["number"] - 1) // 2 != (period - 1) // 2:
             continue
         text = play["text"]
         for number, name in _TIMEOUT.findall(text):
@@ -584,7 +690,7 @@ def _timeouts(
             if found:
                 side_of = names[max(found, key=len)]
                 used[side_of] = max(used[side_of], int(lost[2]))
-    return max(0, 3 - used[0]), max(0, 3 - used[1])
+    return max(0, given - used[0]), max(0, given - used[1])
 
 
 def _roles(play: Fields) -> dict[str, int]:
@@ -595,14 +701,31 @@ def _roles(play: Fields) -> dict[str, int]:
     return roles
 
 
+def _ruling(play: Fields) -> str:
+    """What a play's text says was done on it, without the overturned ruling a
+    reversed one gives first or the try a touchdown's ends with."""
+    text = str(play["text"])
+    if tried := _TRIED.search(text):
+        text = text[: tried.start()]
+    return text.rpartition("REVERSED")[2]
+
+
 def _yards(play: Fields) -> int:
     """A play's yards as its text gives them, which a penalty after it leaves
     alone where the net figure counts it."""
-    # A reversed play's text gives the overturned ruling first.
-    found = _GAIN.search(play["text"].rpartition("REVERSED")[2])
+    found = _GAIN.search(_ruling(play))
     if found is None:
         return int(play.get("statYardage") or 0)
     return int(found[1] or found[2] or 0)
+
+
+def _sacked(play: Fields) -> bool:
+    # One that ends in a fumble can come as the fumble, without who made the sack.
+    return (
+        play["type"]["id"] == SACK
+        or "sackedBy" in _roles(play)
+        or " sacked " in _ruling(play)
+    )
 
 
 def _intercepted(play: Fields) -> bool:
@@ -623,13 +746,16 @@ def _credits(play: Fields) -> Iterator[Credits]:
     if kind in _FIELD_GOALS and "kicker" in roles:
         _, counted_by, stats = field_goal(yards, int(kind == FIELD_GOAL))
         yield roles["kicker"], counted_by, dict(stats)
-    elif kind == SACK or "sackedBy" in roles:
+    elif _sacked(play):
         if "passer" in roles:
             yield roles["passer"], 64, {64: 1}
     elif "passer" in roles and kind not in (RUSH, RUSH_TOUCHDOWN):
         # A runner can also be listed as the passer on an illegal forward pass.
         caught = kind in (CATCH, PASS_TOUCHDOWN) or (
-            kind in (OWN_FUMBLE, LOST_FUMBLE, FUMBLE_TOUCHDOWN) and "receiver" in roles
+            kind in (OWN_FUMBLE, LOST_FUMBLE, FUMBLE_TOUCHDOWN)
+            and "receiver" in roles
+            # A passer can recover his own fumble and then throw the ball away.
+            and " incomplete" not in _ruling(play)
         )
         scored = kind == PASS_TOUCHDOWN
         thrown = {0: 1}
@@ -684,7 +810,7 @@ def _defense_credits(
     if kind == PENALTY or "No Play" in text or began is None:
         return
     other = defenses[1 - began]
-    if kind == SACK or "sackedBy" in _roles(play):
+    if _sacked(play):
         yield other, 99, {99: 1}
     if _intercepted(play):
         yield other, 95, {95: 1}
@@ -723,9 +849,11 @@ def _lines(
     stats: Mapping[int, Mapping[int, float]],
     sides: Mapping[int, int],
     now: datetime,
+    waiting: Fields | None,
 ) -> tuple[tuple[dict[int, Line], dict[int, Line]], int | None]:
     """Each side's stat lines, with the credits of any play not yet in them,
-    and the side whose lines hold a touchdown no play has shown."""
+    and the side whose lines hold a touchdown no play has shown. The credits of
+    the play `waiting` stand in however old it is."""
     defenses = [one for side in game.sides if (one := defense(side)) is not None]
     given: defaultdict[tuple[int, int], list[tuple[bool, dict[int, int]]]] = (
         defaultdict(list)
@@ -736,12 +864,18 @@ def _lines(
     for play in moves:
         # A push leaves the time off the latest play.
         at = play.get("wallclock")
-        fresh = at is None or now - datetime.fromisoformat(at) < _LINES_BEHIND
+        fresh = (
+            play is waiting
+            or at is None
+            or now - datetime.fromisoformat(at) < _LINES_BEHIND
+        )
         for player, counted_by, credit in (
             *_credits(play),
             *_defense_credits(play, defenses, sides),
         ):
             given[player, counted_by].append((fresh, credit))
+        if not play["scoringPlay"]:
+            continue
         after = _after(play)
         for side in (0, 1):
             counted[side] += after[side] - best[side] >= 6
