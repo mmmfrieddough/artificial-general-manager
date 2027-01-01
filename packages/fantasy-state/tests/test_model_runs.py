@@ -117,7 +117,9 @@ def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> 
             computed_at=hours(computed),
             model="a",
             runs=1,
-            matchups=[{"home": 4, "win_chance": chance}],
+            matchups=[
+                {"home": 4, "win_chance": chance, "projected": [90, 97 + computed]}
+            ],
         )
 
     def keep(at: int, play: int, found: dict[str, object]) -> None:
@@ -137,6 +139,9 @@ def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> 
         {"game": 9, "play": 7, "at": hours(1).timestamp(), "found": {"4": [0.2, True]}},
         {"game": 9, "play": 8, "at": hours(3).timestamp(), "found": {}},
     )
+    assert runs.projected_before(**week, at=hours(3).timestamp()) == {"4": [90, 99]}
+    assert runs.projected_before(**week, at=MONDAY.timestamp()) == {}
+
     other = runs.week(**LEAGUE, period=17)
     assert (other.chances, other.plays) == ((), ())
 

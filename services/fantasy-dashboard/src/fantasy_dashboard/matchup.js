@@ -19,11 +19,12 @@ const OPEN = "agm.margin";
 const $ = id => document.getElementById(id);
 const page = document.querySelector(".page");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const wide = matchMedia("(min-width: 1060px)");
+const roomy = matchMedia("(min-width: 1060px), (min-width: 680px) and (min-height: 800px)"); // for both dials
 
 let data; // the newest view
 let troubled = null; // what is wrong with the connection
 let chances = []; // [time, the home team's chance by home team]
+let original = {}; // both totals projected before the week's first kickoff, by home team
 const plays = new Map(); // by ESPN's id, in the order they were counted
 const arrived = new Map(); // when each big play first showed up while the page was open
 
@@ -92,8 +93,10 @@ function seated(game) {
   const flipped = !!away?.mine;
   const teams = flipped ? [away, home] : [home, away];
   const games = new Map(data.games.map(one => [one.id, one]));
-  const sides = teams.map(team => team && {
+  const first = original[home.team];
+  const sides = teams.map((team, n) => team && {
     ...team,
+    original: first?.[flipped ? 1 - n : n],
     over: team.lineup.length > 0 && team.lineup.every(({game: id}) => !games.has(id) || games.get(id).over),
   });
   const starters = new Map(sides.flatMap((side, n) => (side?.lineup ?? []).map(one => [one.id, {...one, side: SIDES[n]}])));
@@ -184,13 +187,16 @@ function reading({chance, settled}) {
   return html`${sure && ">"}${whole}<small>.${tenth}%</small>`;
 }
 
+// Where something was projected to end before it began.
+const tick = (at, most, side = "left") => at != null && html`<s data-style="${side}:${100 * at / most}%"></s>`;
+
 // Both teams' points so far and still expected, one above the other from the same
 // edge, so that their lengths compare.
 function banked({sides}) {
   if (!sides[1]) return html`<span class="total"><span>${sides[0].name}</span><b>${sides[0].points.toFixed(1)}</b></span>`;
-  const most = Math.max(1, ...sides.flatMap(side => [side.points, side.projected ?? 0]));
+  const most = Math.max(1, ...sides.flatMap(side => [side.points, side.projected ?? 0, side.original ?? 0])) / 0.99;
   return html`${sides.map((side, n) => html`<span class="total"><span>${side.name}</span><span><b>${side.points.toFixed(1)}</b> <small>${side.over ? "final" : side.projected != null && `of ${side.projected.toFixed(1)} proj.`}</small></span></span>
-    <span class="bar ${SIDES[n]}"><i data-style="width:${99 * side.points / most}%"></i><i data-style="width:${99 * Math.max(0, (side.projected ?? 0) - side.points) / most}%"></i></span>`)}`;
+    <span class="bar ${SIDES[n]}" title="${side.original != null && `Projected ${side.original.toFixed(1)} before the week’s first kickoff`}"><i data-style="width:${100 * side.points / most}%"></i><i data-style="width:${100 * Math.max(0, (side.projected ?? 0) - side.points) / most}%"></i>${tick(side.original, most)}</span>`)}`;
 }
 
 function gauge({margin, margins}) {
@@ -268,7 +274,7 @@ function drawHero(matchup, quick) {
 function drawMargin(matchup, quick) {
   const {margin, margins} = matchup, box = $("margin"), by = leader(margin, matchup);
   const saved = localStorage.getItem(OPEN);
-  const opened = saved === null ? wide.matches : saved === "1";
+  const opened = saved === null ? roomy.matches : saved === "1";
   const words = `+${Math.abs(margin).toFixed(1)}`;
   if (!opened) {
     marginDial = undefined;
@@ -378,14 +384,15 @@ function drawGames(matchup, again) {
 function drawPlayers({sides}) {
   const games = new Map(data.games.map(one => [one.id, one]));
   const lineups = sides.map(side => (side?.lineup ?? []).toSorted((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot)));
-  const most = Math.max(20, ...lineups.flat().map(one => Math.max(one.points, one.expected ?? 0)));
+  const most = Math.max(20, ...lineups.flat().map(one => Math.max(one.points, one.expected ?? 0, one.projected ?? 0)));
   const stands = game => !game ? "No game" : game.over ? "Final" : game.live ? shortClock(game) : game.kickoff ? kicksOff(game) : "To play";
   const man = (one, side) => {
     if (!one) return html`<span></span>`;
     const game = games.get(one.game), scored = Math.max(0, one.points);
-    return html`<div class="man ${side} ${game?.live ? "on" : !game?.over && "wait"}"><div class="line"><span class="cut">${initialed(one.name)}</span><b>${signed(one.points)}</b></div>
-      <div class="bar ${side}"><i data-style="width:${100 * scored / most}%"></i><i data-style="width:${100 * Math.max(0, (one.expected ?? 0) - scored) / most}%"></i></div>
-      <small><span>${stands(game)}</span>${!game?.over && one.expected != null && html`<span>${one.expected.toFixed(1)}</span>`}</small></div>`;
+    return html`<button type="button" class="man ${side} ${game?.live ? "on" : !game?.over && "wait"}"><span class="cut">${initialed(one.name)}</span><b>${signed(one.points)}</b>
+      <span class="bar ${side}"><i data-style="width:${100 * scored / most}%"></i><i data-style="width:${100 * Math.max(0, (one.expected ?? 0) - scored) / most}%"></i>${tick(one.projected, most, side === "left" ? "right" : "left")}</span>
+      <small class="stands">${stands(game)}</small><small class="due">${!game?.over && one.expected?.toFixed(1)}</small>
+      ${one.projected != null && html`<span class="tip">Projected ${one.projected.toFixed(1)} before the game</span>`}</button>`;
   };
   const left = lineup => {
     const playing = lineup.filter(one => games.get(one.game)?.live).length;
@@ -394,7 +401,7 @@ function drawPlayers({sides}) {
   };
   const rows = Math.max(...lineups.map(one => one.length));
   write($("players"), rows ? html`<div class="heads">${sides.map((side, n) => html`<div class="${SIDES[n]}"><b>${side?.name}</b><small>${side && left(lineups[n])}</small></div>`)}</div>
-    <div class="key"><span><i></i>Scored</span><span><i class="pale"></i>Still expected</span></div>
+    <div class="key"><span><i></i>Scored</span><span><i class="pale"></i>Still expected</span><span><s></s>Projected before the game</span></div>
     ${Array.from({length: rows}, (_, n) => html`<div class="pair">${man(lineups[0][n], "left")}<small>${(lineups[0][n] ?? lineups[1][n]).slot}</small>${man(lineups[1][n], "right")}</div>`)}`
     : html`<p class="empty">Players show here once the odds are ready.</p>`);
 }
@@ -565,9 +572,12 @@ function count({forecast, games}, opened) {
   }
 }
 
-function extend({forecast, matchups: all = []}) {
+function extend({forecast, games, matchups: all = []}) {
   const odds = all.filter(one => one.odds);
   if (!forecast || !odds.length) return;
+  if (games.length && !games.some(one => one.live || one.over)) {
+    original = Object.fromEntries(odds.map(one => [one.home.team, [one.home.projected, one.away.projected]]));
+  }
   const point = [forecast.at, Object.fromEntries(odds.map(one => [one.home.team, one.odds.win_chance]))];
   const last = chances.at(-1)?.[0];
   if (last === forecast.at) chances.pop();
@@ -590,6 +600,7 @@ async function remember() {
   }
   if (turn !== asked || !past.chances || (data && past.period !== data.period)) return;
   chances = past.chances;
+  original = past.projected ?? {};
   const known = [...plays.values()];
   plays.clear();
   for (const {play, ...one} of past.plays ?? []) {
@@ -609,6 +620,7 @@ follow("/matchup/stream", {
   take(view) {
     if (data && data.period !== view.period) {
       chances = [];
+      original = {};
       plays.clear();
     }
     data = {...view, games: view.games ?? []};
@@ -655,6 +667,7 @@ function settle() {
 function open(next) {
   tab = next;
   listed = PAGE;
+  $("list").scrollTop = 0;
   draw();
   settle();
 }
@@ -720,4 +733,4 @@ page.addEventListener("click", event => {
 });
 
 addEventListener("scroll", () => page.classList.toggle("past", $("score").getBoundingClientRect().top < 20), {passive: true});
-wide.addEventListener("change", () => draw());
+roomy.addEventListener("change", () => draw());

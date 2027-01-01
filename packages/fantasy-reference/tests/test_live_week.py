@@ -551,6 +551,8 @@ def test_only_a_starting_slot_scores(history: SqliteHistory) -> None:
     assert lineup[23]["points"] == 3.5
     assert lineup[23]["expected"] > 3.5
     assert (lineup[23]["game"], lineup[23]["slot"]) == (FIRST, 4)
+    # As before his game, however it goes.
+    assert lineup[23]["projected"] == 22.5
     assert 24 not in lineup
     assert found["counted"] == [
         {
