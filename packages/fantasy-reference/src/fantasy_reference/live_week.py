@@ -303,7 +303,8 @@ def _read_league(
         for side in one.sides
         for player, line in side.items()
     }
-    # Everyone on the club, since a lineup question can name one added since.
+    # Everyone on the club, since a lineup question can name a player added to a
+    # roster after this read.
     restored = tuple(
         WhenPlaying(
             other.players,

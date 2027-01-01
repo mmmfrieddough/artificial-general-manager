@@ -223,6 +223,7 @@ def _restored(now: Team, before: Mapping[int, Team]) -> tuple[WhenPlaying[Team],
                 key=lambda lines: misplaced(lines, playing),
             )
             smaller = (one.value for one in found if one.players <= playing)
+            # Where a smaller set already gives these lines, this one adds nothing.
             if lines != next(smaller, now):
                 found.insert(0, WhenPlaying(playing, lines))
     return tuple(found)

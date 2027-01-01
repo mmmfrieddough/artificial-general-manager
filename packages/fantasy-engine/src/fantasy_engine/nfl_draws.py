@@ -65,7 +65,7 @@ class BatchForecast(Protocol):
 @dataclass(frozen=True, slots=True)
 class WhenPlaying[T]:
     """What stands in the runs where all of `players` play. Of several, the first
-    that does counts."""
+    whose players all do counts."""
 
     players: frozenset[int]
     value: T
@@ -106,6 +106,7 @@ class SplitForecast:
         )
 
     def draw(self, run: int, seed: int) -> Outcome:
+        # `without` has dropped every option that needs someone who sits.
         first = self.options[0].value if self.options else self.otherwise
         return first.draw(run, seed)
 
