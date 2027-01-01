@@ -9,6 +9,7 @@ than one tool result and a kickoff no read publishes are both reachable.
 import asyncio
 import json
 import logging
+import sqlite3
 import time
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -26,6 +27,7 @@ from espn_fantasy import (
     POSITION_NAMES,
     League,
     LeagueSchedule,
+    MatchupSide,
     NflGame,
     NflSeasonSchedule,
     Player,
@@ -112,7 +114,6 @@ from fantasy_engine import (
     WaiverOrder,
     WaiverOrderModel,
     WeekGame,
-    best_chance_lineup,
     budget_standing,
     build_deviation_log,
     build_value_board,
@@ -147,6 +148,7 @@ from fantasy_engine.claims import (
     Step,
     plan_claims,
 )
+from fantasy_engine.locks import LockState, player_locks
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
@@ -170,12 +172,14 @@ from fantasy_state import (
     Sits,
     SqliteHistory,
     Trade,
+    UnknownSchema,
     espn_availability,
     espn_participation,
     history_path,
     keep,
     latest_read,
     league_at,
+    lineup_runner,
     miss_chances,
     model_runs_path,
     model_version,
@@ -206,6 +210,7 @@ from fantasy_state import (
 from fantasy_state import (
     scoring as league_scoring,
 )
+from fantasy_state.lineup_runner import Answer, Question, Side, Spot
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 from pydantic import AwareDatetime, ConfigDict, Field
@@ -356,28 +361,48 @@ class LineupOptimum:
     deadline: DeadlineRow
 
 
-type OpponentLineup = Literal["as set", "obvious fixes", "best by points"]
+@dataclass(frozen=True)
+class GameUnderWay:
+    home: str
+    away: str
+    score: tuple[int, int]
+    clock: str
+    last_play: str | None
 
 
 @dataclass(frozen=True)
-class OpponentLineupChance:
-    opponent_lineup: OpponentLineup
-    opponent_changes: tuple[MoveRow, ...]
-    points_lineup_chance: float | None
-    lineup: LineupOptimum | None
-    win_chance: float | None
+class SimulatedGames:
+    """What a chance from the simulated NFL games rests on."""
+
+    runs: int
+    """The fewest times any of the games was played out."""
+
+    under_way: tuple[GameUnderWay, ...]
+    read_at: datetime
+    """When the projections and injuries were read."""
+
+    held: Mapping[str, str]
+    """Each game counted from an earlier moment than it has reached, and why."""
+
+    uneven: tuple[str, ...]
+    """Games whose passing and receiving projections do not match."""
+
+    uncovered: tuple[str, ...]
+    """Scoring the simulation leaves out."""
 
 
 @dataclass(frozen=True)
-class LineupWinChances:
+class LineupSearch:
     opponent_team_id: int
-    formula_version: str
-    against: tuple[OpponentLineupChance, ...]
-
-
-@dataclass(frozen=True)
-class CurrentLineup(LineupOptimum):
-    win_chance: LineupWinChances | None
+    win_chance: float
+    error: float
+    likeliest_win_chance: float
+    gain: float
+    gain_error: float
+    points_given_up: float
+    likeliest: LineupOptimum
+    tried: int
+    simulation: SimulatedGames
 
 
 @dataclass(frozen=True)
@@ -563,9 +588,12 @@ class WinChanceReport:
     opponent_projected_points: float | None
     espn_win_probability: float | None
     win_chance: float | None
+    error: float | None
     spread: float | None
-    formula_version: str
-    unresolved: tuple[int, ...]
+    no_win_chance: str | None
+    """Why there is none."""
+
+    simulation: SimulatedGames | None
 
 
 Weeks = Annotated[tuple[int, ...], Field(min_length=1)]
@@ -1277,37 +1305,15 @@ def _starters(
     *,
     week: int,
     now: datetime,
-) -> tuple[list[Starter], list[int]]:
-    """The lineup's starters, and the players among them who could not be
-    read as one."""
+) -> list[Starter] | None:
+    """The lineup's starters, or nothing where one cannot be read as one."""
     starters: list[Starter] = []
-    unresolved: list[int] = []
     for player_id in player_ids:
         starter = _starter(figures[player_id], nfl, played, week=week, now=now)
         if starter is None:
-            unresolved.append(player_id)
-        else:
-            starters.append(starter)
-    return starters, unresolved
-
-
-@dataclass(frozen=True)
-class _Matchup:
-    """This week's opponent and its roster."""
-
-    opponent_team_id: int
-    theirs: LineupReads
-    starters: Mapping[int, Starter]
-    """Everyone on either roster who can be read, as he would count in a
-    starting seat, by player id."""
-
-
-def _lineup_starters(
-    player_ids: Iterable[int], starters: Mapping[int, Starter]
-) -> list[Starter] | None:
-    """Nothing where one of them cannot be read as a starter."""
-    lineup = [starters.get(player_id) for player_id in player_ids]
-    return None if None in lineup else [s for s in lineup if s is not None]
+            return None
+        starters.append(starter)
+    return starters
 
 
 def _summed_chance(side: Sequence[Starter], opponent: Sequence[Starter]) -> float:
@@ -1321,63 +1327,76 @@ def _summed_chance(side: Sequence[Starter], opponent: Sequence[Starter]) -> floa
     ).chance
 
 
-def _lineup_chances(
-    reads: LineupReads, points: OptimalLineup, matchup: _Matchup, *, now: datetime
-) -> LineupWinChances:
-    theirs, starting = matchup.theirs, reads.starting
-
-    def chance(ours: OptimalLineup, opponent: Sequence[Starter]) -> float | None:
-        side = _lineup_starters(_started(ours, starting), matchup.starters)
-        return None if side is None else _summed_chance(side, opponent)
-
-    fixed = fix_obvious_faults(theirs.players, starting_slots=theirs.starting, now=now)
-    best_by_points = optimize_current_lineup(
-        theirs.players, starting_slots=theirs.starting, now=now
+def _candidates(
+    roster: Roster, schedule: NflSeasonSchedule, *, scoring_period: int, now: datetime
+) -> tuple[LineupCandidate, ...]:
+    """Everyone on a roster where he is now, injured reserve included."""
+    return tuple(
+        LineupCandidate(
+            player_id=entry.player.player_id,
+            eligible_slots=frozenset(entry.player.eligible_slots),
+            slot=entry.lineup_slot_id,
+            game=player_game(
+                schedule,
+                entry.player,
+                scoring_period=scoring_period,
+                locked=entry.player.lineup_locked,
+            ),
+            projection=_projected_points(entry.projection),
+            ruled_out=_excluded(_designation(entry.player, now=now)),
+        )
+        for entry in roster.entries
     )
-    versions: tuple[tuple[OpponentLineup, Iterable[int], Sequence[Move]], ...] = (
-        (
-            "as set",
-            tuple(p.player_id for p in theirs.players if p.slot in theirs.starting),
-            (),
-        ),
-        ("obvious fixes", _started(fixed, theirs.starting), fixed.changes),
-        (
-            "best by points",
-            _started(best_by_points, theirs.starting),
-            best_by_points.changes,
-        ),
-    )
-    against: list[OpponentLineupChance] = []
-    for name, their_starters, changes in versions:
-        opponent = _lineup_starters(their_starters, matchup.starters)
-        best = (
-            None
-            if opponent is None
-            else best_chance_lineup(
-                reads.players,
-                matchup.starters,
-                opponent,
-                starting_slots=starting,
-                now=now,
+
+
+def _side(
+    team_id: int,
+    players: Iterable[LineupCandidate],
+    starting: Mapping[int, int],
+    *,
+    starters: Iterable[int] | None = None,
+    now: datetime,
+) -> Side:
+    """A team's players with a game this week, as the simulated games seat them."""
+    playing = {one.player_id: one for one in players if one.game is not None}
+    locks = player_locks({p: one.game for p, one in playing.items()}, now=now)
+    named = None if starters is None else tuple(p for p in starters if p in playing)
+    roster = []
+    for player_id, one in playing.items():
+        locked = locks[player_id].state is LockState.LOCKED
+        fits: Collection[int] = one.eligible_slots
+        # One locked on the bench but named to start is seated wherever he fits.
+        if locked and (one.slot in starting or player_id not in (named or ())):
+            fits = {one.slot}
+        roster.append(
+            Spot(
+                player_id,
+                tuple(sorted(starting.keys() & fits)),
+                one.projection or 0.0,
+                locked,
             )
         )
-        against.append(
-            OpponentLineupChance(
-                opponent_lineup=name,
-                opponent_changes=_move_rows(theirs, theirs.named_players, changes),
-                points_lineup_chance=None
-                if opponent is None
-                else chance(points, opponent),
-                lineup=None if best is None else _optimum_row(reads, best),
-                win_chance=None
-                if best is None or opponent is None
-                else chance(best, opponent),
+    return Side(team_id, tuple(roster), named)
+
+
+def _simulated(answer: Answer) -> SimulatedGames:
+    found = answer.result
+    return SimulatedGames(
+        runs=answer.runs,
+        under_way=tuple(
+            GameUnderWay(
+                one["home"],
+                one["away"],
+                tuple(one["score"]),
+                one["clock"],
+                one["last_play"],
             )
-        )
-    return LineupWinChances(
-        opponent_team_id=matchup.opponent_team_id,
-        formula_version=WIN_CHANCE_FORMULA_VERSION,
-        against=tuple(against),
+            for one in found["games"]
+        ),
+        read_at=datetime.fromtimestamp(found["polled_at"], UTC),
+        held=found["held"],
+        uneven=tuple(found["uneven"]),
+        uncovered=tuple(found["uncovered"]),
     )
 
 
@@ -2181,6 +2200,11 @@ minute the gateway gives a Fantasy Tools call, its `requestTimeoutMs`, with
 room left to send the result."""
 
 
+SIMULATION_SECONDS = 30.0
+"""How long a call waits on the simulated games. After a restart they are all
+drawn again, which takes most of it."""
+
+
 def _decimals(error: float, least: int) -> int:
     """The decimal places that show an error to two significant figures, and
     the figure it belongs to as far, never fewer than `least`."""
@@ -2199,6 +2223,10 @@ def _rounded(figure: float, places: int = 3, *, most: float = 1.0) -> float:
         return figure
     least = 10.0**-places
     return copysign(min(max(round(abs(figure), places), least), most - least), figure)
+
+
+def _rounded_error(error: float) -> float:
+    return round(error, _decimals(error, 4))
 
 
 def _chance(share: float, runs: int) -> Chance:
@@ -2478,21 +2506,9 @@ def build_server(
             },
             starting=league.roster.starting_slot_counts,
             players=tuple(
-                LineupCandidate(
-                    player_id=entry.player.player_id,
-                    eligible_slots=frozenset(entry.player.eligible_slots),
-                    slot=entry.lineup_slot_id,
-                    game=player_game(
-                        schedule,
-                        entry.player,
-                        scoring_period=period,
-                        locked=entry.player.lineup_locked,
-                    ),
-                    projection=_projected_points(entry.projection),
-                    ruled_out=_excluded(_designation(entry.player, now=now)),
-                )
-                for entry in roster.entries
-                if entry.lineup_slot_id != INJURED_RESERVE_SLOT
+                one
+                for one in _candidates(roster, schedule, scoring_period=period, now=now)
+                if one.slot != INJURED_RESERVE_SLOT
             ),
             named_players=_named_all(
                 (entry.player for entry in roster.entries), schedule
@@ -2508,50 +2524,45 @@ def build_server(
     async def lineup_of(installation: Installation) -> LineupReads:
         return lineup_reads(*await roster_reads(installation))
 
-    async def matchup_of(
-        installation: Installation,
-        league: League,
-        roster: Roster,
-        nfl: NflSeasonSchedule,
-        *,
-        now: datetime,
-    ) -> _Matchup | None:
-        """Nothing where the team has no opponent in a single-week matchup this
-        period, or the league's schedule or the opponent's roster cannot be
-        read."""
-        week = _period(league)
-        where = {"season": installation.season, "league_id": installation.league_id}
-        try:
-            schedule = await read_league_schedule(espn, **where)
-        except EspnTransportError:
-            return None
-        meeting = schedule.meeting(roster.team_id, scoring_period=week)
-        if meeting is None:
-            return None
-        opponent = meeting[1].team_id
-        try:
-            theirs = await read_roster(
-                espn, **where, team_id=opponent, scoring_period=week
-            )
-        except EspnTransportError:
-            return None
-        figures = _roster_figures([roster, theirs])
-        try:
-            played = await read_games_played(
-                games, _week_games(figures, figures, nfl, week=week), now=now
-            )
-        except EspnTransportError:
-            played = {}
-        return _Matchup(
-            opponent_team_id=opponent,
-            theirs=lineup_reads(league, theirs, nfl),
-            starters={
-                player_id: starter
-                for player_id, player in figures.items()
-                if (starter := _starter(player, nfl, played, week=week, now=now))
-                is not None
-            },
+    async def meeting_of(
+        installation: Installation, league: League, team_id: int
+    ) -> tuple[LeagueSchedule, MatchupSide, MatchupSide]:
+        """The schedule, the team's side of the matchup in progress, and its
+        opponent's."""
+        schedule = await read_league_schedule(
+            espn, season=installation.season, league_id=installation.league_id
         )
+        pairing = schedule.pairing(team_id)
+        if pairing is None:
+            raise ValueError(
+                f"team {team_id} has no opponent in week {_period(league)}"
+            )
+        return schedule, *pairing
+
+    async def simulated(
+        installation: Installation,
+        schedule: LeagueSchedule,
+        starting: Mapping[int, int],
+        side: Side,
+        opponent: Side,
+        *,
+        search: bool = False,
+    ) -> Answer:
+        question = Question(
+            season=installation.season,
+            league_id=installation.league_id,
+            period=schedule.current_matchup_period,
+            seats=starting,
+            side=side,
+            opponent=opponent,
+            search=search,
+        )
+        try:
+            return await asyncio.to_thread(
+                lineup_runner.ask, question, seconds=SIMULATION_SECONDS
+            )
+        except (sqlite3.Error, UnknownSchema) as failure:
+            raise ValueError("the simulated games cannot be read") from failure
 
     async def transaction_of(
         installation: Installation, player_ids: Sequence[int]
@@ -2969,13 +2980,9 @@ def build_server(
         ) -> float | None:
             if side is None or opponent is None:
                 return None
-            ours, unread = _starters(
-                side, figures, reads.nfl, played, week=week, now=now
-            )
-            theirs, unread_theirs = _starters(
-                opponent, figures, reads.nfl, played, week=week, now=now
-            )
-            if unread or unread_theirs:
+            ours = _starters(side, figures, reads.nfl, played, week=week, now=now)
+            theirs = _starters(opponent, figures, reads.nfl, played, week=week, now=now)
+            if ours is None or theirs is None:
                 return None
             return _summed_chance(ours, theirs)
 
@@ -3375,7 +3382,7 @@ def build_server(
         )
 
     @server.tool()
-    async def fantasy_optimize_current_lineup() -> CurrentLineup:
+    async def fantasy_optimize_current_lineup() -> LineupOptimum:
         """The highest-projected legal lineup your roster can still be set to.
 
         Scored on ESPN's projection alone, for the period in progress. A
@@ -3390,29 +3397,101 @@ def build_server(
         empty where nothing is; a change worth no points can still keep a seat
         swappable for longer.
 
-        `win_chance` is this week's matchup against three lineups the opponent
-        might field: `as set`, `obvious fixes` with every empty or
-        zero-scoring seat filled, and `best by points`, each with the
-        `opponent_changes` it makes. For each, `points_lineup_chance` is your
-        highest-projected lineup's chance, and `lineup` the one within
-        two substitutions of it with the best `win_chance`. A chance is null
-        where a starter's figures cannot be read, and `win_chance` itself
-        where there is no single-week opponent or its roster or the schedule
-        cannot be read.
+        `fantasy_search_lineup` finds the lineup likeliest to win this week's
+        matchup.
+        """
+        reads = await lineup_of(read_installation())
+        return _optimum_row(
+            reads,
+            optimize_current_lineup(
+                reads.players, starting_slots=reads.starting, now=datetime.now(UTC)
+            ),
+        )
+
+    @server.tool()
+    async def fantasy_search_lineup() -> LineupSearch:
+        """The legal lineup likeliest to win this week's matchup, beside your
+        highest-projected one.
+
+        The lineups your open seats still allow are tried, from the highest
+        projected down, on the same simulated NFL games the matchup page uses,
+        which go on from where each game stands. `win_chance` is the
+        highest-projected lineup's and `likeliest_win_chance` the best found,
+        with that lineup in `likeliest` and the projected points it gives up in
+        `points_given_up`. `error` and `gain_error` are one standard error, from
+        the number of runs alone. A `gain` under about twice its error cannot be
+        told from none.
+
+        The opponent keeps every starter whose game has started and fills the
+        rest with its best projected lineup. On either side a starter who turns
+        out not to play is replaced by the best projected bench player who fits.
+
+        `simulation` says what this rests on: each game under way with the last
+        play counted, and any scoring left out. Where there is no chance to
+        give, the call fails and says why.
         """
         installation = read_installation()
         league, roster, nfl = await roster_reads(installation)
+        schedule, _, other = await meeting_of(installation, league, roster.team_id)
+        theirs = await read_roster(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            team_id=other.team_id,
+            scoring_period=league.current_scoring_period,
+        )
         reads = lineup_reads(league, roster, nfl)
         now = datetime.now(UTC)
         points = optimize_current_lineup(
             reads.players, starting_slots=reads.starting, now=now
         )
-        matchup = await matchup_of(installation, league, roster, nfl, now=now)
-        return CurrentLineup(
-            **vars(_optimum_row(reads, points)),
-            win_chance=None
-            if matchup is None
-            else _lineup_chances(reads, points, matchup, now=now),
+        answer = await simulated(
+            installation,
+            schedule,
+            reads.starting,
+            _side(
+                roster.team_id,
+                # As in the highest-projected lineup, one ESPN rules out is
+                # never offered, whatever his chance to play.
+                [
+                    replace(one, projection=0.0) if one.ruled_out else one
+                    for one in reads.players
+                ],
+                reads.starting,
+                starters=_started(points, reads.starting),
+                now=now,
+            ),
+            _side(
+                other.team_id,
+                _candidates(
+                    theirs, nfl, scoring_period=league.current_scoring_period, now=now
+                ),
+                reads.starting,
+                now=now,
+            ),
+            search=True,
+        )
+        found = answer.result["likeliest"]
+        compared = compare_lineup_scenarios(
+            reads.players,
+            [Scenario(name="likeliest", require=frozenset(found["starters"]))],
+            starting_slots=reads.starting,
+            now=now,
+        )
+        (outcome,) = compared.scenarios
+        likeliest = outcome.lineup
+        assert likeliest is not None
+        return LineupSearch(
+            opponent_team_id=other.team_id,
+            win_chance=_rounded(answer.result["win_chance"], 4),
+            error=_rounded_error(answer.result["error"]),
+            likeliest_win_chance=_rounded(found["win_chance"], 4),
+            gain=round(found["gain"], 4),
+            gain_error=_rounded_error(found["error"]),
+            points_given_up=points.total_points - likeliest.total_points,
+            likeliest=_optimum_row(reads, likeliest),
+            tried=answer.result["tried"],
+            simulation=_simulated(answer),
         )
 
     @server.tool()
@@ -3989,9 +4068,10 @@ def build_server(
             Sequence[int] | None,
             Field(
                 description=(
-                    "Player ids from that team's roster to start in place of the"
-                    " lineup it has set. Taken as given: whether the league would"
-                    " let that lineup be set is not checked."
+                    "Player ids from that team's roster to start. Omitted, its"
+                    " best projected lineup is used, so name the lineup it has"
+                    " set to judge that one. Taken as given: whether the league"
+                    " would let that lineup be set is not checked."
                 ),
             ),
         ] = None,
@@ -4002,108 +4082,88 @@ def build_server(
             ),
         ] = None,
     ) -> WinChanceReport:
-        """The chance a team wins the matchup it is playing this week,
-        calculated from how far results usually land from ESPN's projections.
+        """The chance a team wins the matchup it is playing this week, from the
+        simulated NFL games the matchup page uses, which go on from where each
+        game stands.
 
-        The margin is centred on `projected_points` and
-        `opponent_projected_points`: points so far plus the pregame projection
-        for what is left to play. Its `spread`, one standard deviation of the
-        final margin, adds up how far each starter's result usually lands from
-        his projection over what is left of his game, with the pull between
-        players in the same NFL game.
+        A side without named starters keeps whoever has started and fills the
+        rest with its best projected lineup, which makes it the page's own
+        figure. On either side a starter who turns out not to play is replaced
+        by the best projected bench player who fits.
+
+        `projected_points` and `opponent_projected_points` are what each lineup
+        scores on average, and `spread` is one standard deviation of the final
+        margin. `error` is one standard error of `win_chance`, from the number
+        of runs alone.
 
         `espn_win_probability` is ESPN's own figure, always for the lineups as
         they are set. ESPN builds it as though every starter has his best week
-        at once, so it sits too close to even. They are different figures: say
-        which one is meant.
+        at once, so it sits too close to even. Say which one is meant.
 
-        The calculation runs two or three points too confident for a heavy
-        favourite, and late in a week, with only the opponent still to play, it
-        underrates a narrow leader.
-
-        `win_chance` and `spread` are null where a starter's figures cannot be
-        read, and `unresolved` names those starters by player id. A team with
-        no opponent this week is refused, and so is a matchup period covering
-        more than one week.
+        `simulation` says what the chance rests on: each game under way with the
+        last play counted, and any scoring left out. Where there is no chance,
+        `no_win_chance` says why. A team with no opponent this week is refused.
         """
         installation = read_installation()
         team = installation.team_id if team_id is None else team_id
         league = await league_of(installation)
         week = _period(league)
-        where = {"season": installation.season, "league_id": installation.league_id}
-        schedule = await read_league_schedule(espn, **where)
-        meeting = schedule.meeting(team, scoring_period=week)
-        if meeting is None:
-            raise ValueError(
-                f"team {team} has no opponent in week {week} to calculate against:"
-                " it is unpaired, not in this league, or in a matchup period"
-                " covering more than one week"
-            )
-        side, other = meeting
-        rosters = [
-            await read_roster(espn, **where, team_id=one, scoring_period=week)
-            for one in (team, other.team_id)
-        ]
+        schedule, side, other = await meeting_of(installation, league, team)
         nfl = await read_nfl_season_schedule(espn, season=installation.season)
-        figures = _roster_figures(rosters)
-        starting = league.roster.starting_slot_counts
-
-        def lineup(roster: Roster, named: Sequence[int] | None) -> tuple[int, ...]:
-            if named is None:
-                return _set_lineup(roster, starting)
-            held = {entry.player.player_id for entry in roster.entries}
-            if len(set(named)) != len(named) or not set(named) <= held:
-                raise ValueError(
-                    f"team {roster.team_id} cannot start {list(named)}: a player is"
-                    f" named twice or is not on its roster, {sorted(set(named) - held)}"
-                )
-            return tuple(named)
-
-        yours = lineup(rosters[0], starters)
-        theirs = lineup(rosters[1], opponent_starters)
         now = datetime.now(UTC)
+
+        async def side_of(one: int, named: Sequence[int] | None) -> Side:
+            roster = await read_roster(
+                espn,
+                season=installation.season,
+                league_id=installation.league_id,
+                team_id=one,
+                scoring_period=week,
+            )
+            held = {entry.player.player_id for entry in roster.entries}
+            if named is not None and (
+                len(set(named)) != len(named) or not set(named) <= held
+            ):
+                raise ValueError(
+                    f"team {one} cannot start {list(named)}: a player is named"
+                    f" twice or is not on its roster, {sorted(set(named) - held)}"
+                )
+            return _side(
+                one,
+                _candidates(roster, nfl, scoring_period=week, now=now),
+                league.roster.starting_slot_counts,
+                starters=named,
+                now=now,
+            )
+
+        ours = await side_of(team, starters)
+        theirs = await side_of(other.team_id, opponent_starters)
+        answer, reason = None, None
         try:
-            played = await read_games_played(
-                games, _week_games([*yours, *theirs], figures, nfl, week=week), now=now
-            )
-        except EspnTransportError:
-            played = {}
-        ours, unread = _starters(yours, figures, nfl, played, week=week, now=now)
-        opponent, unread_theirs = _starters(
-            theirs, figures, nfl, played, week=week, now=now
-        )
-        if starters is None and opponent_starters is None:
-            side_points, opponent_points = side.projected_points, other.projected_points
-        else:
-            # A sum missing a starter who could not be read would pass for a
-            # total.
-            side_points = None if unread else projected_points(ours)
-            opponent_points = None if unread_theirs else projected_points(opponent)
-        chance = None
-        if (
-            not unread
-            and not unread_theirs
-            and side_points is not None
-            and opponent_points is not None
-        ):
-            chance = win_chance(
+            answer = await simulated(
+                installation,
+                schedule,
+                league.roster.starting_slot_counts,
                 ours,
-                opponent,
-                side_points=side_points,
-                opponent_points=opponent_points,
+                theirs,
             )
+        except ValueError as failure:
+            reason = str(failure)
+        found = None if answer is None else answer.result
+        scores = (None, None) if found is None else found["projected"]
         return WinChanceReport(
             matchup_period=schedule.current_matchup_period,
             week=week,
             team_id=team,
             opponent_team_id=other.team_id,
-            projected_points=side_points,
-            opponent_projected_points=opponent_points,
+            projected_points=scores[0],
+            opponent_projected_points=scores[1],
             espn_win_probability=side.win_probability,
-            win_chance=None if chance is None else chance.chance,
-            spread=None if chance is None else chance.spread,
-            formula_version=WIN_CHANCE_FORMULA_VERSION,
-            unresolved=(*unread, *unread_theirs),
+            win_chance=None if found is None else _rounded(found["win_chance"], 4),
+            error=None if found is None else _rounded_error(found["error"]),
+            spread=None if found is None else found["spread"],
+            no_win_chance=reason,
+            simulation=None if answer is None else _simulated(answer),
         )
 
     async def refresh_season(installation: Installation) -> datetime:

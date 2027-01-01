@@ -21,7 +21,7 @@ Every team, yours included, is run the same way.
 
 ## How a matchup is played
 
-- For the installed season odds, a team's score is drawn on a bell curve around what its lineup is projected for, averaged over who plays. How widely it spreads comes from how far results usually land from ESPN's projections, and grows or shrinks where its starters share an NFL game. Opposing fantasy teams still draw their scores independently, even when their starters share an NFL game. The installed odds do not simulate individual NFL plays.
+- For the installed season odds, a team's score is drawn on a bell curve around what its lineup is projected for, averaged over who plays. How widely it spreads comes from how far results usually land from ESPN's projections, and grows or shrinks where its starters share an NFL game. Opposing fantasy teams still draw their scores independently, even when their starters share an NFL game. They do not play the NFL games out. `fantasy_search_lineup` and `fantasy_calculate_win_chance` do, for this week alone, so their chance for this week's matchup can differ.
 - A matchup in the current matchup period is played from pregame projections until ESPN settles it, whatever has been scored in it so far. One from a period already over counts as the score stands.
 
 ## How the season is settled
