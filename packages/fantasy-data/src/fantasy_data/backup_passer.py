@@ -56,8 +56,8 @@ def backup_line(
 ) -> Line | None:
     """His line once ESPN rules the starter out, from every club's offense as
     projected for the week of this club's last game. Nothing where neither of them
-    was to start that one."""
-    before = last[club]
+    was to start that one, or nothing was recorded then."""
+    before = last.get(club, {})
     if (him := before.get(backup)) and him.stats.get(ATTEMPTS, 0.0) >= LEAD_PASSER:
         # ESPN carries a promotion into the next week almost unchanged.
         return Counter(him.stats)
