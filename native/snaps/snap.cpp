@@ -166,7 +166,9 @@ struct Game {
     return s[0] >= 2025 ? 65 : (s[0] == 2024 ? 70 : 75);
   }
   const double *comeback() const { return timing() + 704 + 6 * 128 + 274; }
-  const double *overtime() const { return comeback() + 17 + 106 + 87 + 168 + 54 + 256; }
+  const double *overtime() const {
+    return comeback() + 17 + 106 + 87 + 168 + 54 + 256;
+  }
   void kickoff() {
     if (half == 1 && t > 0 && t <= 120 && margin() < 0) {
       const double *a = comeback() + 12;
