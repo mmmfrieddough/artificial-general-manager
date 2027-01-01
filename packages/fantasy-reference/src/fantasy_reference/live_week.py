@@ -87,8 +87,8 @@ few runs where he plays say little of his week."""
 
 type _Sides = tuple[Team, Team]
 type _Inputs = tuple[LiveStart, tuple[str, str], tuple[Branch[_Sides], ...]]
-"""A game's starting point, its clubs with the home one first, and both clubs' lines
-where a player whose projection was withdrawn plays."""
+"""A game's starting point, its clubs with the home one first, and both clubs' other
+lines by who plays."""
 
 
 @dataclass(frozen=True)

@@ -91,9 +91,9 @@ class GameInput:
     ESPN has moved a player's work and not yet the rest. The lines are as given."""
 
     branches: tuple[tuple[Branch[Team], ...], tuple[Branch[Team], ...]] = ((), ())
-    """Each club's other lines, by who of its players in doubt plays. Where one whose
-    projection ESPN withdrew does, they are those from before it did. Where a starting
-    quarterback sits, his backup has the passes. Anywhere else `sides` stand."""
+    """Each club's other lines, by who of its players in doubt plays: those from before
+    ESPN withdrew a player's projection where he plays, and with the backup passing
+    where a starting quarterback sits. Where none fits, `sides` stand."""
 
     backups: frozenset[int] = frozenset()
     """The healthy backups who play where a starting quarterback sits. Few played in
@@ -398,8 +398,9 @@ def game_inputs(
     def backed_up(
         starter: Player, backup: int, side: Team, branches: tuple[Branch[Team], ...]
     ) -> tuple[Branch[Team], ...]:
-        """A club's branches, with one beside each that `starter` leads, and beside
-        today's lines, where he sits and his backup leads instead."""
+        """A club's branches, with another for where `starter` sits and `backup` has
+        the passes, made from each he leads and from today's lines. It goes ahead of
+        the one it is made from, which fits those runs too."""
         last = last_game_before(starter, schedule, week=week)
         if last is None or last.kickoff is None:
             return branches
@@ -420,6 +421,7 @@ def game_inputs(
                     sits = frozenset({starter.player_id})
                     found.append(Branch(one.playing, sits, {**one.value, **his}))
             found.append(one)
+        # The last is today's lines, which stand without a branch.
         return tuple(found[:-1])
 
     inputs = []
@@ -484,7 +486,9 @@ def game_inputs(
                 if len(found) > before_him and not _hurt(backup):
                     backups.add(him)
             branches.append(found)
-        chances |= dict.fromkeys(backups, miss_chance(Health(Position.QB), 0))
+        given = sits or {}
+        healthy = miss_chance(Health(Position.QB), 0)
+        chances |= {player: healthy for player in backups - given.keys()}
         prior = {
             pid: distances[club, pid]
             for club, side, others in zip(clubs, (home, away), branches, strict=True)

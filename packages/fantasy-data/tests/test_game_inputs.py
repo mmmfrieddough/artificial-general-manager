@@ -446,7 +446,7 @@ def test_the_backup_has_the_passes_where_a_starter_in_doubt_sits(
     others = game.sides[0].keys() - {11, 15}
     assert all(one.value[player] == game.sides[0][player] for player in others)
     assert game.branches[1] == ()
-    # He did not play last week, and would.
+    # Not having played last week does not count against him.
     assert game.backups == {15}
     assert game.sits[15] < 0.1
 

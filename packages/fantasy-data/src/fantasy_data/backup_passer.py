@@ -54,9 +54,9 @@ def backup_line(
     last: Mapping[int, Mapping[int, Listed]],
     club: int,
 ) -> Line | None:
-    """His line once ESPN rules the starter out, from every club's offense as
-    projected for the week of this club's last game. Nothing where neither of them
-    was to start that one, or nothing was recorded then."""
+    """The backup's line once ESPN rules the starter out, from his club's `lines` now
+    and every club's in `last`, as projected for the week of his club's last game.
+    Nothing where neither of them was projected to start that game."""
     before = last.get(club, {})
     if (him := before.get(backup)) and him.stats.get(ATTEMPTS, 0.0) >= LEAD_PASSER:
         # ESPN carries a promotion into the next week almost unchanged.
