@@ -1013,8 +1013,7 @@ struct Game {
             wait(min(s[13], t < 100 && margin() <= 0 ? 14 : 32));
         } else if (s[14])
           openingSpike();
-        if (half == 2)
-          otposs = s[17];
+        otposs = s[17];
         // The winning score can come before word that the game is over. After
         // one on the first possession, the kickoff settles whether it ends.
         if (half == 2 && s[16] != NEXT_KICKOFF && margin() > 0 &&

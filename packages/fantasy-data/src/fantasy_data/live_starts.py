@@ -372,7 +372,7 @@ def _start(
 
     lines, unseen = _lines(game, moves, record.stats, sides, now)
     moment = _moment(moves, shown, unseen, sides)
-    seconds = 900 * (4 - period) + clock if period < 5 else 0
+    seconds = 900 * max(0, 4 - period) + clock
     receives_second = _receives_second(moves, sides)
     ran_out = clock == 0 and period in (2, 4, 5) and moment.up_next != Next.TRY
     closed = kickoff_due or _closed(state, plays[-1])
@@ -393,14 +393,12 @@ def _start(
     overtime = None
     if period == 5:
         overtime = Overtime(clock, _possessions(moves, side, sides))
-    running, play_clock = _running(
-        plays, moves[-1], moment, clock if overtime else seconds, clock
-    )
+    running, play_clock = _running(plays, moves[-1], moment, seconds, clock)
     return LiveStart(
         _snapshot(
             game,
             State(
-                seconds,
+                0 if overtime else seconds,
                 moment.score[side] - moment.score[1 - side],
                 *moment.spot,
                 left[side],

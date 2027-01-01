@@ -303,7 +303,8 @@ def test_overtime_goes_on_from_who_has_had_the_ball() -> None:
     later = points(in_overtime(0, 1, 0), (20, 20))
     # Only the first possession's score gives the other side a chance to answer.
     assert first[1] > later[1] + 0.3
-    assert min(points(in_overtime(-3, 1, 0), (20, 23))) >= 0
+    # Trailing by three, it plays on for the tie or the win.
+    assert points(in_overtime(-3, 1, 0), (20, 23))[0] > 2
     kicked = points(in_overtime(3, 0), (23, 20), up_next=Next.KICKOFF)
     assert kicked[1] > 1
 
