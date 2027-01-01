@@ -23,8 +23,6 @@
 .right { --side: var(--red); --pale: var(--red-pale); --wash: var(--red-wash) }
 * { box-sizing: border-box; min-width: 0 }
 [hidden] { display: none !important }
-/* While a page bounces past its end, iOS drops what is stuck to the top of it. */
-html { overscroll-behavior-y: none }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100% }
 button { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: inherit; cursor: pointer }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px }
@@ -137,6 +135,11 @@ main { overflow-wrap: anywhere }
 .mini b { margin-right: 6px; font-size: 18px; letter-spacing: -.01em }
 .mini .live { margin-left: auto; padding: 0; background: none }
 .tabs { position: sticky; top: 48px; z-index: 4; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0 -16px; padding: 4px 16px 8px; background: var(--bg) }
+/* While a page bounces past its end, iOS drops what is stuck to the top of it once the
+   pull is longer than the thing reaches down the screen. This makes it reach further. */
+@media (max-width: 679px) {
+  .past :is(.mini, .tabs)::after { content: ""; position: absolute; inset: 100% 0 auto; height: 50vh; pointer-events: none }
+}
 .tabs.loose { position: static }
 .tabs button { height: 38px; border-radius: 10px; text-align: center; font-weight: 600; color: var(--soft) }
 .tabs button[aria-selected=true] { background: var(--panel); color: var(--ink) }
