@@ -33,6 +33,7 @@ let choice = sessionStorage.getItem(CHOICE); // a matchup's id, or "all"
 let tab = "games";
 let onlyGame = 0;
 let bigOnly = true;
+let biggest = false; // whether the list goes by how far each play moved the odds
 let week = false; // whether the graph covers the week or the latest day
 let picked = 0;
 let listed = PAGE;
@@ -498,15 +499,18 @@ function drawStory() {
 }
 
 function drawList(matchup, own) {
-  const rows = own.toReversed();
+  const rows = own.toReversed(), size = play => play.effect === undefined ? -1 : Math.abs(play.effect);
+  if (biggest) rows.sort((a, b) => size(b) - size(a));
+  const began = days(), day = play => began.findLast(at => at <= play.at) ?? began[0];
+  const several = new Set(own.map(day)).size > 1;
   const number = play => play.effect === undefined ? html`<small class="none">n/a</small>`
     : Math.abs(play.effect) < 0.0005 ? html`<span class="none">0</span>` : mark(play, matchup);
   const row = play => {
     const why = reasons(play, matchup, 3);
-    return html`<button type="button" class="play${play.id === picked && " picked"}" data-play="${play.id}">${number(play)}<span>${worded(play, matchup)}<small>${where(play)}${play.plays > 1 && ` · ${play.plays} plays together`}${why.length > 0 && " · "}${why}</small></span><span class="after ${play.chance >= 0.5 ? "left" : "right"}">${Math.round(100 * Math.max(play.chance, 1 - play.chance))}%</span></button>`;
+    return html`<button type="button" class="play${play.id === picked && " picked"}" data-play="${play.id}">${number(play)}<span>${worded(play, matchup)}<small>${several && weekday(day(play)) + " "}${where(play)}${play.plays > 1 && ` · ${play.plays} plays together`}${why.length > 0 && " · "}${why}</small></span><span class="after ${play.chance >= 0.5 ? "left" : "right"}">${Math.round(100 * Math.max(play.chance, 1 - play.chance))}%</span></button>`;
   };
-  write($("list"), html`<div class="count"><span>${plural(rows.length, bigOnly ? "big play" : "play")}${graph.zoomed && `, ${time(graph.from)} to ${time(graph.to)}`}</span><span>Odds after</span></div>
-    ${rows.length > 0 && html`<small class="hint">By each name: change in expected points</small>`}
+  write($("list"), html`<div class="count"><span>${plural(rows.length, bigOnly ? "big play" : "play")}${graph.zoomed && `, ${time(graph.from)} to ${time(graph.to)}`}</span><span class="sort">${[["Newest", false], ["Biggest", true]].map(([words, on]) => html`<button type="button" data-sort="${words}" aria-pressed="${on === biggest}">${words}</button>`)}</span></div>
+    ${rows.length > 0 && html`<div class="hint"><span>By each name: change in expected points</span><span>Odds after</span></div>`}
     ${rows.slice(0, listed).map(row)}
     ${rows.length > listed && html`<button type="button" class="more" data-more>Show more</button>`}`);
 }
@@ -718,6 +722,7 @@ page.addEventListener("click", event => {
     picked = latestBig(chosen(matchups()))?.id ?? 0;
     onlyGame = 0;
     bigOnly = true;
+    biggest = false;
     week = plays.get(picked)?.at < days().at(-1);
     graph.reset();
     open("plays");
@@ -734,6 +739,11 @@ page.addEventListener("click", event => {
     bigOnly = !bigOnly;
     listed = PAGE;
     drawStory();
+  } else if (hit("sort")) {
+    biggest = hit("sort") === "Biggest";
+    listed = PAGE;
+    drawStory();
+    $("list").scrollTop = 0;
   } else if (hit("span")) {
     const span = hit("span"), all = span === "day" || span === "week";
     if (all) week = span === "week";
@@ -743,7 +753,8 @@ page.addEventListener("click", event => {
     const play = plays.get(Number(hit("play")));
     picked = picked === play.id ? 0 : play.id;
     const near = graph.to - graph.from <= 2400 && play.at >= graph.from && play.at <= graph.to;
-    if (picked && !near) graph.look(1200, play.at + 600, true);
+    // Going to where it was would take the rest of the biggest off the list.
+    if (picked && !near && !biggest) graph.look(1200, play.at + 600, true);
     else drawStory();
   } else if (hit("more") !== undefined) {
     listed += 2 * PAGE;
