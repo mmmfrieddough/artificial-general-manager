@@ -189,16 +189,7 @@ def test_a_teammate_benched_where_another_plays_is_benched_as_on_the_page(
         1: [held(11, 0), held(12, 2), held(33, 4), held(14, 20)],
         2: [held(31, 0), held(32, 2), held(23, 4), held(24, 20)],
     }
-    poll(history, BEFORE - timedelta(days=1), rosters=rosters)
-    both = {58: 22, 53: 15, 42: 180, 43: 1.25}
-    poll(
-        history,
-        BEFORE,
-        details(13, 1, 3, "QUESTIONABLE"),
-        line(13, None),
-        line(14, both),
-        rosters=rosters,
-    )
+    withdraw(history, sits="QUESTIONABLE", rosters=rosters)
     page = played(week)
     mine = {11: 20.0, 12: 21.0, 33: 22.5, 14: 40.5}
     found = ask(week, side(1, mine), side(2, THEIRS)).result
