@@ -1,4 +1,4 @@
-# ADR 0193: The matchup page says what a play did to the odds, and how close and how current they are
+# ADR 0193: The matchup page says what a play did to the odds, and how current they are
 
 **Status:** Accepted. Amends ADR 0177 and ADR 0179
 **Date:** December 31, 2026
@@ -13,13 +13,13 @@ A play redraws its own game alone, so its effect can be measured against the sam
 
 A play's effect on a matchup is the win chance with only its game moved on, less the chance last shown before it, with the other games' runs and the lineups as they were then. Its score and stat lines add to it as they arrive. Plays first shown together share one effect, and the page says how many they are.
 
-An effect is given only when it is well clear of its own error, which is worked out for each. Once given it stays while a late stat line has the game drawn again, unless the new runs speak against it. The last play in each game that had one stays on the page under the plays that did not.
+An effect is given only when it is at least half a point and well clear of its own error, which is worked out for each. Once given it stays as it is until closer runs differ from it by more than their error. The last play in each game that had one stays on the page under the plays that did not.
 
 A change of projections, rosters, or a player's pregame designation is never counted in a play's effect. A play that arrives with one has no number. An injury report during the game is left out when it arrives apart from a play, and counted when the two arrive together.
 
-The win chance is given to a tenth of a percent beside the range that would hold it 95 times in 100 over endless runs. That range is kept with the odds. It says nothing about how far the model is right.
+The win chance is given to a tenth of a percent. The range that would hold it 95 times in 100 over endless runs is kept with the odds and not shown. It says nothing about how far the model is right, and beside the chance it reads as if it did.
 
-The page counts the plays it has read since the moment each game was last counted, and says so once the first has waited five seconds. Timeouts and the ends of periods are not counted. A play with an effect moves the needle quickly and is marked for a moment. Anything else moves it slowly.
+The page counts the plays it has read since the moment each game was last counted, and says so once the first has waited five seconds. Timeouts and the ends of periods are not counted. A play with an effect of a point or more moves the needle quickly and is marked for a moment. Anything else moves it slowly.
 
 ## Consequences
 

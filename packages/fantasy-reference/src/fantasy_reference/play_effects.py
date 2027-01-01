@@ -29,8 +29,8 @@ CLEAR = 2.5
 looked at several times as its runs are drawn, and an ordinary one should pass all
 of them without a number."""
 
-SMALLEST = 0.0005
-"""An effect smaller than this rounds to no tenth of a point."""
+SMALLEST = 0.005
+"""The smallest effect worth a number. Most plays move the odds by less."""
 
 
 def repeated(values: Vector, runs: int) -> Vector:
@@ -154,18 +154,21 @@ class _Play:
     given: dict[int, float] = field(default_factory=dict)
     """The effects told from none, by the matchup's home team."""
 
-    def find(self, home: int, margins: Vector, runs: int) -> None:
+    def find(self, home: int, margins: Vector) -> None:
         """Take a matchup's runs since the play."""
         assert self.before is not None
         effect, variance = self.before[home].effect(margins)
         earlier, spread = self.earlier.get(home, (0.0, 0.0))
         effect, variance = earlier + effect, spread + variance
         self.found[home] = effect, variance
-        doubt = CLEAR * math.sqrt(variance)
-        if abs(effect) >= SMALLEST and abs(effect) > doubt:
+        doubt = math.sqrt(variance)
+        given = self.given.get(home)
+        if given is not None and abs(effect - given) <= WITHIN * doubt:
+            # The same number, as far as these runs can tell.
+            return
+        if abs(effect) >= SMALLEST and abs(effect) > CLEAR * doubt:
             self.given[home] = round(effect, 4)
-        elif runs >= KEPT or abs(effect - self.given.get(home, effect)) > doubt:
-            # Too few runs to tell are no reason to take back what more of them gave.
+        else:
             self.given.pop(home, None)
 
 
@@ -221,7 +224,7 @@ class PlayEffects:
             if play is None or play.before is None:
                 continue
             for home in play.before.keys() & game.margins.keys():
-                play.find(home, game.margins[home], game.runs)
+                play.find(home, game.margins[home])
         self._last = now
 
     def _follow(self, game_id: int, was: Game, now: Game) -> None:

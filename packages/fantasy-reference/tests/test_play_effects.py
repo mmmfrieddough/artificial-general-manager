@@ -111,6 +111,25 @@ def test_a_play_is_counted_from_before_its_first_piece() -> None:
     )
 
 
+def test_an_effect_too_small_to_matter_has_no_number() -> None:
+    effects = PlayEffects()
+    still = counted(game(start(3), 0, runs=100_000))
+    shown(effects, still)
+    small = shown(effects, counted(game(start(4), 0.12, runs=100_000)))
+    assert effects._plays[0].found[HOME][0] == pytest.approx(0.0036, abs=0.0005)
+    assert small["effects"] == {}
+
+
+def test_a_number_holds_still_until_it_is_wrong() -> None:
+    effects = PlayEffects()
+    shown(effects, counted(game(start(3), 0)))
+    first = shown(effects, counted(game(start(4), 2, runs=1_000)))["effects"]
+    near = game(start(4, points=1), 2.2, runs=2_000)
+    assert shown(effects, counted(near))["effects"] == first
+    far = shown(effects, counted(game(start(4, points=2), 4, runs=2_000)))["effects"]
+    assert far[HOME] > first[HOME] + 0.04
+
+
 def test_a_number_outlasts_too_few_runs_to_tell_unless_they_speak_against_it() -> None:
     effects = PlayEffects()
     shown(effects, counted(game(start(3), 0)))

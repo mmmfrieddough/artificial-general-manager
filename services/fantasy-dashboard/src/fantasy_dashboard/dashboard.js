@@ -145,20 +145,23 @@ function seated({home, away, odds, ...game}) {
 // How long, in ms, a play that moved the matchup is drawn attention to. The `news`
 // animation in dashboard.css runs as long.
 const FLASH = 2500;
+const BIG = 0.01; // the smallest effect drawn attention to
 let watched;
 
-// Notes when each play was first seen to have moved the matchup on show. One it was
-// opened with is not news.
+// Notes when each big play was first seen to have moved the matchup on show. One it
+// was opened with is not news.
 function notice({id, games}) {
   const opened = watched?.id !== id;
   if (opened) watched = {id, seen: new Map()};
   for (const {play, effect} of games) {
-    if (effect && !watched.seen.has(play)) watched.seen.set(play, opened ? -Infinity : performance.now());
+    if (Math.abs(effect) >= BIG && !watched.seen.has(play)) {
+      watched.seen.set(play, opened ? -Infinity : performance.now());
+    }
   }
   return opened;
 }
 
-const flashed = play => performance.now() - watched.seen.get(play);
+const flashed = play => performance.now() - (watched.seen.get(play) ?? -Infinity);
 
 function flash(node, play) {
   const since = flashed(play);
@@ -248,7 +251,7 @@ function showMatchup(data) {
     const panel = card(game.bracket ?? "Regular season");
     if (odds) {
       const opened = notice(game);
-      const quiet = !opened && !game.games.some(one => one.effect && flashed(one.play) < FLASH);
+      const quiet = !opened && !game.games.some(one => flashed(one.play) < FLASH);
       const dials = element("div", null, "dials");
       dials.append(...matchupDials(left, right, odds, {behind: lag(game.behind), quiet}));
       panel.append(dials);

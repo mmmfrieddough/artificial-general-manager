@@ -121,14 +121,14 @@ class Dial {
     this.figure.querySelector("h3").after(svg);
   }
 
-  // `reach` is how far the needle wobbles either way, in degrees. `reading` and
-  // `unit` are each a list of nodes or text.
+  // `reach` is how far the needle wobbles either way, in degrees. `unit` is a list
+  // of nodes or text.
   show(angle, reach, reading, unit, quiet) {
     this.angle = angle;
     this.reach = reach;
     this.pace = quiet ? GLIDE : SWEEP;
     this.figure.className = "dial " + (angle < 0 ? "left" : angle > 0 ? "right" : "");
-    this.figure.querySelector("b").replaceChildren(...reading);
+    this.figure.querySelector("b").textContent = reading;
     this.figure.querySelector("figcaption > small").replaceChildren(...unit);
     if (this.last === undefined) {
       this.last = performance.now();
@@ -169,14 +169,6 @@ export function chances({win_chance: chance}) {
   return [tenths, 1000 - tenths].map(value => (value / 10).toFixed(1) + "%");
 }
 
-// How far the chance can be from what endless simulations would give.
-function within({error}, reading) {
-  const node = document.createElement("small");
-  // An answer saved by an earlier version has none, and ">99.9%" is a range already.
-  if (error && !reading.startsWith(">")) node.textContent = "±" + Math.max(0.1, 100 * error).toFixed(1);
-  return node;
-}
-
 // The odds hold the left team's `win_chance` and, as `margins`, the 5th, 25th,
 // 50th, 75th, and 95th percentiles of the points it finishes ahead by. The needle
 // is at the average instead, the gap between the totals shown under the dials.
@@ -187,15 +179,14 @@ export function matchupDials(left, right, odds, {behind, quiet}) {
   const [ours, theirs] = chances(odds);
   const margin = left.projected - right.projected;
   bands.replaceChildren(...shade(margins));
-  const reading = ours === theirs ? ["Even ", within(odds, ours)]
-    : chance > 0.5 ? [ours + " ", within(odds, ours), " " + left.name]
-    : [theirs + " ", within(odds, theirs), " " + right.name];
+  const reading = ours === theirs ? "Even"
+    : chance > 0.5 ? `${ours} ${left.name}` : `${theirs} ${right.name}`;
   return [
     // The wobble is widest at an even chance and none at a certain one.
     chanceDial.show(chanceAngle(chance), WOBBLE * 4 * chance * (1 - chance),
       reading, ["AGM forecast", ...behind], quiet),
     marginDial.show(marginAngle(margin), wobbleWithin(margins),
-      [margin === 0 ? "Even" : `${(margin > 0 ? left : right).name} +${Math.abs(margin).toFixed(2)}`],
+      margin === 0 ? "Even" : `${(margin > 0 ? left : right).name} +${Math.abs(margin).toFixed(2)}`,
       ["AGM forecast, in points"], quiet),
   ];
 }
