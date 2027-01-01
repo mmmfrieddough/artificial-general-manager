@@ -1018,8 +1018,8 @@ def test_a_withdrawn_player_starts_only_where_he_plays(
     (planned,) = week._week.league.plan.weeks
     projected = {one.player_id: one.starter.projection for one in planned.rosters[1]}
     assert projected.get(13, 0.0) == 0
-    (restored,) = planned.restored
-    assert restored.players == {13}
+    (restored,) = planned.branches
+    assert restored.playing == {13}
     assert restored.value[13] > 20
 
     kept = week._kept[1]

@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 from fantasy_engine.game_season import projections_without, tie_share
 from fantasy_engine.lineup_search import legal_lineups
-from fantasy_engine.nfl_draws import WhenPlaying, absence_patterns
+from fantasy_engine.nfl_draws import Branch, absence_patterns
 from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_engine.uncertain_week import seat_best
 from fantasy_state import lineup_runner, runner, week_runner
@@ -129,7 +129,7 @@ class _Team:
         games: _Games,
         seats: Mapping[int, int],
         sits: Mapping[int, float],
-        restored: Sequence[WhenPlaying[Mapping[int, float]]],
+        branches: Sequence[Branch[Mapping[int, float]]],
     ) -> None:
         self._games, self._seats = games, seats
         named = set(side.starters or ())
@@ -161,17 +161,17 @@ class _Team:
         """Whether its lineup is picked again in the runs where projections differ,
         since nobody named one."""
 
-        self._restored = [
+        self._branches = [
             one
-            for one in restored
+            for one in branches
             if one.value.keys() & {s.player_id for s in self._ranked}
         ]
         self.worth = {p: spot.projection for p, spot in self.free.items()}
         """What each is projected for if he plays. One who almost surely will not
         stays at what ESPN has for him now, and is not worth a seat."""
 
-        for one in self._restored:
-            for player in one.players & self.free.keys():
+        for one in self._branches:
+            for player in one.playing & self.free.keys():
                 if sits[player] < ALL_BUT_OUT:
                     self.worth[player] = one.value[player]
         self._points: dict[int, np.ndarray] = {}
@@ -200,7 +200,7 @@ class _Team:
     @cached_property
     def _patterns(self) -> list[_Pattern]:
         locked = {s.player_id for s in self._ranked if s.locked}
-        deciding = {player for one in self._restored for player in one.players}
+        deciding = {player for one in self._branches for player in one.deciding}
         out = {
             player: runs
             for player in (self.free.keys() | self.base | deciding) - locked
@@ -210,7 +210,7 @@ class _Team:
         found = []
         for absent, where in absence_patterns(out.keys(), out, self._games.runs):
             ranked, best = self._ranked, None
-            if other := projections_without(self._restored, absent):
+            if other := projections_without(self._branches, absent):
                 ranked = _in_order(
                     replace(s, projection=other.get(s.player_id, s.projection))
                     for s in ranked
@@ -287,7 +287,7 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
     games = _Games(drawn, sides)
     (week,) = league.plan.weeks
     ours, theirs = (
-        _Team(one, games, question.seats, league.sits, week.restored) for one in sides
+        _Team(one, games, question.seats, league.sits, week.branches) for one in sides
     )
     (fixed, mine), (against, other) = ours.locked(), theirs.locked()
     runs = max(len(fixed), len(against))

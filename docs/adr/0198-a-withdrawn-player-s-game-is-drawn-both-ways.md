@@ -1,6 +1,6 @@
 # ADR 0198: A game is drawn both ways while a withdrawn player may play
 
-**Status:** Accepted. Amends ADR 0169 and ADR 0195
+**Status:** Accepted. Amends ADR 0169 and ADR 0195. Amended by ADR 0199
 **Date:** December 31, 2026
 
 ## Context

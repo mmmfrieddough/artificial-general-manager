@@ -23,7 +23,7 @@ from fantasy_engine.game_season import (
     tie_share,
 )
 from fantasy_engine.kept_week import KeptWeek
-from fantasy_engine.nfl_draws import GameDraws, SplitForecast, WhenPlaying
+from fantasy_engine.nfl_draws import Branch, GameDraws, SplitForecast
 from fantasy_engine.nfl_model import Next, Snapshot, Team
 from fantasy_engine.nfl_scoring import uncovered
 from fantasy_engine.play_by_play import SUPPLIED, Forecast
@@ -86,9 +86,9 @@ ALL_BUT_OUT = 0.9
 few runs where he plays say little of his week."""
 
 type _Sides = tuple[Team, Team]
-type _Inputs = tuple[LiveStart, tuple[str, str], tuple[WhenPlaying[_Sides], ...]]
-"""A game's starting point, its clubs with the home one first, and both clubs' lines
-where a player whose projection was withdrawn plays."""
+type _Inputs = tuple[LiveStart, tuple[str, str], tuple[Branch[_Sides], ...]]
+"""A game's starting point, its clubs with the home one first, and both clubs' other
+lines by who plays."""
 
 
 @dataclass(frozen=True)
@@ -178,22 +178,11 @@ class _Week:
         if not back:
             return league
         (week,) = league.plan.weeks
-        rosters = {
-            team: [
-                replace(player, sits=0.0) if player.player_id in back else player
-                for player in roster
-            ]
-            for team, roster in week.rosters.items()
-        }
-        playing = replace(
-            week,
-            rosters=rosters,
-            sits={p: v for p, v in week.sits.items() if p not in back},
-        )
+        chances = dict.fromkeys(back, 0.0)
         return replace(
             league,
-            plan=replace(league.plan, weeks=[playing]),
-            sits={p: v for p, v in league.sits.items() if p not in back},
+            plan=replace(league.plan, weeks=[_with_sits(week, chances)]),
+            sits={**league.sits, **chances},
         )
 
 
@@ -204,6 +193,18 @@ class Drawn:
     league: _League
     kept: KeptWeek[_Inputs]
     basis: Mapping[str, Any]
+
+
+def _with_sits(week: Week, chances: Mapping[int, float]) -> Week:
+    """The week with these chances of sitting in place of its own."""
+    rosters = {
+        team: [
+            replace(player, sits=chances.get(player.player_id, player.sits))
+            for player in roster
+        ]
+        for team, roster in week.rosters.items()
+    }
+    return replace(week, rosters=rosters, sits={**week.sits, **chances})
 
 
 def _moment(at: float) -> datetime:
@@ -261,6 +262,9 @@ def _read_league(
     except ValueError as reason:
         raise _Refused(period, str(reason)) from reason
     (planned,) = plan.weeks
+    planned = _with_sits(
+        planned, {player: one.sits[player] for one in inputs for player in one.backups}
+    )
     stuck: dict[int, str] = {}
     for one in inputs:
         if one.incomplete is None:
@@ -305,16 +309,17 @@ def _read_league(
     }
     # Everyone on the club, since a lineup question can name a player added to a
     # roster after this read.
-    restored = tuple(
-        WhenPlaying(
-            other.players,
+    branches = tuple(
+        Branch(
+            other.playing,
+            other.sitting,
             {
                 player: league_points(line, rules, one.positions[player])
                 for player, line in other.value.items()
             },
         )
         for one in inputs
-        for side in one.restored
+        for side in one.branches
         for other in side
     )
     statuses = {
@@ -351,7 +356,7 @@ def _read_league(
             if status is not None
         },
         plan=replace(
-            plan, weeks=[replace(planned, rosters=rosters, restored=restored)]
+            plan, weeks=[replace(planned, rosters=rosters, branches=branches)]
         ),
         games={one.game.game_id: one for one in inputs if one.incomplete is None},
         clubs=names,
@@ -424,14 +429,18 @@ def _version() -> str:
     return digest((fingerprint(LiveWeek), game_model_version()))[:12]
 
 
-def _other_sides(game: GameInput) -> tuple[WhenPlaying[_Sides], ...]:
+def _other_sides(game: GameInput) -> tuple[Branch[_Sides], ...]:
     """Both clubs' lines in every combination but the one the game itself has."""
     home, away = (
-        (*others, WhenPlaying(frozenset(), side))
-        for others, side in zip(game.restored, game.sides, strict=True)
+        (*branches, Branch(frozenset(), frozenset(), side))
+        for branches, side in zip(game.branches, game.sides, strict=True)
     )
     every = tuple(
-        WhenPlaying(one.players | other.players, (one.value, other.value))
+        Branch(
+            one.playing | other.playing,
+            one.sitting | other.sitting,
+            (one.value, other.value),
+        )
         for one in home
         for other in away
     )
@@ -458,7 +467,11 @@ def _prepare(season: int, week: int, inputs: _Inputs) -> Forecast | SplitForecas
         return drawn
     return SplitForecast(
         tuple(
-            WhenPlaying(one.players, forecast(replace(start.snapshot, sides=one.value)))
+            Branch(
+                one.playing,
+                one.sitting,
+                forecast(replace(start.snapshot, sides=one.value)),
+            )
             for one in others
         ),
         drawn,

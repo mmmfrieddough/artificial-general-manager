@@ -211,6 +211,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0195](0195-lineups-judged-on-the-simulated-games.md) | This week's lineups are judged on the matchup page's games | Accepted; amends ADR 0111 and ADR 0169; amended by ADR 0198 |
 | [0196](0196-the-last-play-counts-until-the-next.md) | The last play counts until the next one | Accepted; amends ADR 0168 |
 | [0197](0197-the-matchup-page-answers-why.md) | The matchup page shows what moved the odds, play by play | Accepted; amends ADR 0177 and ADR 0193 |
-| [0198](0198-a-withdrawn-player-s-game-is-drawn-both-ways.md) | A game is drawn both ways while a withdrawn player may play | Accepted; amends ADR 0169 and ADR 0195 |
+| [0198](0198-a-withdrawn-player-s-game-is-drawn-both-ways.md) | A game is drawn both ways while a withdrawn player may play | Accepted; amends ADR 0169 and ADR 0195; amended by ADR 0199 |
+| [0199](0199-a-doubtful-starter-s-backup-has-the-passes.md) | Where a starting quarterback in doubt sits, his backup has the passes | Accepted; amends ADR 0198 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

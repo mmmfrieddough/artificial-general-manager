@@ -13,12 +13,12 @@ from numpy.typing import NDArray
 
 from .nfl_draws import (
     Absences,
+    Branch,
     Forecast,
     GameDraws,
     Lines,
     NFLBatch,
     Outcome,
-    WhenPlaying,
     absence_patterns,
     draw_nfl,
     recorded_counts,
@@ -64,10 +64,9 @@ class Week:
     sits: Mapping[int, float] = field(default_factory=dict)
     """Also include unavailable players outside the fantasy lineups."""
 
-    restored: tuple[WhenPlaying[Mapping[int, float]], ...] = ()
-    """What a club's players are projected for where a player whose projection
-    was withdrawn plays after all. Each of a club's entries covers the same
-    players."""
+    branches: tuple[Branch[Mapping[int, float]], ...] = ()
+    """What a club's players are projected for in the runs that turn on who of them
+    plays. Each of a club's entries covers the same players."""
 
 
 @dataclass(frozen=True)
@@ -109,13 +108,13 @@ def _chances(week: Week) -> dict[int, float]:
 
 
 def projections_without(
-    restored: Sequence[WhenPlaying[Mapping[int, float]]], absent: AbstractSet[int]
+    branches: Sequence[Branch[Mapping[int, float]]], absent: AbstractSet[int]
 ) -> dict[int, float]:
     """The projections that replace the usual ones while these players sit."""
     found: dict[int, float] = {}
     # Reversed, so that the first entry that applies to a club overwrites the rest.
-    for one in reversed(restored):
-        if not one.players & absent:
+    for one in reversed(branches):
+        if one.fits(absent):
             found |= one.value
     return found
 
@@ -126,17 +125,17 @@ def _team_points(
     out: Absences,
     points: Mapping[int, Vector],
     n: int,
-    restored: Sequence[WhenPlaying[Mapping[int, float]]],
+    branches: Sequence[Branch[Mapping[int, float]]],
 ) -> Vector:
     ours = {p.player_id for p in roster}
-    restored = [one for one in restored if ours & one.value.keys()]
+    branches = [one for one in branches if ours & one.value.keys()]
     ranked = in_seating_order(roster, seats)
     total = np.zeros(n)
     for absent, indices in absence_patterns(
-        ours.union(*(one.players for one in restored)), out, n
+        ours.union(*(one.deciding for one in branches)), out, n
     ):
-        if restored:
-            other = projections_without(restored, absent)
+        if branches:
+            other = projections_without(branches, absent)
             ranked = in_seating_order(
                 [
                     replace(
@@ -286,7 +285,7 @@ class ScoredBatch:
                 if key not in scores.points:
                     scores.points[key] = np.zeros(n)
                 scores.points[key] += _team_points(
-                    roster, plan.seats, out, points, n, week.restored
+                    roster, plan.seats, out, points, n, week.branches
                 )
         # Cancelling fractional yards should not decide ties by roundoff.
         for values in scores.points.values():

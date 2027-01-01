@@ -294,15 +294,15 @@ def test_a_club_keeps_its_lines_from_before_a_withdrawal(
     games = withdrawn(
         history, at, 13, details(15, 1, 3, "ACTIVE"), line(15, LINES[3][1])
     )
-    (one,) = games[101].restored[0]
-    assert one.players == {13}
+    (one,) = games[101].branches[0]
+    assert one.playing == {13}
     assert one.value == {**full[0], 15: {}}
     assert (games[101].sides[0][13], games[101].sides[0][15]) == ({}, LINES[3][1])
-    assert (games[101].restored[1], games[102].restored) == ((), ((), ()))
+    assert (games[101].branches[1], games[102].branches) == ((), ((), ()))
 
     keep(history, at, details(13, 1, 3, "OUT"))
     under_way = EARLY + timedelta(minutes=30)
-    assert read(history, under_way)[101].restored == ((), ())
+    assert read(history, under_way)[101].branches == ((), ())
 
 
 def test_work_given_out_before_the_withdrawal_is_not_counted_twice(
@@ -320,11 +320,11 @@ def test_work_given_out_before_the_withdrawal_is_not_counted_twice(
     # Another change on the club can come between.
     keep(history, BEFORE + 2 * minutes, line(14, {84: 2.5}))
     at = BEFORE + 3 * minutes
-    (one,) = withdrawn(history, at, 13)[101].restored[0]
+    (one,) = withdrawn(history, at, 13)[101].branches[0]
     assert one.value == {**full, 15: {}}
 
     for settled in (0.0, 1.0):
-        assert read(history, at, {13: settled})[101].restored == ((), ())
+        assert read(history, at, {13: settled})[101].branches == ((), ())
 
 
 def test_lines_from_before_bigger_changes_are_not_used(history: SqliteHistory) -> None:
@@ -333,7 +333,7 @@ def test_lines_from_before_bigger_changes_are_not_used(history: SqliteHistory) -
     rest = {stat: LINES[3][1][stat] - count for stat, count in small.items()}
     keep(history, BEFORE, details(15, 1, 3, "ACTIVE"), line(15, small), line(13, rest))
     at = BEFORE + minutes
-    assert withdrawn(history, at, 15, line(13, LINES[3][1]))[101].restored[0]
+    assert withdrawn(history, at, 15, line(13, LINES[3][1]))[101].branches[0]
     # The runner's work has since gone to another.
     at += minutes
     keep(
@@ -344,7 +344,7 @@ def test_lines_from_before_bigger_changes_are_not_used(history: SqliteHistory) -
         details(16, 1, 2, "ACTIVE"),
         line(16, LINES[2][1]),
     )
-    used = [one.players for one in read(history, at)[101].restored[0]]
+    used = [one.playing for one in read(history, at)[101].branches[0]]
     assert frozenset({15}) not in used
 
 
@@ -366,13 +366,164 @@ def test_two_withdrawn_players_can_each_play_without_the_other(
     game = withdrawn(history, BEFORE + 2 * minutes, 15, line(16, taken))[101]
 
     def lines(*absent: int) -> Mapping[int, Mapping[int, float]]:
-        fits = (one.value for one in game.restored[0] if not one.players & {*absent})
+        fits = (one.value for one in game.branches[0] if not one.playing & {*absent})
         return next(fits, game.sides[0])
 
     assert lines() == both
     assert lines(13) == first
     assert lines(15) == both
     assert lines(13, 15) == game.sides[0]
+
+
+def token(player: int) -> Fact:
+    """A backup's line for last week."""
+    key = (SEASON, player, WEEK, PERIOD - 1)
+    return Fact("projections", key, (json.dumps({0: 0.3, 1: 0.2, 3: 2}),))
+
+
+def earlier_week(history: SqliteHistory, passer: int, *more: Fact) -> None:
+    """Clubs 1 and 2's last game, which `passer` was projected to start for club 1."""
+    week, kickoff = PERIOD - 1, EARLY - timedelta(weeks=1)
+    lines = {
+        club * 10 + digit: stats
+        for club in (1, 2)
+        for digit, (_, stats) in LINES.items()
+        if club * 10 + digit != 11
+    } | {passer: LINES[1][1]}
+    keep(
+        history,
+        kickoff - timedelta(hours=1),
+        *(details(one, one // 10, LINES.get(one % 10, (1,))[0], None) for one in lines),
+        *(
+            Fact("projections", (SEASON, one, WEEK, week), (json.dumps(stats),))
+            for one, stats in lines.items()
+        ),
+        scheduled(90, week, kickoff, 1, 2),
+        *more,
+    )
+
+
+def quarterbacks(
+    history: SqliteHistory,
+    *backups: tuple[int, str, float],
+    more: tuple[Fact, ...] = (),
+) -> None:
+    """This week, with each of club 1's backups, his status, and how widely owned he
+    is."""
+    facts = [details(player, 1, 1, status) for player, status, _ in backups]
+    facts += [
+        Fact("ownership", (SEASON, player), (json.dumps({"percentOwned": share}),))
+        for player, _, share in backups
+    ]
+    facts.append(Fact("results", (SEASON, 11, PERIOD - 1), (json.dumps({0: 30}),)))
+    keep(history, BEFORE, *week_facts(), *facts, *more)
+
+
+def questionable(history: SqliteHistory) -> GameInput:
+    at = BEFORE + timedelta(minutes=5)
+    keep(history, at, details(11, 1, 1, "QUESTIONABLE"))
+    return read(history, at)[101]
+
+
+@pytest.mark.parametrize("led_last_week", [11, 15], ids=["starter", "backup"])
+def test_the_backup_has_the_passes_where_a_starter_in_doubt_sits(
+    tmp_path: Path, led_last_week: int
+) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    earlier_week(history, led_last_week)
+    quarterbacks(history, (15, "ACTIVE", 2.0))
+    healthy = read(history, BEFORE)[101]
+    # A healthy starter's small chance of sitting is left alone.
+    assert healthy.sits[11] > 0
+    assert (healthy.branches, healthy.backups) == (((), ()), frozenset())
+
+    game = questionable(history)
+    assert 0 < game.sits[11] < 1
+    (one,) = game.branches[0]
+    assert not one.playing and one.sitting == {11}
+    assert one.value[11] == {}
+    assert 20 < one.value[15][0] < 40
+    others = game.sides[0].keys() - {11, 15}
+    assert all(one.value[player] == game.sides[0][player] for player in others)
+    assert game.branches[1] == ()
+    # Not having played last week does not count against him.
+    assert game.backups == {15}
+    assert game.sits[15] < 0.1
+
+    assert read(history, EARLY + timedelta(minutes=30))[101].branches == ((), ())
+
+
+@pytest.mark.parametrize(
+    ("backups", "more"),
+    [
+        ([(15, "ACTIVE", 2.0), (16, "ACTIVE", 0.1)], ()),
+        ([(15, "ACTIVE", 0.1), (16, "DOUBTFUL", 50.0)], ()),
+        ([(15, "ACTIVE", 0.1), (16, "ACTIVE", 50.0)], (line(15, {0: 2, 3: 12}),)),
+        (
+            [(15, "ACTIVE", 0.1), (16, "ACTIVE", 50.0)],
+            (
+                Fact(
+                    "players",
+                    (SEASON, 16),
+                    ("Player 16", 1, 1, "[20]", "OUT", None, None),
+                ),
+            ),
+        ),
+    ],
+    ids=["most owned", "not hurt", "projected", "not ruled out"],
+)
+def test_who_backs_up_a_starter(
+    tmp_path: Path, backups: list[tuple[int, str, float]], more: tuple[Fact, ...]
+) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    earlier_week(history, 11)
+    quarterbacks(history, *backups, more=more)
+    (one,) = questionable(history).branches[0]
+    assert one.value[15][0] > 20
+    assert one.value[16].get(0, 0) == 0
+
+
+@pytest.mark.parametrize("led_last_week", [None, 16], ids=["no record", "another"])
+def test_a_starter_nothing_is_known_to_replace_leaves_the_game_alone(
+    tmp_path: Path, led_last_week: int | None
+) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    if led_last_week:
+        earlier_week(history, led_last_week, details(11, 1, 1, None), token(11))
+    quarterbacks(history, (15, "ACTIVE", 2.0))
+    game = questionable(history)
+    assert (game.branches, game.backups) == (((), ()), frozenset())
+
+
+def test_a_club_with_nobody_on_record_costs_only_its_own_game(tmp_path: Path) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    empty = [fact for fact in week_facts() if fact not in club_facts(4)]
+    keep(history, BEFORE, *empty)
+    games = read(history, BEFORE)
+    assert games[101].incomplete is None
+    assert games[102].incomplete == "C4: no defense is projected"
+
+
+def test_a_starter_in_doubt_beside_a_withdrawn_teammate(tmp_path: Path) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    earlier_week(history, 11)
+    backup = details(15, 1, 1, "ACTIVE")
+    keep(history, BEFORE, *week_facts(), backup, details(16, 1, 3, "ACTIVE"))
+    at = BEFORE + timedelta(minutes=5)
+    hurt = details(11, 1, 1, "QUESTIONABLE"), line(16, LINES[3][1])
+    branches = withdrawn(history, at, 13, *hurt)[101].branches[0]
+    found = {
+        (*sorted(one.playing), "without", *sorted(one.sitting)): (
+            bool(one.value[13]),
+            bool(one.value[15]),
+        )
+        for one in branches
+    }
+    assert found == {
+        (13, "without", 11): (True, True),
+        (13, "without"): (True, False),
+        ("without", 11): (False, True),
+    }
 
 
 def test_a_game_that_cannot_be_completed_says_why(history: SqliteHistory) -> None:

@@ -1,6 +1,7 @@
 """Joint NFL outcomes, indexed by game and run, independent of fantasy leagues."""
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Protocol, Self, runtime_checkable
@@ -63,12 +64,20 @@ class BatchForecast(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class WhenPlaying[T]:
-    """What stands in the runs where all of `players` play. Of several, the first
-    whose players all do counts."""
+class Branch[T]:
+    """What stands in the runs where all of `playing` play and all of `sitting` sit.
+    Of several, the first that fits a run counts."""
 
-    players: frozenset[int]
+    playing: frozenset[int]
+    sitting: frozenset[int]
     value: T
+
+    @property
+    def deciding(self) -> frozenset[int]:
+        return self.playing | self.sitting
+
+    def fits(self, absent: AbstractSet[int]) -> bool:
+        return self.sitting <= absent and not self.playing & absent
 
 
 class _Batched(Forecast, BatchForecast, Protocol): ...
@@ -79,7 +88,7 @@ class SplitForecast:
     """One game drawn from different projections depending on who plays. Every
     forecast has the same players and record."""
 
-    options: tuple[WhenPlaying[_Batched], ...]
+    options: tuple[Branch[_Batched], ...]
     otherwise: _Batched
 
     @property
@@ -95,20 +104,13 @@ class SplitForecast:
         return self.otherwise.recorded
 
     def without(self, absent: frozenset[int]) -> Self:
+        fits = next((one.value for one in self.options if one.fits(absent)), None)
         return replace(
-            self,
-            options=tuple(
-                replace(one, value=one.value.without(absent))
-                for one in self.options
-                if not one.players & absent
-            ),
-            otherwise=self.otherwise.without(absent),
+            self, options=(), otherwise=(fits or self.otherwise).without(absent)
         )
 
     def draw(self, run: int, seed: int) -> Outcome:
-        # `without` has dropped every option that needs someone who sits.
-        first = self.options[0].value if self.options else self.otherwise
-        return first.draw(run, seed)
+        return self.without(frozenset()).otherwise.draw(run, seed)
 
     def draw_batch(
         self, runs: range, seed: int, absent: Absences
@@ -117,10 +119,13 @@ class SplitForecast:
         stats: dict[int, dict[int, Counts]] = {}
         drives = np.zeros((n, 2), dtype=np.int16)
         left = np.ones(n, dtype=bool)
-        for one in (*self.options, WhenPlaying(frozenset(), self.otherwise)):
+        never = np.zeros(n, dtype=bool)
+        for one in (*self.options, Branch(frozenset(), frozenset(), self.otherwise)):
             mine = left.copy()
-            for player in one.players & absent.keys():
-                mine &= ~absent[player]
+            for player in one.playing:
+                mine &= ~absent.get(player, never)
+            for player in one.sitting:
+                mine &= absent.get(player, never)
             left &= ~mine
             if not mine.any():
                 continue

@@ -162,7 +162,8 @@ yet, so a statement here says what the model is to do, not what it does now.
   doubtful players). The plays branch uses ESPN's projection, or where ESPN
   withdrew it, ESPN's figure from before it did. On simulated games the whole
   club branches with him: its lines from before the withdrawal where he plays,
-  and its current ones where he sits (ADR 0198). The chance he plays comes from
+  and its current ones where he sits (ADR 0198). Where a starting quarterback in
+  doubt sits, his backup has the passes (ADR 0199). The chance he plays comes from
   his designation and the injury report.
 - Each team's week is drawn 200 times over who plays, its manager starting the
   best lineup from them, and the mean and spread of those draws are the team's
