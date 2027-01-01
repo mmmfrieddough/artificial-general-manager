@@ -359,6 +359,10 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
             assert runner.work([ODDS])
             return json.loads(request(port, "/api/matchup")[1])
 
+        with closing(open_model_runs()) as runs:
+            runs.record_players(
+                season=2026, league_id=12, period=16, expected={7: 11.25}
+            )
         found = after(1)
         assert found["forecast"] == {
             "held": {},
@@ -373,6 +377,7 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         assert (owners["swings"], others["swings"]) == ({"101": 0.2}, {})
         (back,) = owners["home"]["lineup"]
         assert (back["name"], back["slot"]) == ("A Back", "RB")
+        assert back["before"] == 11.25
         live = {"id": 101, "home": "PHI", "away": "HOU", "said": "A run", "play": 1}
         assert found["games"] == [
             live | {"effects": {"1": 0.013}, "live": True},

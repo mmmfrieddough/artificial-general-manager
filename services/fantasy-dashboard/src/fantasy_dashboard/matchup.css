@@ -226,14 +226,16 @@ main { overflow-wrap: anywhere }
 .pair > small { text-align: center }
 .man { position: relative; display: grid; grid-template: "name got" "bar bar" "stands due" / 1fr auto; column-gap: 6px; align-items: center }
 .man.right { grid-template: "got name" "bar bar" "due stands" / auto 1fr }
-.man > .cut { grid-area: name; font-size: 14px; font-weight: 600 }
+.man > .by { grid-area: name; display: flex; gap: 5px; align-items: baseline; min-width: 0; font-size: 14px; font-weight: 600 }
+.man.right > .by { flex-direction: row-reverse }
+.man em { flex: none; font-size: 12px; font-style: normal; color: var(--soft) }
 .man > b { grid-area: got; justify-self: end }
 .man .bar { grid-area: bar; height: 7px; margin: 4px 0 2px }
 .man .stands { grid-area: stands; white-space: nowrap }
 .man .due { grid-area: due; justify-self: end }
 .man.right > b, .man.right .due { justify-self: start }
-.man.right > .cut, .man.right .stands { text-align: right }
-.man .tip { top: auto; bottom: 100%; left: 0; max-width: none; white-space: nowrap }
+.man.right .stands { text-align: right }
+.man .tip { top: auto; bottom: 100%; left: 0; max-width: 260px }
 .man.right .tip { right: 0; left: auto }
 .man:is(:hover, :focus-visible) .tip { visibility: visible }
 .wait > b { font-weight: 400; color: var(--soft) }
@@ -331,6 +333,8 @@ main { overflow-wrap: anywhere }
   .key { order: 1; padding: 8px 0 }
   .man { grid-template: "name name got" "stands due bar" / 58px 30px 1fr }
   .man.right { grid-template: "got name name" "bar due stands" / 1fr 30px 58px }
+  .man > .by { grid-column: 1 / -1; margin-right: 46px }
+  .man.right > .by { margin: 0 0 0 46px }
   .man .bar { margin: 0 }
 }
 @media (min-width: 1700px) {

@@ -87,6 +87,18 @@ def _plays(
     return plays
 
 
+def _before(answer: week_runner.Answer) -> dict[int, float]:
+    """What each starter whose game has yet to kick off is expected to score."""
+    found = answer.result
+    waiting = {one["id"] for one in found.get("rest", ()) if not one["over"]}
+    return {
+        one["id"]: one["expected"]
+        for lineup in found.get("lineups", {}).values()
+        for one in lineup
+        if one["game"] in waiting
+    }
+
+
 def _alone(play: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "played_at": played_at(play),
@@ -136,6 +148,12 @@ def keep_odds(
                 period=period,
                 at=answer.state_at,
                 plays=_plays(season, answer),
+            )
+            runs.record_players(
+                season=season,
+                league_id=league_id,
+                period=period,
+                expected=_before(answer),
             )
     except (OSError, UnknownSchema, sqlite3.Error) as failure:
         _logger.warning("live odds not kept", extra={"detail": str(failure)})

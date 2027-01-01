@@ -2,7 +2,8 @@
 of the playoffs, a bye, and the title, with when the league was read and the
 version of the model. Beside them, the odds it gave the current week's matchups.
 What is kept of those is never replaced or removed: it is what the model said then.
-What each play did to the odds is kept as last worked out.
+What each play did to the odds is kept as last worked out, and what each starter was
+expected to score as last worked out before his game.
 """
 
 import json
@@ -69,6 +70,18 @@ MIGRATIONS = (
             at        REAL NOT NULL,
             record    TEXT NOT NULL,
             PRIMARY KEY (season, league_id, period, game_id, play_id)
+        ) WITHOUT ROWID
+        """,
+    ),
+    (
+        """
+        CREATE TABLE week_players (
+            season    INTEGER NOT NULL,
+            league_id INTEGER NOT NULL,
+            period    INTEGER NOT NULL,
+            player_id INTEGER NOT NULL,
+            expected  REAL NOT NULL,
+            PRIMARY KEY (season, league_id, period, player_id)
         ) WITHOUT ROWID
         """,
     ),
@@ -232,6 +245,35 @@ class SqliteModelRuns:
                     for game_id, play_id, record in plays
                 ],
             )
+
+    def record_players(
+        self,
+        *,
+        season: int,
+        league_id: int,
+        period: int,
+        expected: Mapping[int, float],
+    ) -> None:
+        """Keep what players whose games have not kicked off are expected to score,
+        in place of what was kept of them before."""
+        with self._connection:
+            self._connection.executemany(
+                "INSERT OR REPLACE INTO week_players VALUES (?, ?, ?, ?, ?)",
+                [
+                    (season, league_id, period, player, points)
+                    for player, points in expected.items()
+                ],
+            )
+
+    def players(self, *, season: int, league_id: int, period: int) -> dict[int, float]:
+        """What each starter was expected to score, as last kept before his game."""
+        return dict(
+            self._connection.execute(
+                "SELECT player_id, expected FROM week_players"
+                " WHERE season = ? AND league_id = ? AND period = ?",
+                (season, league_id, period),
+            ).fetchall()
+        )
 
     def week(self, *, season: int, league_id: int, period: int) -> WeekSoFar:
         """Each matchup's chances at every moment kept, as last worked out for it,

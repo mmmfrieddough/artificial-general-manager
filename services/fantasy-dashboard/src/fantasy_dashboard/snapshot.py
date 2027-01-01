@@ -110,6 +110,18 @@ def _forecast(team: Installation, period: int) -> dict[str, Any]:
     }
 
 
+def _before(team: Installation, period: int) -> dict[int, float]:
+    """What each starter was expected to score just before his game."""
+    try:
+        with closing(open_model_runs(readonly=True)) as runs:
+            return runs.players(
+                season=team.season, league_id=team.league_id, period=period
+            )
+    except (sqlite3.Error, UnknownSchema):
+        # The model's service brings an older file up to date when it next writes.
+        return {}
+
+
 def _behind(times: list[float]) -> dict[str, object] | None:
     """How many plays the odds do not count yet, and since when, from when each was
     first read."""
@@ -146,9 +158,15 @@ def _matchup(
     ]
     for one in games:
         one.pop("last_play", None)
+    before = _before(team, period)
     lineups = {
         int(key): [
-            one | {"slot": LINEUP_SLOT_NAMES.get(one["slot"], "")} for one in lineup
+            one
+            | {
+                "slot": LINEUP_SLOT_NAMES.get(one["slot"], ""),
+                "before": before.get(one["id"]),
+            }
+            for one in lineup
         ]
         for key, lineup in shown_last.pop("lineups", {}).items()
     }
