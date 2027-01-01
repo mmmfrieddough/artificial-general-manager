@@ -505,6 +505,12 @@ def _moment(
     if scored := last["scoringPlay"]:
         home, away = zip((0, 0), *map(_after, moves[:index]), strict=True)
         before = max(home), max(away)
+    elif index and not any(after):
+        # ESPN can push a play as 0-0 at first, whatever the score is. The play
+        # before it can keep points since taken back, which the game's own score
+        # does not.
+        home_before, away_before = _after(moves[index - 1])
+        before = min(home_before, shown[0]), min(away_before, shown[1])
     score = max(shown[0], after[0]), max(shown[1], after[1])
     if score == before and unseen is not None:
         score = before[0] + 6 * (unseen == 0), before[1] + 6 * (unseen == 1)

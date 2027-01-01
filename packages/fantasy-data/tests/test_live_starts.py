@@ -239,6 +239,64 @@ def test_a_touchdown_counts_once_from_its_first_sign(
         assert found.snapshot.recorded[0][QB][4] == 1
 
 
+@pytest.mark.parametrize(
+    ("score", "period", "clock", "kind", "end"),
+    [
+        ((20, 10), 4, 148, "24", spot(AWAY, 3, 1, 65)),
+        ((20, 19), 4, 120, "5", spot(HOME, 3, 8, 69)),
+        ((10, 7), 2, 117, "3", spot(AWAY, 2, 10, 80)),
+    ],
+)
+def test_a_play_first_pushed_as_0_0_is_no_score(
+    history: SqliteHistory,
+    score: tuple[int, int],
+    period: int,
+    clock: int,
+    kind: str,
+    end: dict[str, int],
+) -> None:
+    when: dict[str, Any] = {"period": period, "team": end["team"]}
+    before = play(3, "5", "B.", end, score=score, clock=clock + 30, **when)
+    pushed = play(4, kind, "B.", end, clock=clock, **when)
+    shown: dict[str, Any] = {
+        "period": period,
+        "clock": f"{clock // 60}:{clock % 60:02d}",
+    }
+    found, now = started(history, state(score, **shown), KICKOFF, before, pushed)
+    side = int(end["team"] == AWAY)
+    assert (found.up_next, found.snapshot.offense) == (Next.DOWN, side)
+    assert found.snapshot.score == score
+    assert (now.yardline, now.down, now.distance) == (
+        end["yardsToEndzone"],
+        end["down"],
+        end["distance"],
+    )
+
+    # A field goal that shows in the score before its own play.
+    found, _ = started(history, state((score[0] + 3, score[1]), **shown))
+    assert (found.up_next, found.snapshot.offense) == (Next.KICKOFF, 0)
+
+
+def test_points_taken_back_stay_gone_when_a_play_is_pushed_as_0_0(
+    history: SqliteHistory,
+) -> None:
+    good = play(3, "59", "Good.", spot(HOME, -1, 0, 0), score=(10, 10), scoring=True)
+    pushed = play(4, "5", "B.", spot(HOME, 1, 2, 2))
+    found, _ = started(history, state((7, 10)), KICKOFF, good, pushed)
+    assert (found.up_next, found.snapshot.score) == (Next.DOWN, (7, 10))
+
+
+def test_a_score_counts_at_once_after_the_first_points_were_taken_back(
+    history: SqliteHistory,
+) -> None:
+    good = play(3, "59", "Good.", spot(HOME, -1, 0, 0), score=(3, 0), scoring=True)
+    downs = [play(n, "5", "B.", spot(HOME, 2, 2, 2)) for n in (4, 5)]
+    found, _ = started(history, state(), KICKOFF, good, *downs)
+    assert (found.up_next, found.snapshot.score) == (Next.DOWN, (0, 0))
+    found, _ = started(history, state((3, 0)))
+    assert (found.up_next, found.snapshot.score) == (Next.KICKOFF, (3, 0))
+
+
 def test_the_kickoff_after_a_score_ends_it(history: SqliteHistory) -> None:
     returned = play(4, "53", "E kicks 65 yards.", spot(AWAY, 1, 10, 70), score=(7, 0))
     penalty = play(
