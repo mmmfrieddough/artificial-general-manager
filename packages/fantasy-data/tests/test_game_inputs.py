@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from espn_fantasy import POSITION_NAMES
 from fantasy_data.game_inputs import GameInput, game_inputs
 from fantasy_state import (
     INACTIVES,
@@ -237,6 +238,67 @@ def test_chances_already_worked_out_stand(history: SqliteHistory) -> None:
     worked_out = read(history, BEFORE)[101].sits
     game = read(history, BEFORE, {13: 0.4, 12: 0.0})[101]
     assert game.sits == {**worked_out, 13: 0.4, 12: 0.0}
+
+
+FULL = "Full Participation in Practice"
+LIMITED = "Limited Participation in Practice"
+
+
+def report(club: str, *rows: tuple[int, str, str]) -> Fact:
+    """A club's filing, with each player's last practice and designation."""
+    filed = {
+        f"player-{player}": [
+            f"Player {player}",
+            POSITION_NAMES[LINES[player % 10][0]],
+            "Knee",
+            *row,
+        ]
+        for player, *row in rows
+    }
+    return Fact("injury_reports", (SEASON, PERIOD, club), (json.dumps(filed),))
+
+
+def test_only_the_final_report_puts_a_player_short_of_practice_in_doubt(
+    history: SqliteHistory,
+) -> None:
+    none = "Did Not Participate In Practice"
+    practiced = (12, LIMITED, ""), (13, none, "")
+    keep(history, BEFORE + timedelta(minutes=1), report("C1", *practiced), source="nfl")
+    assert not read(history, BEFORE + timedelta(minutes=2))[101].questionable
+    designated = (
+        report("C1", (12, LIMITED, "Questionable"), (13, none, "")),
+        report("C2", (22, FULL, "Questionable"), (23, none, "Questionable")),
+        report("C3", (32, LIMITED, "Out"), (33, "", "Questionable")),
+    )
+    keep(history, BEFORE + timedelta(minutes=3), *designated, source="nfl")
+    games = read(history, LATE + timedelta(hours=1))
+    assert games[101].questionable == {12, 23}
+    assert not games[102].questionable
+
+
+@pytest.mark.parametrize("listed", [True, False])
+def test_a_teammate_with_his_name_puts_nobody_in_doubt(
+    history: SqliteHistory, listed: bool
+) -> None:
+    namesake = {
+        "his": ["Player 12", "RB", "Knee", FULL, ""],
+        "other": ["Player 12 II", "CB", "Knee", LIMITED, "Questionable"],
+    }
+    if not listed:
+        del namesake["his"]
+    filing = Fact("injury_reports", (SEASON, PERIOD, "C1"), (json.dumps(namesake),))
+    keep(history, BEFORE + timedelta(minutes=1), filing, source="nfl")
+    assert not read(history, BEFORE + timedelta(minutes=2))[101].questionable
+
+
+def test_a_designation_taken_back_leaves_nobody_in_doubt(
+    history: SqliteHistory,
+) -> None:
+    for minute, designation in ((1, "Questionable"), (3, "")):
+        filing = report("C1", (12, LIMITED, designation))
+        keep(history, BEFORE + timedelta(minutes=minute), filing, source="nfl")
+        game = read(history, BEFORE + timedelta(minutes=minute + 1))[101]
+        assert bool(game.questionable) == bool(designation)
 
 
 def test_a_finished_week_is_refused(history: SqliteHistory) -> None:

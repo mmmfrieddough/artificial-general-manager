@@ -8,6 +8,7 @@ from ..projection_model import QB, RB, TE, WR
 from .injuries import injure
 from .parameters import Array, Fit
 from .rest import rest
+from .roles import KEPT, limited
 from .roster import Roster, cover
 from .simulation import (
     BLOCK,
@@ -301,7 +302,7 @@ def allocate(
     passing = ((k >= CATCH) & (k <= SACK)) | (k == SPIKE)
     drives = np.zeros(BLOCK, np.int32)
     left = np.zeros((BLOCK, len(roster.ids)), bool)
-    role_rng, injury_rng, return_rng = rng.spawn(3)
+    role_rng, injury_rng, return_rng, limit_rng = rng.spawn(4)
 
     def counts_of(mask: Array) -> Array:
         return np.bincount(game[mask], minlength=BLOCK)
@@ -355,6 +356,12 @@ def allocate(
                 wait = rng.choice([0, 1, 5, np.inf], BLOCK, p=chances)
                 out[:, i] = elapsed + missed < wait[game]
                 active[:, i] &= ~out[:, i]
+        # A snap with exactly 900 seconds left in a half opens its second quarter.
+        # Overtime counts as the fourth.
+        quarter = np.minimum(2 * z[:, HALF] + (z[:, CLOCK] <= 900), 3)
+        for i, chances in roster.limited.items():
+            kept = limit_rng.choice(KEPT, BLOCK, p=chances)[game]
+            active[:, i] &= limit_rng.random(len(z)) < limited(kept, quarter, fit)
         qb = depth_chart(active, roster.qbs)
 
         # Accumulate by run and actor before expanding to ESPN player IDs.
@@ -439,9 +446,6 @@ def allocate(
                 who[mine] = pick(rows, active[at[mine]])
             return who
 
-        # A snap with exactly 900 seconds left in a half opens its second quarter.
-        # Overtime counts as the fourth.
-        quarter = np.minimum(2 * z[:, HALF] + (z[:, CLOCK] <= 900), 3)
         actor, left, unhurt = injure(
             roster.risk, fit, injury_rng, game, quarter, down, active, carrier
         )

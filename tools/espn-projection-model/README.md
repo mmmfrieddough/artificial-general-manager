@@ -428,6 +428,20 @@ Run `uv run python exits.py "$data"` with the 2018 through 2025 seasons, play fi
 
 To add a season, `--unchecked` lists the suspected exits that `exits.csv` does not explain yet. Score, touches so far, age, week, and the length of the gain were tried beside the quarter and did not clearly improve predictions on held-out seasons.
 
+## limited.py
+
+Run `uv run python limited.py "$data"` with the 2018 through 2025 seasons, play files, and player list, nflverse's snap counts as [live_odds.py](#live_oddspy) downloads them, and its injury reports:
+
+```bash
+for year in {2018..2025}; do
+    curl -fLsS "https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_$year.csv.gz" -o "$data/injuries-$year.csv.gz"
+done
+```
+
+It takes about ten seconds and reproduces [the study of players who play through an injury](../../docs/research/playing-through-injury.md): their points, work, and snaps against healthy players with the same projection, and the fitted chance that one in doubt has a limited role. The record's trial in the game model and its check on 2026 are not part of it.
+
+"Roles the game model draws" prints what the game model stores, through 2021 and through 2025: the chance that a player in doubt keeps each share of his usual snaps, and how that share falls by quarter. To see what it does, run `live_odds.py` with and without `--without limited`, as [below](#live_oddspy): `--kind pregame` at kickoff, and `--kind alone` with `compare --moment halftime` during games. The replay takes who was in doubt from the injury reports, and a season without its file has nobody in doubt.
+
 ## usage.py
 
 Run `uv run python usage.py "$data"` with the same files as `returns.py`. The first fit uses 2018 through 2021 for forecasts of 2022 through 2025. The second uses 2018 through 2025 for 2026 onward.
@@ -485,7 +499,7 @@ uv run python live_odds.py report "$data/live.npz"
 uv run python live_odds.py report "$data/live.npz" --year 2025
 uv run python live_odds.py run "$data" "$data/scores.npz" --kind scores --year 2022 --year 2023 --year 2024 --year 2025 --year 2026
 uv run python live_odds.py report "$data/scores.npz"
-for step in goals gaps calibration shares injuries; do
+for step in goals gaps calibration shares injuries limited; do
     uv run python live_odds.py run "$data" "$data/no-$step.npz" --kind pregame --without "$step"
     uv run python live_odds.py compare "$data/live.npz" "$data/no-$step.npz"
 done

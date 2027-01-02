@@ -214,5 +214,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0198](0198-a-withdrawn-player-s-game-is-drawn-both-ways.md) | A game is drawn both ways while a withdrawn player may play | Accepted; amends ADR 0169 and ADR 0195; amended by ADR 0199 |
 | [0199](0199-a-doubtful-starter-s-backup-has-the-passes.md) | Where a starting quarterback in doubt sits, his backup has the passes | Accepted; amends ADR 0198 |
 | [0200](0200-simulated-managers-decide-at-each-kickoff.md) | Simulated managers decide at each kickoff and can add cover | Accepted; amends ADR 0169 and ADR 0195 |
+| [0201](0201-a-player-in-doubt-can-have-a-limited-role.md) | A player in doubt can have a limited role in simulated games | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

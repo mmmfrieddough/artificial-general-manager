@@ -49,7 +49,12 @@ from .backup_passer import (
     starting_passer,
     starting_passers,
 )
-from .playing import health_by_player, last_game_before, lines_before_pulled
+from .playing import (
+    health_by_player,
+    last_game_before,
+    lines_before_pulled,
+    questionable_players,
+)
 
 _WORK = {
     stat: ScoringRule(points=1.0)
@@ -111,6 +116,10 @@ class GameInput:
     `sides` or in `branches`."""
 
     short_runs: tuple[ShortRuns, ShortRuns] = ((), ())
+
+    questionable: frozenset[int] = frozenset()
+    """Players Questionable on their club's final injury report who were limited in
+    its last practice or missed it, whether or not they play."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -348,6 +357,10 @@ def game_inputs(
         history=history,
     )
 
+    questionable = questionable_players(
+        everyone, schedule, season=season, week=week, now=now, at=at, history=history
+    )
+
     def sit_chance(player: Player) -> float:
         if sits is not None and player.player_id in sits:
             return sits[player.player_id]
@@ -567,6 +580,7 @@ def game_inputs(
                     keepers.get(game.home_team_id, ()),
                     keepers.get(game.away_team_id, ()),
                 ),
+                questionable=questionable & roster.keys(),
             )
         )
     return tuple(inputs)
