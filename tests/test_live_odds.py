@@ -200,6 +200,34 @@ def scored(suite: SimpleNamespace, **given: Any) -> Any:
     return game
 
 
+@pytest.mark.parametrize("neutral", [False, True])
+def test_a_game_is_replayed_where_it_was_played(
+    suite: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, neutral: bool
+) -> None:
+    game = scored(suite, key="2024_05_NYJ_MIN", neutral=neutral)
+    monkeypatch.setattr(
+        suite.cases, "play_by_play", SimpleNamespace(Forecast=lambda _, **given: given)
+    )
+    given = suite.cases.forecast(game, None)
+    assert given["neutral"] is neutral
+    assert (given["week"], given["clubs"]) == (5, ("MIN", "NYJ"))
+
+
+def test_one_season_still_reports_its_late_situations(
+    suite: SimpleNamespace, capsys: pytest.CaptureFixture[str]
+) -> None:
+    columns = suite.odds.COLUMNS["games"].split()
+    table = {c: np.ones(60) for c in columns}
+    table["label"] = np.full(60, "tied, last 2:00")
+    for weeks, shown in (([202401, 202402], "2024"), ([202401, 202501], "all")):
+        table["week"] = np.repeat(weeks, 30)
+        stored = suite.odds.Stored.__new__(suite.odds.Stored)
+        stored.runs, stored.tables = 10, {"games": table}
+        suite.odds.live_score_report(stored, table)
+        (line,) = capsys.readouterr().out.splitlines()[2:]
+        assert line.split()[:4] == ["tied,", "last", "2:00", shown]
+
+
 def test_every_reference_favors_the_home_team_the_same_way(
     suite: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:

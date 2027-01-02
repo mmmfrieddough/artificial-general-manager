@@ -820,8 +820,10 @@ def live_score_report(stored, table):
         " margin, then the total: CRPS, average miss, mean error, in its middle 80%"
     )
     for label in dict.fromkeys(table["label"]):
-        for year, rows in seasons(stored, table["label"] == label):
-            if len(rows["week"]) < 50 or (year != "all" and label in LATE):
+        groups = list(seasons(stored, table["label"] == label))
+        # A late situation is too rare to split by season.
+        for year, rows in groups[-1:] if label in LATE else groups:
+            if len(rows["week"]) < 50:
                 continue
             week, won = rows["week"], 0.5 + 0.5 * np.sign(rows["real_margin"])
             loss = stored.brier(rows["chance"], won)

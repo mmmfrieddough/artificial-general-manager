@@ -217,4 +217,4 @@ Added January 1, 2027, for #1018, with `--kind scores`. It covers 1,202 games: t
 | 5 minutes left | 0.0979 | -0.0007 ± 0.0019 | +0.0022 ± 0.0022 | 3.2 | 3.9 |
 | 2 minutes left | 0.0771 | -0.0007 ± 0.0017 | +0.0004 ± 0.0019 | 2.0 | 2.4 |
 
-**Derived.** The model has home teams winning by 0.75 points where they won by 2.02, short by 1.27 ± 0.72, and each point of margin it forecasts went with 1.17 real ones (1.02 to 1.33). Both come from 2022 to 2025. In 2026, drawn from the installed fit, neither shows. #1051 follows it up.
+**Derived.** The model has home teams winning by 0.75 points where they won by 2.02, short by 1.27 ± 0.72, and each point of margin it forecasts went with 1.17 real ones (1.02 to 1.33). Both come from 2022 to 2025. In 2026, drawn from the installed fit, neither shows, though one season is too few to rule them out. #1051 follows it up. Totals lean the other way: a point more of forecast went with 0.80 more scored (0.64 to 0.96), so they are spread a little too wide.

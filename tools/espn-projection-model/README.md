@@ -441,7 +441,7 @@ uv run python live_odds.py check "$data" --year 2025
 uv run python live_odds.py run "$data" "$data/live.npz"
 uv run python live_odds.py report "$data/live.npz"
 uv run python live_odds.py report "$data/live.npz" --year 2025
-uv run python live_odds.py run "$data" "$data/scores.npz" --kind scores
+uv run python live_odds.py run "$data" "$data/scores.npz" --kind scores --year 2022 --year 2023 --year 2024 --year 2025 --year 2026
 uv run python live_odds.py report "$data/scores.npz"
 for step in goals gaps calibration shares; do
     uv run python live_odds.py run "$data" "$data/no-$step.npz" --kind pregame --without "$step"
