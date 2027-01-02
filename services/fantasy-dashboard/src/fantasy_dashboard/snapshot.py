@@ -343,13 +343,9 @@ def week() -> dict[str, object]:
             "league_id": team.league_id,
             "period": period,
         }
-        try:
-            with closing(open_model_runs(readonly=True)) as runs:
-                found = runs.week(**where)
-                projected = runs.projected_before(**where, at=kickoff)
-        except sqlite3.Error:
-            # The model's service brings an older file up to date when it next writes.
-            return {}
+        with closing(open_model_runs(readonly=True)) as runs:
+            found = runs.week(**where)
+            projected = runs.projected_before(**where, at=kickoff)
         # ESPN can take a play back.
         standing = {
             game_id: history.live_game_at(
