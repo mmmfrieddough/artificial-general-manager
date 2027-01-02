@@ -428,6 +428,18 @@ Run `uv run python exits.py "$data"` with the 2018 through 2025 seasons, play fi
 
 To add a season, `--unchecked` lists the suspected exits that `exits.csv` does not explain yet. Score, touches so far, age, week, and the length of the gain were tried beside the quarter and did not clearly improve predictions on held-out seasons.
 
+## limited.py
+
+Run `uv run python limited.py "$data"` with the 2018 through 2025 seasons, play files, and player list, nflverse's snap counts as [live_odds.py](#live_oddspy) downloads them, and its injury reports:
+
+```bash
+for year in {2018..2025}; do
+    curl -fLsS "https://github.com/nflverse/nflverse-data/releases/download/injuries/injuries_$year.csv.gz" -o "$data/injuries-$year.csv.gz"
+done
+```
+
+It takes about five seconds and reproduces [the study of players who play through an injury](../../docs/research/playing-through-injury.md): their points, work, and snaps against healthy players with the same projection, and the fitted chance that one in doubt has a limited role. The record's trial in the game model and its check on 2026 are not part of it.
+
 ## usage.py
 
 Run `uv run python usage.py "$data"` with the same files as `returns.py`. The first fit uses 2018 through 2021 for forecasts of 2022 through 2025. The second uses 2018 through 2025 for 2026 onward.
