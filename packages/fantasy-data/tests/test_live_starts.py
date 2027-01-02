@@ -1128,6 +1128,25 @@ def test_a_concussion_evaluation_counts_as_hurt(
     assert found.snapshot.injuries == ({RB: 0} if hurt else {})
 
 
+def test_an_injury_no_play_announced_is_told_apart(history: SqliteHistory) -> None:
+    keep(history, EARLY, named(RB, "Woody Marks"), named(WR, "Joe Jones"))
+    said = "C1-J.Jones was injured during the play."
+    started(history, state(), KICKOFF, RUN, report("plays", said))
+    found, _ = started(
+        history,
+        named(RB, "Woody Marks", "QUESTIONABLE"),
+        note(WR, "Jones (knee) is questionable to return."),
+    )
+    assert found.snapshot.injuries == {RB: 0, WR: 0}
+    assert found.snapshot.unannounced == {RB}
+    found, _ = started(
+        history,
+        play(3, "24", "A pass.", spot(HOME, 3, 2, 57), yards=4),
+        report("plays", "C1-W.Marks was injured during the play.", 3),
+    )
+    assert RB in found.snapshot.injuries and not found.snapshot.unannounced
+
+
 def test_a_note_on_the_injury_he_returned_from_is_not_a_second_one(
     history: SqliteHistory,
 ) -> None:

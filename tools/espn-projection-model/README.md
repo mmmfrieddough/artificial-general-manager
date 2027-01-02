@@ -406,9 +406,17 @@ The engine includes two frozen NumPy archives of aggregate team outcomes, fitted
 
 Run `uv run python returns.py "$data"` with the 2018 through 2025 seasons, play files, and player list used for the game replay. It prints the fitted probabilities of missing zero, one, or five offensive snaps, or the rest of the game. A live snapshot's `injuries` maps a player to offensive snaps since the report, or to `None` for a ruling that he is out.
 
-Take the first team and unique short name match for an injury with a projected workload of at least two. Require another modeled down on offense before the next announcement. Count attempts, sacks, and carries for quarterbacks, and carries and targets for everyone else. Approximate the chance of work on an active snap by projected workload divided by 64, capped at 95%. Fit the mixture by alternating the relative likelihood of each delay for each observation with the mean of those weights. A game ending before another touch contributes the chance of getting none over the snaps left.
+Name the injured player as the live reader does, from the announcement and the plays credited to each teammate, and take his first injury if his projected workload is at least two. Require another modeled down on offense before the next announcement. Count attempts, sacks, and carries for quarterbacks, and carries and targets for everyone else. Approximate the chance of work on an active snap by projected workload divided by 64, capped at 95%. Fit the mixture by alternating the relative likelihood of each delay for each observation with the mean of those weights. A game ending before another touch contributes the chance of getting none over the snaps left.
 
 The game model uses the work-only fit through 2021 for the 2022 through 2025 backtest and the work-only fit through 2025 from 2026 onward. The tool also prints the fit through 2024 for a check on 2025. For each fit with return announcements, the comparison treats a return before the next opportunity as the latest possible reentry, including when no opportunity follows. This improved the estimated frequency of no further work but raised workload distribution error in the 2026 replay. In a live forecast a return announcement still restores availability immediately.
+
+## tagged.py
+
+Run `uv run python tagged.py "$data" history.sqlite3 --season 2026 --weeks 4 5 6 7 8 9 10 11 12 13` with a copy of any installation's history covering those weeks. It reads each finished game's play list from ESPN without credentials and keeps it in `$data/plays/`.
+
+Take each back, receiver, and tight end projected for at least two carries and targets whom ESPN tagged Questionable or Doubtful during the game, had not tagged before it, and had not announced hurt or back in a play before the tag. Count his offense's snaps from the tag to his next carry or target. Fit one number, the chance he is done for the game, and divide the rest among the delays as `returns.py` does for announced players. Quarterbacks were tagged this way once, so they keep the announced values.
+
+It prints how many got the ball again, how many the stored announced values and a fit to the other weeks expect, and the fitted chances, which the game model stores for 2026 onward. An injury first known from a FantasyCast note uses them too, since no earlier notes are on record to fit.
 
 ## exits.py
 

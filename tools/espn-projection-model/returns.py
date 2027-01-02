@@ -1,7 +1,6 @@
 """Fit how many offensive snaps a player misses after an injury announcement."""
 
 import csv
-import re
 import sys
 from collections import defaultdict
 from itertools import groupby
@@ -9,6 +8,7 @@ from operator import itemgetter
 from pathlib import Path
 
 import numpy as np
+from fantasy_data.live_injuries import ANNOUNCEMENT, announced_player
 from live_cases import QB, RB, TE, WR, past_season
 from replay import read_plays
 
@@ -22,19 +22,23 @@ def waits(directory, year, names):
             continue
         game = games[key]
         rows = list(group)
+        written = {
+            i: {
+                "text": row["desc"],
+                "participants": [{"athlete": pid} for _, pid, _ in game.plays[i]],
+            }
+            for i, row in enumerate(rows)
+        }
         for side, roster in enumerate(game.sides):
             club = rows[0]["away_team" if side else "home_team"]
-            labels = defaultdict(list)
-            for pid in roster:
-                if pid in names:
-                    labels[names[pid]].append(pid)
+            team = {pid: names[pid] for pid in roster if pid in names}
             reports = defaultdict(list)
-            for i, row in enumerate(rows):
-                for name, event in re.findall(
-                    rf"\b{club}-\d+-(\S+) (was injured|has returned)", row["desc"]
-                ):
-                    if len(labels[name]) == 1:
-                        reports[labels[name][0]].append((i, event))
+            for i, play in written.items():
+                for where, called, event in ANNOUNCEMENT.findall(play["text"]):
+                    if where != club:
+                        continue
+                    if (pid := announced_player(called, team, written)) is not None:
+                        reports[pid].append((i, event))
             for pid, history in reports.items():
                 if game.positions[pid] not in (QB, RB, WR, TE):
                     continue
@@ -81,19 +85,29 @@ def waits(directory, year, names):
                     yield qb, volume, quiet, False, latest
 
 
+# Offensive snaps missed, where infinity is the rest of the game.
+DELAYS = np.array([0, 1, 5, np.inf])
+
+
+def likelihood(volume, quiet, seen):
+    """How likely this many quiet snaps are under each delay, ending in a touch if one
+    was seen and at the end of the game if not."""
+    chance = np.minimum(0.95, volume / 64)
+    return (1 - chance) ** np.maximum(0, quiet - DELAYS) * np.where(
+        seen, chance * (quiet >= DELAYS), 1
+    )
+
+
 def fit(cases, *, announcements):
     # A player can return without another opportunity. In that case quiet
     # runs to the end of the game, even if a report confirms the return.
     volume, quiet, seen, latest = np.array(cases).T[:, :, None]
-    chance = np.minimum(0.95, volume / 64)
-    delays = np.array([0, 1, 5, np.inf])
-    likelihood = (1 - chance) ** np.maximum(0, quiet - delays)
-    likelihood *= np.where(seen, chance * (quiet >= delays), 1)
+    each = likelihood(volume, quiet, seen)
     if announcements:
-        likelihood *= delays <= latest
-    weights = np.full(len(delays), 1 / len(delays))
+        each *= DELAYS <= latest
+    weights = np.full(len(DELAYS), 1 / len(DELAYS))
     for _ in range(500):
-        posterior = likelihood * weights
+        posterior = each * weights
         weights = (posterior / posterior.sum(axis=1, keepdims=True)).mean(axis=0)
     return weights
 
@@ -101,9 +115,9 @@ def fit(cases, *, announcements):
 def main(directory):
     with (directory / "players.csv").open() as f:
         names = {
-            int(r["espn_id"]): r["short_name"]
+            int(r["espn_id"]): r["display_name"]
             for r in csv.DictReader(f)
-            if r["espn_id"] and r["short_name"]
+            if r["espn_id"] and r["display_name"]
         }
     cases = defaultdict(list)
     for year in range(2018, 2026):
