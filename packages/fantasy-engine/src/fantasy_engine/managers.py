@@ -879,16 +879,18 @@ class Manager:
         return None if best is None else best[2]
 
     def _dearer_later(self, at: int, node: _Node, player: int, place: _Place) -> _Ids:
-        """Who of this team is in doubt until a free agent would cost more or could not
-        be had. For anybody else, nothing is lost by waiting."""
+        """Who of this team is still in doubt when a free agent would cost more or could
+        not be had. For anybody else, nothing is lost by waiting."""
+        locks = self.week.locks(player)
 
         def dearer(doubt: int) -> bool:
             known = self.week.known(doubt)
             if known <= at:
                 return False
-            if known > self.week.locks(player):
+            if known > locks == at:
                 return True
-            later = self._place(known, node.out | {doubt}, node.moves, player)
+            out = node.out | {doubt} if known <= locks else node.out
+            later = self._place(min(known, locks), out, node.moves, player)
             return later is None or (
                 later.later + later.now > place.later + place.now + _LEAST
             )
