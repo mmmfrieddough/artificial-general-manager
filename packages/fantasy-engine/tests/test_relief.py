@@ -8,8 +8,8 @@ from fantasy_engine.nfl_model import Opportunity, Snapshot, State
 from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.play_by_play.allocate import allocate
 from fantasy_engine.play_by_play.simulation import (
-    AGAINST,
     BLOCK,
+    BLOCKED,
     CATCH,
     DRIVE,
     GAIN,
@@ -120,7 +120,7 @@ def test_the_pregame_fill_in_can_himself_leave_midgame() -> None:
 
 def test_the_passer_takes_the_entire_scramble_even_when_the_starter_returns() -> None:
     f = Forecast(game(live=False), season=2026, week=3)
-    snaps = np.zeros((3, AGAINST + 1), np.int16)
+    snaps = np.zeros((3, BLOCKED + 1), np.int16)
     snaps[:, KIND] = SCRAMBLE
     snaps[:, DRIVE] = 1
     snaps[:, GAIN] = [5, 10, 2]

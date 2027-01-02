@@ -452,7 +452,7 @@ Run `uv run python runbacks.py "$data"` with the play-by-play files for 2018 to 
 - **Blocks:** the share of missed field goals, by distance, and of missed extra points that were blocked, the share of punts blocked, and what followed.
 - **Seconds** each kind of play takes, by its yards.
 
-The fit through 2021 serves 2022 through 2025, and the one through 2025 serves 2026 onward. The later one takes kickoffs from the seasons under the current rules alone: 2025 for how often they are returned and from where, and 2024 and 2025 for how far, since kicks have landed in front of the returners since 2024.
+The fit through 2021 serves 2022 through 2025, and the one through 2025 serves 2026 onward. The later one takes kickoffs from the seasons under the current rules alone: 2025 for how often they are returned and from where, and 2024 and 2025 for the rest, since kicks have landed in front of the returners since 2024.
 
 ## relief.py
 

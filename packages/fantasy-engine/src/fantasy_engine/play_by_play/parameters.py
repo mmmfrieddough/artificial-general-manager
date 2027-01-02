@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from .runbacks import runbacks
+from .runbacks import fitted, packed
 
 type Array = NDArray[Any]
 type Fit = dict[str, Array]
@@ -209,6 +209,8 @@ def parameters(year: int) -> tuple[Fit, bytes]:
         if year >= 2026
         else [-2.522, 0.709, -1.007, 2.660, -0.493, -1.614, 0.833]
     )
+    kicks = fitted(year)
+    fit["lineman_scores"] = np.array(kicks["kept_fumble_unlisted"])
     b, c, by = fit["depth"], fit["conditional"], fit["yac"]
     # Each down, distance, and field position has a depth CDF and the
     # conditional chances of interception, completion, and no target.
@@ -240,7 +242,7 @@ def parameters(year: int) -> tuple[Fit, bytes]:
             after.ravel(),
             fit["clock"],
             fit["sudden"],
-            runbacks(year),
+            packed(kicks),
         )
     )
     if not np.isfinite(table).all():

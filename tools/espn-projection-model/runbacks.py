@@ -22,7 +22,8 @@ TEXT = (
     "two_point_conv_result",
     "kickoff_returner_player_id",
     "punt_returner_player_id",
-    "return_team",
+    "td_player_id",
+    "receiver_player_id",
 )
 NUMBERS = (
     "yardline_100",
@@ -67,6 +68,8 @@ def season(path):
     for k in NUMBERS:
         columns[k] = np.array([float(p[k] or "nan") for p in plays])
     clock = columns["half_seconds_remaining"]
+    # Linemen who score catch nothing all season.
+    columns["listed"] = np.isin(columns["td_player_id"], columns["receiver_player_id"])
     columns["took"] = np.r_[clock[:-1] - clock[1:], np.nan]
     return columns
 
@@ -204,6 +207,7 @@ def fit(seasons, kicked):
         "blocked_try_returned": share(taken_back & stuffed, stuffed),
         "failed_two_returned": share(taken_back & failed, failed),
         "kept_fumble_scored": share(own, fumbled & ~lost),
+        "kept_fumble_unlisted": share(own & ~g["listed"], own),
         "punts": punts,
         "stops": {
             "kickoff": stops(
@@ -225,7 +229,7 @@ def fit(seasons, kicked):
                     against[mine],
                 )
                 for i in range(len(DEPTHS) + 1)
-                if (mine := picked & (throw == i)).any()
+                for mine in [picked & (throw == i)]
             },
             **{
                 name: stops(

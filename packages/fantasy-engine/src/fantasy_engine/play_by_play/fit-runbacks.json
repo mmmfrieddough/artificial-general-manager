@@ -32,6 +32,7 @@
   "blocked_try_returned": 0.06667,
   "failed_two_returned": 0.01111,
   "kept_fumble_scored": 0.00614,
+  "kept_fumble_unlisted": 0.14286,
   "punts": [
    {
     "touchback": 0.22727,
@@ -487,6 +488,7 @@
   "blocked_try_returned": 0.05882,
   "failed_two_returned": 0.00928,
   "kept_fumble_scored": 0.00709,
+  "kept_fumble_unlisted": 0.1875,
   "punts": [
    {
     "touchback": 0.22967,

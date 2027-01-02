@@ -1029,7 +1029,7 @@ def test_a_withdrawn_player_starts_only_where_he_plays(
     assert scores[13][out].max() == 0
     assert scores[13][~out].mean() > 15
     # His replacement has the extra work only without him.
-    assert scores[14][out].mean() > scores[14][~out].mean() + 8
+    assert scores[14][out].mean() > restored.value[14] + 8
 
     (theirs,) = kept.scores(str(SECOND))
     (one,) = result["matchups"]

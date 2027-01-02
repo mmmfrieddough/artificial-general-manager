@@ -12,7 +12,7 @@ from fantasy_engine.nfl_model import Next, Overtime, State, totals
 from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.play_by_play.allocate import choose
 from fantasy_engine.play_by_play.roster import AVERAGE_KICKER
-from fantasy_engine.play_by_play.simulation import AGAINST, BLOCK, HALF
+from fantasy_engine.play_by_play.simulation import BLOCK, HALF, SPECIAL, TD
 from fantasy_engine.projection_model import QB, RB, TE, WR
 from test_nfl_model import matchup
 
@@ -123,7 +123,7 @@ def test_a_returned_kickoff_opens_overtime_with_a_reply_since_2025(season: int) 
         run, z = f.paths(block, 5)
         first = np.flatnonzero(np.r_[True, run[1:] != run[:-1]])
         for start, end in zip(first, np.r_[first[1:], len(run)], strict=True):
-            if z[start, AGAINST] == 101:
+            if z[start, SPECIAL] == 101 and z[start, TD]:
                 found += 1
                 assert (end - start == 1) == (season == 2024)
     assert found
@@ -322,13 +322,13 @@ def test_overtime_reply_does_not_voluntarily_concede() -> None:
 
 
 def test_opening_down_after_touchback_excludes_the_current_possession() -> None:
-    from fantasy_engine.play_by_play.simulation import DRIVE, KICKOFF, KIND, TEAM, TRY
+    from fantasy_engine.play_by_play.simulation import DRIVE, KIND, RETURN, TEAM, TRY
 
     snap = matchup(State(3600, 0, 65, 1, 10, 3, 3))
     snap.score = (0, 0)
     f = Forecast(snap, season=2026, week=10)
     run, snaps = f.paths(0, 11)
-    first = snaps[(run == 0) & ~np.isin(snaps[:, KIND], [TRY, KICKOFF])]
+    first = snaps[(run == 0) & ~np.isin(snaps[:, KIND], [TRY, RETURN])]
     drives = f.draw(0, 11).drives
     for side in (0, 1):
         assert drives[side] == len(set(first[first[:, TEAM] == side, DRIVE]) - {1})

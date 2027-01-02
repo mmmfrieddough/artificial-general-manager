@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -42,9 +43,14 @@ def reach(stops: list[float]) -> Chances:
     return np.asarray(np.r_[1.0, further])
 
 
-def runbacks(year: int) -> Chances:
+def fitted(year: int) -> dict[str, Any]:
+    """The latest fit no newer than the year's."""
     fits = json.loads(Path(__file__).with_name("fit-runbacks.json").read_text())
-    fit = fits[str(max(y for y in map(int, fits) if y <= year))]
+    found: dict[str, Any] = fits[str(max(y for y in map(int, fits) if y <= year))]
+    return found
+
+
+def packed(fit: dict[str, Any]) -> Chances:
     return np.concatenate(
         [
             *(reach(fit["stops"][kind]) for kind in KINDS),
