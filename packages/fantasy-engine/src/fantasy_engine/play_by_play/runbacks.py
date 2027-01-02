@@ -1,0 +1,55 @@
+"""Pack the fitted kicks and runbacks in the order native/snaps/runback.hpp reads."""
+
+import json
+from pathlib import Path
+
+import numpy as np
+from numpy.typing import NDArray
+
+type Chances = NDArray[np.float64]
+
+KINDS = (
+    "kickoff",
+    "punt",
+    *(f"interception_{i}" for i in range(4)),
+    "fumble",
+    "sack_fumble",
+)
+REACHED = (0, 5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 75, 110)
+CHANCES = (
+    "kickoff_returned",
+    "kickoff_lost",
+    "punt_lost",
+    "punt_blocked",
+    "blocked_punt_scored",
+    "blocked_punt_loss",
+    "miss_blocked",
+    "blocked_kick_scored",
+    "extra_point_blocked",
+    "blocked_try_returned",
+    "failed_two_returned",
+    "kept_fumble_scored",
+)
+PUNT = ("touchback", "returned", "dead", "caught")
+SECONDS = ("kickoff", "punt", "dead_punt", "interception", "fumble")
+
+
+def reach(stops: list[float]) -> Chances:
+    """The chance a runback gets at least each number of yards, from zero to 110."""
+    nowhere, *rates = stops
+    hazard = np.repeat(rates, np.diff(REACHED))
+    return np.r_[1.0, (1 - nowhere) * np.r_[1.0, (1 - hazard[:-1]).cumprod()]]
+
+
+def runbacks(year: int) -> Chances:
+    fits = json.loads(Path(__file__).with_name("fit-runbacks.json").read_text())
+    fit = fits[str(year)]
+    return np.concatenate(
+        [
+            *(reach(fit["stops"][kind]) for kind in KINDS),
+            *(np.atleast_1d(fit[name]) for name in CHANCES),
+            fit["kickoff_caught"],
+            *(np.atleast_1d(punt[name]) for punt in fit["punts"] for name in PUNT),
+            *(fit["seconds"][name] for name in SECONDS),
+        ]
+    )

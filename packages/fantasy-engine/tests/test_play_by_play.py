@@ -52,14 +52,41 @@ def test_each_final_score_is_what_its_own_run_adds_up_to(live: bool) -> None:
     snap = matchup(State(900, -3, 40, 2, 6, 2, 3)) if live else matchup()
     f = Forecast(snap, season=2026, week=10)
     runs = range(BLOCK - 20, BLOCK + 30)
-    worth = {4: 6, 25: 6, 83: 3, 86: 1, 19: 2, 26: 2, 105: 6, 98: 2}
+    worth = {4: 6, 25: 6, 63: 6, 83: 3, 86: 1, 19: 2, 26: 2}
+    theirs = {105: 6, 98: 2, 206: 2}
     added = [
-        [sum(totals(side)[k] * v for k, v in worth.items()) for side in run.lines]
+        [
+            sum(totals(side)[k] * v for k, v in worth.items())
+            + sum(side[dst][k] * v for k, v in theirs.items())
+            for side, dst in zip(run.lines, (-16001, -16002), strict=True)
+        ]
         for run in f.outcomes(runs, 11)
     ]
     scores = f.scores(runs, 11)
     np.testing.assert_array_equal(scores - snap.score, added)
     assert len({*map(tuple, scores)}) > 10
+
+
+def test_a_kick_run_back_scores_for_the_returner_and_his_defense() -> None:
+    snap = matchup()
+    home = {**snap.sides[0], 2: snap.sides[0][2] + Counter({101: 1, 102: 1})}
+    f = Forecast(replace(snap, sides=(home, snap.sides[1])), season=2026, week=10)
+    runs = range(12 * BLOCK)
+    sits = np.arange(len(runs)) % 2 == 0
+    stats, _ = f.draw_batch(runs, 5, {2: sits})
+    scores = f.scores(runs, 5)
+    for stat in (101, 102):
+        assert not stats[2][stat][sits].any()
+        np.testing.assert_array_equal(stats[2][stat][~sits], stats[-16001][stat][~sits])
+        assert stats[-16001][stat][sits].any() and stats[-16001][stat][~sits].any()
+    for dst, other, side in ((-16001, -16002, 1), (-16002, -16001, 0)):
+        line, facing = stats[dst], stats[other]
+        parts = [line[k] for k in (93, 101, 102, 103, 104)]
+        np.testing.assert_array_equal(line[105], sum(parts))
+        # What the other defense scores on a turnover or a safety is not allowed
+        # by this one, and what it scores on a kick is.
+        free = 6 * (facing[103] + facing[104]) + 2 * (facing[98] + facing[206])
+        np.testing.assert_array_equal(line[120], scores[:, side] - free)
 
 
 def test_a_finished_game_keeps_its_score() -> None:
@@ -169,7 +196,9 @@ def test_the_unlisted_player_covers_the_last_back_until_he_returns() -> None:
         assert 4 not in gone
         assert totals(full) == totals(late) == totals(gone)
         for pid in (1, 2, 3):
-            assert full.get(pid) == late.get(pid) == gone.get(pid)
+            # Who else can score on a fumble does depend on who fumbled.
+            lines = [Counter(r.get(pid)) - Counter({63: 9}) for r in (full, late, gone)]
+            assert lines[0] == lines[1] == lines[2]
         for stat in (23, 58):
             before = full.get(4, Counter())[stat]
             remaining = late.get(4, Counter())[stat]
@@ -253,13 +282,13 @@ def test_overtime_reply_does_not_voluntarily_concede() -> None:
 
 
 def test_opening_down_after_touchback_excludes_the_current_possession() -> None:
-    from fantasy_engine.play_by_play.simulation import DRIVE, KIND, TEAM, TRY
+    from fantasy_engine.play_by_play.simulation import DRIVE, KICKOFF, KIND, TEAM, TRY
 
     snap = matchup(State(3600, 0, 65, 1, 10, 3, 3))
     snap.score = (0, 0)
     f = Forecast(snap, season=2026, week=10)
     run, snaps = f.paths(0, 11)
-    first = snaps[(run == 0) & (snaps[:, KIND] != TRY)]
+    first = snaps[(run == 0) & ~np.isin(snaps[:, KIND], [TRY, KICKOFF])]
     drives = f.draw(0, 11).drives
     for side in (0, 1):
         assert drives[side] == len(set(first[first[:, TEAM] == side, DRIVE]) - {1})

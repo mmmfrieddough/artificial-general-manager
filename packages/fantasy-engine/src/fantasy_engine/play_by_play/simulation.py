@@ -30,11 +30,30 @@ type Plays = tuple[Array, Array]
     DISTANCE,
     MADE,
     PASSER,
-) = range(17)
+    AGAINST,
+) = range(18)
 STARTER, RELIEF, RESTING = range(3)
-RUSH, CATCH, MISS, PICK, SACK, SCRAMBLE, PUNT, FG, KNEEL, SPIKE, PENALTY, TRY = range(
-    12
-)
+(
+    RUSH,
+    CATCH,
+    MISS,
+    PICK,
+    SACK,
+    SCRAMBLE,
+    PUNT,
+    FG,
+    KNEEL,
+    SPIKE,
+    PENALTY,
+    TRY,
+    KICKOFF,
+) = range(13)
+"""A kickoff is the kicking side's play, as a punt is. AGAINST holds the stat of
+what the side without the ball scores on a play."""
+
+
+KICKED = (0, 97)
+"""SPECIAL on a try that was kicked, and on any kick that was blocked."""
 
 
 def metrics(i: Array, z: Array, n: int) -> Array:
@@ -59,7 +78,7 @@ def metrics(i: Array, z: Array, n: int) -> Array:
             add(typ == 7),
             add((typ == 7) * z[:, 15]),
             add((typ == 7) * (z[:, 14] >= 50) * z[:, 15]),
-            add((typ == 11) * (z[:, 13] == 0) * (z[:, 15] == 0)),
+            add((typ == TRY) * np.isin(z[:, SPECIAL], KICKED) * (z[:, MADE] == 0)),
         ]
     ).reshape(n, 2, 12)
 
@@ -126,7 +145,7 @@ class Matchup:
         )
         scores = np.frombuffer(results, dtype=np.int32).reshape(n, 5)
         i = np.repeat(np.arange(n), scores[:, 0])
-        return i, np.frombuffer(plays, dtype=np.int16).reshape(-1, 17), scores
+        return i, np.frombuffer(plays, dtype=np.int16).reshape(-1, AGAINST + 1), scores
 
     def features(self, i: Array, z: Array, scores: Array) -> Array:
         a = metrics(i, z, len(scores))

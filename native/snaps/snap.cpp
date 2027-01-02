@@ -39,7 +39,8 @@ enum {
   KNEEL,
   SPIKE,
   PENALTY,
-  TRY
+  TRY,
+  KICKOFF
 };
 // Values of Python's Next. A game with nothing left is never simulated.
 enum { NEXT_DOWN, NEXT_TRY, NEXT_KICKOFF, NEXT_UNTIMED = 4 };
@@ -48,11 +49,12 @@ enum { NEXT_DOWN, NEXT_TRY, NEXT_KICKOFF, NEXT_UNTIMED = 4 };
 #include "close.hpp"
 #include "hurry.hpp"
 #include "normal.hpp"
+#include "runback.hpp"
 #include <optional>
 // Match the packed strengths in Matchup.raw. Each side has one starter
 // mobility shift and five adjustments for its relief passer.
 constexpr int MOBILITY = 26, PASS = MOBILITY + 2, BENCH = PASS + 10, WEEK = BENCH + 18;
-constexpr int FIELDS = 17;
+constexpr int FIELDS = 18;
 enum { STARTER, RELIEF, RESTING };
 
 struct Quarterback {
@@ -115,14 +117,10 @@ struct Game {
     return table + 144 * 490 + 3200 + 4 * 20 * 99 * 4 * 81 + 36 * 21 * 17 * 80;
   }
   const double *durations() const { return timing() + 640; }
-  int sample(int j, int low, int high) {
-    auto a = durations();
-    return int(clip(std::round(a[j] + a[j + 1] * r.noise()), low, high));
-  }
   double gap(int row) { return timing()[704 + 128 * row + int(r.u() * 128)]; }
   int margin() { return pts[team] - pts[1 - team]; }
   void record(int type, int gain, int td = 0, int fum = 0, int lost = 0,
-              int special = 0, int kick = 0, int made = 0) {
+              int special = 0, int kick = 0, int made = 0, int against = 0) {
     if (count >= 384) {
       done = true;
       overflow = true;
@@ -134,7 +132,7 @@ struct Game {
       passer.before(half, t, drive, margin(), strength, substitutions);
     int16_t *z = log + count++ * FIELDS;
     int fields[] = {team, half, t,  margin(), d,    y,       f,    drive,
-                    type, gain, td, fum,      lost, special, kick, made, passer.role};
+                    type, gain, td, fum,      lost, special, kick, made, passer.role, against};
     if (passer.wait > 0 && (type <= SCRAMBLE || type == KNEEL || type == SPIKE))
       --passer.wait;
     for (int j = 0; j < FIELDS; j++)
@@ -158,14 +156,12 @@ struct Game {
     conceded = false;
     reset(field);
   }
-  int kickspot() {
-    if (r.u() < durations()[9]) {
-      spend(sample(10, 1, 14));
-      return int(std::lround((s[0] >= 2025 ? 71 : 76) + 8 * r.noise()));
-    }
-    return s[0] >= 2025 ? 65 : (s[0] == 2024 ? 70 : 75);
-  }
   const double *comeback() const { return timing() + 704 + 6 * 128 + 274; }
+  const Runbacks &runs() const {
+    return *reinterpret_cast<const Runbacks *>(comeback() + 17 + 106 + 87 +
+                                               168 + 54 + 256 + 7);
+  }
+  int runback(int kind, int togo) { return runs().yards(kind, togo, r.u()); }
   void kickoff() {
     if (half == 1 && t > 0 && t <= 120 && margin() < 0) {
       const double *a = comeback() + 12;
@@ -177,7 +173,76 @@ struct Game {
         change(int(std::round(a[2] + a[3] * r.noise())));
       return;
     }
-    change(t > 0 ? kickspot() : 75);
+    change(75);
+    if (t > 0 && !done)
+      receive();
+  }
+  // The side with the ball has just been kicked to from deep.
+  void receive() {
+    auto &k = runs();
+    reset(s[0] >= 2025 ? 65 : s[0] == 2024 ? 70 : 75);
+    int togo = 0, yards = 0;
+    bool returned = r.u() < k.kickoffReturned, lost = false;
+    if (returned) {
+      togo = 100 - int(std::round(k.tenth(k.caught, r.u())));
+      yards = runback(ON_KICKOFF, togo);
+      lost = yards < togo && r.u() < k.kickoffLost;
+    }
+    bool scored = returned && yards >= togo;
+    // The kick is the other side's play.
+    team = 1 - team;
+    record(KICKOFF, yards, 0, 0, lost, 0, 0, 0, scored ? 101 : 0);
+    team = 1 - team;
+    if (!returned)
+      return;
+    spend(k.lasting(KICKOFF_TIME, yards, r.noise()));
+    if (scored)
+      scoreTD(false);
+    else if (lost)
+      change(100 - togo + yards);
+    else if (togo - yards < 100)
+      reset(togo - yards);
+  }
+  void punt() {
+    auto &k = runs();
+    if (r.u() < k.puntBlocked) {
+      const double *loss = k.blockedPuntLoss;
+      int spot = f + max(0, int(std::round(loss[0] + loss[1] * r.noise())));
+      bool scored = r.u() < k.blockedPuntScored, safety = !scored && spot >= 100;
+      record(PUNT, 0, 0, 0, 0, 97, 0, 0, scored ? 93 : safety ? 98 : 0);
+      spend(k.lasting(DEAD_PUNT_TIME, 0, r.noise()));
+      if (scored)
+        scoreTD(true);
+      else if (safety) {
+        pts[1 - team] += 2;
+        change(65);
+      } else
+        change(100 - spot);
+      return;
+    }
+    auto &from = k.punt(f);
+    double u = r.u();
+    if (u < from.touchback) {
+      record(PUNT, 0);
+      spend(k.lasting(DEAD_PUNT_TIME, f, r.noise()));
+      change(80);
+      return;
+    }
+    bool returned = u < from.touchback + from.returned;
+    int landed = k.landing(f, returned, r.u()), togo = 100 - landed;
+    int yards = returned ? runback(ON_PUNT, togo) : 0, spot = togo - yards;
+    bool scored = returned && spot <= 0, lost = returned && !scored && r.u() < k.puntLost;
+    record(PUNT, yards, 0, 0, lost, 0, 0, 0, scored ? 102 : 0);
+    spend(returned ? k.lasting(PUNT_TIME, yards, r.noise())
+                   : k.lasting(DEAD_PUNT_TIME, f - landed, r.noise()));
+    if (scored) {
+      scoreTD(true);
+      return;
+    }
+    change(spot);
+    // The side that kicked has it back where the returner dropped it.
+    if (lost && !done)
+      change(100 - spot);
   }
   // A live play can cross the two-minute warning. Between plays wait()
   // stops there. Both functions stop at the quarter boundary.
@@ -212,12 +277,18 @@ struct Game {
         two = l == -1 ? .86 : 1;
       if (r.u() < two) {
         bool ok = r.u() < .47;
-        record(TRY, 0, 0, 0, 0, ok ? (r.u() < .62 ? 2 : 3) : 1);
+        bool returned = !ok && r.u() < runs().failedTwoReturned;
+        record(TRY, 0, 0, 0, 0, ok ? (r.u() < .62 ? 2 : 3) : 1, 0, 0,
+               returned ? 206 : 0);
         pts[team] += 2 * ok;
+        pts[1 - team] += 2 * returned;
       } else {
         bool ok = r.u() < .945;
-        record(TRY, 0, 0, 0, 0, 0, 0, ok);
+        bool blocked = !ok && r.u() < runs().extraPointBlocked;
+        bool returned = blocked && r.u() < runs().blockedTryReturned;
+        record(TRY, 0, 0, 0, 0, blocked ? 97 : 0, 0, ok, returned ? 206 : 0);
         pts[team] += ok;
+        pts[1 - team] += 2 * returned;
       }
     }
     kickoff();
@@ -394,22 +465,24 @@ struct Game {
     if (type == FG) {
       double prob = accuracy[us * 120 + min(119, yardKick)];
       bool ok = r.u() < prob;
-      record(FG, 0, 0, 0, 0, 0, yardKick, ok);
+      bool blocked =
+          !ok && r.u() < runs().missBlocked[(yardKick >= 40) + (yardKick >= 50)];
+      bool scored = blocked && r.u() < runs().blockedKickScored;
+      record(FG, 0, 0, 0, 0, blocked ? 97 : 0, yardKick, ok, scored ? 93 : 0);
       // Misses isolate kick duration because no kickoff follows.
       spend(int(
           clip(std::round(2.12 + .051 * yardKick + .76 * r.noise()), 3, 7)));
       if (ok) {
         pts[us] += 3;
         kickoff();
-      } else
-        change(min(80, 100 - f - 8));
+      } else if (scored)
+        scoreTD(true);
+      else
+        change(blocked ? 100 - f : min(80, 100 - f - 8));
       return;
     }
     if (type == PUNT) {
-      record(PUNT, 0);
-      spend(sample(5, 4, 21));
-      int net = std::lround(42 + 10 * r.noise());
-      change(net >= f ? 80 : 100 - f + net);
+      punt();
       return;
     }
     if (type < 0 && r.u() < .069) {
@@ -710,10 +783,22 @@ struct Game {
       fum = lost = true;
     bool intercepted = type == PICK;
     bool turnover = intercepted || lost;
-    bool returnTD = turnover && r.u() < (intercepted ? .105 : .060);
+    // A heave as time runs out is thrown about as deep as the field allows.
+    if (intercepted && air == -99)
+      air = int(clip(std::round(min(f, 60) + 5 * r.noise()), 1, min(f + 7, 65)));
+    int togo = 100 - f + (intercepted ? air : gain), back = 0;
+    if (turnover)
+      back = runback(intercepted ? ON_PICK + (air >= 5) + (air >= 15) + (air >= 25)
+                     : type == SACK ? ON_SACK
+                                    : ON_FUMBLE,
+                     togo);
+    bool returnTD = turnover && back >= togo;
     bool safety = !turnover && f - gain >= 100;
-    int special = returnTD ? (intercepted ? 103 : 104) : (safety ? 98 : 0);
-    record(type, gain, touchdown, fum, lost, untargeted ? -1 : special);
+    // A teammate can pick the fumble up and score.
+    bool rescued = fum && !lost && !safety && r.u() < runs().keptFumbleScored;
+    record(type, gain, touchdown, fum, lost,
+           untargeted ? -1 : rescued ? 63 : 0, 0, 0,
+           returnTD ? (intercepted ? 103 : 104) : (safety ? 98 : 0));
     int secs =
         type == KNEEL
             ? 2
@@ -723,9 +808,9 @@ struct Game {
                                                         : 4.6) +
                                     .11 * max(0, gain) + 1.25 * r.noise())));
     if (intercepted)
-      secs = sample(3, 3, 22);
+      secs = max(3, runs().lasting(PICK_TIME, back, r.noise()));
     else if (lost)
-      secs = sample(7, 3, 22);
+      secs = max(3, runs().lasting(FUMBLE_TIME, back, r.noise()));
     else if (type == MISS) {
       auto b = durations();
       secs =
@@ -736,7 +821,7 @@ struct Game {
     if (type == CATCH)
       secs = max(secs, 3 + int(max(0, gain) * .116));
     spend(secs);
-    if (touchdown || returnTD) {
+    if (touchdown || returnTD || rescued) {
       scoreTD(returnTD);
       return;
     }
@@ -746,9 +831,8 @@ struct Game {
       return;
     }
     if (turnover) {
-      if (intercepted)
-        gain = min(f - 1, max(0, int(12 + 10 * r.noise())));
-      change(100 - f + gain - int(6 + 7 * r.noise()));
+      // A pick in the end zone that stays there is a touchback.
+      change(togo - back >= 100 ? 80 : togo - back);
       return;
     }
     int prev = f, down = d, distance = y;
@@ -1012,11 +1096,10 @@ struct Game {
                  ? open
                  : (start < 0 ? 1 - open : (s[3] < 0 ? int(r.u() < .5) : s[3]));
       to[0] = to[1] = half == 2 ? 2 : 3;
-      reset(s[0] >= 2025 ? 69 : s[0] == 2024 ? 70 : 75);
       drive++;
-      if (!current && half < 2)
-        reset(kickspot());
-      if (current) {
+      if (!current)
+        receive();
+      else {
         t = s[2];
         team = s[4];
         f = s[5];
@@ -1074,7 +1157,8 @@ static PyObject *simulate(PyObject *, PyObject *args) {
   double strength[WEEK + 1], accuracy[240];
   constexpr size_t cells = 144 * 490 + 3200 + 4 * 20 * 99 * 4 * 81 +
                            36 * 21 * 17 * 80 + 704 + 6 * 128 + 274 + 17 + 106 +
-                           87 + 168 + 54 + 256 + 7;
+                           87 + 168 + 54 + 256 + 7 +
+                           sizeof(Runbacks) / sizeof(double);
   if (n < 1 || n > 1536 || PyBytes_GET_SIZE(tables) != cells * sizeof(double) ||
       PyBytes_GET_SIZE(goals) != sizeof strength ||
       PyBytes_GET_SIZE(chances) != sizeof accuracy ||

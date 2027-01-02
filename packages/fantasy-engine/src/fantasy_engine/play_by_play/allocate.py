@@ -10,6 +10,7 @@ from .parameters import Array, Fit
 from .rest import rest
 from .roster import Roster, cover
 from .simulation import (
+    AGAINST,
     BLOCK,
     CATCH,
     CLOCK,
@@ -20,6 +21,8 @@ from .simulation import (
     FUMBLE,
     GAIN,
     HALF,
+    KICKED,
+    KICKOFF,
     KIND,
     KNEEL,
     LEAD,
@@ -28,6 +31,7 @@ from .simulation import (
     NEED,
     PASSER,
     PICK,
+    PUNT,
     RESTING,
     RUSH,
     SACK,
@@ -73,6 +77,48 @@ def depth_chart(available: Array, order: Array) -> Array:
     # Unlisted players take credits when no projected participant is left.
     viable = np.c_[available[:, order], np.ones(len(available), bool)]
     return np.asarray(np.r_[order, -1][viable.argmax(1)])
+
+
+def drawn(weight: Array, active: Array, rng: np.random.Generator) -> Array:
+    """A player for each row, by weight. Only the rows of an absent one are drawn
+    again, so sitting him moves nobody else's."""
+    first, second = rng.random((2, len(active)))
+    who = np.searchsorted(weight.cumsum(), first * weight.sum(), side="right")
+    gone = ~active[np.arange(len(who)), who] & (who < len(weight) - 1)
+    ends = (weight * np.c_[active[gone, :-1], np.ones(gone.sum())]).cumsum(1)
+    who[gone] = (second[gone, None] * ends[:, -1:] >= ends).sum(1)
+    return np.asarray(who)
+
+
+def returner(
+    roster: Roster, stat: int, active: Array, rng: np.random.Generator
+) -> Array:
+    """Who has the ball on a kick that mattered, by his projected touchdowns on that
+    kind of return. What ESPN projects for the defense beyond its listed returners
+    is the unlisted player's."""
+    weight = roster.projections[:, stat].clip(0)
+    weight[-1] = max(1e-4, roster.defense[stat] - weight.sum())
+    return drawn(weight, active, rng)
+
+
+RESCUERS = {RB: 3, WR: 5, TE: 4, 0: 5}
+"""Touchdowns on a teammate's fumble by the scorer's position, 2018 to 2025. Zero is
+everyone fantasy does not list, mostly linemen."""
+
+
+def rescuer(
+    roster: Roster, active: Array, fumbler: Array, rng: np.random.Generator
+) -> Array:
+    """Who scores on a teammate's fumble, by work within his position."""
+    work = roster.projections[:, 23] + roster.projections[:, 58]
+    weight = np.zeros(len(work))
+    for pos, scored in RESCUERS.items():
+        if (group := (roster.pos == pos) * work).any():
+            weight += scored * group / group.sum()
+    weight[-1] = RESCUERS[0]
+    others = active.copy()
+    others[np.arange(len(others)), fumbler] = False
+    return drawn(weight, others, rng)
 
 
 def touches(
@@ -260,7 +306,10 @@ def allocate(
     rng: np.random.Generator,
 ) -> tuple[Columns, Array, Array]:
     slots, snaps = plays
-    own = snaps[:, TEAM] == side
+    mine = snaps[:, TEAM] == side
+    kicked = np.isin(snaps[:, KIND], [PUNT, KICKOFF])
+    # Nobody on offense takes part in a kickoff.
+    own = mine & (snaps[:, KIND] != KICKOFF)
     z = snaps[own]
     game = slots[own]
     columns: Columns = {roster.dst: {}}
@@ -268,7 +317,27 @@ def allocate(
     passing = ((k >= CATCH) & (k <= SACK)) | (k == SPIKE)
     drives = np.zeros(BLOCK, np.int32)
     left = np.zeros((BLOCK, len(roster.ids)), bool)
-    role_rng, injury_rng = rng.spawn(2)
+    role_rng, injury_rng, return_rng = rng.spawn(3)
+    available = roster.available(absent)
+
+    # Accumulate by run and actor before expanding to ESPN player IDs.
+    def tally(rows: Array, actor: Array, values: dict[int, Array]) -> None:
+        if not len(rows):
+            return
+        index = rows + BLOCK * (actor % len(roster.ids))
+        for stat, counts in values.items():
+            sums = (
+                np.bincount(index, weights=counts, minlength=BLOCK * len(roster.ids))
+                .astype(np.int32)
+                .reshape(-1, BLOCK)
+            )
+            for row in np.flatnonzero(sums.any(1)):
+                line = columns.setdefault(int(roster.ids[row]), {})
+                if stat in line:
+                    line[stat] += sums[row]
+                else:
+                    line[stat] = sums[row]
+
     if len(z):
         start = np.r_[True, (game[1:] != game[:-1]) | (z[1:, DRIVE] != z[:-1, DRIVE])]
         # A live down belongs to a drive already in progress. A defensive
@@ -287,7 +356,6 @@ def allocate(
             no_pass,
             (z[start, PASSER] == RESTING) | roster.resting_qb,
         )[drive]
-        available = roster.available(absent)
         if roster.stopped.any():
             # One draw for the rest of the game, independent of the streams
             # for return delays and the assignment of individual touches.
@@ -318,26 +386,8 @@ def allocate(
                 active[:, i] &= elapsed + missed >= wait[game]
         qb = depth_chart(active, roster.qbs)
 
-        # Accumulate by run and actor before expanding to ESPN player IDs.
         def credit(mask: Array, actor: Array, values: dict[int, Array]) -> None:
-            rows = game[mask]
-            if not len(rows):
-                return
-            index = rows + BLOCK * (actor % len(roster.ids))
-            for stat, counts in values.items():
-                sums = (
-                    np.bincount(
-                        index, weights=counts, minlength=BLOCK * len(roster.ids)
-                    )
-                    .astype(np.int32)
-                    .reshape(-1, BLOCK)
-                )
-                for row in np.flatnonzero(sums.any(1)):
-                    line = columns.setdefault(int(roster.ids[row]), {})
-                    if stat in line:
-                        line[stat] += sums[row]
-                    else:
-                        line[stat] = sums[row]
+            tally(game[mask], actor, values)
 
         drop = z[passing]
         sack = drop[:, KIND] == SACK
@@ -429,7 +479,7 @@ def allocate(
                 actor[use],
                 {**stats, 62: converted, 68: event[:, FUMBLE], 72: event[:, LOST]},
             )
-        attempt = (k == FG) | ((k == TRY) & (z[:, SPECIAL] == 0))
+        attempt = (k == FG) | ((k == TRY) & np.isin(z[:, SPECIAL], KICKED))
         field = k[attempt] == FG
         dist = z[attempt, DISTANCE]
         made = z[attempt, MADE].astype(bool)
@@ -446,32 +496,59 @@ def allocate(
             kicks.update({base: group & made, base + 1: group, base + 2: group & ~made})
         credit(attempt, depth_chart(available, roster.kickers)[game[attempt]], kicks)
 
-    other = snaps[~own]
+        rescued = np.flatnonzero(z[:, SPECIAL] == 63)
+        if len(rescued):
+            who = rescuer(roster, active[rescued], actor[rescued], return_rng)
+            tally(game[rescued], who, {63: np.ones(len(rescued))})
+
+    theirs = ~mine
+    other = snaps[theirs]
     kind = other[:, KIND]
     special = other[:, SPECIAL]
+    against = other[:, AGAINST]
 
     def total(v: Array) -> Array:
-        return np.bincount(slots[~own], weights=v, minlength=BLOCK).astype(np.int32)
+        return np.bincount(slots[theirs], weights=v, minlength=BLOCK).astype(np.int32)
 
-    pick_six = total(special == 103)
-    recovery = total(special == 104)
+    for which, stat in ((KICKOFF, 101), (PUNT, 102)):
+        rows = np.flatnonzero(
+            (kind == which) & ((against == stat) | (other[:, LOST] == 1))
+        )
+        if not len(rows):
+            continue
+        at = slots[theirs][rows]
+        scored = against[rows] == stat
+        who = returner(roster, stat, available[at], return_rng)
+        tally(at, who, {stat: scored, 105: scored, 68: ~scored, 72: ~scored})
+
+    returned = {stat: total(against == stat) for stat in (93, 101, 102, 103, 104)}
     allowed = (
-        6 * other[:, TD]
+        6 * (other[:, TD] + (special == 63))
         + 3 * ((kind == FG) * other[:, MADE])
-        + (kind == TRY) * (other[:, MADE] + 2 * (special >= 2))
+        + (kind == TRY) * (other[:, MADE] + 2 * np.isin(special, [2, 3]))
     )
+    # A returner's touchdown counts against the side that kicked to him.
+    conceded = np.bincount(
+        slots[mine],
+        weights=np.isin(snaps[mine, AGAINST], [93, 101, 102]),
+        minlength=BLOCK,
+    ).astype(np.int32)
+    dropped = np.bincount(
+        slots[mine], weights=snaps[mine, LOST] * kicked[mine], minlength=BLOCK
+    ).astype(np.int32)
     columns[roster.dst] = {
         95: total(kind == PICK),
-        96: total(other[:, LOST]),
+        96: total(other[:, LOST] * ~kicked[theirs]) + dropped,
+        97: total(special == 97),
         99: total(kind == SACK),
-        98: total(special == 98),
-        103: pick_six,
-        104: recovery,
-        94: pick_six + recovery,
-        105: pick_six + recovery,
-        120: total(allowed),
+        98: total(against == 98),
+        **returned,
+        94: returned[103] + returned[104],
+        105: sum(returned.values()),
+        120: total(allowed) + 6 * conceded,
         127: total(
             other[:, GAIN] * np.isin(kind, [RUSH, CATCH, SACK, SCRAMBLE, KNEEL])
         ),
+        206: total(against == 206),
     }
     return columns, drives, left

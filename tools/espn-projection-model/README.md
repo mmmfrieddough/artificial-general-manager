@@ -442,6 +442,18 @@ Run `uv run python overtime.py "$data"` with the play-by-play files for 2018 to 
 
 The fit through 2021 serves 2022 through 2025, and the one through 2025 serves 2026 onward.
 
+## runbacks.py
+
+Run `uv run python runbacks.py "$data"` with the play-by-play files for 2018 to 2025. It takes under a minute and rewrites `fit-runbacks.json` beside the game model, for both of its fits, and prints the later one.
+
+- **Runbacks.** For kickoffs, punts, interceptions by the throw's depth, and lost fumbles by whether they came on a sack: the chance the ball goes nowhere, then the chance of a stop on each yard, one rate for each stretch of yards. A touchdown counts as not stopped by the yards there were to run, so the chance of one follows from where the ball was taken.
+- **Kickoffs** are those kicked at least 30 yards and not recovered by the kicking side: how often they are returned and where they are caught.
+- **Punts**, by where they were kicked from: the chance of a touchback and of a return, and where the rest come down.
+- **Blocks:** the share of missed field goals, by distance, and of missed extra points that were blocked, the share of punts blocked, and what followed.
+- **Seconds** each kind of play takes, by its yards.
+
+The fit through 2021 serves 2022 through 2025, and the one through 2025 serves 2026 onward. The later one takes kickoffs from the seasons under the current rules alone: 2025 for how often they are returned and from where, and 2024 and 2025 for how far, since kicks have landed in front of the returners since 2024.
+
 ## relief.py
 
 Run `uv run python relief.py "$data"` with the same files as `returns.py`. For each game, take the first modeled down after three consecutive attempts by a quarterback other than the projected starter. Use the replacement's attempts from then on for the passing fit, requiring at least one earlier attempt by the starter. For the rushing share, count the replacement's share of designed carries from that down until a different quarterback passes, runs, or takes a sack. Exclude scrambles and kneels.

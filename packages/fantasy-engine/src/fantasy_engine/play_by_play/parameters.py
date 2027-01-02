@@ -7,6 +7,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from .runbacks import runbacks
+
 type Array = NDArray[Any]
 type Fit = dict[str, Array]
 
@@ -232,7 +234,14 @@ def parameters(year: int) -> tuple[Fit, bytes]:
         after[i] = h
     after[..., -1] = 1
     table = np.concatenate(
-        (fit["levels"], air.ravel(), after.ravel(), fit["clock"], fit["sudden"])
+        (
+            fit["levels"],
+            air.ravel(),
+            after.ravel(),
+            fit["clock"],
+            fit["sudden"],
+            runbacks(year),
+        )
     )
     if not np.isfinite(table).all():
         raise ValueError("Invalid snap fit")
