@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from espn_fantasy import (
     POSITION_NAMES,
+    League,
     NflSeasonSchedule,
     Player,
     ScoringRule,
@@ -46,6 +47,16 @@ def turnover(schedule: NflSeasonSchedule, period: int) -> datetime | None:
         hour=RUN_HOUR, minute=0, second=0, microsecond=0
     )
     return tuesday if tuesday > last else tuesday + timedelta(weeks=1)
+
+
+def position_limits(league: League) -> Mapping[Position, int]:
+    """The league's limit at each position the engine counts, leaving out a
+    position with none."""
+    return {
+        position: limit
+        for position_id, limit in league.roster.position_limits.items()
+        if limit is not None and (position := POSITIONS.get(position_id)) is not None
+    }
 
 
 def player_game(

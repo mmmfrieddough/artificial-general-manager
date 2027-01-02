@@ -24,7 +24,9 @@ Run it when the owner asks, when a lineup check comes due, and whenever somethin
 
 4. A negative projection is the rare case where an empty seat is the better answer. A low positive number still beats zero, so never leave a seat empty to clinch a matchup. A change worth no points is still worth making where it keeps a seat swappable for longer.
 
-5. `fantasy_search_lineup` gives the lineup likeliest to win this week's matchup beside the highest-projected one, both judged on the simulated games behind the matchup page. Recommend the likeliest where its gain is more than twice its error, and the highest-projected otherwise, since a smaller gain may be none. Early in the week the two are usually the same lineup. They part mostly late, when the team is well ahead or behind, so run it at the lineup check ahead of each kickoff. Where it gives no chance, recommend the highest-projected lineup and say why there is none.
+5. `fantasy_search_lineup` finds who to start of the players who lock next, for the best chance to win this week's matchup, on the simulated games behind the matchup page. Recommend `likeliest` where the gain is more than twice its error, and `expected` otherwise, since a smaller gain may be none. It settles only that kickoff and leaves the later ones open, so run it at the lineup check ahead of each. `likeliest` and `expected` part mostly late, when the team is well ahead or behind. Where it gives no chance, recommend the highest-projected lineup and say why there is none.
+
+   `expected` is the highest-projected lineup except where that one would wait on a late player in doubt and starting a surer one now is worth more. Say so where the two differ. `pickups` says what the chance assumes: a free agent your team adds in many of the simulated weeks before the next kickoff is cover worth raising with the owner now, with who he replaces and who is dropped. One added only before a later kickoff can wait.
 
    For a choice between two starters, ask `fantasy_calculate_win_chance` once with each whole lineup. Compare the two only where both count the same plays, and ask again where a play landed between them.
 

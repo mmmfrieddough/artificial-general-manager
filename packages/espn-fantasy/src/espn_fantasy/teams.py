@@ -1,7 +1,7 @@
 """The league's teams: who owns each one, and where each stands."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -110,6 +110,12 @@ class Team:
     playoff_outlook: PlayoffSimulation | None
     """Absent where ESPN sends none, or sends it incomplete."""
 
+    acquisitions: int = 0
+    """Players added this season, as ESPN counts them."""
+
+    matchup_acquisitions: Mapping[int, int] = field(default_factory=dict)
+    """The same by period, leaving out those with none."""
+
 
 def _record(payload: Mapping[str, Any]) -> TeamRecord:
     return TeamRecord(
@@ -179,6 +185,13 @@ def _team(payload: Mapping[str, Any], owners: tuple[str, ...]) -> Team:
         ],
         transaction_locked=payload["isTransactionLocked"],
         playoff_outlook=_playoff_outlook(payload.get("currentSimulationResults") or {}),
+        acquisitions=payload["transactionCounter"].get("acquisitions", 0),
+        matchup_acquisitions={
+            int(period): count
+            for period, count in (
+                payload["transactionCounter"].get("matchupAcquisitionTotals") or {}
+            ).items()
+        },
     )
 
 

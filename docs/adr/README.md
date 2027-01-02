@@ -182,7 +182,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0166](0166-the-open-matchup-page-polls.md) | An open matchup page keeps asking, for up to a day | Accepted; amends ADR 0152; amended by ADR 0179 |
 | [0167](0167-live-matchups-draw-play-by-play.md) | Live matchups draw from the play-by-play game model | Accepted; amends ADR 0159 and ADR 0164 |
 | [0168](0168-a-live-game-goes-on-from-the-first-sign-of-a-score.md) | A live game goes on from the first sign of a score | Accepted; amended by ADR 0196 |
-| [0169](0169-the-matchup-page-shows-our-own-odds.md) | The matchup page shows the season model's odds on simulated games | Accepted; amends ADR 0011 and ADR 0156; amended by ADR 0170, ADR 0172, ADR 0180, ADR 0195, and ADR 0198 |
+| [0169](0169-the-matchup-page-shows-our-own-odds.md) | The matchup page shows the season model's odds on simulated games | Accepted; amends ADR 0011 and ADR 0156; amended by ADR 0170, ADR 0172, ADR 0180, ADR 0195, ADR 0198, and ADR 0200 |
 | [0170](0170-one-nfl-game-costs-only-its-own-matchups.md) | An NFL game that cannot be simulated costs only its own matchups their odds | Accepted; amends ADR 0169; amended by ADR 0176 |
 | [0171](0171-the-live-feed-is-put-right-without-leaving-it.md) | The live feed is put right without leaving the connection | Accepted; amends ADR 0165 |
 | [0172](0172-a-play-is-set-beside-every-run-of-the-other-games.md) | A play is set beside every run of the other games | Accepted; amends ADR 0169; amended by ADR 0174 and ADR 0175 |
@@ -208,11 +208,12 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0192](0192-forecasts-use-what-improves-them.md) | Forecasts use whatever improves them, and the agent never adjusts one by hand | Accepted; supersedes ADR 0011; amends ADR 0106 and ADR 0154 |
 | [0193](0193-what-a-play-did-to-the-odds.md) | The matchup page says what a play did to the odds, and how current they are | Accepted; amends ADR 0177 and ADR 0179; amended by ADR 0197 |
 | [0194](0194-a-practicing-reserve-player-may-play.md) | A player practicing on injured reserve has a measured chance to play this week | Accepted; amends ADR 0154 |
-| [0195](0195-lineups-judged-on-the-simulated-games.md) | This week's lineups are judged on the matchup page's games | Accepted; amends ADR 0111 and ADR 0169; amended by ADR 0198 |
+| [0195](0195-lineups-judged-on-the-simulated-games.md) | This week's lineups are judged on the matchup page's games | Accepted; amends ADR 0111 and ADR 0169; amended by ADR 0198 and ADR 0200 |
 | [0196](0196-the-last-play-counts-until-the-next.md) | The last play counts until the next one | Accepted; amends ADR 0168 |
 | [0197](0197-the-matchup-page-answers-why.md) | The matchup page shows what moved the odds, play by play | Accepted; amends ADR 0177 and ADR 0193 |
 | [0198](0198-a-withdrawn-player-s-game-is-drawn-both-ways.md) | A game is drawn both ways while a withdrawn player may play | Accepted; amends ADR 0169 and ADR 0195; amended by ADR 0199 |
 | [0199](0199-a-doubtful-starter-s-backup-has-the-passes.md) | Where a starting quarterback in doubt sits, his backup has the passes | Accepted; amends ADR 0198 |
+| [0200](0200-simulated-managers-decide-at-each-kickoff.md) | Simulated managers decide at each kickoff and can add cover | Accepted; amends ADR 0169 and ADR 0195 |
 | [0201](0201-a-player-in-doubt-can-have-a-limited-role.md) | A player in doubt can have a limited role in simulated games | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

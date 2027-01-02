@@ -16,6 +16,7 @@ from espn_fantasy import stat_name
 from fantasy_data.game_inputs import GameInput, game_inputs
 from fantasy_data.live_starts import SAFETY, LiveStart, live_start
 from fantasy_data.play_words import describe
+from fantasy_data.playing import roster_health
 from fantasy_engine.game_season import (
     GameSeason,
     Week,
@@ -41,6 +42,7 @@ from fantasy_state import (
     read_installation,
     week_runner,
 )
+from fantasy_state.cover import Pool
 from fantasy_state.engine_terms import league_points, scoring
 from fantasy_state.game_season import game_plan
 from fantasy_state.model_version import fingerprint, game_model_version
@@ -231,6 +233,8 @@ def _read_league(
         if matchup.away is not None and not matchup.settled
     ]
     weeks = schedule.scoring_periods[period]
+    if (figures := recorded.figures) is None:
+        raise _Refused(period, "the player figures were not read")
     if not matchups or week not in weeks:
         return None
     if week != max(weeks):
@@ -258,12 +262,44 @@ def _read_league(
                 for player_id, line in side.items()
             },
             through=period,
+            pool=Pool(
+                figures,
+                history.projections_at(
+                    season=installation.season,
+                    player_ids=figures,
+                    weeks=range(week + 1, league.final_scoring_period + 1),
+                    at=attempt,
+                ),
+                roster_health(
+                    (),
+                    (),
+                    unrostered=[
+                        player
+                        for player_id, player in figures.items()
+                        if player_id not in reads.health
+                    ],
+                    schedule=nfl,
+                    season=installation.season,
+                    period=week,
+                    now=now,
+                    at=attempt,
+                ),
+            ),
         )
     except ValueError as reason:
         raise _Refused(period, str(reason)) from reason
     (planned,) = plan.weeks
+    simulated = {
+        player: one.sits.get(player, 0.0)
+        for one in inputs
+        if one.incomplete is None
+        for player in one.positions
+    }
+    free = tuple(one for one in planned.clock.free if one.player_id in simulated)
     planned = _with_sits(
-        planned, {player: one.sits[player] for one in inputs for player in one.backups}
+        replace(planned, clock=replace(planned.clock, free=free)),
+        {one.player_id: simulated[one.player_id] for one in free}
+        | {player: one.sits[player] for one in inputs for player in one.backups},
     )
     stuck: dict[int, str] = {}
     for one in inputs:
@@ -387,11 +423,11 @@ def _start(
 
 
 def _unlocked(week: Week, games: Mapping[str, GameDraws]) -> list[str]:
-    """The games with a player whose team has yet to settle on starting him."""
+    """The games with a player some team has yet to settle on starting."""
     free = {
         one.player_id
-        for roster in week.rosters.values()
-        for one in roster
+        for players in (*week.rosters.values(), week.clock.free)
+        for one in players
         if not one.locked
     }
     return [key for key, game in games.items() if free & game.positions.keys()]
@@ -825,7 +861,9 @@ class LiveWeek:
         (week,) = league.plan.weeks
         if self._plan != league.plan:
             self._open.clear()
-        self._plan = league.plan
+            # Kept where it is equal, for the choices already worked out with it.
+            self._plan = league.plan
+        plan = self._plan
         held = kept.held()
         still = _unlocked(week, kept.filled(0, held))
         runs = [held[key] for key in still] or [BLOCK]
@@ -844,7 +882,7 @@ class LiveWeek:
                     return False
                 more = True
             block = kept.scored(index, held)
-            points = block.replay(league.plan).points
+            points = block.replay(plan).points
             rest = {team: points[league.period, team] for team in week.rosters}
             for team, player in _seated(week):
                 for game in drawn.values():

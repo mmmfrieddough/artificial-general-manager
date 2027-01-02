@@ -2,24 +2,24 @@
 
 import random
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from collections.abc import Set as AbstractSet
 from copy import copy
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from types import MappingProxyType
 from typing import Self
 
 import numpy as np
 from numpy.typing import NDArray
 
+from .managers import Clock, Manager, play_week
+from .managers import Week as SharedWeek
 from .nfl_draws import (
-    Absences,
     Branch,
     Forecast,
     GameDraws,
     Lines,
     NFLBatch,
     Outcome,
-    absence_patterns,
     draw_nfl,
     recorded_counts,
 )
@@ -34,7 +34,7 @@ from .season_odds import (
     _Simulation,
     _Tally,
 )
-from .uncertain_week import Candidate, in_seating_order, seat_best
+from .uncertain_week import Candidate
 
 __all__ = (
     "Forecast",
@@ -48,7 +48,6 @@ __all__ = (
     "draw_scores",
     "game_odds",
     "points_so_far",
-    "projections_without",
     "tie_share",
 )
 
@@ -67,6 +66,9 @@ class Week:
     branches: tuple[Branch[Mapping[int, float]], ...] = ()
     """What a club's players are projected for in the runs that turn on who of them
     plays. Each of a club's entries covers the same players."""
+
+    clock: Clock = field(default_factory=Clock)
+    """Without one, every lineup is set knowing who plays all week."""
 
 
 @dataclass(frozen=True)
@@ -88,6 +90,19 @@ class GameSeason:
         """Sit probabilities by week and player, omitting zeroes."""
         return {week.week: _chances(week) for week in self.weeks}
 
+    @cached_property
+    def managers(self) -> dict[int, tuple[Manager, ...]]:
+        """Every team's choices by week, kept so that each is worked out once however
+        many batches of runs are played."""
+        found = {}
+        for week in self.weeks:
+            shared = SharedWeek(week.clock, _chances(week), week.branches)
+            found[week.week] = tuple(
+                Manager(team, roster, self.seats, shared)
+                for team, roster in week.rosters.items()
+            )
+        return found
+
 
 @dataclass(frozen=True)
 class Scores:
@@ -105,54 +120,6 @@ def _chances(week: Week) -> dict[int, float]:
             if chances.setdefault(player.player_id, player.sits) != player.sits:
                 raise ValueError(f"conflicting availability for {player.player_id}")
     return {pid: p for pid, p in chances.items() if p}
-
-
-def projections_without(
-    branches: Sequence[Branch[Mapping[int, float]]], absent: AbstractSet[int]
-) -> dict[int, float]:
-    """The projections that replace the usual ones while these players sit."""
-    found: dict[int, float] = {}
-    # Reversed, so that the first entry that applies to a club overwrites the rest.
-    for one in reversed(branches):
-        if one.fits(absent):
-            found |= one.value
-    return found
-
-
-def _team_points(
-    roster: Sequence[Candidate],
-    seats: Mapping[int, int],
-    out: Absences,
-    points: Mapping[int, Vector],
-    n: int,
-    branches: Sequence[Branch[Mapping[int, float]]],
-) -> Vector:
-    ours = {p.player_id for p in roster}
-    branches = [one for one in branches if ours & one.value.keys()]
-    ranked = in_seating_order(roster, seats)
-    total = np.zeros(n)
-    for absent, indices in absence_patterns(
-        ours.union(*(one.deciding for one in branches)), out, n
-    ):
-        if branches:
-            other = projections_without(branches, absent)
-            ranked = in_seating_order(
-                [
-                    replace(
-                        p, starter=replace(p.starter, projection=other[p.player_id])
-                    )
-                    if p.player_id in other
-                    else p
-                    for p in roster
-                ],
-                seats,
-            )
-        available = [
-            pair for pair in ranked if pair[0].locked or pair[0].player_id not in absent
-        ]
-        for starter in seat_best(available, seats):
-            total[indices] += points[starter.player_id][indices]
-    return total
 
 
 def _score_game(
@@ -267,7 +234,11 @@ class ScoredBatch:
             points = {p: v for game in games for p, v in self.points[game].items()}
             out = {p: v for game in games for p, v in game.absent.items()}
             chances = _chances(week)
-            needed = {c.player_id for roster in week.rosters.values() for c in roster}
+            needed = {
+                one.player_id
+                for players in (*week.rosters.values(), week.clock.free)
+                for one in players
+            }
             if missing := needed.difference(points):
                 raise ValueError(
                     f"missing NFL forecast in week {week.week} for {sorted(missing)}"
@@ -280,13 +251,19 @@ class ScoredBatch:
                         raise ValueError(
                             f"different NFL availability for {p} in week {week.week}"
                         )
-            for team, roster in week.rosters.items():
+            played = play_week(
+                plan.managers[week.week],
+                points,
+                out,
+                runs=self.nfl.runs,
+                seed=self.nfl.seed,
+                week=week.week,
+            )
+            for team, scored in played.points.items():
                 key = (week.period, team)
                 if key not in scores.points:
                     scores.points[key] = np.zeros(n)
-                scores.points[key] += _team_points(
-                    roster, plan.seats, out, points, n, week.branches
-                )
+                scores.points[key] += scored
         # Cancelling fractional yards should not decide ties by roundoff.
         for values in scores.points.values():
             values.round(10, out=values)

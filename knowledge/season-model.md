@@ -21,8 +21,9 @@ Every team, yours included, is run the same way.
 
 ## How a matchup is played
 
-- For the installed season odds, a team's score is drawn on a bell curve around what its lineup is projected for, averaged over who plays. How widely it spreads comes from how far results usually land from ESPN's projections, and grows or shrinks where its starters share an NFL game. Opposing fantasy teams still draw their scores independently, even when their starters share an NFL game.
-- `fantasy_search_lineup` and `fantasy_calculate_win_chance` play this week's NFL games out instead, so their chance for this week's matchup can differ. There, a back, receiver, or tight end Questionable on the final injury report without a full last practice has about a one in five chance of a limited role if he plays, which ESPN's projection leaves out. No one else is marked down for an injury, not even in his first game back.
+- For the installed season odds, a team's score is drawn on a bell curve around what its lineup is projected for, averaged over who plays. Its spread is ESPN's usual miss, and allows for starters who share an NFL game. Opposing teams are drawn apart.
+- `fantasy_search_lineup` and `fantasy_calculate_win_chance` play this week's NFL games out instead, so their chance for this week's matchup can differ. Teams there set lineups at each kickoff by expected points, knowing who plays in them and only the chance of it later. Where a roster has a place, a free agent can cover a player who sits or may. Nobody claims on waivers or upgrades.
+- In those games, a back, receiver, or tight end Questionable on the final injury report without a full last practice has about a one in five chance of a limited role if he plays, which ESPN's projection leaves out. No one else is marked down for an injury, not even in his first game back.
 - A matchup in the current matchup period is played from pregame projections until ESPN settles it, whatever has been scored in it so far. One from a period already over counts as the score stands.
 
 ## How the season is settled

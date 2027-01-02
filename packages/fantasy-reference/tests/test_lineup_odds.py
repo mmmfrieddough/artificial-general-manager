@@ -17,6 +17,7 @@ from test_live_week import (
     BEFORE,
     EARLY,
     FIRST,
+    LATE,
     LINES,
     ROSTERS,
     STARTS,
@@ -255,9 +256,8 @@ def test_a_search_finds_the_likeliest_of_every_lineup(history: SqliteHistory) ->
     week = LiveWeek()
     under_way(history)
     played(week)
-    # Clubs 3 and 4 play late, so their players are still open beside 13, left
-    # unlocked here.
-    roster = {11: 20.0, 13: 24.0, 32: 21.0, 42: 20.0, 33: 23.0, 43: 12.0}
+    # Clubs 3 and 4 play late, so their players are still open.
+    roster = {11: 20.0, 32: 21.0, 42: 20.0, 33: 23.0, 43: 12.0}
     opponent = side(2, {23: 24.0, 24: 19.0}, locked={23: (4,), 24: ()})
 
     def chance(*starters: int) -> float:
@@ -266,16 +266,19 @@ def test_a_search_finds_the_likeliest_of_every_lineup(history: SqliteHistory) ->
         return found
 
     every = {
-        frozenset({11, runner_, receiver}): chance(11, runner_, receiver)
+        frozenset({runner_, receiver}): chance(11, runner_, receiver)
         for runner_ in (32, 42)
-        for receiver in (13, 33, 43)
+        for receiver in (33, 43)
     }
-    highest = side(1, roster, locked={11: (0,)}, starters=(11, 32, 13))
-    found = ask(week, highest, opponent, search=True).result
+    free = side(1, roster, locked={11: (0,)})
+    found = ask(week, free, opponent, search=True).result
 
     likeliest = found["likeliest"]
     assert found["tried"] == len(every)
-    assert found["win_chance"] == every[frozenset({11, 32, 13})]
+    # The two backs are projected for the same, and either may be the planned one.
+    assert found["win_chance"] in every.values()
+    assert found["before"] == LATE.timestamp()
+    assert sorted(likeliest["starters"] + likeliest["benched"]) == [32, 33, 42, 43]
     # Chosen and measured on halves of the runs, it is close to the best of all.
     assert every[frozenset(likeliest["starters"])] > max(every.values()) - 0.03
     assert likeliest["win_chance"] == found["win_chance"] + likeliest["gain"]
@@ -293,7 +296,8 @@ def test_a_highest_projected_starter_certain_to_sit_does_not_crowd_the_search(
     found = ask(week, highest, side(2, THEIRS), search=True).result
     covered = ask(week, side(1, MINE, starters=(11, 12, 33)), side(2, THEIRS)).result
     assert found["win_chance"] == covered["win_chance"]
-    assert len(found["likeliest"]["starters"]) == 3
+    # The late receiver is left for his own kickoff.
+    assert found["likeliest"]["starters"] == [11, 12]
 
 
 def test_a_named_lineup_is_covered_only_by_players_it_left_free(
@@ -310,6 +314,28 @@ def test_a_named_lineup_is_covered_only_by_players_it_left_free(
     without = {player: points for player, points in MINE.items() if player != 13}
     absent = side(1, without, locked={11: (0,), 12: (2,)}, starters=(11, 12, 33))
     assert left_out.result["projected"] == ask(week, absent, theirs).result["projected"]
+
+
+def test_a_pickup_covers_a_scratch_as_on_the_page(history: SqliteHistory) -> None:
+    week = LiveWeek()
+    doubtful = details(13, 1, 3, "DOUBTFUL")
+    alone = {1: [held(11, 0), held(12, 2), held(13, 4)], 2: ROSTERS[2]}
+    roster = {player: points for player, points in MINE.items() if player != 33}
+    mine, theirs = side(1, roster), side(2, THEIRS)
+    poll(history, BEFORE, doubtful, rosters=alone)
+    played(week)
+    without = ask(week, mine, theirs).result
+    assert without["pickups"] == []
+
+    poll(history, BEFORE + timedelta(minutes=5), doubtful, rosters=alone, pickups=True)
+    page = played(week)
+    found = ask(week, mine, theirs).result
+    assert found["win_chance"] == pytest.approx(of_team_one(page), abs=1e-4)
+    assert found["projected"] == page["matchups"][0]["projected"][::-1]
+    assert found["win_chance"] > without["win_chance"] + 0.1
+    cover = found["pickups"][0]
+    assert cover["team"] == 1 and cover["share"] > 0.5
+    assert cover["player"] not in {11, 12, 13, 23, 24, 31, 32}
 
 
 def test_a_question_on_games_that_cannot_be_played_says_why(

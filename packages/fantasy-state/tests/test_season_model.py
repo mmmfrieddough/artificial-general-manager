@@ -17,6 +17,7 @@ from espn_fantasy import (
     TransactionItem,
 )
 from fantasy_engine import Position, TeamScore, Winner, matchup_chance, typical_miss
+from fantasy_engine.game_season import GameSeason
 from fantasy_engine.playing_chance import Absence, Health
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_state import (
@@ -785,6 +786,18 @@ def started(stages: SeasonStages, week: int) -> set[int]:
     return {player.player.player_id for player in lineup.starters}
 
 
+def starts(plan: GameSeason) -> list[int]:
+    """Who team 1 starts this week if everybody plays."""
+    one = next(m for m in plan.managers[WEEK] if m.team == 1)
+    node = one.start
+    started: list[int] = []
+    for at in range(len(one.week.times)):
+        chosen, seats = one.choose(at, node)
+        started += chosen
+        node = replace(node, seats=seats)
+    return started
+
+
 def test_game_plan_reuses_locks_set_starters_byes_and_scoring() -> None:
     from fantasy_state.game_season import game_plan
 
@@ -823,7 +836,7 @@ def test_a_drop_cannot_clear_an_nfl_absence_and_a_negative_seat_stays_empty() ->
     assert kept.weeks[0].sits == dropped.weeks[0].sits
     assert dropped.weeks[0].sits[STARTER.player_id] == 1
     negative = game_plan(reads(), Overrides(scoring={SCORED: Rule(-1)}))
-    assert not negative.weeks[0].rosters[1]
+    assert not starts(negative)
 
 
 def test_game_plan_seats_the_lines_given_and_stops_where_asked() -> None:
@@ -840,8 +853,7 @@ def test_game_plan_seats_the_lines_given_and_stops_where_asked() -> None:
         (BACKUP.player_id, WEEK): {SCORED: 30.0},
         (999, WEEK): {SCORED: 50.0},
     }
-    (seated,) = game_plan(reads(), lines=lines, through=WEEK).weeks[0].rosters[1]
-    assert seated.player_id == BACKUP.player_id
+    assert starts(game_plan(reads(), lines=lines, through=WEEK)) == [BACKUP.player_id]
 
 
 def test_an_unrelated_projection_change_reuses_other_lineup_searches() -> None:
