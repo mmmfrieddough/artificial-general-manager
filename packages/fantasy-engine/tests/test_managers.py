@@ -470,6 +470,183 @@ def test_one_of_two_alike_is_enough() -> None:
     assert sum(len(one.runs) for one in found.pickups) == len(RUNS)
 
 
+def picked(
+    roster: Sequence[Candidate],
+    free: Sequence[Candidate],
+    sits: Mapping[int, float],
+    *,
+    at: Mapping[int, float],
+    out: Sequence[int] = (),
+    now: float = NOW,
+    places: Places | None = None,
+    seats: Mapping[int, int] | None = None,
+    branches: Sequence[Branch[Mapping[int, float]]] = (),
+) -> set[tuple[int, tuple[int, ...]]]:
+    """Who a team adds, and for whom, where just the players in `out` sit."""
+    kickoffs = {
+        **dict.fromkeys([one.player_id for one in (*roster, *free)], MONDAY),
+        **dict.fromkeys(sits, MONDAY),
+        **at,
+    }
+    clock = Clock(
+        kickoffs, now, free=tuple(free), places={1: places or Places(open=1, left=1)}
+    )
+    absent = {p: np.full(len(RUNS), p in out) for p in sits}
+    found = play({1: roster}, clock, sits, seats=seats, branches=branches, out=absent)
+    return {(one.player_id, one.dropped) for one in found.pickups}
+
+
+LEAD = 9
+"""On no roster, and his absence is what makes a backup worth starting."""
+
+
+def kicker(number: int, points: float) -> Candidate:
+    return player(number, points, slots=(17,), position=Position.K)
+
+
+def back(number: int, points: float) -> Candidate:
+    return player(number, points, slots=(RB,), position=Position.RB)
+
+
+def test_a_backup_is_not_given_up_while_the_man_ahead_of_him_may_sit() -> None:
+    drops = (Drop(2, Position.RB, 0.0), Drop(7, Position.WR, 1.0))
+    found = picked(
+        [kicker(5, 9), back(2, 1)],
+        [kicker(4, 4)],
+        {5: 1.0, LEAD: 0.5},
+        at={},
+        out=[5, LEAD],
+        places=Places(drops=drops, left=1),
+        seats={17: 1, RB: 1},
+        branches=[Branch(frozenset(), frozenset({LEAD}), {2: 16.0})],
+    )
+    # Nobody knew what the kicker was projected for, so his seat counts as empty.
+    assert found <= {(4, (7,))}
+
+
+@pytest.mark.parametrize("lead", [0.0, 0.5, 0.95])
+@pytest.mark.parametrize("other", [(), (back(6, 10),)], ids=["alone", "a choice"])
+def test_a_teammate_s_doubt_does_not_hide_a_missing_starter(
+    lead: float, other: tuple[Candidate, ...]
+) -> None:
+    found = picked(
+        [kicker(5, 5), back(2, 1), *other],
+        [kicker(4, 4)],
+        {5: 0.03, LEAD: lead},
+        at={5: SUNDAY, 4: SUNDAY},
+        out=[5],
+        seats={17: 1, RB: 1},
+        branches=[Branch(frozenset(), frozenset({LEAD}), {2: 16.0})],
+    )
+    assert found == {(4, ())}
+
+
+def test_a_teammate_s_doubt_is_nobody_missing() -> None:
+    found = picked(
+        [back(1, 10), player(2, 14)],
+        [player(3, 12)],
+        {LEAD: 0.5},
+        at={1: SUNDAY},
+        seats={WR: 1, RB: 1},
+        branches=[Branch(frozenset(), frozenset({LEAD}), {2: 8.0})],
+    )
+    assert not found
+
+
+def test_a_small_doubt_is_no_reason_to_upgrade_early() -> None:
+    def added(out: Sequence[int]) -> set[tuple[int, tuple[int, ...]]]:
+        return picked(
+            [back(1, 10), STAR],
+            [player(3, 14.5)],
+            {2: 0.1},
+            at={1: SUNDAY},
+            out=out,
+            seats={WR: 1, RB: 1},
+        )
+
+    assert not added([])
+    assert added([2]) == {(3, ())}
+
+
+@pytest.mark.parametrize("now", [NOW, SUNDAY - 24 * HOUR])
+def test_news_of_a_free_agent_s_teammate_counts(now: float) -> None:
+    def added(out: Sequence[int]) -> set[int]:
+        found = picked(
+            [STAR],
+            [player(3, 1), player(4, 6)],
+            {2: 0.3, LEAD: 0.2},
+            at={},
+            out=[2, *out],
+            now=now,
+            branches=[Branch(frozenset(), frozenset({LEAD}), {3: 16.0})],
+        )
+        return {one for one, _ in found}
+
+    assert added([LEAD]) == {3}
+    assert added([]) == {4}
+
+
+def test_a_bench_player_s_absence_still_counts_for_his_backup() -> None:
+    clock = Clock({1: SUNDAY, 2: SUNDAY + 1200, 9: SUNDAY + 1200}, NOW)
+    everyone = np.ones(len(RUNS), dtype=bool)
+    found = play(
+        {1: [back(1, 10), back(2, 3), back(9, 9)]},
+        clock,
+        {9: 0.05},
+        seats={RB: 1},
+        branches=[Branch(frozenset(), frozenset({9}), {2: 15.0})],
+        out={9: everyone},
+    )
+    # He is scored on the figure he started with.
+    assert set(found.points[1]) == {3.0}
+
+
+def test_the_next_man_is_offered_where_the_best_has_no_room() -> None:
+    wide, runner = (
+        player(3, 9, slots=(FLEX,)),
+        player(4, 8, slots=(FLEX,), position=Position.RB),
+    )
+    missing = player(2, 14, slots=(FLEX,), position=Position.RB)
+    places = Places(open=1, room={Position.WR: 0}, left=1)
+    found = picked(
+        [missing],
+        [wide, runner],
+        {2: 0.3},
+        at={},
+        out=[2],
+        places=places,
+        seats={FLEX: 1},
+    )
+    assert found == {(4, ())}
+
+
+def test_an_empty_seat_is_worth_what_its_best_free_agent_is_now() -> None:
+    found = picked(
+        [],
+        [player(3, 0)],
+        {LEAD: 1.0},
+        at={},
+        out=[LEAD],
+        branches=[Branch(frozenset(), frozenset({LEAD}), {3: 15.0})],
+    )
+    assert found == {(3, ())}
+
+
+def test_looking_past_a_report_allows_for_what_it_will_say() -> None:
+    """The line that is all but sure is not marked down because somebody will have said
+    so by then."""
+    saturday = SUNDAY - 20 * HOUR
+    clock = Clock({1: saturday, 2: MONDAY, 5: SUNDAY, LEAD: MONDAY}, saturday - HOUR)
+    found = play(
+        {1: [player(1, 12.5), player(2, 14), back(5, 5)]},
+        clock,
+        {LEAD: 0.95},
+        seats={WR: 1, RB: 1},
+        branches=[Branch(frozenset({LEAD}), frozenset(), {2: 1.0})],
+    )
+    assert (found.points[1] == 19).mean() > 0.9
+
+
 def test_runs_come_out_the_same_however_they_are_cut() -> None:
     clock = Clock(KICKOFFS, NOW, free=(COVER,), places={1: Places(open=1, left=1)})
     week = Week(clock, {2: 0.4, 3: 0.05})

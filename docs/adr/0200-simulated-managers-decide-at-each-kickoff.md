@@ -24,7 +24,7 @@ The tools name the pickups a chance rests on, who is dropped for them, and how o
 ## Consequences
 
 - An empty seat on either side now counts as the free agent who would fill it, which moves a matchup more than anything else here.
-- A pickup is made only to cover somebody, and then for any gain beyond its cost, however small. It covers somebody where it adds more than it would with nobody missing. Ordinary upgrades, waiver claims, and planning across weeks come with simulated waivers.
+- A pickup is made only to cover somebody, and then for any gain beyond its cost, however small. It covers somebody where it adds more than it would if nobody were missing, on the same news. Ordinary upgrades, waiver claims, and planning across weeks come with simulated waivers.
 - Working the choices out takes longer than drawing none of it did, most of all midweek, when every kickoff and injury report is still ahead. They are kept for as long as rosters, projections, and injuries stand.
 - The installed season odds keep seeing every absence until they move onto simulated games.
 
