@@ -410,6 +410,16 @@ Take the first team and unique short name match for an injury with a projected w
 
 The game model uses the work-only fit through 2021 for the 2022 through 2025 backtest and the work-only fit through 2025 from 2026 onward. The tool also prints the fit through 2024 for a check on 2025. For each fit with return announcements, the comparison treats a return before the next opportunity as the latest possible reentry, including when no opportunity follows. This improved the estimated frequency of no further work but raised workload distribution error in the 2026 replay. In a live forecast a return announcement still restores availability immediately.
 
+## exits.py
+
+Run `uv run python exits.py "$data"` with the 2018 through 2025 seasons, play files, and player list, and nflverse's snap counts as [live_odds.py](#live_oddspy) downloads them. It takes about ten seconds and prints, through 2021 and through 2025, the chance that a back, receiver, or tight end is hurt on a play where he gets the ball and on any other snap by his offense, how the chance changes by quarter, and how long an injury lasts.
+
+- **Announced injuries** come from the play-by-play, for the 40 backs, 40 receivers, and 16 tight ends projected highest each week. Their lengths are those `returns.py` fits.
+- **Unannounced exits** are in `exits.csv`, one row for each game where a player's snaps fit leaving early. He had less than 65% of his usual share, no touch after those snaps would have run out, and no announcement that he was hurt and out. Each was looked up in news reports, and `cause` says what they gave: `hurt`, `ill`, `benched`, `ejected`, `rested`, `role` for a small planned role, or `unknown`. Only `hurt` counts, and not if he returned to stay. `briefly` marks one who came back and left again. Later exits do not stand out in snap counts, so the early ones are scaled up by the share of the risk that falls early.
+- **On or off the ball.** An injury on a touch ends a player's snaps there, and one away from the ball comes some snaps after his last touch. The average gap between the two gives the share of each among the unannounced.
+
+To add a season, `--unchecked` lists the suspected exits that `exits.csv` does not explain yet. Score, touches so far, age, week, and the length of the gain were tried beside the quarter and did not clearly improve predictions on held-out seasons.
+
 ## usage.py
 
 Run `uv run python usage.py "$data"` with the same files as `returns.py`. The first fit uses 2018 through 2021 for forecasts of 2022 through 2025. The second uses 2018 through 2025 for 2026 onward.
@@ -443,7 +453,7 @@ uv run python live_odds.py report "$data/live.npz"
 uv run python live_odds.py report "$data/live.npz" --year 2025
 uv run python live_odds.py run "$data" "$data/scores.npz" --kind scores --year 2022 --year 2023 --year 2024 --year 2025 --year 2026
 uv run python live_odds.py report "$data/scores.npz"
-for step in goals gaps calibration shares; do
+for step in goals gaps calibration shares injuries; do
     uv run python live_odds.py run "$data" "$data/no-$step.npz" --kind pregame --without "$step"
     uv run python live_odds.py compare "$data/live.npz" "$data/no-$step.npz"
 done

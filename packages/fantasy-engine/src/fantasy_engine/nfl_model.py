@@ -175,6 +175,9 @@ class Outcome:
 
     lines: tuple[dict[int, Counter[int]], dict[int, Counter[int]]]
     drives: tuple[int, int]
+    hurt: frozenset[int] = frozenset()
+    """The backs, receivers, and tight ends hurt in the simulated plays who did not
+    come back."""
 
 
 @dataclass(slots=True)

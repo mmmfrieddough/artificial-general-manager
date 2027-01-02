@@ -125,7 +125,7 @@ def test_the_passer_takes_the_entire_scramble_even_when_the_starter_returns() ->
     snaps[:, GAIN] = [5, 10, 2]
     snaps[:, TD] = [0, 0, 1]
     snaps[:, PASSER] = [STARTER, RELIEF, STARTER]
-    stats, _ = allocate(
+    stats, _, _ = allocate(
         (np.zeros(3, int), snaps),
         0,
         f.rosters[0],
