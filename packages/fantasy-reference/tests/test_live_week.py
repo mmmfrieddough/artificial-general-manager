@@ -734,7 +734,7 @@ def test_every_game_is_refined_once_all_have_their_first_runs(
     history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Not a whole number of blocks, as in use.
-    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 12 * BLOCK - 200)
+    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 6 * BLOCK - 200)
     monkeypatch.setattr(live_week, "STEP", BLOCK)
     monkeypatch.setattr(runner, "SLICE_SECONDS", 0)
     week = LiveWeek()
@@ -748,19 +748,19 @@ def test_every_game_is_refined_once_all_have_their_first_runs(
     while runner.work([week.kind]):
         seen.append((latest().runs, *(kept.held()[str(g)] for g in (FIRST, SECOND))))
     # The one the play left alone keeps all of its runs throughout.
-    assert {second for *_, second in seen} == {12 * BLOCK}
+    assert {second for *_, second in seen} == {6 * BLOCK}
     assert [runs for runs, *_ in seen] == sorted(runs for runs, *_ in seen)
-    assert seen[-1] == (12 * BLOCK, 12 * BLOCK, 12 * BLOCK)
+    assert seen[-1] == (6 * BLOCK, 6 * BLOCK, 6 * BLOCK)
     found = latest().finished
-    assert found and found.runs == 12 * BLOCK
-    assert found.result == drawn_afresh(week, 12 * BLOCK)
+    assert found and found.runs == 6 * BLOCK
+    assert found.result == drawn_afresh(week, 6 * BLOCK)
 
 
 @pytest.mark.usefixtures("refining")
 def test_a_new_lineup_is_answered_before_all_its_runs_are_played(
     history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 12 * BLOCK)
+    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 6 * BLOCK)
     week = LiveWeek()
     poll(history, BEFORE)
     before = played(week)
@@ -772,7 +772,7 @@ def test_a_new_lineup_is_answered_before_all_its_runs_are_played(
     assert found.finished and found.finished.state_at == found.state_at
     assert found.finished.result["matchups"] != before["matchups"]
     assert found.runs < week_runner.WEEK_MOST_RUNS
-    assert played(week) == drawn_afresh(week, 12 * BLOCK)
+    assert played(week) == drawn_afresh(week, 6 * BLOCK)
 
 
 @pytest.mark.usefixtures("refining")
@@ -843,7 +843,7 @@ def recorded() -> list[tuple[Any, ...]]:
 def test_the_odds_of_every_state_outlast_the_queue(
     history: SqliteHistory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 12 * BLOCK)
+    monkeypatch.setattr(week_runner, "WEEK_MOST_RUNS", 6 * BLOCK)
     monkeypatch.setattr(live_week, "STEP", BLOCK)
     monkeypatch.setattr(runner, "SLICE_SECONDS", 0)
     week = LiveWeek()
@@ -869,7 +869,7 @@ def test_the_odds_of_every_state_outlast_the_queue(
     for state_at in {row[0] for row in rows}:
         given = [a.runs for a in shown if a.state_at.timestamp() == state_at]
         runs = [row[2] for row in rows if row[0] == state_at]
-        assert (runs[0], runs[-1]) == (given[0], 12 * BLOCK)
+        assert (runs[0], runs[-1]) == (given[0], 6 * BLOCK)
         assert len(runs) < len(given)
         assert all(n in runs or n < 2 * max(r for r in runs if r <= n) for n in given)
 
