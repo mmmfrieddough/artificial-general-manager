@@ -29,10 +29,19 @@ test("a week without the selected team only shows All for that week", () => {
   const future = [{id: 41, sides: [{team: 3}, null]}];
   const current = [{id: 1, sides: [{team: 1}, {team: 2, mine: true}]}];
   const missing = selectMatchup(future, {team: "2"}, null);
-  assert.deepEqual(missing, {team: 2, matchup: null});
+  assert.deepEqual(missing, {team: 2, matchup: null, unavailable: false});
   assert.equal(selectMatchup(current, changeWeek(missing, 15), null).pair, current[0]);
 
   const all = selectMatchup(future, {team: "2", matchup: "all"}, null);
+  assert.equal(all.unavailable, false);
   assert.equal(selectMatchup(current, changeWeek(all, 15), null).matchup, "all");
   assert.equal(selectMatchup(future, {team: "3"}, null).pair, future[0]);
+});
+
+test("missing explicit matchup and detail links still report an unavailable destination", () => {
+  const games = [{id: 41, sides: [{team: 3}, null]}];
+  for (const target of [{matchup: "42"}, {tab: "plays"}, {game: "7"}, {player: "8"}, {play: "9"}]) {
+    assert.equal(selectMatchup(games, {team: "2", ...target}, null).unavailable, true);
+  }
+  assert.equal(selectMatchup(games, {matchup: "42"}, null).unavailable, true);
 });

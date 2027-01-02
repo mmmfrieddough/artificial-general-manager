@@ -658,11 +658,11 @@ function save(action = "pushState") {
 function restore() {
   if (!data?.matchups?.length || restored) return;
   restored = true;
-  const {pair, team, matchup} = selectMatchup(matchups(), requested, choice);
+  const {pair, team, matchup, unavailable} = selectMatchup(matchups(), requested, choice);
   selected = team;
   choice = matchup;
   if (!pair) {
-    notice("That team or matchup is unavailable this week. Showing all matchups.");
+    if (unavailable) notice("That team or matchup is unavailable this week. Showing all matchups.");
     player = 0;
   } else {
     tab = requested.tab ?? (player ? "players" : requested.game || requested.play ? "plays" : "games");

@@ -45,9 +45,14 @@ export function selectMatchup(all, requested, previous) {
   const mine = all.find(one => one.sides.some(side => side?.mine));
   const whole = id === "all";
   // Showing the slate for a missing pairing must not select All for later weeks.
-  if (selected && !focused) return {team: selected, matchup: whole ? "all" : null};
+  if (selected && !focused) {
+    // A team alone is a preference carried between weeks.
+    const {matchup, tab, game, player, play} = requested;
+    const unavailable = Boolean((matchup && !whole) || tab || game || player || play);
+    return {team: selected, matchup: whole ? "all" : null, unavailable};
+  }
   if (explicit && selected && explicit !== focused || requested.matchup && !whole && !explicit) {
-    return {team: focusTeam((mine ?? all[0]).sides, 0), matchup: "all"};
+    return {team: focusTeam((mine ?? all[0]).sides, 0), matchup: "all", unavailable: true};
   }
   const pair = explicit ?? focused ?? mine ?? all[0];
   return {pair, team: focusTeam(pair.sides, selected), matchup: whole ? "all" : String(pair.id)};
