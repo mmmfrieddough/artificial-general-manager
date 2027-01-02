@@ -416,7 +416,7 @@ Run `uv run python exits.py "$data"` with the 2018 through 2025 seasons, play fi
 
 - **Announced injuries** come from the play-by-play, for the 40 backs, 40 receivers, and 16 tight ends projected highest each week. Their lengths are those `returns.py` fits.
 - **Unannounced exits** are in `exits.csv`, one row for each game where a player's snaps fit leaving early. He had less than 65% of his usual share, no touch after those snaps would have run out, and no announcement that he was hurt and out. Each was looked up in news reports, and `cause` says what they gave: `hurt`, `ill`, `benched`, `ejected`, `rested`, `role` for a small planned role, or `unknown`. Only `hurt` counts, and not if he returned to stay. `briefly` marks one who came back and left again. Later exits do not stand out in snap counts, so the early ones are scaled up by the share of the risk that falls early.
-- **On or off the ball.** An injury on a touch ends a player's snaps there, and one away from the ball ends them partway to his next touch. The average gap between his last touch and the end of his snaps gives the share of each among the unannounced.
+- **On or off the ball.** An injury on a touch ends a player's snaps there, and one away from the ball comes some snaps after his last touch. The average gap between the two gives the share of each among the unannounced.
 
 To add a season, `--unchecked` lists the suspected exits that `exits.csv` does not explain yet. Score, touches so far, age, week, and the length of the gain were tried beside the quarter and did not clearly improve predictions on held-out seasons.
 

@@ -86,8 +86,8 @@ def touches(
     benched: Array,
     volume: Array | None,
 ) -> Callable[[Array], Array]:
-    """Weigh who gets each play, and return what picks him given who is on the field.
-    Every pick reuses the same draws, so only an absent player's plays move."""
+    """Weigh who gets each play. The function returned picks him given who is on the
+    field, from the same draws each time, so only an absent player's plays move."""
     # Touch shares vary together across a player's opportunities in one game.
     ground = volume is not None
     players = roster.runners if ground else roster.receivers
@@ -399,7 +399,8 @@ def allocate(
                 who[use] = pick(active[use])
             return who
 
-        # A quarter opens with the clock stopped where the last one ended.
+        # A snap with exactly 900 seconds left in a half opens its second quarter.
+        # Overtime counts as the fourth.
         quarter = np.minimum(2 * z[:, HALF] + (z[:, CLOCK] <= 900), 3)
         actor, left = injure(
             roster.risk, fit, injury_rng, game, quarter, down, active, carrier

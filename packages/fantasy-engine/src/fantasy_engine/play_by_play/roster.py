@@ -196,6 +196,7 @@ def on_field(share: Array, lost: Array, pos: Array, work: Array, ground: bool) -
     The fitted shares already include the work players lose to injuries and what that
     leaves their teammates. Simulating the injuries would otherwise count both twice.
     """
+    # Each row spreads one player's work over the others.
     taken = cover(~np.eye(len(pos), dtype=bool), pos, pos, work, ground)
     taken = taken / taken.sum(1, keepdims=True)
     gained = (share * lost) @ taken

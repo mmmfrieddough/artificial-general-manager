@@ -50,7 +50,7 @@ def injure(
     carrier: Callable[[Array], Array],
 ) -> tuple[Array, Array]:
     """Who gets the ball on each play once the injuries are drawn, and who left each
-    game for good. `carrier` gives the first when those players are available."""
+    game for good. `carrier` says who gets the ball given who is on the field."""
     draws = rng.random(active.shape)
     clock = fit["hurt_clock"][quarter]
     snaps = down.cumsum()
@@ -80,7 +80,7 @@ def injure(
                 missed = snaps[later] - down[later] - snaps[play]
                 active[later, player] &= missed >= wait
                 left[game[play], player] = wait == np.inf
-        # An injury gives its later plays to teammates, who can be hurt on them, and
-        # changes nothing before it. So the draw settles in the order of the plays.
+        # An injury changes only later plays, where the teammates who take over can be
+        # hurt in turn. So each pass settles at least one more, and the loop ends.
         if np.array_equal(before, active):
             return who, left

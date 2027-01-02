@@ -176,8 +176,9 @@ def fit(rows, left, delays):
     # The share of the risk that falls before the last exit that can be found.
     early = np.interp(EARLY, np.arange(5) / 4, np.r_[0, clock.cumsum() / 4])
 
-    # An unannounced injury on a touch ends his snaps right there, and one away from
-    # the ball ends them partway to his next touch.
+    # An injury on a touch ends his snaps right there. One away from the ball comes, on
+    # average, a full interval between touches after his last. Exits announced on a
+    # touch show how large the gap looks when it should be zero.
     known, offset, interval = [], [], []
     for row in rows:
         if not last_touch(row) or not row["work"]:
@@ -193,6 +194,7 @@ def fit(rows, left, delays):
             known.append(gap(row))
     away = (np.mean(offset) - np.mean(known)) / np.mean(interval)
 
+    # The first delay is no snaps at all, and the game model leaves those injuries out.
     chances = []
     for role in HURT:
         mine = [row for row in rows if row["position"] == role]
