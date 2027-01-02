@@ -28,6 +28,7 @@ STATS = {
     "touchdowns": 43,
     "end zone targets": "end zone",
 }
+"""ESPN's stat ids, and a key that `main` fills in from the plays."""
 
 
 def season(directory, year):
@@ -97,6 +98,7 @@ def season(directory, year):
             report = reports.get((pid, week)) or defaultdict(str)
             absences = [w for w in gaps if w < week]
             recent = [projected[pid, w][0] for w in before if (pid, w) in projected]
+            # Passes and carries, or carries and targets.
             work = (0, 23) if position == QB else (23, 58)
             rows.append(
                 {
@@ -150,7 +152,7 @@ def quiet(row):
 
 
 def doubtful(row):
-    """Questionable, and short of a full last practice."""
+    """Questionable, with no full last practice on record."""
     return row["questionable"] and row["practice"] != "F"
 
 
@@ -397,7 +399,7 @@ def main():
     print("\nReceivers' stats against healthy ones, percent")
     receivers = [r for r in rows if r["position"] == WR]
     for r in receivers:
-        # Set against projected touchdowns, as no target there is projected.
+        # ESPN projects no end zone targets, so projected touchdowns stand in.
         r["stats"]["end zone"] = touches[r["key"]][4]
         r["line"]["end zone"] = r["line"].get(43, 0)
     base = [r for r in receivers if healthy(r)]
