@@ -12,7 +12,7 @@ from fantasy_engine.nfl_model import Next, Overtime, State, totals
 from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.play_by_play.allocate import choose
 from fantasy_engine.play_by_play.roster import AVERAGE_KICKER
-from fantasy_engine.play_by_play.simulation import BLOCK, HALF
+from fantasy_engine.play_by_play.simulation import AGAINST, BLOCK, HALF
 from fantasy_engine.projection_model import QB, RB, TE, WR
 from test_nfl_model import matchup
 
@@ -71,6 +71,8 @@ def test_a_kick_run_back_scores_for_the_returner_and_his_defense() -> None:
     snap = matchup()
     home = {**snap.sides[0], 2: snap.sides[0][2] + Counter({101: 1, 102: 1})}
     f = Forecast(replace(snap, sides=(home, snap.sides[1])), season=2026, week=10)
+    # Hurt on his first catch, he would miss the kicks after it.
+    f.rosters[0].risk[:] = 0
     runs = range(12 * BLOCK)
     sits = np.arange(len(runs)) % 2 == 0
     stats, _ = f.draw_batch(runs, 5, {2: sits})
@@ -87,6 +89,44 @@ def test_a_kick_run_back_scores_for_the_returner_and_his_defense() -> None:
         # by this one, and what it scores on a kick is.
         free = 6 * (facing[103] + facing[104]) + 2 * (facing[98] + facing[206])
         np.testing.assert_array_equal(line[120], scores[:, side] - free)
+
+
+@pytest.mark.parametrize("out", [True, False])
+def test_an_injury_costs_a_returner_his_kicks_and_a_quiet_game_does_not(
+    out: bool,
+) -> None:
+    snap = matchup()
+    home = {**snap.sides[0], 2: snap.sides[0][2] + Counter({101: 1, 102: 1})}
+    f = Forecast(replace(snap, sides=(home, snap.sides[1])), season=2026, week=10)
+    roster = f.rosters[0]
+    i = int(np.flatnonzero(roster.ids == 2)[0])
+    roster.risk[:] = 0
+    if out:
+        roster.returns[i] = (0, np.eye(4)[3])
+    else:
+        roster.stopped[i] = 1
+    stats, _ = f.draw_batch(range(4 * BLOCK), 5, {})
+    line = stats.get(2, {})
+    assert 58 not in line
+    for stat in (101, 102):
+        assert stats[-16001][stat].any()
+        returned = line.get(stat, np.zeros(4 * BLOCK))
+        assert np.array_equal(returned, stats[-16001][stat] * (not out))
+
+
+@pytest.mark.parametrize("season", [2024, 2026])
+def test_a_returned_kickoff_opens_overtime_with_a_reply_since_2025(season: int) -> None:
+    snap = replace(matchup(State(0, 0, 40, 1, 10, 0, 0)), score=(14, 14))
+    f = Forecast(snap, season=season, week=9)
+    found = 0
+    for block in range(12):
+        run, z = f.paths(block, 5)
+        first = np.flatnonzero(np.r_[True, run[1:] != run[:-1]])
+        for start, end in zip(first, np.r_[first[1:], len(run)], strict=True):
+            if z[start, AGAINST] == 101:
+                found += 1
+                assert (end - start == 1) == (season == 2024)
+    assert found
 
 
 def test_a_finished_game_keeps_its_score() -> None:

@@ -476,7 +476,8 @@ def test_a_play_is_given_what_it_did_to_the_odds_shown_before_it(
     (one,) = after["games"]
     (was, now) = (found["matchups"][0]["win_chance"] for found in (before, after))
     assert (one["play"], one["plays"]) == (1013, 1)
-    assert one["effects"]["2"] == pytest.approx(now - was, abs=0.03)
+    # Each chance is off by about 0.03 on this few runs.
+    assert one["effects"]["2"] == pytest.approx(now - was, abs=0.06)
     assert now < was - 0.1
 
 

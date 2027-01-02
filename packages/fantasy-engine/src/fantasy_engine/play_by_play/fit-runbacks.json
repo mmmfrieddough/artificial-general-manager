@@ -469,7 +469,7 @@
    9.0,
    20.0
   ],
-  "kickoff_lost": 0.00864,
+  "kickoff_lost": 0.00802,
   "punt_lost": 0.02478,
   "punt_blocked": 0.00542,
   "blocked_punt_scored": 0.2967,
@@ -883,9 +883,9 @@
   },
   "seconds": {
    "kickoff": [
-    3.713,
-    0.089,
-    1.326
+    3.84,
+    0.081,
+    1.287
    ],
    "punt": [
     10.229,

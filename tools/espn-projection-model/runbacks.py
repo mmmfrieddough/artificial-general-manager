@@ -131,7 +131,6 @@ def fit(seasons, kicked):
     caught = 100 - latest["yardline_100"] - latest["kick_distance"]
     _, far = deep(recent)
     g = together(sorted(seasons))
-    _, every = deep(g)
 
     def on(k):
         return g[k] == 1
@@ -189,7 +188,7 @@ def fit(seasons, kicked):
     return {
         "kickoff_returned": share(returned, kick),
         "kickoff_caught": tenths(caught[returned]),
-        "kickoff_lost": share(every & lost, every),
+        "kickoff_lost": share(far & (recent["fumble_lost"] == 1), far),
         "punt_lost": share(fielded & lost, fielded),
         "punt_blocked": share(blocked, punt),
         "blocked_punt_scored": share(blocked & against, blocked),
@@ -239,7 +238,7 @@ def fit(seasons, kicked):
             },
         },
         "seconds": {
-            "kickoff": duration(g["took"][every], yards[every]),
+            "kickoff": duration(recent["took"][far], recent["return_yards"][far]),
             "punt": duration(g["took"][fielded], yards[fielded]),
             "dead_punt": duration(
                 g["took"][clean & dead], g["kick_distance"][clean & dead]

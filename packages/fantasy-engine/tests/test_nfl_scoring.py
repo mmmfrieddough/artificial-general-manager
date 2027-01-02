@@ -2,7 +2,7 @@
 named as one the game model leaves out."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Self
 
 import pytest
@@ -160,7 +160,8 @@ def test_the_shipped_model_credits_exactly_what_it_claims_to() -> None:
 
 def test_play_by_play_credits_what_it_claims_to_and_covers_the_bands() -> None:
     snap = matchup()
-    snap.sides[0][2].update({101: 1, 102: 1})
+    returner = {**snap.sides[0][2], 101: 1.0, 102: 1.0}
+    snap = replace(snap, sides=({**snap.sides[0], 2: returner}, snap.sides[1]))
     forecast = play_by_play.Forecast(snap, season=2026, week=10)
     seen: defaultdict[int, set[int]] = defaultdict(set)
     draws = draw_nfl({10: [forecast]}, runs=8 * BLOCK, seed=11).weeks[10]["game"]

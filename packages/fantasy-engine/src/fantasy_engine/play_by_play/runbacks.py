@@ -43,7 +43,7 @@ def reach(stops: list[float]) -> Chances:
 
 def runbacks(year: int) -> Chances:
     fits = json.loads(Path(__file__).with_name("fit-runbacks.json").read_text())
-    fit = fits[str(year)]
+    fit = fits[str(max(y for y in map(int, fits) if y <= year))]
     return np.concatenate(
         [
             *(reach(fit["stops"][kind]) for kind in KINDS),

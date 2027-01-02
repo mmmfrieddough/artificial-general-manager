@@ -318,7 +318,9 @@ def allocate(
     drives = np.zeros(BLOCK, np.int32)
     left = np.zeros((BLOCK, len(roster.ids)), bool)
     role_rng, injury_rng, return_rng = rng.spawn(3)
-    available = roster.available(absent)
+    listed = available = roster.available(absent)
+    # Who is hurt on each of his own side's plays, for kicks between them.
+    out = np.zeros((len(z), len(roster.ids)), bool)
 
     # Accumulate by run and actor before expanding to ESPN player IDs.
     def tally(rows: Array, actor: Array, values: dict[int, Array]) -> None:
@@ -360,7 +362,7 @@ def allocate(
             # One draw for the rest of the game, independent of the streams
             # for return delays and the assignment of individual touches.
             draws = role_rng.random(available.shape)
-            available &= draws >= roster.stopped
+            available = listed & (draws >= roster.stopped)
         active = available[game] & ~benched[:, roster.starters]
         relief = z[:, PASSER] != 0
         if roster.replaced or 0 in roster.returns:
@@ -369,8 +371,8 @@ def allocate(
             # The quarterback who started this draw may himself have
             # been filling in for an absent player before kickoff.
             starters = depth_chart(available, roster.qbs)[game]
-            out = relief & (starters >= 0)
-            active[out, starters[out]] = False
+            gone = relief & (starters >= 0)
+            active[gone, starters[gone]] = False
         down = (k <= SCRAMBLE) | (k == KNEEL) | (k == SPIKE)
         if roster.returns:
             # Count ordinary downs before each snap, restarting at each draw.
@@ -383,7 +385,8 @@ def allocate(
                 if i == 0:
                     continue
                 wait = rng.choice([0, 1, 5, np.inf], BLOCK, p=chances)
-                active[:, i] &= elapsed + missed >= wait[game]
+                out[:, i] = elapsed + missed < wait[game]
+                active[:, i] &= ~out[:, i]
         qb = depth_chart(active, roster.qbs)
 
         def credit(mask: Array, actor: Array, values: dict[int, Array]) -> None:
@@ -456,9 +459,10 @@ def allocate(
         # A snap with exactly 900 seconds left in a half opens its second quarter.
         # Overtime counts as the fourth.
         quarter = np.minimum(2 * z[:, HALF] + (z[:, CLOCK] <= 900), 3)
-        actor, left = injure(
+        actor, left, unhurt = injure(
             roster.risk, fit, injury_rng, game, quarter, down, active, carrier
         )
+        out |= active & ~unhurt
         for ground, conversion, use, _ in picks:
             event = z[use]
             converted = conversion[use]
@@ -498,7 +502,7 @@ def allocate(
 
         rescued = np.flatnonzero(z[:, SPECIAL] == 63)
         if len(rescued):
-            who = rescuer(roster, active[rescued], actor[rescued], return_rng)
+            who = rescuer(roster, unhurt[rescued], actor[rescued], return_rng)
             tally(game[rescued], who, {63: np.ones(len(rescued))})
 
     theirs = ~mine
@@ -518,7 +522,13 @@ def allocate(
             continue
         at = slots[theirs][rows]
         scored = against[rows] == stat
-        who = returner(roster, stat, available[at], return_rng)
+        # His side's latest play before the kick, or its first, says who is hurt.
+        latest = np.searchsorted(np.flatnonzero(own), np.flatnonzero(theirs)[rows]) - 1
+        latest = np.maximum(latest, np.searchsorted(game, at))
+        known = np.append(game, -1)[latest] == at
+        able = listed[at]
+        able[known] &= ~out[latest[known]]
+        who = returner(roster, stat, able, return_rng)
         tally(at, who, {stat: scored, 105: scored, 68: ~scored, 72: ~scored})
 
     returned = {stat: total(against == stat) for stat in (93, 101, 102, 103, 104)}
