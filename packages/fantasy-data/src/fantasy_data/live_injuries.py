@@ -59,6 +59,9 @@ def _named(
     credited, fits = [], []
     for pid, name in team.items():
         _, *after = _words(name)
+        # `M.Carter II` can be a teammate of Michael Carter's.
+        if last != rest and name.split()[-1] != rest.split()[-1]:
+            continue
         # `St. Brown` is a last name, and `Michael` in `J. Michael Sturdivant` is not.
         if _letters(last) not in map(_letters, (" ".join(after), *after[-1:])):
             continue

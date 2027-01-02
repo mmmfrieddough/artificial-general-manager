@@ -1085,6 +1085,7 @@ def test_an_ambiguous_name_is_not_assumed_to_be_the_runner(
         ("Bi.Robinson", "B.Robinson up the middle.", None),
         ("J.Sturdivant", "B up the middle.", K),
         ("J.Sturdivant II", "B up the middle.", K),
+        ("A.St. Brown II", "B up the middle.", None),
         ("B.Robinson", "B.Robinson fumbles, recovered by C2-F.Warner.", RB),
     ],
 )
