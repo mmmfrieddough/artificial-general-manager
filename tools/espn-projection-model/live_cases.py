@@ -28,6 +28,10 @@ from replay import credits, games, prepared, situations, usable
 from scorecard import PPR
 
 SEASONS = range(2022, 2027)
+RESULT = ("home_score", "away_score", "spread_line", "total_line")
+NFLVERSE = ("home_wp", "vegas_home_wp")
+"""nflverse's chance that the home team wins, without and with the betting line."""
+
 POSITION = {
     QB: Position.QB,
     RB: Position.RB,
@@ -51,6 +55,9 @@ EXTRA = (
     "qb_scramble",
     "qb_kneel",
     "out_of_bounds",
+    *RESULT,
+    "location",
+    *NFLVERSE,
 )
 POINTS = PPR | {19: 2, 26: 2, 44: 2, 98: 2, 103: 6, 104: 6}
 """ESPN's PPR template, for the stats the game model draws."""
@@ -208,9 +215,25 @@ class Past:
     downs: list
     """(play index, side, opportunity) for each offensive snap."""
 
+    score: tuple = (0, 0)
+    """The final score, overtime included."""
+
+    line: tuple = (0.0, 0.0)
+    """The closing spread, as the points the home team is favored by, and total."""
+
+    neutral: bool = False
+    chances: list = field(default_factory=list)
+    """nflverse's two chances that the home team wins, at each of `states`."""
+
     prior_passers: dict = field(default_factory=dict)
     prior_carries: dict = field(default_factory=dict)
     short_runs: tuple = ((), ())
+
+    @property
+    def projected_score(self):
+        """Both scores as ESPN projects them, in the points each defense allows."""
+        home, away = (side[defense(side)][120] for side in self.sides)
+        return away, home
 
     @property
     def final(self):
@@ -383,6 +406,7 @@ def past_season(directory, year):
             for row in rows
         ]
         states = []
+        chances = []
         # The first is the kickoff, which has no down.
         for game, sample in itertools.islice(situations(key, sides, rows), 1, None):
             row, before = rows[sample.start], rows[sample.start - 1]
@@ -409,6 +433,7 @@ def past_season(directory, year):
                     running,
                 )
             )
+            chances.append(tuple(float(row[k]) for k in NFLVERSE))
         downs = list(opportunities(rows, plays))
         dropbacks = Counter(), Counter()
         runners = [], []
@@ -443,6 +468,10 @@ def past_season(directory, year):
                 states,
                 np.nanmax([_moment(row["time_of_day"]) for row in rows]),
                 downs,
+                tuple(int(rows[0][k]) for k in RESULT[:2]),
+                tuple(float(rows[0][k]) for k in RESULT[2:]),
+                rows[0]["location"] == "Neutral",
+                chances,
                 {
                     p: history[week][p]
                     for side in sides
@@ -569,6 +598,20 @@ class View:
         )
 
 
+def forecast(past, index):
+    """The model at a down, or at kickoff for None."""
+    season, week, away, home = past.key.split("_")
+    return play_by_play.Forecast(
+        past.snapshot(index),
+        season=int(season),
+        week=int(week),
+        clubs=(home, away),
+        neutral=past.neutral,
+        receives_second=past.receives_second,
+        snap_running=index is not None and past.states[index][-1],
+    )
+
+
 def look(past, index, runs, seed):
     """Forecast from a down or from kickoff, at None, or read the final, at -1."""
     end = past.final
@@ -576,21 +619,12 @@ def look(past, index, runs, seed):
     if index == -1:
         return View(past, 0.0, None, final, final, final, None)
     snapshot = past.snapshot(index)
-    season, week, away, home = past.key.split("_")
-    week = int(week)
-    forecast = play_by_play.Forecast(
-        snapshot,
-        season=int(season),
-        week=week,
-        clubs=(home, away),
-        receives_second=past.receives_second,
-        snap_running=index is not None and past.states[index][-1],
-    )
+    model = forecast(past, index)
     batch = draw_nfl(
-        {week: [forecast]},
+        {model.week: [model]},
         runs=runs,
         seed=seed,
-        sits={week: dict.fromkeys(past.absent, 1.0)},
+        sits={model.week: dict.fromkeys(past.absent, 1.0)},
     )
     ((game, draws),) = ScoredBatch(batch, RULES).points.items()
     now = snapshot.recorded

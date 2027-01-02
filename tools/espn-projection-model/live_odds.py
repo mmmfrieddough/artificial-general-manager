@@ -16,7 +16,6 @@ from statistics import NormalDist
 from zoneinfo import ZoneInfo
 
 import numpy as np
-from fantasy_engine import play_by_play
 from fantasy_engine.nfl_model import totals
 from fantasy_engine.play_by_play import simulation
 from fantasy_engine.win_chance import lineup_spread, projected_points, win_chance
@@ -28,6 +27,7 @@ from live_cases import (
     POINTS,
     POSITION,
     SEASONS,
+    forecast,
     look,
     past_season,
     points,
@@ -35,6 +35,7 @@ from live_cases import (
     use_fit,
 )
 from model import DST, QB, RB, TE, WR, K
+from replay import TRAIN
 
 EASTERN = ZoneInfo("America/New_York")
 MOMENTS = (
@@ -50,6 +51,9 @@ MOMENTS = (
 )
 POOL = {QB: 16, RB: 40, WR: 40, TE: 16, K: 16, DST: 16}
 """How many of each position, by projection, count as startable in a week."""
+
+REFERENCES = ("line", "espn", "average")
+"""What a game's final score is set against at kickoff."""
 
 SEATS = (QB, RB, RB, WR, WR, TE, 0, K, DST)
 """One lineup, 0 being a flex."""
@@ -84,6 +88,28 @@ def crps(draws, actual):
     return float(np.abs(ordered - actual).mean() - gaps / (n * (n - 1)))
 
 
+def chance_above(draws):
+    """How often a draw is above zero, a tie counting as half."""
+    return float(np.mean(draws > 0) + 0.5 * np.mean(draws == 0))
+
+
+def score_centers(game):
+    """The home margin and the total that each of `REFERENCES` expects. The average
+    sits at zero, so that its misses are the past results themselves."""
+    home, away = game.projected_score
+    return np.array([game.line, (home - away, home + away), (0.0, 0.0)])
+
+
+def score_misses(job):
+    """How far a season's final margins and totals landed from each reference."""
+    directory, year = job
+    rows = []
+    for game in itertools.chain(*past_season(directory, year)[0].values()):
+        home, away = game.score
+        rows.append((home - away, home + away) - score_centers(game))
+    return np.array(rows)
+
+
 class Week:
     def __init__(self, games, year, week, runs, seed):
         self.id = 100 * year + week
@@ -104,7 +130,7 @@ class Week:
         self.pool = {k: ranked[k][:n] for k, n in POOL.items()}
         self.startable = {p for group in self.pool.values() for p in group}
         self.views = {}
-        self.rows = {"matchups": [], "players": [], "teams": []}
+        self.rows = {name: [] for name in COLUMNS}
 
     def position(self, pid):
         return self.games[self.home[pid]].positions[pid]
@@ -136,7 +162,7 @@ class Week:
         drawn = drawn.round(6)
         side, other = map(projected_points, starters)
         ours = win_chance(*starters, side_points=side, opponent_points=other)
-        chance = float(np.mean(drawn > 0) + 0.5 * np.mean(drawn == 0))
+        chance = chance_above(drawn)
         self.rows["matchups"].append(
             (
                 self.id,
@@ -276,6 +302,34 @@ class Week:
                         if pid in self.startable:
                             self.player(label, ball, view, pid)
 
+    def final_scores(self, misses):
+        """Each game's winner, margin, and total, by situation. `misses` holds past
+        games' distances from each reference."""
+        for game in self.games:
+            late = next(i for i, s in enumerate(game.states) if s[2].seconds <= 120)
+            moments = {"kickoff": None, **game.marks, "2:00 left": late}
+            home, away = game.score
+            actual = home - away, home + away
+            for label, index in moments.items():
+                drawn = forecast(game, index).scores(range(self.runs), self.seed)
+                margin, total = drawn[:, 0] - drawn[:, 1], drawn.sum(1)
+                row = [self.id, label, chance_above(margin)]
+                for draws, real in zip((margin, total), actual):
+                    low, high = np.quantile(draws, (0.1, 0.9))
+                    row += draws.mean(), low, high, crps(draws, real), real
+                row += (math.nan,) * 2 if index is None else game.chances[index]
+                for i, center in enumerate(score_centers(game)):
+                    if index is not None:
+                        row += (math.nan,) * 3
+                        continue
+                    margins, sums = (center + misses[:, i]).T
+                    row += (
+                        chance_above(margins),
+                        crps(margins, actual[0]),
+                        crps(sums, actual[1]),
+                    )
+                self.rows["games"].append(row)
+
     def player(self, label, ball, view, pid):
         position = self.position(pid)
         projected = self.projected[pid]
@@ -312,11 +366,14 @@ COLUMNS = {
     "players": "week label ball player position projected now model prorated "
     "actual crps formula_crps espn_crps low high spread",
     "teams": "week label ball td clock_td scored fg clock_fg kicked",
+    "games": "week label chance margin margin_low margin_high margin_crps real_margin "
+    "total total_low total_high total_crps real_total nflverse nflverse_line "
+    + " ".join(f"{r}_chance {r}_margin_crps {r}_total_crps" for r in REFERENCES),
 }
 
 
 def replay(job):
-    games, year, week, runs, setting, kinds, count = job
+    games, year, week, runs, setting, kinds, count, misses = job
     use_fit(*setting)
     one = Week(games, year, week, runs, seed=5)
     if "alone" in kinds or "pregame" in kinds:
@@ -327,6 +384,8 @@ def replay(job):
         one.sunday(count)
     if "closing" in kinds:
         one.closing(max(1, count // 10))
+    if "scores" in kinds:
+        one.final_scores(misses)
     return one.rows
 
 
@@ -370,7 +429,7 @@ def steadiness(job):
             together = sum(parts)[:n].round(6)
             row.append(
                 (
-                    np.mean(together > 0) + np.mean(together == 0) / 2,
+                    chance_above(together),
                     every_pairing([half[:n] for half in halves]),
                     every_pairing([part[:n] for part in parts]),
                 )
@@ -435,7 +494,7 @@ def agreement(directory, year):
 
 def run(args):
     years = args.year or [2022, 2023, 2024, 2025]
-    kinds = args.kind or ["alone", "together", "sunday", "closing"]
+    kinds = args.kind or ["alone", "together", "sunday", "closing", "scores"]
     jobs = [
         (
             games,
@@ -456,7 +515,11 @@ def run(args):
     ]
     tables = {name: [] for name in COLUMNS}
     with ProcessPoolExecutor(args.processes) as pool:
-        for rows in pool.map(replay, jobs):
+        misses = None
+        if "scores" in kinds:
+            past = [(args.directory, year) for year in TRAIN]
+            misses = np.concatenate(list(pool.map(score_misses, past)))
+        for rows in pool.map(replay, ((*job, misses) for job in jobs)):
             for name, found in rows.items():
                 tables[name] += found
     out = {}
@@ -707,6 +770,79 @@ def level_report(stored, table):
             )
 
 
+def seasons(stored, keep):
+    """A table of games' rows for each season, then for all of them."""
+    years = stored.tables["games"]["week"] // 100
+    for year in np.unique(years):
+        yield year, stored.pick("games", keep & (years == year))
+    if len(np.unique(years)) > 1:
+        yield "all", stored.pick("games", keep)
+
+
+def kickoff_score_report(stored, table):
+    print(
+        "\nFINAL SCORES AT KICKOFF. Brier score of the winner and CRPS of the home margin"
+        " and the total: the model's, then the model's less that of"
+        " the line, ESPN, the average"
+    )
+    kickoff = table["label"] == "kickoff"
+    for year, rows in seasons(stored, kickoff):
+        week, won = rows["week"], 0.5 + 0.5 * np.sign(rows["real_margin"])
+        for name in ("winner", "margin", "total"):
+            if name == "winner":
+                loss = stored.brier(rows["chance"], won)
+                others = [(rows[f"{r}_chance"] - won) ** 2 for r in REFERENCES]
+            else:
+                loss = rows[f"{name}_crps"]
+                others = [rows[f"{r}_{name}_crps"] for r in REFERENCES]
+            text = " | ".join(shown(clustered(week, loss - o)) for o in others)
+            print(f"{year!s:5} {name:7} {len(won):5} {loss.mean():7.4f} | {text}")
+    print(
+        "\nAgainst the result: forecast, happened, and the forecast's mean error; points"
+        " that went with one more point of forecast"
+    )
+    for year, rows in seasons(stored, kickoff):
+        for name in ("margin", "total"):
+            said, real = rows[name], rows[f"real_{name}"]
+            slope = borne_out(rows["week"], said - said.mean(), real - real.mean())
+            print(
+                f"{year!s:5} {name:7} {said.mean():6.2f} {real.mean():6.2f}"
+                f" {shown(clustered(rows['week'], said - real), digits=2)}"
+                " | {:.2f} ({:.2f} to {:.2f})".format(*slope)
+            )
+
+
+def live_score_report(stored, table):
+    print(
+        "\nFINAL SCORES BY SITUATION. Brier score of the winner: the model's; nflverse's"
+        " without the line, and the model's less it; the same with the line. For the home"
+        " margin, then the total: CRPS, average miss, mean error, in its middle 80%"
+    )
+    for label in dict.fromkeys(table["label"]):
+        groups = list(seasons(stored, table["label"] == label))
+        # A late situation is too rare to split by season.
+        for year, rows in groups[-1:] if label in LATE else groups:
+            if len(rows["week"]) < 50:
+                continue
+            week, won = rows["week"], 0.5 + 0.5 * np.sign(rows["real_margin"])
+            loss = stored.brier(rows["chance"], won)
+            text = f"{label:36} {year!s:5} {len(won):5} {loss.mean():.4f}"
+            for rival in ("nflverse", "nflverse_line") if label != "kickoff" else ():
+                other = (rows[rival] - won) ** 2
+                text += f" | {other.mean():.4f} {shown(clustered(week, loss - other))}"
+            for name in ("margin", "total"):
+                miss = rows[name] - rows[f"real_{name}"]
+                inside = np.mean(
+                    (rows[f"{name}_low"] <= rows[f"real_{name}"])
+                    & (rows[f"real_{name}"] <= rows[f"{name}_high"])
+                )
+                text += (
+                    f" | {rows[f'{name}_crps'].mean():6.3f} {abs(miss).mean():5.2f}"
+                    f" {shown(clustered(week, miss), digits=2)} {inside:.0%}"
+                )
+            print(text)
+
+
 def borne_out(weeks, moves, misses):
     """How much of each move the results went on to make, from nothing at 0 to all
     of it at 1, with a 95% interval from resampling weeks."""
@@ -779,14 +915,11 @@ def club_totals(job):
     }
     rows = []
     for past in games:
-        _, _, away, home = past.key.split("_")
-        forecast = play_by_play.Forecast(
-            past.snapshot(None), season=year, week=week, clubs=(home, away)
-        )
+        game = forecast(past, None)
         drawn = np.mean(
             [
                 simulation.metrics(
-                    *forecast.paths(block, 5),
+                    *game.paths(block, 5),
                     simulation.BLOCK,
                 ).mean(0)
                 for block in range(6)
@@ -804,7 +937,7 @@ def club_totals(job):
                     ),
                     *(
                         sum(v * club[i] for i, v in worth.items())
-                        for club in (forecast.matchup.goals[side], drawn[side])
+                        for club in (game.matchup.goals[side], drawn[side])
                     ),
                 )
             )
@@ -863,6 +996,7 @@ def report(args):
         ("matchups", (matchup_report,)),
         ("teams", (team_report, extreme_report)),
         ("players", (player_report, level_report)),
+        ("games", (kickoff_score_report, live_score_report)),
     ):
         for show in reports if name in stored.tables else ():
             show(stored, stored.tables[name])
@@ -890,7 +1024,7 @@ def main():
     one.add_argument(
         "--kind",
         action="append",
-        choices=("pregame", "alone", "together", "sunday", "closing"),
+        choices=("pregame", "alone", "together", "sunday", "closing", "scores"),
     )
     one.set_defaults(call=run)
     two = commands.add_parser("check", help="compare the replayed finals with ESPN's")

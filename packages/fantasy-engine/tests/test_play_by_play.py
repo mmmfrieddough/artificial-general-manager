@@ -47,6 +47,27 @@ def test_complete_game_credits_and_overtime(prepared: Forecast) -> None:
         assert (z[:, HALF].max() == 1) == regulation
 
 
+@pytest.mark.parametrize("live", [False, True])
+def test_each_final_score_is_what_its_own_run_adds_up_to(live: bool) -> None:
+    snap = matchup(State(900, -3, 40, 2, 6, 2, 3)) if live else matchup()
+    f = Forecast(snap, season=2026, week=10)
+    runs = range(BLOCK - 20, BLOCK + 30)
+    worth = {4: 6, 25: 6, 83: 3, 86: 1, 19: 2, 26: 2, 105: 6, 98: 2}
+    added = [
+        [sum(totals(side)[k] * v for k, v in worth.items()) for side in run.lines]
+        for run in f.outcomes(runs, 11)
+    ]
+    scores = f.scores(runs, 11)
+    np.testing.assert_array_equal(scores - snap.score, added)
+    assert len({*map(tuple, scores)}) > 10
+
+
+def test_a_finished_game_keeps_its_score() -> None:
+    snap = matchup(State(0, -3, 40, 1, 10, 0, 0))
+    f = Forecast(snap, season=2026, week=10, up_next=Next.NOTHING)
+    assert f.scores(range(3), 1).tolist() == [list(snap.score)] * 3
+
+
 def test_arbitrary_slices_and_absences_match_one_bank(prepared: Forecast) -> None:
     sits = {10: {1: 0.14, 2: 0.48, 3: 0.3, 12: 0.05}}
     bank = draw_nfl({10: [prepared]}, runs=2 * BLOCK, seed=22, sits=sits)
