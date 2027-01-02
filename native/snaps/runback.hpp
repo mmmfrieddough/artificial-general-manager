@@ -10,8 +10,8 @@ struct Runbacks {
     return a[i] + (u * (TENTHS - 1) - i) * (a[i + 1] - a[i]);
   }
   struct Punt {
-    // Where the ball comes down: its yard line for a punt from inside the
-    // kicking side's own 40, and the yards kicked from farther back.
+    // Where the ball comes down: its yard line for a punt from the kicking
+    // side's own 40 or beyond, and the yards kicked from farther back.
     double touchback, returned, dead[TENTHS], caught[TENTHS];
     int landing(int f, bool back, double u) const {
       int x = int(std::round(tenth(back ? caught : dead, u)));

@@ -72,6 +72,7 @@ POINTS = PPR | {
 """ESPN's PPR template, for the stats the game model draws."""
 
 RULES = {stat: ScoringRule(value) for stat, value in (POINTS | PA_PTS | YA_PTS).items()}
+# ESPN lists a block for the player who made it too, and pays him nothing.
 RULES[97] = ScoringRule(0, {DST: 2})
 
 GOAL_STATS = (0, 3, 4, 20, 64, 23, 24, 25)
@@ -679,7 +680,7 @@ def look(past, index, runs, seed):
             game.stats[p].get(83, 0) - now[side][p][83] for p in past.sides[side]
         )
         allowed = game.stats[dst][120] - now[1 - side][dst][120]
-        # Nor does a kick run back.
+        # They also count this side's kick returns, which its offense did not score.
         own = defense(past.sides[side])
         allowed = allowed - 6 * sum(
             game.stats[own].get(k, 0) - now[side][own][k] for k in (93, 101, 102)

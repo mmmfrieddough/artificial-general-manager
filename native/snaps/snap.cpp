@@ -184,7 +184,7 @@ struct Game {
     if (t > 0 && !done)
       receive();
   }
-  // The side with the ball has just been kicked to from deep.
+  // The side with the ball receives a deep kickoff.
   void receive() {
     auto &k = runs();
     reset(s[0] >= 2025 ? 65 : s[0] == 2024 ? 70 : 75);
@@ -204,6 +204,7 @@ struct Game {
       scoreTD(false);
     else if (lost)
       change(100 - spot);
+    // A kick not brought out of the end zone keeps its touchback spot.
     else if (spot < 100)
       reset(spot);
   }

@@ -78,8 +78,9 @@ def depth_chart(available: Array, order: Array) -> Array:
 
 
 def drawn(weight: Array, able: Array, rng: np.random.Generator) -> Array:
-    """A player for each row, by weight among those able. Taking one out moves only
-    the rows he would have had."""
+    """A player for each row, by weight among those able, as the unlisted player
+    in the last column always is. Taking one out moves only the rows he would have
+    had."""
     able[:, -1] = True
     return np.asarray((weight * able / rng.exponential(size=able.shape)).argmax(1))
 
@@ -307,8 +308,8 @@ def allocate(
 
     if len(z):
         start = np.r_[True, (game[1:] != game[:-1]) | (z[1:, DRIVE] != z[:-1, DRIVE])]
-        # A live down belongs to a drive already in progress. A defensive
-        # touchdown can put the other team on the field for just the try.
+        # A live down belongs to a drive already in progress. A return, or the try
+        # after a defensive touchdown, can be all a team does with the ball.
         new = start & ((z[:, DRIVE] > 1) | pregame) & (k != TRY) & (k != RETURN)
         np.add.at(drives, game[new], 1)
         drive = start.cumsum() - 1

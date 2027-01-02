@@ -50,8 +50,8 @@ def injure(
     carrier: Callable[[Array, Array], Array],
 ) -> tuple[Array, Array, Array]:
     """Who gets the ball on each play once the injuries are drawn, who left each game
-    for good, and who is on the field for every play. `carrier` says who gets the ball on some of the plays,
-    given who is on the field for every play."""
+    for good, and who is on the field for every play. `carrier` says who gets the ball
+    on some of the plays, given who is on the field for every play."""
     draws = rng.random(active.shape)
     clock = fit["hurt_clock"][quarter]
     snaps = down.cumsum()

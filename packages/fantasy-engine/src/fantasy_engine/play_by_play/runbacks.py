@@ -17,6 +17,8 @@ KINDS = (
     "sack_fumble",
 )
 REACHED = (0, 5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 75, 110)
+"""The ends of the stretches of yards that each have one chance of a stop per yard."""
+
 CHANCES = (
     "kickoff_returned",
     "kickoff_lost",
