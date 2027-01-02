@@ -20,12 +20,12 @@ from .targets import accuracy, strengths
 
 _OFFENSE = frozenset({0, 1, 3, 4, 19, 20, 23, 24, 25, 26, 42, 43, 44, 53, 58})
 SUPPLIED: Mapping[int, frozenset[int]] = {
-    **dict.fromkeys((QB, RB, WR, TE), _OFFENSE | {62, 64, 68, 72}),
+    **dict.fromkeys((QB, RB, WR, TE), _OFFENSE | {62, 63, 64, 68, 72, 101, 102, 105}),
     K: frozenset({*range(74, 89), *range(198, 204), 214, 215, 216}),
-    DST: frozenset({94, 95, 96, 98, 99, 103, 104, 120, 127}),
+    DST: frozenset({*range(93, 100), *range(101, 106), 120, 127, 206, 209}),
 }
-"""The stats a draw can credit in full at each position. The return touchdowns in
-105 leave out kicks and punts, which nobody returns for one here."""
+"""The stats a draw can credit in full at each position. No defense has scored a
+one-point safety, 209, so none is drawn and its zero is the forecast."""
 
 
 _FITTED = {"LAR": "LA", "WSH": "WAS"}

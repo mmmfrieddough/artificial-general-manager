@@ -55,14 +55,25 @@ EXTRA = (
     "qb_scramble",
     "qb_kneel",
     "out_of_bounds",
+    "kickoff_attempt",
+    "punt_attempt",
+    "punt_blocked",
+    "td_player_id",
+    "fumbled_1_player_id",
+    "defensive_two_point_conv",
     *RESULT,
     "location",
     *NFLVERSE,
 )
-POINTS = PPR | {19: 2, 26: 2, 44: 2, 98: 2, 103: 6, 104: 6}
+POINTS = PPR | {
+    **dict.fromkeys((19, 26, 44, 97, 98, 206), 2),
+    **dict.fromkeys((63, 93, 101, 102, 103, 104), 6),
+}
 """ESPN's PPR template, for the stats the game model draws."""
 
 RULES = {stat: ScoringRule(value) for stat, value in (POINTS | PA_PTS | YA_PTS).items()}
+# ESPN lists a block for the player who made it too, and pays him nothing.
+RULES[97] = ScoringRule(0, {DST: 2})
 
 GOAL_STATS = (0, 3, 4, 20, 64, 23, 24, 25)
 """The first columns of the club totals a draw aims at, and of `metrics`."""
@@ -135,8 +146,38 @@ def projection(line):
     return sum(v * line.get(k, 0) for k, v in (POINTS | PA_PTS | YA_PTS).items())
 
 
+def special_teams(row, side, dsts, ids):
+    """What kicks, blocks, and tries give beyond the kicker's own line. `side` has
+    the ball, which on a kickoff is the side it is kicked to."""
+    punt, kickoff = row["punt_attempt"] == "1", row["kickoff_attempt"] == "1"
+    blocked = row["punt_blocked"] == "1" or "blocked" in (
+        row["field_goal_result"],
+        row["extra_point_result"],
+    )
+    to = side if kickoff else 1 - side
+    if blocked:
+        yield to, dsts[to], ((97, 1),)
+    if row["defensive_two_point_conv"] == "1":
+        yield 1 - side, dsts[1 - side], ((206, 1),)
+    if punt and row["safety"] == "1":
+        yield to, dsts[to], ((98, 1),)
+    if not (punt or kickoff or blocked):
+        return
+    receiving = row["posteam"] if kickoff else row["defteam"]
+    if row["td_team"] == receiving:
+        stat = 93 if blocked else 101 if kickoff else 102
+        yield to, dsts[to], ((stat, 1), (105, 1))
+        yield 1 - to, dsts[1 - to], ((120, 6),)
+        if not blocked:
+            yield to, ids.get(row["td_player_id"], 0), ((stat, 1), (105, 1))
+    if row["fumble_lost"] == "1" and row["fumbled_1_team"] == receiving:
+        yield 1 - to, dsts[1 - to], ((96, 1),)
+        yield to, ids.get(row["fumbled_1_player_id"], 0), ((68, 1), (72, 1))
+
+
 def ledger(row, side, dsts, ids):
     """Who one play credits with what, as (side, player, stats)."""
+    yield from special_teams(row, side, dsts, ids)
     for role, _, stats in credits(row):
         if role == DEFENSE:
             yield 1 - side, dsts[1 - side], stats
@@ -154,6 +195,8 @@ def ledger(row, side, dsts, ids):
         against.append((127, int(row["yards_gained"] or 0)))
         if row["td_team"] == row["posteam"]:
             against.append((120, 6))
+            if "1" not in (row["pass_touchdown"], row["rush_touchdown"]):
+                yield side, ids.get(row["td_player_id"], 0), ((63, 1),)
         elif row["td_team"] == row["defteam"]:
             if row["interception"] == "1":
                 against.append((103, 1))
@@ -637,6 +680,11 @@ def look(past, index, runs, seed):
             game.stats[p].get(83, 0) - now[side][p][83] for p in past.sides[side]
         )
         allowed = game.stats[dst][120] - now[1 - side][dst][120]
+        # They also count this side's kick returns, which its offense did not score.
+        own = defense(past.sides[side])
+        allowed = allowed - 6 * sum(
+            game.stats[own].get(k, 0) - now[side][own][k] for k in (93, 101, 102)
+        )
         happened = totals(end[side])
         happened.subtract(totals(now[side]))
         remaining.append(

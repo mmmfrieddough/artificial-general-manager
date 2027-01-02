@@ -43,15 +43,17 @@ Each run gives the final score and every player's final line. One snapshot, seed
 
 1. Both clubs' projections, set against past games, say what this game should average.
 2. The simulator plays each snap from where the game stands: the call, the gain, the clock, kicks, tries, and overtime, given the down, the field, the score, and the timeouts left. A passer who replaces the starter plays at rates fitted on earlier replacements.
-3. It plays two games for every run asked for and chooses among them by weight, so that the average comes out as intended without breaking up any game's sequence of plays.
-4. Each play is credited to players by their projections, their use so far, and who is available. A missing back's, receiver's, or tight end's work goes to others at his position. Each of them can also be hurt in the simulated game, mostly on his own carry or target, and misses a few snaps or the rest of it. His share while he plays is raised to match, so that injuries widen his results without lowering his average. Scrambles go to the passer, and a club's earlier short-yardage runs help decide who carries with a yard to go.
+3. Kicks are plays too, and one rule covers everything run back: a kickoff, a punt, an interception, or a lost fumble. The ball is taken at a spot, the yards are drawn from how far real ones go, and it is a touchdown if they reach the goal line. Otherwise the next drive starts there. How far depends on a throw's depth, on whether a fumble came on a sack, on how far a punt was kicked, and on where a kickoff was caught. Any kicker's field goals and extra points can be blocked, at a chance set by the distance, and so can a punt.
+4. It plays two games for every run asked for and chooses among them by weight, so that the average comes out as intended without breaking up any game's sequence of plays.
+5. Each play is credited to players by their projections, their use so far, and who is available. A missing back's, receiver's, or tight end's work goes to others at his position. Each of them can also be hurt in the simulated game, mostly on his own carry or target, and misses a few snaps or the rest of it. His share while he plays is raised to match, so that injuries widen his results without lowering his average. Scrambles go to the passer, and a club's earlier short-yardage runs help decide who carries with a yard to go. ESPN's projected return touchdowns say who returns a kick, not how often a club scores on one: over eight seasons they did not tell clubs apart.
 
 ## Not there yet
 
 - Part of where the game stands is passed beside the snapshot, and a player's chance of sitting is still applied while runs are drawn instead of being settled first.
 - The caller works out some of what belongs inside, such as short-yardage habits and a backup's earlier projections.
 - A run gives the rest of the game, to be added to what is already recorded, and its final score comes from a separate call.
-- Touchdowns on kick and punt returns, blocked kicks, and bonuses for long touchdowns are missing.
+- Bonuses for long touchdowns are missing.
+- A team's own goal line changes nothing but where a play can end, so backed-up offenses take too many sacks and give up about twice as many safeties as real ones.
 - No part can be switched off by itself, and nothing the agent can call reaches the model.
 - The scripts behind the fitted data are not in the repository, and some numbers in the code have none.
 

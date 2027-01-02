@@ -12,7 +12,17 @@ from fantasy_engine.nfl_model import Next, Overtime, State, totals
 from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.play_by_play.allocate import choose
 from fantasy_engine.play_by_play.roster import AVERAGE_KICKER
-from fantasy_engine.play_by_play.simulation import BLOCK, HALF
+from fantasy_engine.play_by_play.simulation import (
+    BLOCK,
+    BLOCKED,
+    FG,
+    HALF,
+    KIND,
+    MADE,
+    SPECIAL,
+    TD,
+    TEAM,
+)
 from fantasy_engine.projection_model import QB, RB, TE, WR
 from test_nfl_model import matchup
 
@@ -52,14 +62,98 @@ def test_each_final_score_is_what_its_own_run_adds_up_to(live: bool) -> None:
     snap = matchup(State(900, -3, 40, 2, 6, 2, 3)) if live else matchup()
     f = Forecast(snap, season=2026, week=10)
     runs = range(BLOCK - 20, BLOCK + 30)
-    worth = {4: 6, 25: 6, 83: 3, 86: 1, 19: 2, 26: 2, 105: 6, 98: 2}
+    worth = {4: 6, 25: 6, 63: 6, 83: 3, 86: 1, 19: 2, 26: 2}
+    theirs = {105: 6, 98: 2, 206: 2}
     added = [
-        [sum(totals(side)[k] * v for k, v in worth.items()) for side in run.lines]
+        [
+            sum(totals(side)[k] * v for k, v in worth.items())
+            + sum(side[dst][k] * v for k, v in theirs.items())
+            for side, dst in zip(run.lines, (-16001, -16002), strict=True)
+        ]
         for run in f.outcomes(runs, 11)
     ]
     scores = f.scores(runs, 11)
     np.testing.assert_array_equal(scores - snap.score, added)
     assert len({*map(tuple, scores)}) > 10
+
+
+def test_a_kick_run_back_scores_for_the_returner_and_his_defense() -> None:
+    snap = matchup()
+    home = {**snap.sides[0], 2: {**snap.sides[0][2], 101: 1, 102: 1}}
+    f = Forecast(replace(snap, sides=(home, snap.sides[1])), season=2026, week=10)
+    # Hurt on his first catch, he would miss the kicks after it.
+    f.rosters[0].risk[:] = 0
+    runs = range(12 * BLOCK)
+    sits = np.arange(len(runs)) % 2 == 0
+    stats, _ = f.draw_batch(runs, 5, {2: sits})
+    scores = f.scores(runs, 5)
+    for stat in (101, 102):
+        assert not stats[2][stat][sits].any()
+        np.testing.assert_array_equal(stats[2][stat][~sits], stats[-16001][stat][~sits])
+        assert stats[-16001][stat][sits].any() and stats[-16001][stat][~sits].any()
+    for dst, other, side in ((-16001, -16002, 1), (-16002, -16001, 0)):
+        line, facing = stats[dst], stats[other]
+        parts = [line[k] for k in (93, 101, 102, 103, 104)]
+        np.testing.assert_array_equal(line[105], sum(parts))
+        # What the other defense scores on a turnover or a safety is not allowed
+        # by this one, and what it scores on a kick is.
+        free = 6 * (facing[103] + facing[104]) + 2 * (facing[98] + facing[206])
+        np.testing.assert_array_equal(line[120], scores[:, side] - free)
+
+
+@pytest.mark.parametrize("out", [True, False])
+def test_an_injury_costs_a_returner_his_kicks_and_a_quiet_game_does_not(
+    out: bool,
+) -> None:
+    snap = matchup()
+    home = {**snap.sides[0], 2: {**snap.sides[0][2], 101: 1, 102: 1}}
+    f = Forecast(replace(snap, sides=(home, snap.sides[1])), season=2026, week=10)
+    roster = f.rosters[0]
+    i = int(np.flatnonzero(roster.ids == 2)[0])
+    roster.risk[:] = 0
+    if out:
+        roster.returns[i] = (0, np.eye(4)[3])
+    else:
+        roster.stopped[i] = 1
+    stats, _ = f.draw_batch(range(4 * BLOCK), 5, {})
+    line = stats.get(2, {})
+    assert 58 not in line
+    for stat in (101, 102):
+        assert stats[-16001][stat].any()
+        returned = line.get(stat, np.zeros(4 * BLOCK))
+        assert np.array_equal(returned, stats[-16001][stat] * (not out))
+
+
+def test_a_better_kicker_misses_less_and_is_blocked_as_often() -> None:
+    def kicks(rate: float) -> tuple[float, float]:
+        snap = matchup()
+        line = {84: 2.0, 83: 2 * rate, 87: 3.0, 86: 2.9}
+        for made in (74, 77, 80):
+            line |= {made: rate, made + 1: 1.0}
+        snap = replace(snap, sides=({**snap.sides[0], 5: line}, snap.sides[1]))
+        f = Forecast(snap, season=2026, week=10)
+        plays = np.concatenate([f.paths(block, 5)[1] for block in range(24)])
+        tried = plays[(plays[:, KIND] == FG) & (plays[:, TEAM] == 0)]
+        return float(1 - tried[:, MADE].mean()), float(tried[:, BLOCKED].mean())
+
+    (missed, blocked), (fewer, same) = kicks(0.75), kicks(0.95)
+    assert fewer < 0.75 * missed
+    assert same == pytest.approx(blocked, rel=0.3)
+
+
+@pytest.mark.parametrize("season", [2024, 2026])
+def test_a_returned_kickoff_opens_overtime_with_a_reply_since_2025(season: int) -> None:
+    snap = replace(matchup(State(0, 0, 40, 1, 10, 0, 0)), score=(14, 14))
+    f = Forecast(snap, season=season, week=9)
+    found = 0
+    for block in range(12):
+        run, z = f.paths(block, 5)
+        first = np.flatnonzero(np.r_[True, run[1:] != run[:-1]])
+        for start, end in zip(first, np.r_[first[1:], len(run)], strict=True):
+            if z[start, SPECIAL] == 101 and z[start, TD]:
+                found += 1
+                assert (end - start == 1) == (season == 2024)
+    assert found
 
 
 def test_a_finished_game_keeps_its_score() -> None:
@@ -169,7 +263,9 @@ def test_the_unlisted_player_covers_the_last_back_until_he_returns() -> None:
         assert 4 not in gone
         assert totals(full) == totals(late) == totals(gone)
         for pid in (1, 2, 3):
-            assert full.get(pid) == late.get(pid) == gone.get(pid)
+            # Who else can score on a fumble does depend on who fumbled.
+            lines = [Counter(r.get(pid)) - Counter({63: 9}) for r in (full, late, gone)]
+            assert lines[0] == lines[1] == lines[2]
         for stat in (23, 58):
             before = full.get(4, Counter())[stat]
             remaining = late.get(4, Counter())[stat]
@@ -240,7 +336,7 @@ def test_no_snap_when_the_game_clock_can_expire() -> None:
 
 
 def test_overtime_reply_does_not_voluntarily_concede() -> None:
-    from fantasy_engine.play_by_play.simulation import FG, KIND, LEAD, PUNT
+    from fantasy_engine.play_by_play.simulation import LEAD, PUNT
 
     snap = matchup(State(1, 0, 70, 1, 10, 0, 0))
     snap.score = (10, 10)
@@ -253,13 +349,13 @@ def test_overtime_reply_does_not_voluntarily_concede() -> None:
 
 
 def test_opening_down_after_touchback_excludes_the_current_possession() -> None:
-    from fantasy_engine.play_by_play.simulation import DRIVE, KIND, TEAM, TRY
+    from fantasy_engine.play_by_play.simulation import DRIVE, RETURN, TRY
 
     snap = matchup(State(3600, 0, 65, 1, 10, 3, 3))
     snap.score = (0, 0)
     f = Forecast(snap, season=2026, week=10)
     run, snaps = f.paths(0, 11)
-    first = snaps[(run == 0) & (snaps[:, KIND] != TRY)]
+    first = snaps[(run == 0) & ~np.isin(snaps[:, KIND], [TRY, RETURN])]
     drives = f.draw(0, 11).drives
     for side in (0, 1):
         assert drives[side] == len(set(first[first[:, TEAM] == side, DRIVE]) - {1})
@@ -365,7 +461,7 @@ def test_the_try_after_a_first_or_an_answering_touchdown_is_played() -> None:
 
 @pytest.mark.parametrize("seconds", [0, 1800])
 def test_an_untimed_down_is_the_last_of_its_period(seconds: int) -> None:
-    from fantasy_engine.play_by_play.simulation import DRIVE, FG, KIND, PENALTY
+    from fantasy_engine.play_by_play.simulation import DRIVE, PENALTY
 
     snap = matchup(State(seconds, -2, 20, 1, 10, 0, 0))
     snap.offense, snap.score = 0, (20, 22)

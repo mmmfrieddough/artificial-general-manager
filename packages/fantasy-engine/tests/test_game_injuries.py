@@ -81,7 +81,7 @@ def test_a_backup_can_be_hurt_on_the_work_he_takes_over() -> None:
         who = np.where(active[:, 0], 0, np.where(active[:, 1], 1, 2))
         return np.asarray(who[plays])
 
-    who, left = injure(
+    who, left, _ = injure(
         np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 0.0]]),
         {**FIT, "delays": np.eye(3)[2]},
         np.random.default_rng(1),
@@ -101,7 +101,7 @@ def test_who_gets_some_of_the_plays_matches_who_gets_them_all(
 ) -> None:
     checked = 0
 
-    def compare(*args: Any) -> tuple[Array, Array]:
+    def compare(*args: Any) -> tuple[Array, Array, Array]:
         nonlocal checked
         active, carrier = args[-2:]
         rng = np.random.default_rng(3)
