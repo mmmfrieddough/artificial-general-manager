@@ -160,10 +160,9 @@ class Forecast:
         if self.over:
             return np.tile(self.state[8:10], (len(runs), 1))
         numbers = np.asarray(runs)
-        scores = np.empty((len(runs), 2), np.int32)
-        for index in np.unique(numbers // BLOCK):
-            here = numbers // BLOCK == index
-            scores[here] = self._games(int(index), seed)[1][numbers[here] % BLOCK]
+        blocks, place = np.unique(numbers // BLOCK, return_inverse=True)
+        drawn = np.stack([self._games(int(b), seed)[1] for b in blocks])
+        scores: Array = drawn[place, numbers % BLOCK]
         return scores
 
     def _games(self, index: int, seed: int) -> tuple[Plays, Array]:

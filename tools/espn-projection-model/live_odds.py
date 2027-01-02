@@ -52,7 +52,7 @@ MOMENTS = (
 POOL = {QB: 16, RB: 40, WR: 40, TE: 16, K: 16, DST: 16}
 """How many of each position, by projection, count as startable in a week."""
 
-REFERENCES = {"line": "the line", "espn": "ESPN", "average": "the average"}
+REFERENCES = ("line", "espn", "average")
 """What a game's final score is set against at kickoff."""
 
 SEATS = (QB, RB, RB, WR, WR, TE, 0, K, DST)
@@ -305,13 +305,11 @@ class Week:
         """Each game's winner, margin, and total, by situation. `misses` holds past
         games' distances from each reference."""
         for game in self.games:
-            late = (i for i, s in enumerate(game.states) if s[2].seconds <= 120)
-            moments = {"kickoff": None, **game.marks, "2:00 left": next(late, None)}
+            late = next(i for i, s in enumerate(game.states) if s[2].seconds <= 120)
+            moments = {"kickoff": None, **game.marks, "2:00 left": late}
             home, away = game.score
             actual = home - away, home + away
             for label, index in moments.items():
-                if index is None and label != "kickoff":
-                    continue
                 drawn = forecast(game, index).scores(range(self.runs), self.seed)
                 margin, total = drawn[:, 0] - drawn[:, 1], drawn.sum(1)
                 row = [self.id, label, chance_above(margin)]
@@ -430,7 +428,7 @@ def steadiness(job):
             together = sum(parts)[:n].round(6)
             row.append(
                 (
-                    np.mean(together > 0) + np.mean(together == 0) / 2,
+                    chance_above(together),
                     every_pairing([half[:n] for half in halves]),
                     every_pairing([part[:n] for part in parts]),
                 )
@@ -518,8 +516,8 @@ def run(args):
     with ProcessPoolExecutor(args.processes) as pool:
         misses = None
         if "scores" in kinds:
-            seasons = pool.map(score_misses, [(args.directory, y) for y in TRAIN])
-            misses = np.concatenate(list(seasons))
+            past = [(args.directory, year) for year in TRAIN]
+            misses = np.concatenate(list(pool.map(score_misses, past)))
         for rows in pool.map(replay, ((*job, misses) for job in jobs)):
             for name, found in rows.items():
                 tables[name] += found
@@ -783,8 +781,8 @@ def seasons(stored, keep):
 def kickoff_score_report(stored, table):
     print(
         "\nFINAL SCORES AT KICKOFF. Brier score of the winner and CRPS of the home margin"
-        " and the total: the model's, then the model's less that of "
-        + ", ".join(REFERENCES.values())
+        " and the total: the model's, then the model's less that of"
+        " the line, ESPN, the average"
     )
     kickoff = table["label"] == "kickoff"
     for year, rows in seasons(stored, kickoff):

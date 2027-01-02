@@ -432,7 +432,7 @@ def past_season(directory, year):
                     running,
                 )
             )
-            chances.append(tuple(float(row[k] or math.nan) for k in NFLVERSE))
+            chances.append(tuple(float(row[k]) for k in NFLVERSE))
         downs = list(opportunities(rows, plays))
         dropbacks = Counter(), Counter()
         runners = [], []
@@ -616,12 +616,12 @@ def look(past, index, runs, seed):
     if index == -1:
         return View(past, 0.0, None, final, final, final, None)
     snapshot = past.snapshot(index)
-    week = int(past.key.split("_")[1])
+    model = forecast(past, index)
     batch = draw_nfl(
-        {week: [forecast(past, index)]},
+        {model.week: [model]},
         runs=runs,
         seed=seed,
-        sits={week: dict.fromkeys(past.absent, 1.0)},
+        sits={model.week: dict.fromkeys(past.absent, 1.0)},
     )
     ((game, draws),) = ScoredBatch(batch, RULES).points.items()
     now = snapshot.recorded
