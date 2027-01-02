@@ -44,7 +44,7 @@ Each run gives the final score and every player's final line. One snapshot, seed
 1. Both clubs' projections, set against past games, say what this game should average.
 2. The simulator plays each snap from where the game stands: the call, the gain, the clock, kicks, tries, and overtime, given the down, the field, the score, and the timeouts left. A passer who replaces the starter plays at rates fitted on earlier replacements.
 3. It plays two games for every run asked for and chooses among them by weight, so that the average comes out as intended without breaking up any game's sequence of plays.
-4. Each play is credited to players by their projections, their use so far, and who is available. A missing back's, receiver's, or tight end's work goes to others at his position. Scrambles go to the passer, and a club's earlier short-yardage runs help decide who carries with a yard to go.
+4. Each play is credited to players by their projections, their use so far, and who is available. A missing back's, receiver's, or tight end's work goes to others at his position. Each of them can also be hurt in the simulated game, mostly on his own carry or target, and misses a few snaps or the rest of it. His share while he plays is raised to match, so that injuries widen his results without lowering his average. Scrambles go to the passer, and a club's earlier short-yardage runs help decide who carries with a yard to go.
 
 ## Not there yet
 
@@ -52,7 +52,6 @@ Each run gives the final score and every player's final line. One snapshot, seed
 - The caller works out some of what belongs inside, such as short-yardage habits and a backup's earlier projections.
 - A run gives the rest of the game, to be added to what is already recorded, and leaves out the final score.
 - Touchdowns on kick and punt returns, blocked kicks, and bonuses for long touchdowns are missing.
-- Only quarterbacks leave a simulated game hurt.
 - No part can be switched off by itself, and nothing the agent can call reaches the model.
 - The scripts behind the fitted data are not in the repository, and some numbers in the code have none.
 

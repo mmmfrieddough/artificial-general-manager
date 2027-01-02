@@ -58,7 +58,7 @@ def runners(
         depth_chart(active, roster.qbs),
         np.zeros((len(game), 4), bool),
         np.zeros((BLOCK, 4)),
-    )
+    )(active)
     return np.asarray((roster.ids[who] == 6).reshape(-1, 5).mean(0))
 
 

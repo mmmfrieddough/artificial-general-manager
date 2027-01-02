@@ -103,7 +103,7 @@ def sample(
         depth_chart(active, roster.qbs),
         np.zeros((len(game), 4), bool),
         np.zeros((BLOCK, 4)),
-    )
+    )(active)
     return np.asarray(roster.ids[who].reshape(-1, 8))
 
 

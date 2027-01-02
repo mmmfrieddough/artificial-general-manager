@@ -1,0 +1,478 @@
+game,player,name,position,cause,quarter,returned,source,note
+2018_01_SEA_DEN,2576179,Matt LaCosse,TE,unknown,,,,No report explains single snap
+2018_01_SEA_DEN,4212909,David Moore,WR,unknown,,,,
+2018_01_TEN_MIA,2577808,Darius Jennings,WR,role,,,https://www.cbssports.com/fantasy/football/news/titans-darius-jennings-returns-kickoff-for-touchdown,Mainly kick returner
+2018_01_TEN_MIA,3059760,Taywan Taylor,WR,unknown,,,,Searches did not explain low snaps
+2018_02_DET_SF,3045523,Kendrick Bourne,WR,unknown,,,,
+2018_02_IND_WAS,10452,Adrian Peterson,RB,unknown,,,,
+2018_02_IND_WAS,2977631,Jehu Chesson,WR,role,,,https://www.cbssports.com/fantasy/football/news/jehu-chesson-waived-by-redskins/,Practice squad call-up on special teams
+2018_02_IND_WAS,2978109,Zach Pascal,WR,unknown,,,,
+2018_02_SEA_CHI,3919596,Chris Carson,RB,benched,,,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/seahawks-rushing-attack-is-still-nonexistent-chris-carson-not-used-most-of-second-half,Unused after halftime by coaching choice
+2018_03_DEN_BAL,3052117,Phillip Lindsay,RB,ejected,1H,,https://www.nfl.com/news/broncos-phillip-lindsay-ejected-for-throwing-punch-0ap3000000965176,Ejected for throwing punch
+2018_03_DEN_BAL,3057987,DaeSean Hamilton,WR,unknown,,,,No snap explanation or injury found
+2018_03_OAK_MIA,3046413,A.J. Derby,TE,hurt,1H,no,https://www.washingtontimes.com/news/2018/sep/23/trick-plays-help-unbeaten-dolphins-beat-raiders-28/,Foot injury and sat out second half
+2018_03_TEN_JAX,2982828,Tajae Sharpe,WR,unknown,,,,
+2018_03_TEN_JAX,3115394,DJ Chark,WR,unknown,,,,
+2018_04_CLE_OAK,14100,Dwayne Harris,WR,role,,,https://www.nbcbayarea.com/news/local/Ex-Giant-Dwayne-Harris-Wins-Raiders-Return-Job-491896451.html,Primarily return specialist with tiny offensive role
+2018_05_BAL_CLE,15773,Darren Fells,TE,unknown,,,,
+2018_05_DEN_NYJ,2974317,Andy Janovich,RB,unknown,,,,Searches did not explain low snaps
+2018_05_DEN_NYJ,3134353,Tim Patrick,WR,unknown,,,,No injury report found
+2018_05_DEN_NYJ,4261020,Trenton Cannon,RB,unknown,,,,
+2018_06_IND_NYJ,13226,Andre Roberts,WR,role,,,https://newyorkjets.com/news/jets-kr-andre-roberts-isn-t-too-old-to-provide-a-special-spark,Primarily the return specialist
+2018_06_IND_NYJ,16899,Quincy Enunwa,WR,hurt,2,no,https://www.sny.tv/jets/news/jets-wr-quincy-enunwa-dealing-with-an-ankle-sprain/297815134/,High ankle sprain after fumble play
+2018_06_IND_NYJ,3123050,Chris Herndon,TE,unknown,,,,
+2018_08_IND_OAK,14100,Dwayne Harris,WR,role,,,https://www.pro-football-reference.com/boxscores/201810280rai.htm,Return specialist with tiny usual offensive role
+2018_08_IND_OAK,3051891,Jordan Wilkins,RB,role,,,https://www.colts.com/news/snap-counts-colts-raiders,Third back behind Mack and Hines
+2018_08_NYJ_CHI,2511973,Eric Tomlinson,TE,unknown,,,,No cause found for few snaps
+2018_08_NYJ_CHI,2513770,Neal Sterling,TE,hurt,2,no,https://www.audacy.com/wfan/articles/jets-fall-bears-24-10-drop-3-5-season,Concussion after catch
+2018_09_CHI_BUF,14332,Patrick DiMarco,RB,unknown,,,,
+2018_09_NYJ_MIA,2576498,Charone Peake,WR,role,,,https://www.cbssports.com/fantasy/football/news/jets-charone-peake-tallies-just-two-catches-in-2018,Mainly special teams player that season
+2018_09_OAK_SF,14100,Dwayne Harris,WR,role,,,https://nbcsports.com/bayarea/raiders/raiders-snap-count-kolton-miller-kelechi-osemele-injuries-cause-chaos,Return man with one offensive snap
+2018_11_DEN_LAC,3122672,Royce Freeman,RB,role,,,https://www.pressreader.com/usa/imperial-valley-press/20181119/281505047258297,Returned from ankle sprain and shared backfield
+2018_11_GB_SEA,13232,Jimmy Graham,TE,hurt,2,no,https://africa.espn.com/nfl/story/_/id/25295664/jimmy-graham-green-bay-packers-suffers-broken-thumb,Broke thumb
+2018_11_OAK_ARI,14885,Doug Martin,RB,hurt,2,no,https://www.cbssports.com/fantasy/football/news/raiders-doug-martin-injures-ankle-in-win,Ankle; sat out second half
+2018_11_TEN_IND,3916430,Nyheim Hines,RB,unknown,,,,No injury or role report found
+2018_12_ARI_LAC,3051806,Ricky Seals-Jones,TE,unknown,,,,
+2018_13_CAR_TB,10475,Greg Olsen,TE,hurt,2,no,https://www.nfl.com/news/greg-olsen-suffers-season-ending-foot-injury-in-loss-0ap3000000994971,Reinjured surgically repaired foot
+2018_13_IND_JAX,3139605,Marlon Mack,RB,unknown,,,,
+2018_14_NE_MIA,11674,Danny Amendola,WR,unknown,,,,
+2018_14_NYJ_BUF,12514,LeSean McCoy,RB,hurt,1,no,https://www.nfl.com/news/injuries-bills-rb-lesean-mccoy-hamstring-day-to-day-0ap3000000998479,Hamstring on opening drive
+2018_15_DET_BUF,3728262,Ray-Ray McCloud,WR,unknown,,,,Searches did not explain low snaps
+2018_15_SEA_SF,2576399,Nick Vannett,TE,unknown,,,,No injury report found
+2018_15_SEA_SF,3122899,Richie James,WR,role,,,https://www.nbcsportsbayarea.com/nfl/richie-james-jr-gives-49ers-glimpse-of-his-future-in-win-vs-seahawks/1269204/?amp=1,Used mainly as return man
+2018_15_WAS_JAX,15973,Tommy Bohanon,RB,unknown,,,,
+2018_17_ATL_TB,2979477,Tevin Coleman,RB,unknown,,,,
+2018_17_CHI_MIN,17437,Taylor Gabriel,WR,hurt,,no,https://www.cbssports.com/fantasy/football/news/bears-taylor-gabriel-wont-return-for-finale,Left with injury and did not return
+2018_17_IND_TEN,3916430,Nyheim Hines,RB,unknown,,,,
+2018_17_MIA_BUF,3128724,Isaiah McKenzie,WR,unknown,,,,
+2018_17_PHI_WAS,10452,Adrian Peterson,RB,unknown,,,,No injury report found in shutout loss
+2019_01_BAL_MIA,17051,Albert Wilson,WR,hurt,1H,no,https://africa.espn.com/nfl/story/_/page/nfl_32for3291219/biggest-week-2-injury-questions-all-32-nfl-teams-intel-mosley-mixon-mahomes-more,Calf injury in first half after carrying it in
+2019_01_BAL_MIA,4241372,Marquise Brown,WR,role,,,https://www.espn.com/blog/baltimore-ravens/post/_/id/50668/after-hitting-20-mph-in-debut-hollywood-brown-says-nowhere-near-my-top-speed,Twelve snaps while still recovering from foot surgery
+2019_01_BUF_NYJ,2976516,T.J. Yeldon,RB,role,,,https://www.fantasypros.com/nfl/news/228005/tj-yeldon-barely-plays-season-opener.php,Third string back
+2019_01_CIN_SEA,3116385,Joe Mixon,RB,hurt,3,no,https://news.yahoo.com/bengals-rb-mixon-exits-ankle-231434307.html,Ankle injury
+2019_01_KC_JAX,3116406,Tyreek Hill,WR,hurt,1,no,https://www.skysports.com/nfl/news/12118/11805212/nick-foles-and-tyreek-hill-both-suffer-game-ending-shoulder-injuries,Shoulder and sternoclavicular injury
+2019_01_KC_JAX,4361606,Darwin Thompson,RB,role,,,https://arrowheadaddict.com/2019/09/10/kansas-city-chiefs-rookie-review-jacksonville-jaguars-mecole-hardman-week-1,Deep backup behind McCoy
+2019_01_TEN_CLE,2576491,Adam Humphries,WR,role,,,https://www.si.com/nfl/titans/news/snap-judgments-what-playing-time-against-the-browns-tells-us,Slot only role in receiver rotation
+2019_02_PHI_ATL,14912,Alshon Jeffery,WR,hurt,2,no,https://bleacherreport.com/articles/2854004-eagles-rumors-alshon-jefferys-status-for-weeks-3-4-in-doubt-with-calf-injury,Calf strain forced early exit
+2019_03_ATL_IND,14924,T.Y. Hilton,WR,hurt,2,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/t-y-hilton-re-aggravated-quad-injury-on-sunday,Re-aggravated quad and held out
+2019_03_MIA_DAL,4527,Jason Witten,TE,unknown,,,,
+2019_03_NO_SEA,15920,Latavius Murray,RB,unknown,,,,Two carries with no injury report found
+2019_03_NO_SEA,3919596,Chris Carson,RB,unknown,,,,
+2019_04_OAK_IND,3139605,Marlon Mack,RB,hurt,2H,no,https://global.espn.com/nfl/story/_/id/29877825/indianapolis-colts-rb-mack-exits-cart-ankle-injury-rest-game,Ankle injury in second half
+2019_04_TEN_ATL,9761,Delanie Walker,TE,role,,,https://titansized.com/2019/10/01/stock-watch-week-5-delanie-walker/4,Snaps managed because of knee
+2019_05_IND_KC,12514,LeSean McCoy,RB,unknown,,,,Lost a fumble but no report links snaps to it
+2019_05_IND_KC,16725,Sammy Watkins,WR,hurt,1,no,https://www.fantasypros.com/nfl/news/231977/sammy-watkins-leaves-versus-colts-with-hamstring-injury.php,New hamstring injury on first drive
+2019_05_MIN_NYG,3045127,Wayne Gallman,RB,hurt,1,no,https://africa.espn.com/nfl/story/_/id/27782561/giants-rb-wayne-gallman-ruled-concussion,Concussion on first drive
+2019_05_NE_WAS,10452,Adrian Peterson,RB,unknown,,,,No report explains low snaps
+2019_05_NE_WAS,2579604,Phillip Dorsett,WR,hurt,1,no,https://www.nbcsportsboston.com/nfl/new-england-patriots/patriots-phillip-dorsett-hamstring-to-miss-remainder-of-week-5-vs-redskins/389515/,Hamstring; left after four snaps
+2019_05_NYJ_PHI,2576716,Jamison Crowder,WR,unknown,,,,
+2019_06_CAR_TB,3912550,Ronald Jones,RB,unknown,,,,No cause found for limited snaps
+2019_06_DAL_NYJ,2976499,Amari Cooper,WR,hurt,1,no,https://dallasnews.com/sports/cowboys/2019/10/13/quad-injury-sidelines-cowboys-wr-amari-cooper-vs-jets,Aggravated quad injury early
+2019_06_PHI_MIN,4045163,Miles Sanders,RB,unknown,,,,
+2019_06_TEN_DEN,13295,Emmanuel Sanders,WR,hurt,1H,no,https://www.cbsnews.com/colorado/news/emmanuel-sanders-injures-knee-denver-broncos-titans,Aggravated knee and was ruled out at halftime
+2019_07_ARI_NYG,2508176,David Johnson,RB,role,,,https://www.cbssports.com/nfl/news/kliff-kingsbury-explains-david-johnsons-odd-usage-during-cardinals-week-7-win,Held out to protect ankle without reaggravation
+2019_07_HOU_IND,3052876,Will Fuller,WR,hurt,1,no,https://www.cbssports.com/nfl/news/texans-will-fuller-knocked-out-vs-colts-with-hamstring-injury-will-not-return,Hamstring hurt on opening drive
+2019_07_LAC_TEN,9761,Delanie Walker,TE,hurt,1,no,https://www.4for4.com/news/titans-te-delanie-walker-ankle-doesnt-return-vs-titans,Reaggravated ankle after five snaps
+2019_07_MIN_DET,3916925,Kerryon Johnson,RB,hurt,1,no,https://www.cbssports.com/nfl/news/kerryon-johnson-reportedly-expected-to-miss-some-time-with-knee-injury,Knee injury in first quarter
+2019_07_PHI_DAL,14053,Randall Cobb,WR,unknown,,,,Active despite back but no report explains snaps
+2019_08_CLE_NE,14922,Mohamed Sanu,WR,role,,,https://nesn.com/2019/10/how-mohamed-sanu-was-deployed-in-wide-receivers-week-8-patriots-debut,Team debut four days after trade
+2019_08_LAC_CHI,3066158,Tarik Cohen,RB,role,,,https://www.inkl.com/news/snap-judgment-bears-matt-nagy-recommits-to-tarik-cohen,Reduced role as Montgomery carried load
+2019_08_NYJ_JAX,3892889,Dede Westbrook,WR,hurt,1H,no,https://www.fantasypros.com/nfl/news/234163/dede-westbrook-ruled-out-remainder-week-8.php,Neck and shoulder; ruled out at halftime
+2019_08_PHI_BUF,4045163,Miles Sanders,RB,hurt,3,,https://www.si.com/nfl/2019/10/27/miles-sanders-shoulder-injury-eagles-touchdown-bills,Shoulder injury after long touchdown run
+2019_09_MIN_KC,12514,LeSean McCoy,RB,role,,,https://arrowheadaddict.com/2019/11/04/lesean-mccoy-in-kansas-city-chiefs-doghouse-darrel-damien-williams,Damien Williams given bulk of work
+2019_09_MIN_KC,16460,Adam Thielen,WR,hurt,1,no,https://www.startribune.com/adam-thielen-plays-only-briefly-before-leaving-vikings-loss/564323872,Aggravated hamstring early and did not return
+2019_09_TB_SEA,17453,Cameron Brate,TE,unknown,,,,
+2019_09_TB_SEA,3051902,Peyton Barber,RB,role,,,https://www.espn.com/nfl/story/_/id/28007860/bruce-arians-names-ronald-jones-buccaneers-starting-rb,Ronald Jones made first start and took lead role
+2019_10_ATL_NO,16944,Devonta Freeman,RB,hurt,2,no,https://www.nfl.com/news/injuries-devonta-freeman-foot-could-miss-2-weeks-0ap3000001075874,Foot sprain and did not return
+2019_10_DET_CHI,3915411,Ty Johnson,RB,hurt,1H,no,https://africa.espn.com/nfl/story/_/id/28051391/lions-rb-ty-johnson-rt-rick-wagner-concussions,Concussion; sources differ first or second quarter
+2019_10_SEA_SF,13295,Emmanuel Sanders,WR,hurt,1H,no,https://www.cbssports.com/nfl/news/49ers-emmanuel-sanders-scheduled-for-mri-after-leaving-monday-night-football-early-with-rib-injury,Rib cartilage damage
+2019_11_ARI_SF,13295,Emmanuel Sanders,WR,role,,,https://www.fantasypros.com/nfl/news/238112/emmanuel-sanders-ribs-held-check-week-11.php,Played limited snaps through earlier rib injury
+2019_11_ARI_SF,2508176,David Johnson,RB,benched,,,https://cronkitenews.azpbs.org/2019/11/19/cardinals-david-johnson-benched/,Kingsbury rode Drake instead
+2019_11_DEN_MIN,4048244,Alexander Mattison,RB,unknown,,,,Only a snap table found showing backup usage
+2019_11_KC_LAC,17359,Damien Williams,RB,hurt,2,no,https://www.fantasypros.com/nfl/news/238339/damien-williams-injures-ribs-win-over-chargers.php,Rib injury in second quarter
+2019_11_KC_LAC,3116406,Tyreek Hill,WR,hurt,1,no,https://www.nfl.com/news/tyreek-hill-suffers-hamstring-strain-in-chiefs-win-0ap3000001078483,Hamstring strain on first drive
+2019_11_NO_TB,3043080,O.J. Howard,TE,benched,,,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/o-j-howard-benched-after-crazy-drop,Benched after drop became interception
+2019_11_NYJ_WAS,10452,Adrian Peterson,RB,role,,,https://www.commanders.com/news/five-takeaways-redskins-jets-week-11,Guice returned from injury and shared carries; no injury reported
+2019_11_PIT_CLE,3045147,James Conner,RB,hurt,1H,no,https://www.cbsnews.com/pittsburgh/news/james-conner-questionable-to-return,Reinjured shoulder in first half
+2019_13_NE_HOU,3128721,Sony Michel,RB,role,,,https://nesn.com/2019/12/nkeal-harrys-mistake-phillip-dorsetts-troubling-trend-and-more-patriots-texans-thoughts,Shrinking role as James White took work
+2019_13_WAS_CAR,10475,Greg Olsen,TE,hurt,3,no,https://africa.espn.com/nfl/story/_/id/28204595/panthers-greg-olsen-concussed-ryan-anderson-ejected,Concussion on helmet hit
+2019_14_KC_NE,3128721,Sony Michel,RB,unknown,,,,
+2019_14_MIA_NYJ,15887,Ryan Griffin,TE,hurt,1,no,https://www.cbssports.com/fantasy/football/news/jets-ryan-griffin-leaves-with-ankle-injury,Ankle injury on opening drive
+2019_14_MIA_NYJ,2576623,DeVante Parker,WR,hurt,2,no,https://africa.espn.com/nfl/story/_/id/28253016/dolphins-wr-devante-parker-vs-jets-concussion,Concussion after head hit ground
+2019_14_SF_NO,2979477,Tevin Coleman,RB,role,,,https://www.nbcsports.com/bayarea/49ers/49ers-snap-count-raheem-mostert-taking-over-top-running-back,Lost snaps in backfield rotation
+2019_15_ATL_SF,2979477,Tevin Coleman,RB,role,,,https://www.fantasypros.com/nfl/news/243102/tevin-coleman-receives-four-carries-week-15.php,Backup behind Mostert
+2019_15_DEN_KC,12514,LeSean McCoy,RB,unknown,,,,
+2019_15_IND_NO,3916430,Nyheim Hines,RB,unknown,,,,
+2019_15_MIA_NYG,13217,Golden Tate,WR,unknown,,,,
+2019_15_MIN_LAC,16460,Adam Thielen,WR,role,,,https://foxsports.com/stories/other/vikings-snap-counts-thielen-quiet-in-return-to-field,Limited snaps in first game back from hamstring
+2019_16_ARI_SEA,3919596,Chris Carson,RB,hurt,2,no,https://www.seahawks.com/news/seahawks-lose-running-backs-chris-carson-c-j-prosise-to-injury-lt-duane-brown-ne,Hip injury ended his season
+2019_16_CAR_IND,10475,Greg Olsen,TE,unknown,,,,
+2019_16_CAR_IND,3915416,DJ Moore,WR,hurt,1,no,https://www.panthers.com/news/rapid-reactions-panthers-colts,Concussion in first quarter
+2019_16_GB_MIN,2980453,Jamaal Williams,RB,hurt,3,no,https://www.packers.com/news/aaron-jones-bounces-back-to-lift-packers-offense-in-second-half,Shoulder injury in third quarter
+2019_16_NO_TEN,3122154,Khari Blasingame,RB,unknown,,,,
+2019_16_PIT_NYJ,3045147,James Conner,RB,hurt,2,no,https://thescore.com/nfl/news/1911682/steelers-conner-ruled-out-vs-jets-with-thigh-injury,Quad injury
+2019_17_GB_DET,2974858,Kenny Golladay,WR,hurt,2,no,https://www.detroitlions.com/news/notebook-golladay-leaves-season-finale-with-concussion,Concussion in second quarter
+2019_17_PHI_NYG,4045163,Miles Sanders,RB,hurt,1H,no,https://www.foxsports.com/stories/nfl/eagles-g-brooks-rb-sanders-hurt-against-new-york-giants,Ankle sprain
+2020_01_HOU_KC,2969962,Duke Johnson,RB,hurt,3,no,https://www.nfl.com/news/thursday-s-nfl-injury-and-roster-news-for-week-1,Sprained ankle
+2020_01_MIA_NE,2576623,DeVante Parker,WR,hurt,3,no,https://www.yardbarker.com/nfl/articles/dolphins_devante_parker_reaggravated_hamstring_injury_vs_patriots/s1_13132_32852276,Reaggravated hamstring
+2020_02_DET_GB,16800,Davante Adams,WR,hurt,3,no,https://www.packers.com/news/packers-turned-the-tide-before-and-after-halftime-to-run-away-from-lions,Hamstring injury and held out with big lead
+2020_02_LA_PHI,4240021,Cam Akers,RB,hurt,1,no,https://www.si.com/nfl/rams/news/la-rams-cam-akers-suffers-rib-injury,Rib injury on opening drive
+2020_02_MIN_IND,3916430,Nyheim Hines,RB,unknown,,,,
+2020_02_SF_NYJ,2576414,Raheem Mostert,RB,hurt,2,no,https://www.fantasypros.com/nfl/news/271554/raheem-moster-knee-turns-solid-performance-despite-playing-one-half.php,Knee sprain and played only one half
+2020_03_CHI_ATL,3115378,Russell Gage,WR,hurt,,no,https://www.cbssports.com/fantasy/football/news/falcons-russell-gage-exits-sundays-game,Concussion
+2020_03_CIN_PHI,11283,DeSean Jackson,WR,hurt,1H,no,https://www.nbcsportsphiladelphia.com/nfl/philadelphia-eagles/eagles-news-desean-jackson-suffers-hamstring-injury-vs-bengals/169774/,Hamstring late in first half
+2020_03_HOU_PIT,3932905,Diontae Johnson,WR,hurt,2,no,https://africa.espn.com/nfl/story/_/id/29986478/pittsburgh-steelers-lose-wr-diontae-johnson-fb-derek-watt-injury,Concussion on end around
+2020_03_LA_BUF,16804,John Brown,WR,hurt,,no,https://www.cbssports.com/fantasy/football/news/bills-john-brown-exits-with-calf-injury,Calf injury; had been listed with foot
+2020_04_DEN_NYJ,4240380,KJ Hamler,WR,hurt,,no,https://nittanysportsnow.com/2020/10/hamler-reinjures-hamstring-in-broncos-game-vs-jets/,Aggravated nagging hamstring
+2020_04_LAC_TB,12514,LeSean McCoy,RB,hurt,1H,no,https://nbcsports.com/nfl/profootballtalk/rumor-mill/news/lesean-mccoy-week-to-week-with-ankle-injury,Ankle sprain and left early
+2020_05_ARI_NYJ,3123050,Chris Herndon,TE,unknown,,,,Fewer snaps than Griffin with no stated reason
+2020_05_MIN_SEA,3116593,Dalvin Cook,RB,hurt,3,yes,https://www.startribune.com/vikings-dalvin-cook-is-injured-vs-seahawks/572710431/,Groin injury early third quarter
+2020_06_BAL_PHI,13981,Mark Ingram,RB,hurt,1,yes,https://pff.com/news/fantasy-football-week-6-injury-recap-miles-sanders-baker-mayfield-joe-mixon,Ankle hurt then briefly returned before exiting
+2020_06_BAL_PHI,4045163,Miles Sanders,RB,hurt,3,no,https://www.fantasypros.com/nfl/news/275163/miles-sanders-knee-ruled-out-remainder-week-6.php?amp,Knee injury and ruled out
+2020_06_DEN_NE,3925347,Damien Harris,RB,unknown,,,,
+2020_06_DET_JAX,15788,Tyler Eifert,TE,hurt,,no,https://www.fantasypros.com/nfl/news/275315/tyler-eifert-leaves-game-with-neck-issue.php,Aggravated neck injury early
+2020_06_HOU_TEN,3054212,Jonnu Smith,TE,hurt,3,yes,https://www.inkl.com/news/titans-jonnu-smith-suffers-ankle-injury-in-3rd-quarter-vs-texans,Ankle sprain then returned taped
+2020_06_LA_SF,4240021,Cam Akers,RB,role,,,https://sports.yahoo.com/sean-mcvay-explains-why-cam-042516464.html,Coach cited rotation and few offensive drives
+2020_07_CLE_CIN,16733,Odell Beckham Jr.,WR,hurt,1,no,https://www.nfl.com/_amp/browns-wr-odell-beckham-out-for-season-with-torn-acl,Tore ACL chasing interception
+2020_07_CLE_CIN,3139602,D'Ernest Johnson,RB,role,,,https://www.fantasypros.com/nfl/news/275829/dernest-johnson-gets-one-carry-win.php,Third-string back with one carry
+2020_07_KC_DEN,3052117,Phillip Lindsay,RB,hurt,2,no,https://africa.espn.com/nfl/story/_/id/30192087/broncos-rb-phillip-lindsay-ruled-concussion-taking-helmet-helmet-hit,Concussion
+2020_07_NYG_PHI,16944,Devonta Freeman,RB,hurt,3,no,https://www.cbssports.com/fantasy/football/news/giants-devonta-freeman-doesnt-return-after-ankle-tweak,Ankle injury in third quarter
+2020_07_SEA_ARI,3919596,Chris Carson,RB,hurt,2,no,https://seahawks.com/news/injury-updates-from-the-seahawks-week-7-loss-in-arizona,Mid-foot sprain in first half
+2020_07_SF_NE,16913,James White,RB,role,,,https://www.audacy.com/weei/sports/patriots/patriots-snap-counts-jakobi-meyers-steps-up-and-produces,Small role with no injury reported
+2020_08_IND_DET,14924,T.Y. Hilton,WR,hurt,2,no,https://africa.espn.com/nfl/story/_/id/30238473/indianapolis-colts-wr-ty-hilton-leaves-game-groin-injury,Groin injury late in first half
+2020_08_IND_DET,2974858,Kenny Golladay,WR,hurt,2,no,https://www.espn.com/nfl/story/_/id/30238559/detroit-lions-wr-kenny-golladay-suffers-hip-injury-vs-indianapolis-colts,Hip injury; quarter sources conflict
+2020_08_IND_DET,4242335,Jonathan Taylor,RB,benched,,,https://sports.yahoo.com/colts-rode-hot-hand-jordan-014242382.html,Coach rode Wilkins hot hand; minor ankle reported afterward
+2020_08_LA_MIA,4039359,Darrell Henderson,RB,hurt,1H,no,https://www.therams.com/news/game-recap-rams-dolphins-week-8,Thigh injury kept him from returning
+2020_08_SF_SEA,4037457,Travis Homer,RB,role,,,https://www.cbssports.com/fantasy/football/news/seahawks-travis-homer-one-carry-in-win/,Emergency backup while limited by knee
+2020_09_GB_SF,15860,Jordan Reed,TE,role,,,https://foxsports.com/nfl/jordan-reed-player?p=2,Just activated from IR with expected pitch count
+2020_09_HOU_JAX,2508176,David Johnson,RB,hurt,1,no,https://www.houstontexans.com/news/duke-johnson-steps-up-after-david-johnson-ruled-out-with-injury-vs-jaguars,Concussion
+2020_09_LV_LAC,3116136,Justin Jackson,RB,hurt,1,yes,https://www.fantasypros.com/nfl/news/277538/justin-jackson-knee-placed-on-ir-will-miss-least-three-games.php,Knee hurt opening drive then one more snap
+2020_09_MIA_ARI,3915399,Preston Williams,WR,hurt,2,no,https://africa.espn.com/nfl/story/_/id/30281700/miami-dolphins-wr-preston-williams-foot-game-scoring-td,Foot injury on second quarter touchdown
+2020_09_NO_TB,13295,Emmanuel Sanders,WR,unknown,,,,
+2020_09_NO_TB,3912550,Ronald Jones,RB,unknown,,,,
+2020_10_JAX_GB,15966,Chris Thompson,RB,hurt,,no,https://www.fantasypros.com/nfl/news/277605/chris-thompson-leave-game-on-sunday-with-injury-issues.php,Left after one snap with back injury
+2020_10_SEA_LA,4037457,Travis Homer,RB,hurt,,,https://www.seahawks.com/news/injury-updates-on-jamal-adams-neiko-thorpe-travis-homer-and-more-following-sunda,Hurt hand and missed some time
+2020_11_MIA_DEN,3049916,Matt Breida,RB,role,,,https://www.fantasypros.com/nfl/news/278571/matt-breida-receives-two-carries-week-11.php,First game back from hamstring with small role
+2020_11_NYJ_LAC,4034952,La'Mical Perine,RB,hurt,3,no,https://www.fantasypros.com/nfl/news/278412/lamical-perine-ankle-doubtful-to-return-vs-chargers.php,High ankle sprain and carted off
+2020_13_CIN_MIA,3045144,Tyler Boyd,WR,ejected,,,https://www.si.com/nfl/2020/12/06/bengals-boyd-dolphins-howard-ejected-punches,Ejected for fighting late second quarter
+2020_13_NE_LAC,3046439,Hunter Henry,TE,unknown,,,,
+2020_13_WAS_PIT,4360294,Antonio Gibson,RB,hurt,1,no,https://www.espn.com/nfl/story/_/id/30472167/washington-football-team-loses-antonio-gibson-toe-injury,Turf toe and did not return
+2020_14_ATL_LAC,3045138,Mike Williams,WR,hurt,1,no,https://www.cbssports.com/fantasy/football/news/chargers-mike-williams-hurts-back-sunday,Back injury on opening series
+2020_14_DEN_CAR,4036131,Noah Fant,TE,ill,,no,https://bleacherreport.com/articles/2913999-broncos-noah-fant-wont-return-vs-panthers-because-of-illness,Left with illness after five snaps
+2020_14_KC_MIA,2576623,DeVante Parker,WR,hurt,2,no,https://africa.espn.com/nfl/story/_/id/30513607/miami-dolphins-lose-wr-devante-parker-te-mike-gesicki-injuries,Leg injury later called hamstring strain
+2020_14_PIT_BUF,3045147,James Conner,RB,role,,,https://steelersdepot.com/2020/12/mike-tomlin-chalks-james-conners-lack-of-reps-to-scarcity-of-snaps-in-first-game-back-from-covid-list,First game back from COVID list with few reps
+2020_15_CAR_GB,2980453,Jamaal Williams,RB,hurt,1H,no,https://www.packers.com/news/packers-offense-follows-aaron-jones-early-lead,Quad injury and did not return
+2020_15_KC_NO,3128451,Tre'Quan Smith,WR,hurt,,no,https://www.fantasypros.com/nfl/news/281150/trequan-smith-held-to-25-yards-before-injury.php,Ankle injury after lone catch
+2020_15_LAC_LV,15818,Keenan Allen,WR,role,,,https://www.cbssports.com/nfl/news/chargers-keenan-allen-mike-williams-play-on-thursday-night-football-but-will-be-on-rep-count-per-report,Played on a rep count with hamstring
+2020_15_NYJ_LA,4039359,Darrell Henderson,RB,role,,,https://sports.yahoo.com/rams-week-15-snap-counts-194906741.html,Role shrank behind Akers and Brown
+2020_15_TB_ATL,2977644,Todd Gurley,RB,benched,,,https://ajc.com/sports/atlanta-falcons/falcons-demote-gurley-ito-smith-takes-lead-dog-duties/LRXK5NKSE5HDNHVZ464S33LAMY,Demoted for Ito Smith; coach said not knee
+2020_16_PHI_DAL,3121023,Dallas Goedert,TE,hurt,4,,https://www.fantasypros.com/nfl/news/282163/dallas-goedert-catches-three-passes-week-16-loss.php,Calf injury left game late
+2020_16_SF_ARI,3119195,Chase Edmonds,RB,hurt,1,no,https://africa.espn.com/nfl/story/_/id/30601787/arizona-cardinals-lose-running-back-chase-edmonds-first-quarter-hip-injury,Hip injury in first quarter
+2020_16_TB_DET,13229,Rob Gronkowski,TE,rested,,,https://bleacherreport.com/articles/2924132-tom-brady-throws-4-td-as-buccaneers-dominate-lions-matthew-stafford-injured,Starters pulled in second half blowout
+2020_17_JAX_IND,3916430,Nyheim Hines,RB,unknown,,,,
+2020_17_LAC_KC,3115375,Darrel Williams,RB,unknown,,,,
+2020_17_SEA_SF,16782,Jerick McKinnon,RB,unknown,,,,
+2020_17_TEN_HOU,4036431,Darrynton Evans,RB,role,,,https://www.cbssports.com/fantasy/football/news/titans-darrynton-evans-role-on-special-teams-continues/amp/,One offensive snap and special teams role
+2020_17_WAS_PHI,4241802,Jalen Reagor,WR,hurt,2,no,https://www.cbssports.com/fantasy/football/news/eagles-jalen-reagor-hurts-head-in-finale,Head injury in first half; concussion
+2021_01_DAL_TB,3912550,Ronald Jones,RB,benched,,,https://www.cbssports.com/nfl/news/buccaneers-ronald-jones-to-start-in-week-2-vs-falcons-after-fumbling-in-the-opener,Sat after second quarter fumble
+2021_01_MIA_NE,3116164,Mike Gesicki,TE,unknown,,,,
+2021_01_SF_DET,4360438,Brandon Aiyuk,WR,role,,,https://www.nfl.com/news/shanahan-brandon-aiyuk-not-in-49ers-doghouse-after-limited-role-in-week-1,Limited role after camp hamstring and competition
+2021_02_HOU_CLE,16790,Jarvis Landry,WR,hurt,1,no,https://news.yahoo.com/browns-put-landry-ir-receiver-173253157.html,Knee sprain on opening drive
+2021_03_ATL_NYG,2976592,Sterling Shepard,WR,hurt,2,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/sterling-shepard-darius-slayton-out-with-hamstring-injuries,Hamstring injury
+2021_03_CAR_HOU,3117251,Christian McCaffrey,RB,hurt,2,no,https://www.cbssports.com/nfl/news/panthers-christian-mccaffrey-suffers-strained-hamstring-in-week-3-matchup-with-texans,Strained hamstring early second quarter
+2021_03_CIN_PIT,3120348,JuJu Smith-Schuster,WR,hurt,3,no,https://africa.espn.com/nfl/story/_/id/32285962/pittsburgh-steelers-smith-schuster-ruled-rib-injury,Bruised ribs and ruled out
+2021_03_IND_TEN,4047646,A.J. Brown,WR,hurt,1,no,https://profootballtalk.nbcsports.com/2021/09/27/report-a-j-brown-week-to-week-with-hamstring-injury/,Hamstring strain early and ruled out
+2021_03_TB_LA,3115364,Leonard Fournette,RB,unknown,,,,
+2021_04_CAR_DAL,2976499,Amari Cooper,WR,hurt,1,yes,https://www.cbssports.com/nfl/news/cowboys-amari-cooper-gives-injury-update-following-win-vs-panthers-wants-more-deep-passes-from-dak-prescott,Hamstring hurt early then played through it
+2021_04_HOU_BUF,13981,Mark Ingram,RB,unknown,,,,
+2021_04_WAS_ATL,16813,Logan Thomas,TE,hurt,1,no,https://africa.espn.com/nfl/story/_/id/32331786/washington-football-team-left-thin-te-logan-thomas-injures-hamstring,Hamstring hurt on first drive
+2021_05_BUF_KC,15349,Cole Beasley,WR,role,,,https://news.yahoo.com/bills-no-loss-faith-confidence-145553086.html,Coach called reduced snaps game plan related
+2021_05_DET_MIN,2576336,Ameer Abdullah,RB,unknown,,,,
+2021_05_NYG_DAL,2974858,Kenny Golladay,WR,hurt,2,no,https://www.audacy.com/wfan/sports/giants/giants-kenny-golladay-knee-out-for-2nd-half-vs-cowboys,Hyperextended knee and missed second half
+2021_05_NYG_DAL,3929630,Saquon Barkley,RB,hurt,1,no,https://www.nfl.com/news/giants-rb-saquon-barkley-ankle-ruled-out-against-cowboys,Rolled ankle on defender's foot
+2021_06_ARI_CLE,3119195,Chase Edmonds,RB,unknown,,,,
+2021_06_DAL_NE,15478,Brandon Bolden,RB,unknown,,,,
+2021_06_LA_NYG,4240600,Kadarius Toney,WR,hurt,1,no,https://abc7ny.com/post/new-york-giants-wr-kadarius-toney-out-after-tweaking-right-ankle-in/11137096/,Reaggravated ankle on opening drive
+2021_07_HOU_ARI,15835,Zach Ertz,TE,role,,,https://www.azcardinals.com/news/of-snap-counts-and-grades-texans-game,First game after trade
+2021_07_NYJ_NE,3054212,Jonnu Smith,TE,hurt,1H,no,https://nesn.com/2021/10/jonnu-smith-leaves-patriots-game-with-injury-after-active-first-half,Shoulder injury and ruled out
+2021_08_JAX_SEA,4052042,James Robinson,RB,hurt,2,no,https://www.jaguars.com/news/robinson-day-to-day,Bruised heel
+2021_08_LA_HOU,2508176,David Johnson,RB,role,,,https://www.footballguys.com/article/2021-unexpected-observations-week09,Demoted into committee with few snaps
+2021_08_SF_CHI,17359,Damien Williams,RB,hurt,1,no,https://www.cbssports.com/fantasy/football/news/bears-damien-williams-hurts-knee-sunday,Knee injury ended day early
+2021_08_TB_NO,13229,Rob Gronkowski,TE,hurt,1H,no,https://africa.espn.com/nfl/story/_/id/32521464/tampa-bay-buccaneers-te-rob-gronkowski-ruled-back-spasms,Back spasms and ruled out
+2021_09_ARI_SF,3119195,Chase Edmonds,RB,hurt,1,no,https://africa.espn.com/nfl/story/_/id/32584936/tests-confirm-arizona-cardinals-running-back-chase-edmonds-high-ankle-sprain-expected-miss-multiple-games-per-source,High ankle sprain on first offensive play
+2021_09_BUF_JAX,4035676,Zack Moss,RB,hurt,3,no,https://www.cbssports.com/fantasy/football/news/bills-zack-moss-concussion-confirmed,Concussion
+2021_10_ATL_DAL,15807,Cordarrelle Patterson,RB,hurt,1,yes,https://bleacherreport.com/articles/10018216-falcons-cordarrelle-patterson-reportedly-out-a-couple-weeks-with-ankle-injury,Sprained ankle; re-entered after re-taping
+2021_10_ATL_DAL,3025433,Mike Davis,RB,unknown,,,,Blowout loss but nothing says why snaps fell
+2021_10_BUF_NYJ,15349,Cole Beasley,WR,role,,,https://www.numberfire.com/nfl/player-news/184764/bills-cole-beasley-playing-time-limited-by-rib-injury/amp,Playing time held down for carried rib injury
+2021_10_LA_SF,16733,Odell Beckham Jr.,WR,role,,,https://www.fantasypros.com/nfl/news/330283/odell-beckham-jr-plays-just-15-snaps-monday.php,Team debut after one practice
+2021_11_HOU_TEN,10452,Adrian Peterson,RB,role,,,https://www.si.com/nfl/titans/news/tennessee-titans-nfl-no-derrick-henry-run-game-improvement,Part of running back committee without Henry
+2021_11_MIA_NYJ,4240657,Michael Carter,RB,hurt,3,no,https://www.nfl.com/news/2021-nfl-season-notable-injuries-news-sunday-week-11-games,High ankle sprain
+2021_12_CAR_MIA,3117251,Christian McCaffrey,RB,hurt,1H,yes,https://www.nfl.com/news/panthers-rb-christian-mccaffrey-out-for-season,Rolled ankle then two snaps after halftime
+2021_12_LA_GB,3128721,Sony Michel,RB,role,,,https://www.playerprofiler.com/article/week-12-matchup-preview-los-angeles-rams-vs-green-bay-packers/,Backup to healthy Henderson
+2021_12_NYJ_HOU,2576716,Jamison Crowder,WR,unknown,,,,
+2021_12_PHI_NYG,4045163,Miles Sanders,RB,hurt,2H,no,https://www.cbssports.com/fantasy/football/news/eagles-miles-sanders-hurts-ankle-in-loss,Ankle injury in second half
+2021_13_BAL_PIT,15920,Latavius Murray,RB,unknown,,,,
+2021_13_DAL_NO,2976499,Amari Cooper,WR,role,,,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/amari-cooper-says-it-was-tough-missing-two-games-for-cowboys,Planned limited snaps returning from COVID
+2021_13_NE_BUF,3925347,Damien Harris,RB,hurt,2,yes,https://nesn.com/2021/12/damien-harris-injury-patriots-running-back-questionable-to-return-vs-bills,Hamstring hurt then briefly returned
+2021_13_PHI_NYJ,3042778,Corey Davis,WR,hurt,4,no,https://www.inkl.com/news/jets-injury-report-corey-davis-reinjures-groin-in-loss-to-eagles,Reinjured groin and needed season ending surgery
+2021_13_PHI_NYJ,3051439,Boston Scott,RB,role,,,https://www.fantasypros.com/nfl/news/333127/boston-scott-illness-is-officially-active-week-13.php,Active after week of illness but barely used
+2021_13_SF_SEA,4240631,DeeJay Dallas,RB,role,,,https://cbssports.com/fantasy/football/news/seahawks-deejay-dallas-one-offensive-snap-in-loss,Barely used on offense
+2021_14_BUF_TB,13295,Emmanuel Sanders,WR,hurt,1H,no,https://www.fantasypros.com/nfl/news/334287/emmanuel-sanders-knee-ruled-out-remainder-week-14.php,Knee sprain and ruled out
+2021_14_BUF_TB,3912550,Ronald Jones,RB,role,,,https://www.si.com/nfl/buccaneers/news/tampa-bay-buccaneers-snap-count-observations-from-bucs-win-over-buffalo-bills-week-14,Eight snaps returning from illness behind Fournette
+2021_14_PIT_MIN,4035072,Benny Snell,RB,unknown,,,,
+2021_15_ARI_DET,3119195,Chase Edmonds,RB,role,,,https://www.pff.com/news/nfl-week-15-game-recap-detroit-lions-30-arizona-cardinals-12,Back from IR and split work with Conner
+2021_15_HOU_JAX,2508176,David Johnson,RB,unknown,,,,
+2021_15_NE_IND,4035687,Michael Pittman,WR,ejected,3,,https://www.cbssports.com/nfl/news/kyle-dugger-michael-pittman-ejected-for-fighting-during-saturday-nights-patriots-colts-game,Ejected for fighting
+2021_15_NO_TB,16737,Mike Evans,WR,hurt,2,yes,https://nesn.com/bets/2021/12/mike-evans-leaves-with-hamstring-injury-doubtful-to-return,Hamstring hurt then one more play
+2021_15_TEN_PIT,13982,Julio Jones,WR,hurt,2,no,https://thescore.com/nfl/news/2255521,Third hamstring injury of season
+2021_16_NYG_PHI,3929630,Saquon Barkley,RB,role,,,https://www.si.com/nfl/giants/news/saquon-barkley-comes-out-of-eagles-game-unscathed,Coach cited game situation; no new injury
+2021_16_NYG_PHI,4045163,Miles Sanders,RB,hurt,2,no,https://6abc.com/post/miles-sanders-exits-philadelphia-eagles-win-against-new-york-giant/11390011/,Broke hand late in first half
+2021_16_WAS_DAL,4360294,Antonio Gibson,RB,unknown,,,,
+2021_17_JAX_NE,3925347,Damien Harris,RB,hurt,,no,https://nesn.com/2022/01/patriots-damien-harris-adrian-phillips-injury-updates-after-jaguars-win,Left with recurring hamstring injury
+2021_17_TB_NYJ,13934,Antonio Brown,WR,hurt,3,no,https://www.espn.com/nfl/story/_/id/33002723,Brown says ankle stopped him; team disputes it
+2021_17_TB_NYJ,4240657,Michael Carter,RB,hurt,1H,no,https://www.si.com/nfl/jets/news/new-york-jets-michael-carter-evaluated-for-concussion-against-tampa-bay-buccaneers,Concussion in first half
+2021_18_CAR_TB,4217370,Cyril Grayson,WR,hurt,1H,no,https://www.si.com/nfl/buccaneers/news/tampa-bay-buccaneers-cyril-grayson-injury-panthers,Hamstring injury early in game
+2021_18_GB_DET,16800,Davante Adams,WR,rested,,,https://www.si.com/nfl/packers/gameday/detroit-lions-beat-green-bay-packers-in-meaningless-nfl-finale,Starters played only first half
+2021_18_TEN_HOU,16731,Brandin Cooks,WR,hurt,,no,https://www.cbssports.com/fantasy/football/news/texans-brandin-cooks-exits-sundays-game/,Knee injury forced him out
+2022_01_GB_MIN,4040980,Irv Smith,TE,role,,,https://www.si.com/nfl/vikings/news/vikings-snap-counts-vs-packers-irv-smith-jr-eased-back-into-action,Eased back after thumb surgery
+2022_01_LV_LAC,15818,Keenan Allen,WR,hurt,2,no,https://www.thescore.com/nfl/news/2418777,Hamstring injury
+2022_02_ARI_LV,3045147,James Conner,RB,hurt,3,no,https://sports.yahoo.com/rb-james-conner-leaves-game-222751412.html,Ankle injury early in third quarter
+2022_02_NE_PIT,3046439,Hunter Henry,TE,role,,,https://www.si.com/nfl/patriots/news/new-england-snap-counts-offense-defense-pittsburgh-steelers-mac-jones-cole-strange,Fewer two tight end sets
+2022_02_SEA_SF,3139925,Rashaad Penny,RB,unknown,,,,
+2022_02_TEN_BUF,3043078,Derrick Henry,RB,rested,,,https://www.nfl.com/news/ryan-tannehill-titans-blowout-loss-to-bills-a-brutal-brutal-night,Vrabel pulled Henry in blowout
+2022_03_CIN_NYJ,3924365,Hayden Hurst,TE,unknown,,,,
+2022_04_LAC_HOU,4242433,Josh Palmer,WR,unknown,,,,
+2022_05_CIN_BAL,4239993,Tee Higgins,WR,hurt,1H,no,https://inkl.com/news/bengals-wr-tee-higgins-reaggravated-ankle-injury-during-loss-to-ravens,Reaggravated ankle in first half
+2022_05_DAL_LA,3117256,Dalton Schultz,TE,hurt,2,,https://fantasypros.com/nfl/news/375102/dalton-schultz-reaggravated-pcl-injury-week-5-win.php,Reaggravated PCL sprain in right knee
+2022_05_DET_NE,3925347,Damien Harris,RB,hurt,1H,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/patriots-lose-damien-harris-with-hamstring-injury,Hamstring; ruled out at halftime
+2022_05_IND_DEN,3916430,Nyheim Hines,RB,hurt,1,no,https://profootballtalk.nbcsports.com/2022/10/06/nyheim-hines-ruled-out-with-concussion/,Concussion on opening drive
+2022_05_LV_KC,2576925,Darren Waller,TE,hurt,1,no,https://www.nfl.com/news/raiders-te-darren-waller-exits-monday-night-with-hamstring-injury,Hamstring after a few snaps
+2022_05_MIA_NYJ,3119195,Chase Edmonds,RB,benched,,,https://www.cbssports.com/fantasy/football/news/dolphins-chase-edmonds-phased-out-as-drops-continue,Phased out after dropped passes
+2022_05_PHI_ARI,3045147,James Conner,RB,hurt,2,no,https://arizonasports.com/story/3331819/cardinals-rb-james-conner-exits-game-vs-eagles-with-ribs-injury/,Rib injury late first half
+2022_06_BAL_NYG,4241985,J.K. Dobbins,RB,hurt,1H,no,https://www.baltimoreravens.com/news/jk-dobbins-held-out-met-life-stadium-knee-tightens-up,Surgically repaired knee tightened; held out second half
+2022_06_DEN_LAC,2576434,Melvin Gordon,RB,benched,,,https://nfl.com/news/broncos-rb-melvin-gordon-on-benching-in-loss-vs-chargers-i-m-not-gonna-lie-it-hu,Pulled after three carries
+2022_06_DEN_LAC,3910544,Joshua Kelley,RB,hurt,1,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/monday-night-football-joshua-kelley-questionable-with-knee-injury,Knee injury in first quarter
+2022_06_MIN_MIA,4048244,Alexander Mattison,RB,role,,,https://www.si.com/nfl/vikings/news/vikings-snap-counts-dolphins-patrick-jones-shines-expanded-role,Few snaps behind Cook while carrying shoulder
+2022_06_NYJ_GB,4569618,Garrett Wilson,WR,unknown,,,,Searches did not explain low snaps
+2022_06_WAS_CHI,4035886,Khalil Herbert,RB,role,,,https://www.rotowire.com/football/article/backfield-breakdown-week-6-rb-usage-report-week-7-waivers-66730,Montgomery reclaimed lead back snap share
+2022_07_CHI_NE,3925347,Damien Harris,RB,role,,,https://www.cbssports.com/fantasy/football/news/patriots-damien-harris-three-carries-in-return,Limited work returning from hamstring injury
+2022_07_DET_DAL,4374302,Amon-Ra St. Brown,WR,hurt,1,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/amon-ra-st-brown-ruled-out-with-a-concussion,Head hit and pulled under concussion protocol
+2022_07_GB_WAS,2572861,J.D. McKissic,RB,unknown,,,,Searches did not explain low snaps
+2022_07_GB_WAS,3128390,Allen Lazard,WR,hurt,3,yes,https://www.cbssports.com/fantasy/football/news/packers-allen-lazard-sporting-sling-monday,Left shoulder hit; came back briefly then did not finish
+2022_07_GB_WAS,4239934,AJ Dillon,RB,unknown,,,,
+2022_07_KC_SF,3122976,Jeff Wilson,RB,role,,,https://www.pff.com/news/fantasy-football-nfl-week-7-recap-san-francisco-49ers-kansas-city-chiefs-2022,Split backfield in McCaffrey debut
+2022_07_NYG_JAX,4052042,James Robinson,RB,hurt,,,https://www.si.com/nfl/jaguars/news/doug-pederson-explains-james-robinsons-non-involvement-vs-giants,Coach cited in-game knee soreness; player disputed it
+2022_07_NYJ_DEN,4427366,Breece Hall,RB,hurt,2,no,https://www.nfl.com/news/jets-rookie-rb-breece-hall-suffered-torn-acl-in-win-over-broncos,Tore ACL and was carted off
+2022_07_SEA_LAC,15818,Keenan Allen,WR,role,,,https://www.fantasypros.com/nfl/news/376898/keenan-allen-does-not-play-second-half-against-seahawks.php,Pitch count in return from hamstring
+2022_07_SEA_LAC,4047650,DK Metcalf,WR,hurt,1,no,https://news.yahoo.com/seahawks-wr-metcalf-carted-off-213732715.html,Knee injury and carted off
+2022_08_BAL_TB,3116365,Mark Andrews,TE,hurt,2,no,https://www.nfl.com/news/ravens-te-mark-andrews-exits-thursday-night-s-game-vs-buccaneers-with-shoulder-i,Shoulder hurt on catch
+2022_08_BAL_TB,4360939,Rashod Bateman,WR,hurt,2,no,https://www.cbssports.com/fantasy/football/news/ravens-rashod-bateman-aggravates-foot-injury,Aggravated foot injury
+2022_08_WAS_IND,4241474,Brian Robinson,RB,role,,,https://www.pff.com/news/fantasy-football-nfl-week-8-recap-indianapolis-colts-washington-commanders-2022,Split backfield carries with Gibson
+2022_09_GB_DET,4361432,Romeo Doubs,WR,hurt,1,no,https://www.cbssports.com/nfl/news/packers-romeo-doubs-carted-off-field-after-green-bays-first-offensive-play-wr-questionable-to-return,High ankle sprain on first play
+2022_10_ARI_LA,4242873,Eno Benjamin,RB,role,,,https://arizonasports.com/cardinals-corner-podcast/eno-benjamin-logged-1-offensive-snap-vs-rams-ahead-of-surprise-release,Told beforehand he would have little role
+2022_10_ATL_CAR,4241416,Chuba Hubbard,RB,role,,,https://www.cbssports.com/fantasy/football/news/panthers-chuba-hubbard-just-four-touches-in-week-10,Small workload in first game back from ankle
+2022_10_JAX_KC,4242214,Clyde Edwards-Helaire,RB,role,,,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/clyde-edwards-helaire-played-4-snaps-had-0-touches-in-chiefs-win-over-jaguars,Pacheco took over the lead job
+2022_10_LAC_SF,3918639,Gerald Everett,TE,hurt,,no,https://www.cbssports.com/fantasy/football/news/chargers-gerald-everett-deemed-day-to-day,Groin injury early exit
+2022_10_SEA_TB,3115364,Leonard Fournette,RB,hurt,2H,no,https://africa.espn.com/nfl/story/_/id/35026720/sources-buccaneers-leonard-fournette-hip-likely-ok-bye,Hip pointer and did not finish
+2022_11_CIN_PIT,3116385,Joe Mixon,RB,hurt,2,no,https://fieldlevelmedia.com/news/bengals-rb-joe-mixon-sustains-concussion,Concussion in second quarter
+2022_11_CIN_PIT,4569987,Jaylen Warren,RB,hurt,1,no,https://triblive.com/sports/mason-cole-jaylen-warren-among-steelers-injured-during-defeat-to-bengals,Hamstring after sideline catch
+2022_11_LA_NO,4039359,Darrell Henderson,RB,hurt,,,https://therams.com/news/matthew-stafford-ty-nsekhe-darrell-henderson-jr-injury-update-week-11-saints,Snaps limited by knee issue
+2022_11_SF_ARI,4372485,Rondale Moore,WR,hurt,1,no,https://www.cbssports.com/fantasy/football/news/cardinals-rondale-moore-hurts-groin-on-mnf,Groin injury on first play
+2022_11_TEN_GB,3126246,Dontrell Hilliard,RB,unknown,,,,
+2022_12_BAL_JAX,4239996,Travis Etienne,RB,hurt,1,no,https://www.si.com/nfl/jaguars/gameday/jaguars-vs-ravens-travis-etienne-leaves-with-foot-injury,Foot sprain
+2022_12_CHI_NYJ,4240657,Michael Carter,RB,hurt,3,no,https://www.draftsharks.com/shark-bites/66685/carter-has-sprained-ankle,Sprained ankle early third quarter
+2022_12_NE_MIN,3925347,Damien Harris,RB,hurt,3,no,https://www.cbsnews.com/boston/news/damien-harris-on-crutches-after-suffering-thigh-injury-vs-vikings,Thigh injury
+2022_13_DEN_BAL,3128429,Courtland Sutton,WR,hurt,2,yes,https://www.denverbroncos.com/news/injury-report-courtland-sutton-day-to-day-with-hamstring-injury,Hamstring in first half; tried playing through
+2022_13_KC_CIN,3924365,Hayden Hurst,TE,hurt,1H,no,https://africa.espn.com/nfl/story/_/id/35183158/bengals-hayden-hurst-exits-vs-chiefs-calf-injury,Calf injury and downgraded to out
+2022_13_MIA_SF,3122976,Jeff Wilson,RB,unknown,,,,
+2022_13_SEA_LA,4567048,Kenneth Walker III,RB,hurt,2,no,https://www.seahawks.com/news/kenneth-walker-iii-injures-ankle-in-seahawks-week-13-win-over-rams,Ankle injury and did not return
+2022_14_CLE_CIN,3045144,Tyler Boyd,WR,hurt,1,no,https://africa.espn.com/nfl/story/_/id/35232936/bengals-wr-tyler-boyd-ruled-vs-browns-finger-injury,Dislocated finger and ruled out
+2022_14_CLE_CIN,4239993,Tee Higgins,WR,hurt,1,no,https://sports.yahoo.com/bengals-wr-tee-higgins-plays-just-one-snap-zac-taylor-says-he-was-injured-in-warmups-214708749.html,Hamstring hurt in warmups and played one snap
+2022_14_MIA_LAC,3122976,Jeff Wilson,RB,hurt,2,no,https://www.espn.com/nfl/story/_/id/35236091/dolphins-rb-jeff-wilson-exits-first-half-hip-injury,Hip hurt on long run
+2022_15_IND_MIN,4242335,Jonathan Taylor,RB,hurt,1,no,https://sports.yahoo.com/colts-rb-jonathan-taylor-injuring-185328508.html,Reinjured right ankle on opening drive
+2022_16_DET_CAR,2980453,Jamaal Williams,RB,hurt,3,yes,https://www.detroitlions.com/news/notebook-lions-outplayed-by-panthers-in-37-23-loss,Leg injury; came back but no more touches
+2022_16_GB_MIA,4248528,Christian Watson,WR,hurt,2,no,https://nesn.com/bets/2022/12/packers-christian-watson-leaves-early-vs-dolphins,Hip injury late first half
+2022_16_LV_PIT,2576925,Darren Waller,TE,role,,,https://www.pff.com/news/fantasy-football-nfl-week-16-recap-pittsburgh-steelers-las-vegas-raiders-2022,Rotated after return from injured reserve
+2022_17_JAX_HOU,4239996,Travis Etienne,RB,unknown,,,,Blowout but no report of being pulled or hurt
+2022_17_NYJ_SEA,2577327,Tyler Lockett,WR,hurt,1H,yes,https://seahawks.com/news/injury-updates-from-the-seahawks-week-17-win-over-the-jets,Shin contusion; in and out of game
+2022_18_ARI_SF,3117251,Christian McCaffrey,RB,unknown,,,,
+2022_18_CAR_NO,3125116,D'Onta Foreman,RB,ejected,,,https://www.cbssports.com/nfl/news/panthers-donta-foreman-saints-marcus-davenport-ejected-after-throwing-punches-in-week-18-finale,Ejected in third quarter for fight
+2022_18_MIN_CHI,4262921,Justin Jefferson,WR,rested,,,https://www.startribune.com/minnesota-vikings-chicago-bears-29-13-rest-starters-regular-season-finale/600241773,Starters played only first half before playoffs
+2022_18_NYJ_MIA,2576414,Raheem Mostert,RB,hurt,2H,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/jets-dolphins-tied-6-6-raheem-mostert-questionable-with-thumb-injury,Broke thumb
+2023_02_NO_CAR,2980453,Jamaal Williams,RB,hurt,2,no,https://www.cbssports.com/nfl/news/jamaal-williams-injury-update-saints-rb-to-miss-time-with-hamstring-issue-after-getting-hurt-monday-night,Hamstring injury in second quarter
+2023_02_NYJ_DAL,4427366,Breece Hall,RB,role,,,https://www.newyorkjets.com/news/notebook-inside-the-jets-plan-for-breece-hall-s-workload,Managed workload after ACL recovery
+2023_04_BAL_CLE,4038441,Justice Hill,RB,role,,,https://www.fantasypros.com/nfl/news/416843/justice-hill-efficient-limited-opportunities-sunday.php,Limited snaps in return from foot issue
+2023_04_CIN_TEN,4239993,Tee Higgins,WR,hurt,2,no,https://africa.espn.com/nfl/story/_/id/38539854/bengals-wr-tee-higgins-game-rib-injury,Rib injury just before halftime
+2023_04_DEN_CHI,4361579,Javonte Williams,RB,hurt,1H,no,https://africa.espn.com/nfl/story/_/id/38539925/broncos-javonte-williams-suffers-hip-injury-vs-bears,Hip or quad and out second half
+2023_04_DEN_CHI,4426386,Roschon Johnson,RB,unknown,,,,Concussion reports concern the following game
+2023_04_DET_GB,4428085,Luke Musgrave,TE,hurt,2,no,https://www.fantasypros.com/nfl/news/416467/luke-musgrave-concussion-exits-week-4-doesnt-return.php,Concussion
+2023_04_TB_NO,16737,Mike Evans,WR,hurt,2,no,https://www.draftsharks.com/shark-bites/70614/mike-evans-leaves-with-hamstring-injury,Hamstring and ruled out
+2023_05_CHI_WAS,4426386,Roschon Johnson,RB,hurt,2,no,https://dknetwork.draftkings.com/2023/10/05/bears-rb-roschon-johnson-ruled-out-with-concussion-in-week-5-vs-commanders/,Concussion in second quarter
+2023_05_CIN_ARI,3045147,James Conner,RB,hurt,2,no,https://www.cbssports.com/nfl/news/james-conner-expected-to-miss-multiple-weeks-after-sustaining-knee-injury-vs-bengals-per-report,Knee injury on long run
+2023_05_HOU_ATL,4366031,Tank Dell,WR,hurt,2,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/tank-dell-out-with-concussion,Concussion just before halftime
+2023_05_JAX_BUF,3059722,Zay Jones,WR,hurt,3,,https://www.cbssports.com/fantasy/football/news/jaguars-zay-jones-exits-with-knee-issue,Aggravated same knee injury
+2023_06_SEA_CIN,4426385,Zach Charbonnet,RB,unknown,,,,Searches did not explain low snaps
+2023_06_SF_CLE,3126486,Deebo Samuel Sr.,WR,hurt,1,no,https://www.49ers.com/news/deebo-samuel-ruled-out-with-a-shoulder-injury-browns-cleveland-week-6,Shoulder hurt on scramble run
+2023_07_MIA_PHI,3122976,Jeff Wilson,RB,role,,,https://global.espn.com/nfl/story/_/id/38711405/dolphins-rb-jeff-wilson-jr-activated-ir-eagles-game,First game back from injured reserve
+2023_08_CHI_LAC,3125116,D'Onta Foreman,RB,role,,,https://scoutfly.cbsistatic.com/fantasy/football/news/bears-roschon-johnson-splits-backfield-work-sunday/,Split backfield with Roschon Johnson returning
+2023_08_HOU_CAR,4045163,Miles Sanders,RB,role,,,https://scoutfly.cbsistatic.com/fantasy/football/news/panthers-miles-sanders-limited-in-return/,Limited role returning from shoulder injury
+2023_08_NYJ_NYG,2576925,Darren Waller,TE,hurt,1H,no,https://global.espn.com/nfl/story/_/id/38795095/giants-darren-waller-potentially-weeks-hamstring-injury,Hamstring aggravated and left in first half
+2023_09_IND_CAR,4688813,Josh Downs,WR,hurt,2,no,https://www.draftsharks.com/shark-bites/71968/josh-downs-aggravates-knee-injury,Aggravated knee injury and ruled out
+2023_09_SEA_BAL,3051926,Gus Edwards,RB,rested,,,https://www.draftsharks.com/shark-bites/71962/gus-edwards-scores-twice-on-worrisome-workload,Sat after early second half in blowout with no injury
+2023_10_IND_NE,4035676,Zack Moss,RB,role,,,https://scoutfly.cbsistatic.com/fantasy/football/news/colts-zack-moss-eliminated-from-offense/,Role shrank as Jonathan Taylor ramped up
+2023_11_LV_MIA,4429160,De'Von Achane,RB,hurt,1,no,https://www.cbssports.com/nfl/news/dolphins-rb-devon-achane-exits-week-11-vs-raiders-with-knee-injury-one-day-after-returning-from-ir,Reinjured same knee right after IR return
+2023_11_NYG_WAS,3121427,Curtis Samuel,WR,ejected,,,https://www.espn.com/nfl/story/_/id/38936921/two-players-ejected-commanders-giants-scuffle,Ejected for scuffle late in first half
+2023_11_SEA_LA,2977187,Cooper Kupp,WR,hurt,2,no,https://www.si.com/nfl/2023/11/19/rams-cooper-kupp-questionable-after-exiting-against-seahawks-with-ankle-injury,Ankle stepped on while blocking
+2023_11_SEA_LA,4567048,Kenneth Walker III,RB,hurt,1,no,https://au.sports.yahoo.com/seahawks-lose-lead-rb-kenneth-walker-iii-to-non-contact-oblique-injury-vs-rams-222149471.html,Oblique strain in first quarter
+2023_12_JAX_HOU,3117256,Dalton Schultz,TE,hurt,,no,https://widgets.sportskeeda.com/nfl/dalton-schultz-injury-update-latest-texans-te-fantasy-football-week-13,Hamstring forced him out early
+2023_12_LA_ARI,3045147,James Conner,RB,unknown,,,,Searches did not explain low snaps
+2023_13_ARI_PIT,4241372,Marquise Brown,WR,hurt,3,no,https://www.draftsharks.com/shark-bites/72789/marquise-brown-leaves-with-heel-injury,Left with same heel injury
+2023_13_CLE_LA,2976499,Amari Cooper,WR,hurt,2,no,https://www.clevelandbrowns.com/news/amari-cooper-being-evaluated-for-concussion-vs-rams,Concussion and did not return
+2023_13_CLE_LA,3122672,Royce Freeman,RB,role,,,https://www.cbssports.com/fantasy/football/news/rams-royce-freeman-garners-just-four-snaps/,Backup behind returning Kyren Williams
+2023_13_DEN_HOU,3116389,Samaje Perine,RB,role,,,https://www.fantasypros.com/nfl/news/424584/samaje-perine-sees-three-touches-week-13.php,Minimal backup involvement with no injury reported
+2023_13_MIA_WAS,4241474,Brian Robinson,RB,hurt,2,no,https://africa.espn.com/nfl/story/_/id/39035085/commanders-rb-brian-robinson-hamstring-ruled-out,Hamstring early in second quarter
+2023_14_HOU_NYJ,4258173,Nico Collins,WR,hurt,1,no,https://africa.espn.com/nfl/story/_/id/39084015/texans-nico-collins-exits-early-vs-jets-calf-injury,Calf injury on opening drive
+2023_14_MIN_LV,4262921,Justin Jefferson,WR,hurt,2,no,https://www.startribune.com/vikings-justin-jefferson-chest-injury-raiders/600325816,Chest injury
+2023_15_NYG_NO,2468609,Taysom Hill,TE,role,,,https://scoutfly.cbsistatic.com/fantasy/football/news/saints-taysom-hill-moderate-role-in-easy-win/,Small role after missing prior game
+2023_15_NYG_NO,3929630,Saquon Barkley,RB,rested,,,https://www.pressreader.com/usa/new-york-daily-news/20231224/282084871614378,Pulled for final drive of blowout
+2023_15_NYJ_MIA,4427366,Breece Hall,RB,unknown,,,,
+2023_15_PIT_IND,4035676,Zack Moss,RB,hurt,2,no,https://dknetwork.draftkings.com/2023/12/16/colts-rb-zack-moss-out-with-arm-injury-in-week-15-vs-steelers/,Forearm hurt on touchdown catch
+2023_15_SF_ARI,4241372,Marquise Brown,WR,hurt,3,no,https://arizonasports.com/nfl/arizona-cardinals/cardinals-marquise-brown-questionable-to-return-vs-49ers-with-heel-issue,Lingering heel forced him out
+2023_16_BUF_LAC,15920,Latavius Murray,RB,role,,,https://www.cbssports.com/fantasy/football/news/bills-latavius-murray-no-carries-for-first-time-in-2023,Shrinking role after Fournette debut
+2023_16_CLE_HOU,4258173,Nico Collins,WR,unknown,,,,Nothing explains reduced snaps after calf injury
+2023_16_DET_MIN,4036133,T.J. Hockenson,TE,hurt,3,no,https://africa.espn.com/nfl/story/_/id/39188090/vikings-te-tj-hockenson-season-torn-acl-mcl,Torn knee ligaments early in second half
+2023_16_DET_MIN,4429205,Jordan Addison,WR,hurt,2,no,https://thescore.com/nfl/news/2803442,Ankle sprain during interception return
+2023_16_NE_DEN,3128429,Courtland Sutton,WR,hurt,1H,no,https://africa.espn.com/nfl/story/_/id/39180877/denver-broncos-lose-courtland-sutton-concussion-1st-half,Concussion in first half
+2023_16_NO_LA,2468609,Taysom Hill,TE,unknown,,,,Reason for limited outing not reported
+2023_17_ATL_CHI,4258595,Cole Kmet,TE,role,,,https://sportsfly.cbsistatic.com/fantasy/football/news/bears-cole-kmet-no-targets-in-week-17/,Limited snaps while managing prior knee injury
+2023_17_GB_MIN,4362249,Jayden Reed,WR,hurt,,no,https://www.on3.com/pro/news/packers-rule-out-jayden-reed-due-to-chest-injury-during-vikings-game,Aggravated lingering chest injury
+2023_17_MIA_BAL,4429615,Zay Flowers,WR,unknown,,,,Searches did not explain low snaps
+2023_17_NO_TB,3054850,Alvin Kamara,RB,hurt,2,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/alvin-kamara-has-an-ankle-sprain,Sprained ankle; had been listed only for illness
+2023_17_SF_WAS,3117251,Christian McCaffrey,RB,hurt,3,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/christian-mccaffrey-questionable-to-return-with-calf-injury,Calf strain and did not return
+2023_17_TEN_HOU,3121409,Noah Brown,WR,hurt,,no,https://www.profootballnetwork.com/noah-brown-injury-update-latest-news-on-texans-wr/,Hurt early with back or hip injury
+2023_18_ATL_NO,3929645,Juwan Johnson,TE,unknown,,,,
+2023_18_BUF_MIA,4243537,Gabe Davis,WR,hurt,2,no,https://africa.espn.com/nfl/story/_/id/39262998/bills-rule-wr-gabe-davis-vs-dolphins-knee-injury,Left knee PCL sprain
+2023_18_CHI_GB,4361432,Romeo Doubs,WR,hurt,1,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/after-trip-to-hospital-for-chest-injury-romeo-doubs-is-day-to-day,Chest injury
+2023_18_CLE_CIN,4362628,Ja'Marr Chase,WR,rested,,,https://scoutfly.cbsistatic.com/fantasy/football/news/bengals-jamarr-chase-reaches-100-catches-in-finale/,Sat after reaching 100th catch
+2023_18_DEN_LV,3128429,Courtland Sutton,WR,hurt,,no,https://www.cbssports.com/fantasy/football/news/broncos-courtland-sutton-catches-one-pass-in-loss/,Departed with ankle injury after 28 snaps
+2023_18_KC_LAC,3918639,Gerald Everett,TE,hurt,1,no,https://www.cbssports.com/fantasy/football/news/chargers-gerald-everett-injures-knee-sunday/,Knee injury and ruled out
+2023_18_PHI_NYG,3121023,Dallas Goedert,TE,rested,,,https://philadelphiaeagles.com/news/game-recap-philadelphia-eagles-vs-new-york-giants-week-18-2023,Starters pulled late in second quarter of blowout
+2024_01_LA_DET,4426515,Puka Nacua,WR,hurt,2,yes,https://www.nfl.com/news/rams-wr-puka-nacua-exits-week-1-loss-vs-lions-with-knee-injury,Aggravated summer knee injury; briefly returned
+2024_01_MIN_NYG,4429205,Jordan Addison,WR,hurt,3,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/jordan-addisons-injury-is-to-different-ankle-than-his-summer-sprain,Tackled low and hurt other ankle
+2024_01_TEN_CHI,15795,DeAndre Hopkins,WR,role,,,https://www.nfl.com/news/titans-wr-deandre-hopkins-knee-active-vs-bears,Limited workload returning from knee injury
+2024_02_IND_GB,4242335,Jonathan Taylor,RB,role,,,https://africa.espn.com/nfl/story/_/id/41331535/colts-rb-jonathan-taylor-defends-oc-4th-quarter-absence,Backup got late reps not injury
+2024_02_LA_ARI,2977187,Cooper Kupp,WR,hurt,2,no,https://www.nfl.com/news/cooper-kupp-suffers-ankle-injury-in-rams-loss-to-cardinals-leaves-locker-room-in-walking-boot,Ankle rolled on tackle
+2024_02_NO_DAL,3929645,Juwan Johnson,TE,role,,,https://www.cbssports.com/fantasy/football/news/saints-juwan-johnson-zero-targets-in-blowout-win,Supplanted by Moreau as lead tight end
+2024_03_CAR_LV,4361777,Zamir White,RB,role,,,https://atozsports.com/?p=132874,Played third most backfield snaps behind Mattison and Abdullah
+2024_03_NYG_CLE,3125116,D'Onta Foreman,RB,role,,,https://scoutfly.cbsistatic.com/fantasy/football/news/browns-donta-foreman-reduced-workload-in-week-3/,Small backup workload
+2024_03_WAS_CIN,3068267,Austin Ekeler,RB,hurt,3,no,https://www.si.com/nfl/commanders/news/washington-commanders-austin-ekeler-to-miss-rest-of-game-vs-cincinnati-bengals,Concussion in third quarter
+2024_05_BUF_HOU,4258173,Nico Collins,WR,hurt,1,no,https://www.espn.com/nfl/story/_/id/41645514/texans-nico-collins-injures-hamstring-vs-bills-ruled-out,Hamstring injury on long touchdown
+2024_05_CAR_CHI,4430034,Xavier Legette,WR,hurt,2H,,https://www.cbssports.com/fantasy/football/news/panthers-xavier-legette-getting-ac-joint-tested,Shoulder AC joint hurt
+2024_05_CLE_WAS,3123076,David Njoku,TE,hurt,,,https://www.draftsharks.com/shark-bites/75560/david-njoku-has-knee-injury,Knee hurt in game but exit time unreported
+2024_05_CLE_WAS,4241474,Brian Robinson,RB,rested,,,https://www.commanders.com/news/game-status-brian-robinson-game-time-decision-vs-ravens,Reps limited once blowout was in hand
+2024_05_NYJ_MIN,3042519,Aaron Jones,RB,hurt,1,no,https://www.vikings.com/news/aaron-jones-injury-hip-week-to-week-update,Right hip injury; left and did not return
+2024_06_ATL_CAR,4045163,Miles Sanders,RB,role,,,https://fantasypros.com/nfl/news/478178/miles-sanders-sees-four-touches-week-6.php,Change of pace behind Hubbard
+2024_06_CLE_PHI,4372019,Jerome Ford,RB,hurt,1,no,https://africa.espn.com/nfl/story/_/id/41775074/browns-leading-rusher-jerome-ford-injures-hamstring-vs-eagles,Hamstring on second possession
+2024_06_IND_TEN,4428557,Tyjae Spears,RB,hurt,2,no,https://profootballnetwork.com/?p=681470,Hamstring injury late in first half
+2024_06_JAX_CHI,4239996,Travis Etienne,RB,hurt,2,no,https://www.espn.com/nfl/story/_/id/41792104/jaguars-rb-travis-etienne-week-week-hamstring-injury,Hamstring on deep route
+2024_06_SF_SEA,4360569,Jordan Mason,RB,hurt,2,yes,https://www.cbssports.com/nfl/news/jordan-mason-injury-update-49ers-rb-returns-vs-seahawks-still-dealing-with-shoulder-issue-in-second-half,Shoulder sprain then one play in third
+2024_06_TB_NO,4361370,Chris Olave,WR,hurt,1,no,https://africa.espn.com/nfl/story/_/id/41774096/saints-wr-chris-olave-leaves-concussion-vs-buccaneers,Concussion from hit on early catch
+2024_07_KC_SF,3120348,JuJu Smith-Schuster,WR,hurt,1,no,https://africa.espn.com/nfl/story/_/id/41911036/chiefs-wr-juju-smith-schuster-hamstring-ruled-out,Aggravated practice hamstring injury
+2024_07_KC_SF,3126486,Deebo Samuel Sr.,WR,ill,2,no,https://abcnews.go.com/Sports/wireStory/49ers-wr-deebo-samuel-gets-released-hospital-ap-115044332,Pneumonia; symptoms began that morning
+2024_07_NE_JAX,4360294,Antonio Gibson,RB,hurt,1,,https://www.profootballnetwork.com/?p=681965,Lower body injury on a catch
+2024_08_GB_JAX,4243537,Gabe Davis,WR,hurt,1H,no,https://thescore.com/nfl/news/3110444,Shoulder injury apparently aggravating earlier problem
+2024_08_GB_JAX,4432773,Brian Thomas Jr.,WR,hurt,3,no,https://www.fantasypros.com/nfl/news/480245/brian-thomas-jr-suffers-chest-injury-sunday-does-not-return.php,Chest hurt on touchdown catch
+2024_09_DAL_ATL,4426502,Drake London,WR,hurt,1,no,https://global.espn.com/nfl/story/_/id/42172374/falcons-drake-london-scores-td-later-ruled-hip-injury,Hip pointer on first quarter touchdown
+2024_09_JAX_PHI,4047646,A.J. Brown,WR,hurt,2,no,https://inquirer.com/eagles/eagles-aj-brown-injured-knee-out-jaguars-20241103.html,Knee hit late in second quarter
+2024_09_JAX_PHI,4239996,Travis Etienne,RB,unknown,,,,
+2024_09_LA_SEA,4426385,Zach Charbonnet,RB,role,,,https://www.cbssports.com/fantasy/football/news/seahawks-zach-charbonnet-finishes-with-five-touches-sunday/,Backup while Walker handled the workload
+2024_09_LA_SEA,4426515,Puka Nacua,WR,ejected,,,https://www.cbssports.com/nfl/news/rams-puka-nacua-ejected-for-throwing-a-punch-at-seahawks-tyrel-dodson-in-week-9,Ejected in second quarter for punch
+2024_09_NO_CAR,4045163,Miles Sanders,RB,role,,,https://www.cbssports.com/nfl/news/chuba-hubbard-will-remain-panthers-starting-rb-ahead-of-miles-sanders-for-week-9,Backup behind lead back Hubbard
+2024_10_CIN_BAL,4035886,Khalil Herbert,RB,role,,,https://sportsfly.cbsistatic.com/fantasy/football/news/bengals-khalil-herbert-sees-just-two-snaps-in-team-debut,Team debut two days after trade
+2024_10_DEN_KC,4361579,Javonte Williams,RB,role,,,https://heavy.com/sports/nfl/denver-broncos/estime-depth-chart-snaps-williams-payton/,Coaches shifted carries to Estime
+2024_10_MIN_JAX,4429013,Tank Bigsby,RB,hurt,1,yes,https://www.profootballnetwork.com/?p=705004,Aggravated ankle but came back
+2024_10_PHI_DAL,3929630,Saquon Barkley,RB,rested,,,https://www.phillyvoice.com/game-ball-three-stars-snap-count-analysis-week-10-eagles-cowboys/,Sat once blowout reached garbage time
+2024_10_SF_TB,4360569,Jordan Mason,RB,role,,,https://www.cbssports.com/fantasy/football/news/49ers-jordan-mason-one-carry-with-cmc-back/,Backup again with McCaffrey returning
+2024_11_ATL_DEN,4040655,Darnell Mooney,WR,hurt,2H,,https://www.atlantafalcons.com/news/injuries-bye-week-darnell-mooney-troy-andersen,Hamstring injury in second half
+2024_11_ATL_DEN,4373626,Tyler Allgeier,RB,unknown,,,,
+2024_11_HOU_DAL,4242355,Jake Ferguson,TE,hurt,1,no,https://dallasnews.com/sports/cowboys/2024/11/18/cowboys-te-jake-ferguson-concussion-ruled-out-entering-second-quarter-vs-texans,Concussion in first quarter
+2024_11_LV_MIA,4048244,Alexander Mattison,RB,hurt,4,no,https://www.cbssports.com/fantasy/football/news/raiders-alexander-mattison-injures-ankle-sunday,Ankle injury late and later wore walking boot
+2024_12_DAL_WAS,4241474,Brian Robinson,RB,hurt,1,yes,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/brian-robinson-questionable-to-return-with-ankle-injury,Ankle rolled on first play; returned then exited again
+2024_12_NE_MIA,4569173,Rhamondre Stevenson,RB,unknown,,,,No cause found in blowout loss
+2024_13_TEN_WAS,4428557,Tyjae Spears,RB,role,,,https://scoutfly.cbsistatic.com/fantasy/football/news/titans-tyjae-spears-limited-role-in-return/,Limited role returning from concussion
+2024_14_CHI_SF,4037457,Travis Homer,RB,hurt,3,no,https://www.cbssports.com/fantasy/football/news/bears-travis-homer-exits-game-due-to-head-injury/,Head injury
+2024_14_CIN_DAL,3116164,Mike Gesicki,TE,role,,,https://www.cbssports.com/fantasy/football/news/bengals-drew-sample-leads-position-group-in-snaps-monday,Reduced rotation behind Sample with Higgins back
+2024_14_LV_TB,4596448,Bucky Irving,RB,hurt,2,no,https://www.cbssports.com/fantasy/football/news/buccaneers-bucky-irving-left-early-sunday-as-precaution/,Back tightness ended his day late first half
+2024_14_NO_NYG,4040761,Devin Singletary,RB,unknown,,,,
+2024_15_ATL_LV,4430104,Sincere McCormick,RB,hurt,2,no,https://www.draftsharks.com/shark-bites/77426/sincere-mccormick-suffers-ankle-injury,Ankle injury ended season
+2024_15_WAS_NO,3054850,Alvin Kamara,RB,hurt,3,no,https://www.si.com/nfl/saints/news/saints-alvin-kamara-dealing-groin-adductor-situation-01jf8r3t1f6z,Groin injury and went to locker room
+2024_17_ARI_LA,3045147,James Conner,RB,hurt,2,no,https://arizonasports.com/nfl/arizona-cardinals/cardinals-james-conner-knee,Likely aggravated knee hurt previous week
+2024_17_ATL_WAS,4373626,Tyler Allgeier,RB,unknown,,,,
+2024_17_LV_NO,4599739,Kendre Miller,RB,hurt,2,no,https://www.draftsharks.com/shark-bites/77720/kendre-miller-leaves-for-concussion-check,Concussion and ruled out at half
+2024_17_MIA_CLE,4372019,Jerome Ford,RB,hurt,2,yes,https://www.news5cleveland.com/sports/browns/browns-rb-jerome-ford-limps-off-field-in-game-against-dolphins,Ankle hurt then only one more snap
+2024_18_CAR_ATL,4430034,Xavier Legette,WR,hurt,,,https://panthers.com/news/inside-the-numbers-panthers-at-falcons-in-week-18,Hip injury kept him out much of second half
+2024_18_CHI_GB,4047365,Josh Jacobs,RB,rested,,,https://www.packers.com/news/game-recap-5-takeaways-from-packers-last-second-loss-to-bears-week-18-2024,Team rested him after early touchdown
+2024_18_HOU_TEN,3925357,Calvin Ridley,WR,unknown,,,,
+2024_18_HOU_TEN,4360635,Chig Okonkwo,TE,hurt,1,no,https://www.rotoballer.com/?p=1534913,Aggravated abdomen injury and left
+2024_18_MIA_NYJ,2576414,Raheem Mostert,RB,role,,,https://sportsfly.cbsistatic.com/fantasy/football/news/dolphins-raheem-mostert-plays-one-offensive-snap-in-finale,One offensive snap in finale
+2024_18_MIA_NYJ,3116406,Tyreek Hill,WR,unknown,,,,Disputed whether wrist or his own choice
+2024_18_NO_TB,4697815,Rachaad White,RB,role,,,https://www.cbssports.com/fantasy/football/news/buccaneers-rachaad-white-no-touches-in-week-18-win/,Coach said game situations; no injury reported
+2024_18_SF_ARI,3040151,George Kittle,TE,unknown,,,,
+2024_18_SF_ARI,3886598,Jauan Jennings,WR,ejected,2,,https://www.nbcsportsbayarea.com/nfl/san-francisco-49ers/jauan-jennings-ejected-fight-arizona-cardinals/1818748/,Ejected for fighting
+2025_01_DAL_PHI,4383396,Hunter Luepke,RB,unknown,,,,
+2025_01_DAL_PHI,4567096,John Metchie III,WR,role,,,https://www.rotowire.com/football/headlines/john-metchie-news-one-snap-on-offense-in-eagles-debut-603992,One offensive snap in Eagles debut
+2025_01_DAL_PHI,4715355,Darius Cooper,WR,role,,,https://www.thefantasyfootballers.com/news/644659/darius-cooper-only-one-catch-despite-elevated-snap-count/,Rookie depth receiver in debut
+2025_01_MIA_IND,4597500,Adonai Mitchell,WR,role,,,https://sportsfly.cbsistatic.com/fantasy/football/news/colts-adonai-mitchell-plays-just-15-snaps-in-opener,Clear number four receiver in rotation
+2025_02_CAR_ARI,4038815,Rico Dowdle,RB,role,,,https://sportsfly.cbsistatic.com/fantasy/football/news/panthers-rico-dowdle-more-touches-in-week-2,Backup behind Hubbard
+2025_02_SEA_PIT,4819231,Kaleb Johnson,RB,role,,,https://www.nfl.com/news/steelers-mike-tomlin-says-kaleb-johnson-won-t-be-returning-kickoffs-in-short-term-after-week-2-error,Small offensive role; pulled only from returns
+2025_02_SF_NO,16002,Kyle Juszczyk,RB,hurt,1H,no,https://africa.espn.com/nfl/story/_/id/46258860/already-banged-49ers-lose-kyle-juszczyk-concussion,Concussion in first half
+2025_03_DAL_CHI,4241389,CeeDee Lamb,WR,hurt,1,yes,https://www.cbssports.com/nfl/news/ceedee-lamb-injury-cowboys-superstar-wide-receiver-hurts-ankle-early-against-bears,Ankle hurt early then tried returning before ruled out
+2025_03_LV_WAS,3126486,Deebo Samuel Sr.,WR,rested,,,https://www.cbssports.com/fantasy/football/news/commanders-deebo-samuel-minimal-role-in-big-win,Less used in comfortable blowout win
+2025_03_NO_SEA,4430878,Jaxon Smith-Njigba,WR,rested,,,https://www.seahawks.com/news/jaxon-smith-njigba-s-not-quite-the-jordan-flu-game-helps-spark-big-day-for-seahawks-offense,Sat out fourth quarter of blowout
+2025_03_NYJ_TB,4697815,Rachaad White,RB,role,,,https://www.cbssports.com/fantasy/football/news/buccaneers-rachaad-white-limited-to-six-touches-in-win,Backup role behind Irving
+2025_03_PIT_NE,4569173,Rhamondre Stevenson,RB,benched,,,https://africa.espn.com/nfl/story/_/id/46339637/vrabel-stevenson-costly-fumbles-benching-need-him,Benched after two fumbles
+2025_04_GB_DAL,4045163,Miles Sanders,RB,hurt,2,no,https://www.cbssports.com/fantasy/football/news/cowboys-miles-sanders-leaves-snf-with-ankle-injury,Ankle and knee injury ended season
+2025_05_DET_CIN,4036131,Noah Fant,TE,role,,,https://www.cbssports.com/fantasy/football/news/bengals-noah-fant-shut-out-in-loss-to-lions,Backup snaps after clearing concussion
+2025_05_KC_JAX,4430539,Brenton Strange,TE,hurt,2,no,https://www.cbssports.com/fantasy/football/news/jaguars-brenton-strange-ruled-out-against-chiefs,Hip injury then placed on injured reserve
+2025_06_ARI_IND,4432708,Marvin Harrison Jr.,WR,hurt,2,no,https://africa.espn.com/nfl/story/_/id/46573394/cardinals-wr-marvin-harrison-jr-suffers-concussion-vs-colts,Concussion after head hit turf
+2025_06_CLE_PIT,3123076,David Njoku,TE,hurt,4,no,https://dknetwork.draftkings.com/2025/10/12/what-happened-to-david-njoku-live-injury-updates-for-nfl-week-6-on-sunday-10-12-25/,Tweaked knee again and left
+2025_06_DAL_CAR,4685279,Jaydon Blue,RB,unknown,,,,
+2025_06_SF_TB,4567750,Emeka Egbuka,WR,hurt,2,no,https://www.aol.com/articles/emeka-egbuka-injury-buccaneers-wr-223358486.html,Hamstring injury and ruled out
+2025_06_TEN_LV,3925357,Calvin Ridley,WR,hurt,2,no,https://africa.espn.com/nfl/story/_/id/46575629/titans-wr-calvin-ridley-leaves-game-due-hamstring-injury,Hamstring injury then ruled out
+2025_07_LV_KC,3059915,Kareem Hunt,RB,hurt,1,yes,https://www.draftsharks.com/shark-bites/79831/kareem-hunt-hurts-ankle,Rolled up; returned in relief; knee bone bruise
+2025_07_MIA_CLE,2576925,Darren Waller,TE,hurt,2,no,https://www.cbssports.com/fantasy/football/news/dolphins-darren-waller-exits-with-injury-sunday,Pectoral strain separate from earlier hip
+2025_07_NO_CHI,4599739,Kendre Miller,RB,hurt,1,no,https://www.neworleanssaints.com/news/erik-mccoy-kendre-miller-season-ending-injuries-new-orleans-saints-roster-nfl-week-7,Torn ACL
+2025_08_BUF_CAR,4385690,Dalton Kincaid,TE,unknown,,,,
+2025_08_CLE_NE,4685702,Quinshon Judkins,RB,hurt,3,no,https://africa.espn.com/nfl/story/_/id/46735220/browns-quinshon-judkins-exits-shoulder-injury,Shoulder injury and ruled out
+2025_08_GB_PIT,3149687,Chris Brooks,RB,role,,,https://www.si.com/nfl/packers/onsi/snap-counts-stud-dud-and-defining-play-from-packers-victory-at-steelers,Third back behind Jacobs and Wilson
+2025_08_MIN_LAC,4429025,Quentin Johnston,WR,unknown,,,,
+2025_09_ARI_DAL,4383396,Hunter Luepke,RB,unknown,,,,
+2025_09_ATL_NE,4429022,Kayshon Boutte,WR,hurt,2,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/kayshon-boutte-is-day-to-day-with-a-hamstring-injury,Hamstring and ruled out
+2025_09_CAR_GB,4701936,Matthew Golden,WR,hurt,3,no,https://www.draftsharks.com/shark-bites/80154/matthew-golden-hurts-shoulder,Shoulder injury on a catch
+2025_10_ARI_SEA,4032473,Rashid Shaheed,WR,role,,,https://www.draftsharks.com/fantasy-football-news/80369/playing-time-tight-among-seahawks-wrs,Third receiver in debut days after trade
+2025_10_BAL_MIN,4360569,Jordan Mason,RB,role,,,https://www.fantasypros.com/nfl/news/551229/jordan-mason-sees-five-touches-week-10-loss.php,Backup touches behind Aaron Jones
+2025_10_CLE_NYJ,4569618,Garrett Wilson,WR,hurt,3,no,https://www.nbcsports.com/nfl/profootballtalk/rumor-mill/news/garrett-wilson-re-injured-the-same-knee-that-kept-him-out-of-two-games,Reinjured same knee
+2025_10_LA_SF,16800,Davante Adams,WR,hurt,4,no,https://www.cbssports.com/fantasy/football/news/rams-davante-adams-coach-optimistic-about-oblique,Oblique injury; might have returned in closer game
+2025_11_CAR_ATL,4373626,Tyler Allgeier,RB,unknown,,,,
+2025_11_CIN_PIT,4243389,Calvin Austin III,WR,unknown,,,,Searches did not explain low snaps
+2025_11_GB_NYG,4047365,Josh Jacobs,RB,hurt,2,no,https://www.foxsports.com/articles/nfl/packers-running-back-josh-jacobs-leaves-win-against-giants-with-a-knee-injury,Knee injury early second quarter
+2025_12_ATL_NO,3054850,Alvin Kamara,RB,hurt,1,no,https://www.ajc.com/news/2025/11/saints-alvin-kamara-leaves-the-game-against-the-falcons-with-a-right-knee-injury,Right knee sprain; some outlets say second quarter
+2025_13_GB_DET,4374302,Amon-Ra St. Brown,WR,hurt,1,no,https://www.nfl.com/news/lions-wr-amon-ra-st-brown-ruled-out-thursday-vs-packers-with-ankle-injury,Rolled up on and ankle sprain
+2025_13_GB_DET,4887558,Emanuel Wilson,RB,role,,,https://www.si.com/onsi/fantasy/injuries/josh-jacobs-returns-thanksgiving-high-expectations-emanuel-wilson-falls,Back to backup role as Jacobs returned
+2025_14_LA_ARI,16800,Davante Adams,WR,unknown,,,,
+2025_14_MIA_NYJ,4429160,De'Von Achane,RB,hurt,2,no,https://www.espn.com/nfl/story/_/id/47240730/dolphins-devon-achane-rib-return-win-precaution,Rib injury and held out after halftime
+2025_15_ARI_HOU,4427728,Bam Knight,RB,hurt,1,no,https://www.cbssports.com/fantasy/football/news/cardinals-bam-knight-suffers-ankle-injury,Ankle sprain on early first quarter tackle
+2025_15_ARI_HOU,4429059,Woody Marks,RB,hurt,2,no,https://www.click2houston.com/sports/2025/12/15/texans-woody-marks-aggravates-ankle-injury-could-have-come-back-in-the-game,Aggravated ankle and did not return
+2025_15_LV_PHI,4241478,DeVonta Smith,WR,unknown,,,,
+2025_16_GB_CHI,4047365,Josh Jacobs,RB,benched,,,https://www.cbssports.com/fantasy/football/news/packers-josh-jacobs-usage-not-due-to-knee-injury-punishment,Sat after fumble; coach cited Wilson running well not knee
+2025_16_PIT_DET,4035538,David Montgomery,RB,role,,,https://www.si.com/nfl/lions/onsi/news/lions-snap-counts-steelers-reveal-personnel-changes,Reduced usage not injury related
+2025_17_ARI_CIN,4432708,Marvin Harrison Jr.,WR,hurt,4,,https://www.cbssports.com/fantasy/football/news/cardinals-marvin-harrison-aggravates-heel-injury,Aggravated heel and also hurt other foot
+2025_17_BAL_GB,4047365,Josh Jacobs,RB,unknown,,,,Lingering knee or game script not settled
+2025_17_DAL_WAS,4242355,Jake Ferguson,TE,hurt,2,no,https://www.fantasypros.com/nfl/news/561654/jake-ferguson-calf-wont-return-thursday.php,Calf injury in second quarter
+2025_17_DAL_WAS,4361579,Javonte Williams,RB,hurt,2,no,https://www.cbssports.com/fantasy/football/news/cowboys-javonte-williams-exits-with-shoulder-injury,Shoulder; coach called it same stinger recurring
+2025_17_DEN_KC,4361529,Isiah Pacheco,RB,unknown,,,,Nine carries and no injury or role report for this game
+2025_17_DEN_KC,4431280,Troy Franklin,WR,unknown,,,,
+2025_17_NO_TEN,2468609,Taysom Hill,TE,unknown,,,,
+2025_18_DAL_NYG,4241389,CeeDee Lamb,WR,rested,,,https://www.fantasypros.com/nfl/news/563720/ceedee-lamb-catches-just-one-pass-week-18.php,Starters snaps limited in finale
+2025_18_DAL_NYG,4426354,George Pickens,WR,unknown,,,,
+2025_18_NYJ_BUF,4379399,James Cook,RB,rested,,,https://www.fantasypros.com/nfl/news/563745/james-cook-iii-nets-two-carries-week-18-win.php,Starters rested ahead of playoffs

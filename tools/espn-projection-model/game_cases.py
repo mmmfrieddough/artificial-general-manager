@@ -52,7 +52,9 @@ def replay_model(library, concentration):
         forecast = Forecast(library, Game(snapshot.key, sides, snapshot.state))
         for run in range(runs):
             out = forecast.draw(run, seed, concentration=concentration)
-            yield Outcome(out.lines[::-1], out.drives[::-1]) if reverse else out
+            yield (
+                Outcome(out.lines[::-1], out.drives[::-1], out.hurt) if reverse else out
+            )
 
     return predict
 

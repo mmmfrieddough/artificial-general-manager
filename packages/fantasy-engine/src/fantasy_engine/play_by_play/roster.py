@@ -7,6 +7,7 @@ import numpy as np
 
 from ..nfl_model import Opportunity, ShortRuns, Snapshot, defense, reconcile
 from ..projection_model import QB, RB, TE, WR, K, kicker_line
+from .injuries import lost_work, risks
 from .parameters import Array, Fit, expit
 from .passer import active_passer, relief_shift
 from .roles import lost_roles
@@ -171,6 +172,36 @@ def usage(p: Array, pos: Array, counts: Array, missed: Array, fit: Fit) -> Array
     return factors
 
 
+def cover(active: Array, role: Array, pos: Array, work: Array, ground: bool) -> Array:
+    """Weights for who takes each play of an absent player with the given position.
+    The last column represents unlisted players."""
+    backs = role == RB
+    if not ground:
+        # In ESPN's revisions, WRs and TEs projected for fewer than four
+        # targets gained about four times as many targets apiece as the rest.
+        work = np.where(pos == RB, work, np.where(work < 4, 1.0, 0.25))
+    shares = (active & (pos == role[:, None])) * work
+    # Newly projected backs accounted for a third of the additional carries
+    # and half of the additional targets in ESPN's revisions.
+    shares[backs, -1] = shares[backs].sum(1) * (0.5 if ground else 1)
+    if not ground:
+        shares[~backs, -1] = 1
+    shares[~shares.any(1), -1] = 1
+    return np.asarray(shares)
+
+
+def on_field(share: Array, lost: Array, pos: Array, work: Array, ground: bool) -> Array:
+    """Each player's share of the work while he plays, over his share of whole games.
+
+    The fitted shares describe whole games, including those a player leaves hurt and
+    those a teammate leaves to him. Simulating the injuries would count both twice.
+    """
+    taken = cover(~np.eye(len(pos), dtype=bool), pos, pos, work, ground)
+    taken = taken / taken.sum(1, keepdims=True)
+    gained = (share * lost) @ taken
+    return np.asarray(((share - gained) / (1 - lost) / share).clip(0.5))
+
+
 def return_chances(line: Array, quarterback: bool, missed: int, fit: Fit) -> Array:
     """Chance of missing zero, one, or five snaps from injury, or the rest of the game.
 
@@ -293,6 +324,20 @@ class Roster:
             0.5, 1 - ((multiplier - 1) @ mix) / mix[reserves].sum()
         )
         self.change[0, self.receivers] *= multiplier
+        work = p[:, 23] + p[:, 58]
+        self.risk = risks(self.pos, fit) * (work > 0)[:, None]
+        lost = lost_work(self.pos, work, fit) * (work > 0)
+        for kind, players, share in (
+            (0, self.receivers, mix),
+            (1, self.runners, self.rush[:, 0]),
+        ):
+            self.change[kind, players] *= on_field(
+                share,
+                lost[players],
+                self.pos[players],
+                p[players, 23 if kind else 58],
+                bool(kind),
+            )
 
     def available(self, absent: Mapping[int, Array]) -> Array:
         out = np.ones((BLOCK, len(self.ids)), bool)

@@ -60,10 +60,11 @@ RULES = {stat: ScoringRule(value) for stat, value in (POINTS | PA_PTS | YA_PTS).
 GOAL_STATS = (0, 3, 4, 20, 64, 23, 24, 25)
 """The first columns of the club totals a draw aims at, and of `metrics`."""
 
-ADJUSTMENTS = ("goals", "gaps", "calibration", "shares", "usage")
+ADJUSTMENTS = ("goals", "gaps", "calibration", "shares", "usage", "injuries")
 """What `--without` switches off: every change to ESPN's club totals, those to the
 gap between the clubs alone, the simulation's own correction toward the totals, each
-player's changed share of the work, and what his use so far says of the rest."""
+player's changed share of the work, what his use so far says of the rest, and the
+injuries to backs, receivers, and tight ends."""
 
 CLOCK = ("kickoff", "Q2", "halftime", "Q4", "5:00 left")
 LATE = (
@@ -480,6 +481,8 @@ def without(name, fit):
     elif name == "usage":
         fit["usage"] = np.zeros_like(fit["usage"])
         fit["silence"] = np.zeros_like(fit["silence"])
+    elif name == "injuries":
+        fit["hurt"] = np.zeros_like(fit["hurt"])
     return fit
 
 
