@@ -147,8 +147,8 @@ def projection(line):
 
 
 def special_teams(row, side, dsts, ids):
-    """What kicks, blocks, tries, and safeties give beyond the kicker's own line. `side` has
-    the ball, which on a kickoff is the side it is kicked to."""
+    """What kicks, blocks, tries, and safeties give beyond the kicker's own line.
+    `side` has the ball, which on a kickoff is the side it is kicked to."""
     punt, kickoff = row["punt_attempt"] == "1", row["kickoff_attempt"] == "1"
     blocked = row["punt_blocked"] == "1" or "blocked" in (
         row["field_goal_result"],

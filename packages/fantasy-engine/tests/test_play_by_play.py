@@ -15,13 +15,17 @@ from fantasy_engine.play_by_play.roster import AVERAGE_KICKER
 from fantasy_engine.play_by_play.simulation import (
     BLOCK,
     CATCH,
+    CLOCK,
     HALF,
     KIND,
+    LEAD,
+    PENALTY,
     RUSH,
     SACK,
     SCRAMBLE,
     SPECIAL,
     TD,
+    TEAM,
 )
 from fantasy_engine.projection_model import QB, RB, TE, WR
 from test_nfl_model import matchup
@@ -156,6 +160,24 @@ def test_a_team_near_its_own_goal_line_runs_more_and_is_sacked_less() -> None:
     (near, sacked), (far, usual) = first_plays(98), first_plays(65)
     assert near > far + 0.1
     assert sacked < usual / 1.5
+
+
+def test_a_penalty_in_the_end_zone_is_a_safety_for_the_defense() -> None:
+    f = Forecast(matchup(State(2700, -3, 99, 1, 10, 3, 3)), season=2026, week=9)
+    found = 0
+    for block in range(8):
+        run, z = f.paths(block, 5)
+        given = np.flatnonzero((z[:, KIND] == PENALTY) & (z[:, SPECIAL] == 98))
+        for play in given:
+            after = z[play + 1]
+            if run[play + 1] != run[play] or after[HALF] != z[play, HALF]:
+                continue
+            found += 1
+            assert after[TEAM] != z[play, TEAM]
+            # Two more for the side that now has the ball, seconds later.
+            assert after[LEAD] == 2 - z[play, LEAD]
+            assert z[play, CLOCK] - after[CLOCK] <= 5
+    assert found
 
 
 def test_a_finished_game_keeps_its_score() -> None:

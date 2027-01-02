@@ -462,7 +462,7 @@ Run `uv run python goal_line.py "$data"` with the play-by-play files for 2018 to
 - **Losses that end in the end zone:** a shift in the log odds of a safety, against how often the model's ordinary run or sack would lose that much.
 - **Penalties:** the chance that the offense's penalty gives up a safety.
 
-Each shift is held slightly toward none. Plays inside the last two minutes of a half are left out. Shifts for scrambles, interceptions, and the depth of throws did not improve predictions on 2022 to 2025 or did not hold across distances, and a shift in all the yards a run gains made too many of them losses, so none of those is used.
+Each shift is held slightly toward none. Plays inside the last two minutes of a half are left out, and for runs those inside the last five, where a separate fit that already knows the field position takes over. Shifts for scrambles, interceptions, and the depth of throws did not improve predictions on 2022 to 2025 or did not hold across distances, and a shift in all the yards a run gains made too many of them losses, so none of those is used.
 
 The fit through 2021 serves 2022 through 2025, and the one through 2025 serves 2026 onward.
 

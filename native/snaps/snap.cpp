@@ -501,16 +501,17 @@ struct Game {
       int move = benefit ? min(f > 1 ? f - 1 : 0, r.u() < .75 ? 5 : 15)
                          : -min((100 - f) / 2, r.u() < .7 ? 5 : 10);
       record(PENALTY, move, 0, 0, 0, safety ? 98 : 0);
+      if (safety) {
+        spend(5);
+        pts[opp] += 2;
+        change(65);
+        return;
+      }
       int interval = int(std::round(gap(t > (last ? 300 : 120) ? 4 : 5)));
       if (interval <= 7)
         spend(interval);
       else
         wait(min(40, interval + (!last && t > 120 ? 2 : 0)));
-      if (safety) {
-        pts[opp] += 2;
-        change(65);
-        return;
-      }
       // A foul by the defense on a play that runs out the clock gives the
       // offense another. No play lasts more than about 13 seconds, so from
       // further out the time ran off between plays instead.
@@ -549,6 +550,9 @@ struct Game {
       } else
         run += .026 + clip(l * .004, -.07, .07) + .07 * (d == 4 && y == 1);
       run += passBias[us] * 4 * run * (1 - run);
+      if (t > 120)
+        run = shiftOdds(run, near * backedUp()[0]);
+      // The pace model has its own terms for field position.
       if (t <= 300) {
         Pace choice(timing(), t, half, l, f, d, y, to[us], to[opp], 0, 0);
         double w = clip((300. - t) / 70, 0, 1);
@@ -567,8 +571,6 @@ struct Game {
         run = logistic(extra[3] + extra[4] * (d - 2) + extra[5] * (f - 25) / 10);
       if (decided && l < 0 && d < 4)
         run = largeMargin(plan, 0, t, f, d, y, l);
-      if (t > 120)
-        run = shiftOdds(run, near * backedUp()[0]);
       if (desperation)
         run = 0;
       if (r.u() < clip(run, 0, .98))

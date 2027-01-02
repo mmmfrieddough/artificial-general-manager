@@ -130,6 +130,8 @@ def backed_up(seasons, year):
     run = (plays["play_type"] == "run") & ~scramble
     thrown = ~(run | sack | scramble | np.isnan(plays["air_yards"]))
     safety = plays["safety"] == 1
+    # The model calls the last five minutes of a half from a separate fit.
+    early = plays["half_seconds_remaining"] > 300
 
     def behind(kind):
         # Entry 20 - n of a play's yards is the chance that it loses at least n.
@@ -146,7 +148,7 @@ def backed_up(seasons, year):
         on("penalty") & (g["penalty_team"] == g["posteam"]) & ~on("punt_attempt")
     )
     return [
-        chance(run, run_odds, near),
+        chance(run[early], run_odds[early], near[early]),
         chance(sack[~run], logit(row[~run, 4]), near[~run]),
         chance(
             plays["complete_pass"][caught] == 1,

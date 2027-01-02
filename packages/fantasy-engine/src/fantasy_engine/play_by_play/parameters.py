@@ -214,9 +214,9 @@ def parameters(year: int) -> tuple[Fit, bytes]:
     # sack that does, per yard of distance. Last, the chance that an offensive
     # penalty is in the end zone, times that same decay.
     fit["backed_up"] = np.array(
-        [1.41, -1.88, -0.35, -0.52, -0.19, 0.139]
+        [1.44, -1.88, -0.35, -0.52, -0.19, 0.139]
         if year >= 2026
-        else [1.40, -1.53, -0.24, -0.55, -0.18, 0.138]
+        else [1.38, -1.53, -0.24, -0.55, -0.18, 0.138]
     )
     kicks = fitted(year)
     fit["lineman_scores"] = np.array(kicks["kept_fumble_unlisted"])
