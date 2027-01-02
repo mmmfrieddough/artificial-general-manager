@@ -40,13 +40,9 @@ def _letters(name: str) -> str:
     return re.sub(r"[^a-z]", "", name.lower())
 
 
-def _last_names(name: str) -> tuple[str, str]:
-    """All after the first word, such as `St. Brown`, and the last word alone,
-    for a first name of two words."""
+def _words(name: str) -> list[str]:
     words = name.split()
-    if words[-1].rstrip(".") in _SUFFIXES:
-        words.pop()
-    return " ".join(words[1:]), words[-1]
+    return words[:-1] if words[-1].rstrip(".") in _SUFFIXES else words
 
 
 def _named(
@@ -56,22 +52,24 @@ def _named(
     where it could be more than one. Teammates who share a last name get longer
     initials, `Br.Robinson` beside `B.Robinson`, and the plays already credited
     to a player show which are his."""
-    initials, last = called.split(".", 1)
+    initials, rest = called.split(".", 1)
+    last = " ".join(_words(rest))
+    written = re.compile(rf"\b(\w+)\.{re.escape(last)}\b")
     credited, fits = [], []
     for pid, name in team.items():
-        own = next((n for n in _last_names(name) if _letters(n) == _letters(last)), "")
-        if not own:
+        _, *after = _words(name)
+        # `St. Brown` is a last name, and `Michael` in `J. Michael Sturdivant` is not.
+        if _letters(last) not in map(_letters, (" ".join(after), *after[-1:])):
             continue
-        written = re.compile(rf"\b(\w+)\.{re.escape(own)}\b", re.IGNORECASE)
         known: set[str] = set()
         for play in plays.values():
             if any(one["athlete"] == pid for one in play.get("participants", ())):
                 # A teammate can be the one hurt on his play.
                 text = _ANNOUNCEMENT.sub("", play.get("text", ""))
-                forms = {form.lower() for form in written.findall(text)}
+                forms = set(written.findall(text))
                 if len(forms) == 1:
                     known |= forms
-        if initials.lower() in known:
+        if initials in known:
             credited.append(pid)
         elif not known and _letters(name).startswith(initials.lower()):
             fits.append(pid)

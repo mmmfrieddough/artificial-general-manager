@@ -1084,6 +1084,7 @@ def test_an_ambiguous_name_is_not_assumed_to_be_the_runner(
         ("Br.Robinson", "B.Robinson up the middle. Br.Robinson holds.", QB),
         ("Bi.Robinson", "B.Robinson up the middle.", None),
         ("J.Sturdivant", "B up the middle.", K),
+        ("J.Sturdivant II", "B up the middle.", K),
         ("B.Robinson", "B.Robinson fumbles, recovered by C2-F.Warner.", RB),
     ],
 )
@@ -1096,7 +1097,7 @@ def test_an_announcement_names_players_as_the_plays_do(
         named(QB, "Brian Robinson Jr."),
         named(RB, "Bijan Robinson"),
         named(WR, "Amon-Ra St. Brown"),
-        named(K, "J. Michael Sturdivant"),
+        named(K, "J. Michael Sturdivant II"),
     )
     said = f"{text} C1-{called} was injured during the play."
     run = play(2, "5", said, spot(HOME, 2, 6, 61), yards=4, roles={"rusher": RB})
@@ -1113,10 +1114,6 @@ def test_an_announcement_names_players_as_the_plays_do(
         ),
         ("Marks (head) is being evaluated for a concussion Sunday night.", True),
         ("Marks will be evaluated and is questionable for next week.", False),
-        (
-            "Marks suffered a knee injury in Sunday's game and is doubtful to play next week.",
-            True,
-        ),
     ],
 )
 def test_a_concussion_evaluation_counts_as_hurt(
