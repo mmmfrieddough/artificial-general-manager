@@ -59,7 +59,7 @@ enum { STARTER, RELIEF, RESTING };
 // Doubles in the packed fit before the runbacks.
 constexpr size_t FITTED = 144 * 490 + 3200 + 4 * 20 * 99 * 4 * 81 +
                           36 * 21 * 17 * 80 + 704 + 6 * 128 + 274 + 17 + 106 +
-                          87 + 168 + 54 + 256 + 7;
+                          87 + 168 + 54 + 256 + 7 + 6;
 
 struct Quarterback {
   int wait, exitClock;
@@ -164,6 +164,9 @@ struct Game {
   const Runbacks &runs() const {
     return *reinterpret_cast<const Runbacks *>(table + FITTED);
   }
+  // Changes near the offense's own goal line, in the order of `backed_up` in
+  // parameters().
+  const double *backedUp() const { return table + FITTED - 6; }
   int runback(int kind, int togo) { return runs().yards(kind, togo, r.u()); }
   // How deep a desperate throw at the end zone goes.
   int heave() {
@@ -227,10 +230,9 @@ struct Game {
       if (scored) {
         takeBack(93);
         scoreTD(true);
-      } else if (safety) {
-        pts[1 - team] += 2;
-        change(65);
-      } else
+      } else if (safety)
+        scoreSafety();
+      else
         change(100 - spot);
       return;
     }
@@ -266,6 +268,10 @@ struct Game {
     }
     team = who;
     tryAndKick();
+  }
+  void scoreSafety() {
+    pts[1 - team] += 2;
+    change(65);
   }
   void tryAndKick() {
     int l = margin();
@@ -498,11 +504,18 @@ struct Game {
       punt();
       return;
     }
+    double near = std::exp((f - 100) / 5.);
     if (type < 0 && r.u() < .069) {
       bool benefit = r.u() < .47;
+      bool safety = !benefit && r.u() < near * backedUp()[5];
       int move = benefit ? min(f > 1 ? f - 1 : 0, r.u() < .75 ? 5 : 15)
                          : -min((100 - f) / 2, r.u() < .7 ? 5 : 10);
-      record(PENALTY, move);
+      record(PENALTY, move, 0, 0, 0, safety ? 98 : 0);
+      if (safety) {
+        spend(5);
+        scoreSafety();
+        return;
+      }
       int interval = int(std::round(gap(t > (last ? 300 : 120) ? 4 : 5)));
       if (interval <= 7)
         spend(interval);
@@ -546,6 +559,9 @@ struct Game {
       } else
         run += .026 + clip(l * .004, -.07, .07) + .07 * (d == 4 && y == 1);
       run += passBias[us] * 4 * run * (1 - run);
+      // The pace model below has its own terms for field position.
+      if (t > 120)
+        run = shiftOdds(run, near * backedUp()[0]);
       if (t <= 300) {
         Pace choice(timing(), t, half, l, f, d, y, to[us], to[opp], 0, 0);
         double w = clip((300. - t) / 70, 0, 1);
@@ -574,6 +590,7 @@ struct Game {
         double sack = row[4] * clip(a[4] / 2.5, .65, 1.4);
         if (relief)
           sack = shiftOdds(sack, relief[2]);
+        sack = shiftOdds(sack, near * backedUp()[1]);
         if (desperation && closeLoss) {
           bool shot = r.u() < logistic((57. - f) / 6 + pressure[38] +
                                        pressure[39] * (f - 57.) / 10 +
@@ -680,6 +697,7 @@ struct Game {
             comp = shiftOdds(comp, relief[0]);
             pick = shiftOdds(pick, relief[1]);
           }
+          comp = shiftOdds(comp, near * backedUp()[2]);
           if (r.u() < pick)
             type = PICK;
           else if (r.u() < comp) {
@@ -760,6 +778,18 @@ struct Game {
       // Frequent scramblers also gain more yards per scramble, a weaker effect.
       if (type == SCRAMBLE)
         quantile = shiftOdds(quantile, .35 * mobility);
+      // Runners and passers get the ball out of their own end zone if they can,
+      // so shift the chance of losing the 100 - f yards to it. Outcomes on either
+      // side of that loss keep their proportions.
+      if ((type == RUSH || type == SACK) && f >= 80) {
+        double behind = cdf[f - 80];
+        double shift = type == RUSH ? near * backedUp()[3]
+                                    : (100 - f) * backedUp()[4];
+        double safety = shiftOdds(behind, shift);
+        quantile = quantile < safety
+                       ? quantile / safety * behind
+                       : behind + (quantile - safety) / (1 - safety) * (1 - behind);
+      }
       int v = std::lower_bound(cdf, cdf + 121, quantile) - cdf;
       gain = v >= 120 ? f : min(v - 20, f - 1);
       if ((finish || sudden) && type == RUSH && d < 4 && f <= 38 &&
@@ -839,8 +869,7 @@ struct Game {
       return;
     }
     if (safety) {
-      pts[opp] += 2;
-      change(65);
+      scoreSafety();
       return;
     }
     if (turnover) {

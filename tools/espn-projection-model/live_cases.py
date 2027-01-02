@@ -147,8 +147,8 @@ def projection(line):
 
 
 def special_teams(row, side, dsts, ids):
-    """What kicks, blocks, and tries give beyond the kicker's own line. `side` has
-    the ball, which on a kickoff is the side it is kicked to."""
+    """What kicks, blocks, tries, and safeties give beyond the kicker's own line.
+    `side` has the ball, which on a kickoff is the side it is kicked to."""
     punt, kickoff = row["punt_attempt"] == "1", row["kickoff_attempt"] == "1"
     blocked = row["punt_blocked"] == "1" or "blocked" in (
         row["field_goal_result"],
@@ -159,8 +159,8 @@ def special_teams(row, side, dsts, ids):
         yield to, dsts[to], ((97, 1),)
     if row["defensive_two_point_conv"] == "1":
         yield 1 - side, dsts[1 - side], ((206, 1),)
-    if punt and row["safety"] == "1":
-        yield to, dsts[to], ((98, 1),)
+    if row["safety"] == "1":
+        yield 1 - side, dsts[1 - side], ((98, 1),)
     if not (punt or kickoff or blocked):
         return
     receiving = row["posteam"] if kickoff else row["defteam"]
@@ -202,8 +202,6 @@ def ledger(row, side, dsts, ids):
                 against.append((103, 1))
             elif row["fumble_lost"] == "1":
                 against.append((104, 1))
-        if row["safety"] == "1":
-            against.append((98, 1))
     allowed = (
         3 * (row["field_goal_result"] == "made")
         + (row["extra_point_result"] == "good")

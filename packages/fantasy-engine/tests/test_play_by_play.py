@@ -15,10 +15,17 @@ from fantasy_engine.play_by_play.roster import AVERAGE_KICKER
 from fantasy_engine.play_by_play.simulation import (
     BLOCK,
     BLOCKED,
+    CATCH,
+    CLOCK,
     FG,
     HALF,
     KIND,
+    LEAD,
     MADE,
+    PENALTY,
+    RUSH,
+    SACK,
+    SCRAMBLE,
     SPECIAL,
     TD,
     TEAM,
@@ -153,6 +160,43 @@ def test_a_returned_kickoff_opens_overtime_with_a_reply_since_2025(season: int) 
             if z[start, SPECIAL] == 101 and z[start, TD]:
                 found += 1
                 assert (end - start == 1) == (season == 2024)
+    assert found
+
+
+def test_a_team_near_its_own_goal_line_runs_more_and_is_sacked_less() -> None:
+    def first_plays(yardline: int) -> tuple[float, float]:
+        f = Forecast(
+            matchup(State(2700, -3, yardline, 1, 10, 3, 3)), season=2026, week=9
+        )
+        kinds = np.concatenate(
+            [
+                z[np.r_[True, run[1:] != run[:-1]], KIND]
+                for run, z in (f.paths(block, 5) for block in range(8))
+            ]
+        )
+        dropped = (kinds >= CATCH) & (kinds <= SCRAMBLE)
+        return float(np.mean(kinds == RUSH)), float(np.mean(kinds[dropped] == SACK))
+
+    (near, sacked), (far, usual) = first_plays(98), first_plays(65)
+    assert near > far + 0.1
+    assert sacked < usual / 1.5
+
+
+def test_a_penalty_in_the_end_zone_is_a_safety_for_the_defense() -> None:
+    f = Forecast(matchup(State(2700, -3, 99, 1, 10, 3, 3)), season=2026, week=9)
+    found = 0
+    for block in range(8):
+        run, z = f.paths(block, 5)
+        given = np.flatnonzero((z[:, KIND] == PENALTY) & (z[:, SPECIAL] == 98))
+        for play in given:
+            after = z[play + 1]
+            if run[play + 1] != run[play] or after[HALF] != z[play, HALF]:
+                continue
+            found += 1
+            assert after[TEAM] != z[play, TEAM]
+            # LEAD is the offense's own margin, so it changes sign with the ball.
+            assert after[LEAD] == 2 - z[play, LEAD]
+            assert z[play, CLOCK] - after[CLOCK] <= 5
     assert found
 
 
@@ -336,7 +380,7 @@ def test_no_snap_when_the_game_clock_can_expire() -> None:
 
 
 def test_overtime_reply_does_not_voluntarily_concede() -> None:
-    from fantasy_engine.play_by_play.simulation import LEAD, PUNT
+    from fantasy_engine.play_by_play.simulation import PUNT
 
     snap = matchup(State(1, 0, 70, 1, 10, 0, 0))
     snap.score = (10, 10)
@@ -461,14 +505,15 @@ def test_the_try_after_a_first_or_an_answering_touchdown_is_played() -> None:
 
 @pytest.mark.parametrize("seconds", [0, 1800])
 def test_an_untimed_down_is_the_last_of_its_period(seconds: int) -> None:
-    from fantasy_engine.play_by_play.simulation import DRIVE, PENALTY
+    from fantasy_engine.play_by_play.simulation import DRIVE, RETURN, TRY
 
     snap = matchup(State(seconds, -2, 20, 1, 10, 0, 0))
     snap.offense, snap.score = 0, (20, 22)
     f = Forecast(snap, season=2026, week=10, up_next=Next.UNTIMED)
     run, snaps = f.paths(0, 4)
     period = int(seconds == 0)
-    last = snaps[(snaps[:, HALF] == period) & (snaps[:, KIND] != PENALTY)]
+    after = np.isin(snaps[:, KIND], [PENALTY, RETURN, TRY])
+    last = snaps[(snaps[:, HALF] == period) & ~after]
     assert len(last) == len(set(run)) == BLOCK
     assert (last[:, KIND] == FG).mean() > 0.9
     assert (last[:, DRIVE] == 1).all()
