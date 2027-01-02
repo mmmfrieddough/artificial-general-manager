@@ -191,6 +191,49 @@ def test_scores_agree_with_a_large_sample(suite: SimpleNamespace) -> None:
     assert suite.odds.normal_crps(10, 0, 13) == 3
 
 
+def scored(suite: SimpleNamespace, **given: Any) -> Any:
+    game = past(suite, [110])
+    # The home defense is projected to allow 17 and the away one 24.
+    game.sides = ({-16001: Counter({120: 17})}, {-16002: Counter({120: 24})})
+    for name, value in given.items():
+        setattr(game, name, value)
+    return game
+
+
+def test_every_reference_favors_the_home_team_the_same_way(
+    suite: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    game = scored(suite, score=(30, 10), line=(3.5, 44.5))
+    assert suite.odds.score_centers(game).tolist() == [[3.5, 44.5], [7, 41], [0, 0]]
+    monkeypatch.setattr(suite.odds, "past_season", lambda *_: ({1: [game]}, {}, {}))
+    (misses,) = suite.odds.score_misses((Path(), 2018))
+    assert misses.tolist() == [[16.5, -4.5], [13, -1], [20, 40]]
+
+
+def test_final_scores_are_set_against_past_misses(
+    suite: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    game = scored(suite, score=(24, 21), line=(3.0, 45.0), chances=[(0.6, 0.7)])
+    down = State(110, -1, 50, 1, 10, 3, 3)
+    game.states = [(0, 4, down, 0, (0, 0), 110.0, False)]
+    drawn = np.array([[20, 17], [17, 20], [20, 20], [30, 10]])
+    fake = SimpleNamespace(scores=lambda runs, seed: drawn)
+    monkeypatch.setattr(suite.odds, "forecast", lambda *_: fake)
+    week = suite.odds.Week([game], 2024, 3, runs=4, seed=5)
+    misses = np.array([[[0, 0]] * 3, [[-6, 0]] * 3], float)
+    week.final_scores(misses)
+    columns = suite.odds.COLUMNS["games"].split()
+    rows = {row[1]: dict(zip(columns, row, strict=True)) for row in week.rows["games"]}
+    kickoff, late = rows["kickoff"], rows["2:00 left"]
+    assert (kickoff["chance"], kickoff["margin"], kickoff["total"]) == (0.625, 5, 38.5)
+    assert (kickoff["real_margin"], kickoff["real_total"]) == (3, 45)
+    # Around a line of 3, past games landed on it or 6 below. ESPN's 7 wins both.
+    assert [kickoff[f"{r}_chance"] for r in suite.odds.REFERENCES] == [0.5, 1, 0.25]
+    assert kickoff["line_total_crps"] == 0
+    assert np.isnan(kickoff["nflverse"]) and np.isnan(late["line_chance"])
+    assert (late["nflverse"], late["nflverse_line"]) == (0.6, 0.7)
+
+
 def test_a_short_game_is_judged_by_his_recent_ones(suite: SimpleNamespace) -> None:
     snaps = {7: {202401: 0.8, 202402: 0.7, 202403: 0.0, 202404: 0.9, 202405: 0.3}}
 

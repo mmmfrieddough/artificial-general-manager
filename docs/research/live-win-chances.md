@@ -1,6 +1,6 @@
 # How good are the live win chances?
 
-**Research date** December 26 and 27, 2026
+**Research date** December 26 and 27, 2026. [Final scores and winners](#final-scores-and-winners) was added January 1, 2027.
 
 **Status** Dated comparison for #938. No change to the installed model, its fits, or the matchup page.
 
@@ -193,3 +193,28 @@ Pairing two parts is worth about half again as many runs, and pairing every game
 ## With the shipped fit only
 
 2022 to 2025 with the 2018 to 2021 fit throughout, the model's Brier score less our formula's: -0.0001 ± 0.0009 at kickoff, -0.0076 ± 0.0017 with all games at halftime, and with one game left -0.0096 ± 0.0016 at the start of the fourth quarter and -0.0101 ± 0.0015 with five minutes left. When 20 points or more apart with one game left, the model said 72.3%, the formula 43.3%, and 72.2% ± 1.5% won.
+
+## Final scores and winners
+
+Added January 1, 2027, for #1018, with `--kind scores`. It covers 1,202 games: the 2022 to 2025 games above and 2026's through Week 16, from files fetched that day. The shipped fits are used, so 2022 to 2025 are drawn from the one on 2018 to 2021. Scores include overtime. Games at a neutral site are now simulated as such, which moves no position's error at kickoff measurably.
+
+**Derived.** At kickoff the model trails the closing line, is level with the score ESPN projects on the winner and the margin, and beats it on the total. What it lacks against the line is therefore mostly what ESPN's projections lack. Each rival is given the spread of its own misses from 2018 to 2021. Differences are the model's score less the other's, and lower is better.
+
+| At kickoff | Model | Less the closing line | Less ESPN's projected score | Less home advantage or the usual total |
+| --- | ---: | ---: | ---: | ---: |
+| Winner, Brier score | 0.2218 | +0.0109 ± 0.0046 | +0.0017 ± 0.0045 | -0.0259 ± 0.0060 |
+| Home margin, CRPS | 7.12 | +0.19 ± 0.08 | -0.02 ± 0.08 | -0.63 ± 0.15 |
+| Total, CRPS | 7.45 | +0.19 ± 0.07 | -0.08 ± 0.05 | -0.31 ± 0.14 |
+
+**Derived.** During a game the winner gives no sign of a flaw in the clock, play calling, or scoring. The model beats nflverse's win chance without the betting line through the start of the fourth quarter and matches it after. It is behind the one with the line until then and level by two minutes left.
+
+| First down at or after | Model | Less nflverse's | Less nflverse's with the line | Margin missed by | Total missed by |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Kickoff | 0.2218 | | | 9.8 | 10.4 |
+| Start of Q2 | 0.1999 | -0.0164 ± 0.0047 | +0.0069 ± 0.0045 | 8.9 | 9.1 |
+| Halftime | 0.1602 | -0.0089 ± 0.0036 | +0.0033 ± 0.0032 | 7.3 | 7.5 |
+| Start of Q4 | 0.1293 | -0.0024 ± 0.0023 | +0.0029 ± 0.0025 | 5.5 | 6.0 |
+| 5 minutes left | 0.0979 | -0.0007 ± 0.0019 | +0.0022 ± 0.0022 | 3.2 | 3.9 |
+| 2 minutes left | 0.0771 | -0.0007 ± 0.0017 | +0.0004 ± 0.0019 | 2.0 | 2.4 |
+
+**Derived.** The model has home teams winning by 0.75 points where they won by 2.02, short by 1.27 ± 0.72, and each point of margin it forecasts went with 1.17 real ones (1.02 to 1.33). Both come from 2022 to 2025. In 2026, drawn from the installed fit, neither shows. #1051 follows it up.

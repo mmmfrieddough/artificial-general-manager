@@ -434,13 +434,15 @@ The replay reads the earlier weekly projections from available season files back
 
 ## live_odds.py
 
-Reproduce [the live win chance comparison](../../docs/research/live-win-chances.md). It replays past weeks down by down and scores the play-by-play model, `win_chance.py`, and ESPN's page formula on the same matchups. Use the environment from `just install`, the [games.py](#gamespy) downloads, and `players.csv`, with 2026's two files added the same way for that season. Run from this directory. On a 12-core laptop, storing every question takes under a minute a season with `--processes 10`, and `steady` takes about five.
+Reproduce [the live win chance comparison](../../docs/research/live-win-chances.md). It replays past weeks down by down and scores the play-by-play model, `win_chance.py`, and ESPN's page formula on the same matchups. Use the environment from `just install`, the [games.py](#gamespy) downloads, and `players.csv`, with 2026's two files added the same way for that season. Run from this directory. On a 12-core laptop, storing every question takes about a minute and a half a season with `--processes 10`, and `steady` takes about five.
 
 ```bash
 uv run python live_odds.py check "$data" --year 2025
 uv run python live_odds.py run "$data" "$data/live.npz"
 uv run python live_odds.py report "$data/live.npz"
 uv run python live_odds.py report "$data/live.npz" --year 2025
+uv run python live_odds.py run "$data" "$data/scores.npz" --kind scores
+uv run python live_odds.py report "$data/scores.npz"
 for step in goals gaps calibration shares; do
     uv run python live_odds.py run "$data" "$data/no-$step.npz" --kind pregame --without "$step"
     uv run python live_odds.py compare "$data/live.npz" "$data/no-$step.npz"
@@ -457,8 +459,9 @@ uv run python live_odds.py steady "$data" --repeats 12
 
 - `run` stores one row per question. Without `--year` it covers 2022 through 2025. It draws from the shipped fit for the season: 2018 to 2021 before 2026, 2018 to 2025 from then on. `--fit 2026` picks one for every season, and `--fits DIR` takes `fit-YYYY.npz` files from a directory, one per season. The record's main tables used fits for 2023, 2024, and 2025 that are not in the repository.
 - The record was made at commit `4931fcd5`, while the model still corrected ESPN's club totals by its past misses. Its rows for that correction ran there, with `--without totals`.
-- `--kind` limits the questions: `alone` for each player and club by situation, `pregame` for those at kickoff only, `together` for every game at one point, `sunday` for the clock on the wall, and `closing` for one game left.
+- `--kind` limits the questions: `alone` for each player and club by situation, `pregame` for those at kickoff only, `together` for every game at one point, `sunday` for the clock on the wall, `closing` for one game left, and `scores` for the winner, the home margin, and the total of each NFL game.
 - `report` scores the rows. The intervals treat each week as one observation.
+- `scores` sets each final score, overtime included, against three simple forecasts at kickoff: the closing line, the score ESPN projects through the points each defense allows, and no forecast at all. Each is given the spread of its own misses from 2018 through 2021, so "the average" is home advantage alone and the usual total. During a game it sets the winner against nflverse's win chance from the same down, without the betting line and with it. Late in a game scores bunch on a few values, so more than 80% of results land in the middle 80%.
 - `compare` sets two runs of the same questions side by side. "Borne out" is the slope of the miss on the move: 1 when results made all of it, 0 when they made none.
 - `clubs` follows club totals from ESPN's projection to the draws.
 - `lean.py "$data"` prints ESPN's average miss by season and by the kind of game, for 2018 through 2026. Add nflverse's snap counts to the same directory for the games cut short:

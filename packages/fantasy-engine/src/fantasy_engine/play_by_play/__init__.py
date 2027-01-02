@@ -152,6 +152,21 @@ class Forecast:
         return result
 
     def paths(self, index: int, seed: int) -> Plays:
+        return self._games(index, seed)[0]
+
+    def scores(self, runs: range, seed: int) -> Array:
+        """Each run's final score, home then away, counting the points already on
+        the board. A run is the same game here as in the draws of its stats."""
+        if self.over:
+            return np.tile(self.state[8:10], (len(runs), 1))
+        numbers = np.asarray(runs)
+        scores = np.empty((len(runs), 2), np.int32)
+        for index in np.unique(numbers // BLOCK):
+            here = numbers // BLOCK == index
+            scores[here] = self._games(int(index), seed)[1][numbers[here] % BLOCK]
+        return scores
+
+    def _games(self, index: int, seed: int) -> tuple[Plays, Array]:
         """Sample the return delay and any later departure before playing each game."""
         n = BLOCK * 2
         rng = np.random.default_rng([self.matchup.stream, seed, index, 913])

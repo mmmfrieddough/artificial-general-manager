@@ -151,7 +151,8 @@ class Matchup:
         seed: int,
         shifts: Array,
         changes: Array,
-    ) -> Plays:
+    ) -> tuple[Plays, Array]:
+        """A block of games, and the home and away score each one ends on."""
         i, z, q = self.raw(BLOCK * 2, state, seed, block, shifts, changes)
         beta, tie = self.calibration
         adj = self.features(i, z, q) @ beta + tie * (q[:, 1] == q[:, 2])
@@ -168,7 +169,7 @@ class Matchup:
         source = np.repeat(
             starts[selected] - (sizes.cumsum() - sizes), sizes
         ) + np.arange(len(slot))
-        return slot, z[source]
+        return (slot, z[source]), q[selected, 3:]
 
 
 def kickoff(season: int, overtime: bool) -> Array:
