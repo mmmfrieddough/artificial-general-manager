@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 from exits import announced_out, cases, left_hurt, looked_up, players, read
 from fantasy_engine.play_by_play.parameters import expit
+from fantasy_engine.play_by_play.roles import KEPT
 from game_cases import player_ids
 from live_odds import clustered
 from model import QB, RB, TE, WR, Season
@@ -223,10 +224,9 @@ def causes(rows):
         )
 
 
-def hurt(rows, found, checked):
+def hurt(rows, found, exits):
     """How often a player left hurt, announced or looked up, where both were checked."""
     known = {(c["game"], c["player"]) for c in found}
-    exits = checked | {(c["game"], c["player"]) for c in found if announced_out(c)}
     for name, test in GROUPS:
         mine = [r for r in rows if r["position"] != QB and test(r)]
         left = [r["key"] in exits for r in mine if r["key"] in known]
@@ -307,6 +307,53 @@ def chances(rows):
             print(f"    {name}: {usual:.3f} healthy, {doubt:.3f} in doubt")
 
 
+def kept_roles(rows, touches, exits):
+    """Fit what the game model draws for a player in doubt: the chance he keeps each
+    share of his usual snaps, and how that share falls through the game.
+
+    His snaps are taken to be a healthy player's times the share he keeps, so the quiet
+    games that healthy players also have do not count as limited roles."""
+    bands = np.r_[np.arange(0, 1.3, 0.1), np.inf]
+
+    def spread(snaps):
+        # Half a game over all the bands, so that none is impossible.
+        counts = np.histogram(snaps, bands)[0] + 0.5 / (len(bands) - 1)
+        return counts / counts.sum()
+
+    likely = []
+    for position in (RB, WR, TE):
+        mine = [r for r in rows if r["position"] == position]
+        usual = np.array([r["snaps"] for r in mine if healthy(r)])
+        snaps = [r["snaps"] for r in mine if doubtful(r)]
+        by_role = np.array([spread(usual * share) for share in KEPT])
+        likely.append(by_role[:, np.searchsorted(bands, snaps, "right") - 1])
+    likely = np.hstack(likely)
+    chance = np.full(len(KEPT), 1 / len(KEPT))
+    # Expectation maximization, with one extra game in every role.
+    for _ in range(2000):
+        role = chance[:, None] * likely
+        chance = (role / role.sum(0)).sum(1) + 1
+        chance /= chance.sum()
+    print("  keeps", dict(zip(KEPT.tolist(), chance.round(3).tolist())))
+
+    def quarterly(test):
+        # The game model draws new injuries itself.
+        mine = [
+            r
+            for r in rows
+            if r["position"] != QB
+            and doubtful(r)
+            and r["key"] not in exits
+            and test(r["snaps"])
+        ]
+        work = sum(touches[r["key"]][:4] for r in mine)
+        return work / sum(r["fair_work"] for r in mine)
+
+    share = quarterly(lambda x: x < LIMITED) / quarterly(lambda x: x >= 0.85)
+    power = np.log(share) / np.log(share.mean())
+    print("  power of that share by quarter", power.round(2).tolist())
+
+
 def choices(rows):
     """Set each player against the healthy ones ESPN has just below him."""
     pool = defaultdict(list)
@@ -343,6 +390,9 @@ def main():
             for f in (season, cases, quarters)
         )
     touches = defaultdict(lambda: np.zeros(5), touches)
+    exits = left_hurt(looked_up()) | {
+        (c["game"], c["player"]) for c in found if announced_out(c)
+    }
     calibrate(rows)
     roles = POSITIONS.items()
     groups = {
@@ -395,7 +445,7 @@ def main():
     print("\nPoints a Questionable player misses, percent")
     causes(rows)
     print("\nLeft hurt")
-    hurt(rows, found, left_hurt(looked_up()))
+    hurt(rows, found, exits)
     print("\nReceivers' stats against healthy ones, percent")
     receivers = [r for r in rows if r["position"] == WR]
     for r in receivers:
@@ -430,6 +480,10 @@ def main():
         print(f"  {name:13}", (work[:4] / expected).round(2).tolist(), len(mine))
     print("\nChance of a limited role")
     chances(rows)
+    print("\nRoles the game model draws for a player in doubt")
+    for last in (2021, 2025):
+        print(f"  through {last}")
+        kept_roles([r for r in rows if r["week"] // 100 <= last], touches, exits)
     print("\nAgainst healthy players projected a little lower, points")
     choices(rows)
 

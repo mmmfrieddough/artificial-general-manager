@@ -1,4 +1,5 @@
-"""Evidence for a change of role since a player's last carry or target."""
+"""Changes of role: a limited one for a player in doubt, and one lost since a player's
+last carry or target."""
 
 from collections.abc import Mapping
 
@@ -6,7 +7,29 @@ import numpy as np
 
 from ..nfl_model import Opportunity, Snapshot
 from ..projection_model import RB, TE, WR
-from .parameters import Array, expit
+from .parameters import Array, Fit, expit
+
+KEPT = np.array([1, 0.7, 0.5, 0.3, 0.1])
+"""The shares of his usual snaps a player in doubt, one in `Snapshot.questionable`, can
+keep. His usual role comes first."""
+
+
+def limited(kept: Array, quarter: Array, fit: Fit) -> Array:
+    """The chance he is on the field for a snap he would usually play."""
+    return np.asarray(kept ** fit["late"][quarter])
+
+
+def role_chances(count: float, expected: float, seconds: int, fit: Fit) -> Array:
+    """The chance a player in doubt is in each of the roles in `KEPT`, given the
+    carries and targets he has and would usually have by now."""
+    played = np.clip(np.array([3600, 2700, 1800, 900]) - seconds, 0, 900)
+    if not played.any():
+        return fit["limited"]
+    # How much of his usual work each role would have given him so far.
+    kept = limited(KEPT[:, None], np.arange(4), fit) @ played / played.sum()
+    # His work so far is Poisson. Factors that every role shares are left out.
+    chances = fit["limited"] * kept**count * np.exp(-expected * kept)
+    return np.asarray(chances / chances.sum())
 
 
 def silence(

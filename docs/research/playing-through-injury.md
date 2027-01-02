@@ -83,7 +83,7 @@ Whole results show the same shape. Under a third of his projection is a very qui
 | WR | 5.9 | 1.1 | 9.0 |
 | TE | 6.5 | 1.5 | 5.5 |
 
-**A limited role** is the kind of game a healthy player sometimes has, only more frequent. By quarter, they got 72%, 72%, 46%, and 34% of their expected carries and targets, and healthy players in one got 83%, 72%, 51%, and 30%. On average they have less work from the start, and lose more of it late. A new injury explains little of it. Among the 609 games of backs, receivers, and tight ends checked for an exit, [announced or looked up](../../tools/espn-projection-model/README.md#exitspy), they left hurt in 8.5%, against 6.4% for healthy players. In the others they still scored 9.5% ± 4.3% less.
+**A limited role** is the kind of game a healthy player sometimes has, only more frequent. By quarter, they got 72%, 72%, 46%, and 34% of their expected carries and targets, and healthy players in one got 83%, 72%, 51%, and 30%. On average they have less work from the start, and lose more of it late. A new injury explains little of it. Among the 607 games of backs, receivers, and tight ends checked for an exit, [announced or looked up](../../tools/espn-projection-model/README.md#exitspy), they left hurt in 8.6%, against 6.4% for healthy players. In the others they still scored 9.4% ± 4.3% less.
 
 **Receivers in their usual role** made less of the same targets:
 

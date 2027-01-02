@@ -290,6 +290,10 @@ def _report_row(
     return found.matched[0].row if found.matched else None
 
 
+def _surname(name: str) -> str:
+    return normalized_name(name).split()[-1]
+
+
 def _active(
     lists: Sequence[Sequence[Identity]], player: Player, club: str
 ) -> bool | None:
@@ -306,9 +310,9 @@ def _active(
     # Missing from the list makes him active only where nothing his club has
     # listed this week could be him: a list read short, or his name spelled
     # another way, says nothing about him.
-    surname = normalized_name(player.name).split()[-1]
+    surname = _surname(player.name)
     if join.ambiguous or any(
-        normalized_name(one.name).split()[-1] == surname
+        _surname(one.name) == surname
         and (position is None or one.position in (None, position))
         for listing in lists
         for one in listing
@@ -332,6 +336,56 @@ def _practice_line(row: WeeklyInjuryReport) -> PracticeLine | None:
     # As in the rates, illness counts only as his primary reason, listed first.
     reason = (row.injury or "").split(",")[0]
     return PracticeLine(participation, illness="illness" in reason.lower())
+
+
+def questionable_players(
+    players: Iterable[Player],
+    schedule: NflSeasonSchedule,
+    *,
+    season: int,
+    week: int,
+    now: datetime,
+    at: int,
+    history: SqliteHistory,
+) -> frozenset[int]:
+    """Those Questionable on their club's final injury report for a week who were
+    limited in its last practice or missed it. Nobody is before that report is in."""
+    clubs = recorded_week(
+        season=season, week=week, tagged=(), now=now, at=at, history=history
+    ).reports
+
+    def short(row: WeeklyInjuryReport) -> bool:
+        return (
+            row.designation is GameDesignation.QUESTIONABLE
+            and _PRACTICE.get(row.participation, "full") != "full"
+        )
+
+    surnames = {
+        _surname(row.player_name)
+        for report in clubs.values()
+        for row in report.rows
+        if short(row)
+    }
+
+    def marked(player: Player) -> bool:
+        club = schedule.teams.get(player.pro_team_id)
+        # The join is slow, so only players who share a surname with a row get one.
+        if (
+            club is None
+            or club.abbrev not in clubs
+            or _surname(player.name) not in surnames
+        ):
+            return False
+        row = _report_row(clubs[club.abbrev], player, club.abbrev)
+        # The join accepts a teammate of the same name at another position.
+        return (
+            row is not None
+            and short(row)
+            and {"FB": "RB"}.get(row.position or "", row.position)
+            == POSITION_NAMES.get(player.default_position_id)
+        )
+
+    return frozenset(player.player_id for player in players if marked(player))
 
 
 _NO_INJURY = frozenset({"undisclosed", "personal", "coach's decision"})
