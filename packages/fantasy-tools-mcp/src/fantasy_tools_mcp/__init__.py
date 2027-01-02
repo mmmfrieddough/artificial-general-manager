@@ -3446,42 +3446,25 @@ def build_server(
     @server.tool()
     async def fantasy_search_lineup() -> LineupSearch:
         """Who to start of your players who lock next, for the best chance to win
-        this week's matchup.
+        this week's matchup, on the simulated NFL games the matchup page uses.
 
-        Every choice your open seats allow at the next kickoff that locks one of
-        your players is tried on the same simulated NFL games the matchup page
-        uses, which go on from where each game stands. Later kickoffs are left
-        open in all of them. `win_chance` is for `expected`, the choice with the
-        most expected points counting the chance that each player sits and who
-        could then replace him, which can leave out the highest projected.
-        `likeliest_win_chance` is for `likeliest`, the best choice found. Each is
-        a whole lineup around its choice. Only the players who lock at
-        `decided_before` are settled by this search, and the rest are the
-        highest projected as things stand. `points_given_up` is how far
-        `likeliest` falls below the highest-projected lineup. `error` and
-        `gain_error` are one standard error, from the number of runs alone. A
-        `gain` under about twice its error cannot be told from none.
+        Every choice at that kickoff is tried, with later kickoffs left open.
+        `win_chance` is for `expected`, the choice with the most expected points
+        counting each player's chance to sit and who could then cover him.
+        `likeliest_win_chance` is for `likeliest`, the best found. Only the
+        players who lock at `decided_before` are settled, and the rest of each
+        lineup is the highest projected as things stand. `points_given_up` is
+        `likeliest` against the highest-projected lineup. A `gain` under about
+        twice `gain_error`, one standard error, cannot be told from none.
 
-        In the simulation both teams set their lineups at each kickoff by
-        expected points, knowing who plays in the games about to start and only
-        the chance of it in later ones. A starter who may not play, or turns out
-        not to, can be covered from the bench or by adding a free agent still to
-        play, where the roster has an open place, an injured reserve slot for a
-        player ruled out, or somebody worth less to drop who has not locked.
-        `pickups` are the ones a team makes, each with the `share` of the
-        simulated weeks it happens in, the kickoff it is made before, and who is
-        `dropped`. One of yours before the next kickoff with a high share says
-        that adding cover now is worth more than waiting. They are what the
-        chance assumes, not moves that have been made, and no waiver claims are
-        among them.
+        `pickups` are free agents either team adds to cover somebody: the
+        `share` of simulated weeks, the kickoff each is made `before`, and who
+        is `dropped`. The chance assumes them, and they are not moves made. A
+        high share for your team before the next kickoff says that adding cover
+        now beats waiting.
 
-        A player in doubt whose projection ESPN withdrew counts zero in
-        projected points, but `likeliest` can start him, on what ESPN projected
-        before, for the games where he plays.
-
-        `simulation` says what this rests on: each game under way with the last
-        play counted, and any scoring left out. Where there is no chance to
-        give, the call fails and says why.
+        `simulation` says what this rests on. Where there is no chance to give,
+        the call fails and says why.
         """
         installation = read_installation()
         league, roster, nfl = await roster_reads(installation)
@@ -4128,10 +4111,12 @@ def build_server(
             Sequence[int] | None,
             Field(
                 description=(
-                    "Player ids from that team's roster to start. Omitted, its"
-                    " best projected lineup is used, so name the lineup it has"
-                    " set to judge that one. Taken as given: whether the league"
-                    " would let that lineup be set is not checked."
+                    "Player ids from that team's roster to start, each until his own"
+                    " kickoff shows that he does not play. Omitted, every seat"
+                    " goes by expected points at each kickoff, so name the lineup"
+                    " it has set to judge that one. Whether the league would let"
+                    " that lineup be set is not checked, and any it has no seat"
+                    " for stay on the bench."
                 ),
             ),
         ] = None,
@@ -4144,23 +4129,15 @@ def build_server(
     ) -> WinChanceReport:
         """The chance a team wins the matchup it is playing this week, from the
         simulated NFL games the matchup page uses, which go on from where each
-        game stands.
+        game stands. With nobody named it is the page's own figure.
 
-        Both teams set their lineups at each kickoff by expected points, knowing
-        who plays in the games about to start and only the chance of it in later
-        ones, which makes this the page's own figure. Named starters are kept in
-        the lineup until their own kickoffs, and the seats they leave go by the
-        same rule. A starter who may not play, or turns out not to, can be
-        covered from the bench or by adding a free agent still to play.
-        `pickups` are the ones a team makes, each with the `share` of the
-        simulated weeks it happens in, the kickoff it is made before, and who is
-        `dropped` for him. They are what the chance assumes, not moves that have
-        been made.
-
-        `projected_points` and `opponent_projected_points` are what each lineup
+        `projected_points` and `opponent_projected_points` are what each side
         scores on average, and `spread` is one standard deviation of the final
         margin. `error` is one standard error of `win_chance`, from the number
-        of runs alone.
+        of runs alone. `pickups` are free agents either team adds to cover
+        somebody who sits or may: the `share` of simulated weeks, the kickoff
+        each is made `before`, and who is `dropped`. The chance assumes them,
+        and they are not moves made.
 
         `espn_win_probability` is ESPN's own figure, always for the lineups as
         they are set. ESPN builds it as though every starter has his best week

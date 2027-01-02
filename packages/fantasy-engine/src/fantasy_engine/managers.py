@@ -31,17 +31,17 @@ comes in the evening two days before, and only its order among the kickoffs coun
 after a Thursday game for a Sunday one, before Sunday's for a Monday one."""
 
 ANNOUNCED = 0.73
-"""The share of absences that report settles. Of 1,815 backs, receivers, tight ends,
-and quarterbacks who missed a Sunday game from 2016 to 2024, leaving out most of the
-healthy ones benched, it had listed 1,326 as out or doubtful or they were on a reserve
-list."""
+"""The share of absences that report settles: 1,326 of 1,815 backs, receivers, tight
+ends, and quarterbacks who missed a Sunday game from 2016 to 2024, most healthy ones
+benched left out, were listed as out or doubtful or on a reserve list."""
 
 IN_DOUBT = 0.1
 """The chance of sitting, or of playing, from which a manager plans for both outcomes.
 One surer either way counts for his chance to play until it is known."""
 
 MOST_IN_DOUBT = 3
-"""How many players of one kickoff are planned for that way, the most uncertain."""
+"""How many players of one kickoff are planned for that way, the most uncertain. Each
+doubles the outcomes to work out."""
 
 UNLIKELY = 0.5
 """The chance of sitting from which a free agent is nobody's cover."""
@@ -88,7 +88,7 @@ class Places:
     them."""
 
     drops: tuple[Drop, ...] = ()
-    """The one to give up first of those who cost the same comes first."""
+    """Among those who cost the same, the one to give up first comes first."""
 
     room: Mapping[Position, int] = field(default_factory=dict)
     """How many more of a position the league allows, where it has a limit."""
@@ -102,7 +102,7 @@ class Clock:
     """When each player locks, and what is known of him by then."""
 
     kickoffs: Mapping[int, float] = field(default_factory=dict)
-    """When each player locks, by id, in seconds. One left out locks first."""
+    """When each player's game starts, by id, in seconds. One left out locks first."""
 
     now: float = -inf
     deadline: float = inf
@@ -270,7 +270,7 @@ class Week:
         return self._projections[out].get(player, usual)
 
     def residual(self, player: int, at: int) -> float:
-        """His chance of sitting by a kickoff with no news that he will."""
+        """His chance of sitting where no news by this kickoff has said that he will."""
         chance = self.sits.get(player, 0.0)
         report = self.reported(player)
         if report is None or report > at:
@@ -350,17 +350,17 @@ class Manager:
             self._at[week.locks(player)].append(player)
         self.places = week.clock.places.get(team, Places())
         self._free: dict[tuple[int, ...], list[int]] = {}
-        """Free agents by the seats they fit, the best first, and apart from those whose
-        worth depends on news."""
+        """Free agents by the seats they fit, the best first."""
 
         self._varying: dict[tuple[int, ...], list[int]] = {}
+        """The same for those whose worth depends on news, in no order."""
+
         if self.places.left:
             self._sort_free()
         self.watched = self._mine | week.deciding(self._mine)
         """Whose absence this team's own choices turn on."""
 
         self._doubts = self._in_doubt()
-        # Each by kickoff, so that a choice at one can share what follows it.
         self._tables: list[dict[Any, _Values]] = [{} for _ in range(last)]
         self._whole: list[dict[Any, _Values]] = [{} for _ in range(last)]
         self._chosen: dict[tuple[int, _Node], tuple[tuple[int, ...], _Seats]] = {}
@@ -392,13 +392,14 @@ class Manager:
             for at in range(last)
         ]
 
-    # What the players are worth.
-
     def _usual(self, player: int) -> float:
         one = self._one.get(player) or self.week.free[player]
         return one.starter.projection
 
     def _gain(self, at: int, player: int, out: _Ids, *, rough: bool = False) -> float:
+        """What he is expected to score, as of a kickoff. `rough` is for looking ahead
+        to it, where only those planned for both ways are told apart as sitting or
+        not."""
         points = self.week.projection(player, self._usual(player), out)
         if self.week.known(player) > at:
             points *= 1 - self.week.residual(player, at)
@@ -443,7 +444,7 @@ class Manager:
         return points * (1 - chance)
 
     def _in_doubt(self) -> _Ids:
-        """Who is planned for both ways, by chance of sitting."""
+        """Who is planned for both ways."""
         by_kickoff: dict[int, list[tuple[float, int]]] = {}
         for player in self.watched:
             chance = self.week.sits.get(player, 0.0)
@@ -455,9 +456,9 @@ class Manager:
             p for found in by_kickoff.values() for _, p in sorted(found)[:MOST_IN_DOUBT]
         )
 
-    # Seats, as arrays of the best expected points by how many of each are left.
-
     def _seat(self, values: _Values, player: int, gain: float) -> _Values:
+        """The best expected points by how many of each seat are left, as `values` are,
+        once this player can take one."""
         if gain <= 0:
             return values
         new = values.copy()
@@ -576,8 +577,6 @@ class Manager:
             )
             for player in self._one
         }
-
-    # Pickups.
 
     def _place(self, at: int, out: _Ids, moves: _Moves, player: int) -> _Place | None:
         """The cheapest way to hold a free agent, where there is one."""
@@ -756,8 +755,6 @@ class Manager:
                 return True
         return False
 
-    # Playing the week.
-
     def _walk(
         self, after: _Values, locking: Sequence[tuple[int, float]], seats: _Seats
     ) -> tuple[tuple[int, ...], _Seats]:
@@ -794,7 +791,6 @@ class Manager:
         return one
 
     def locking(self, at: int) -> tuple[int, ...]:
-        """Who of this team locks at a kickoff."""
         return tuple(self._at[at])
 
     def next_lock(self) -> int | None:
@@ -823,7 +819,7 @@ class Manager:
     def learn(
         self, at: int, node: _Node, news: "_News", runs: NDArray[np.intp]
     ) -> Iterator[tuple[_Node, NDArray[np.intp]]]:
-        """The same team in the runs told apart by what is known by a kickoff."""
+        """A node split by who is now known to sit, each part with its runs."""
         gone = frozenset(p for p in node.out if self.week.locks(p) >= at)
         asked = (
             *self._news_at[at],

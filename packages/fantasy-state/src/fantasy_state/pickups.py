@@ -55,7 +55,7 @@ def _rest_of_season(
     reads: SeasonReads, pool: Pool, rules: Mapping[int, Rule]
 ) -> dict[int, SeasonValue]:
     """What each player is expected to add over the lines starters begin at, in the
-    weeks after this one, counted the same as the agent's own figure."""
+    weeks after this one."""
     league, nfl, current = reads.league, reads.nfl, reads.league.current_scoring_period
     weeks = range(current + 1, league.final_scoring_period + 1)
     points: dict[int, dict[int, float]] = {week: {} for week in weeks}
@@ -162,7 +162,8 @@ def _places(
             if e in reserved or e.player.injury_status == "SUSPENSION"
         ),
         drops=tuple(
-            # Rounded, since ESPN touches some later week at most polls.
+            # Rounded so that a week read again stays equal: ESPN touches some later
+            # week at most polls.
             Drop(
                 e.player.player_id,
                 position,

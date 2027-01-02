@@ -218,8 +218,6 @@ def test_a_pickup_needs_a_place(
 
 
 def test_each_place_in_injured_reserve_is_used_once() -> None:
-    """Two starters sit at different kickoffs, and the first is out of reach by the
-    second."""
     first, second = player(1, 14), player(2, 14, slots=(RB,), position=Position.RB)
     cover = (player(3, 8), player(4, 8, slots=(RB,), position=Position.RB))
     kickoffs = {1: SUNDAY, 2: NIGHT, 3: SUNDAY, 4: NIGHT}

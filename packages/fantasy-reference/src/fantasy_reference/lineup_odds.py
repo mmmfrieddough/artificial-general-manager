@@ -113,7 +113,7 @@ class _Games:
 
 
 class _Side:
-    """One team's lineup in the games, in the two parts."""
+    """One side of a question, in the terms a `Manager` takes."""
 
     def __init__(
         self,
@@ -195,7 +195,7 @@ class _Points(dict[int, np.ndarray]):
 
 class _Play:
     """Every team's week in the open games: the two sides as the question has them,
-    and the rest of the league as the page does, since they want the same free
+    and the rest of the league as `LiveWeek` does, since they want the same free
     agents."""
 
     def __init__(self, drawn: Drawn, games: _Games, sides: Sequence[_Side]) -> None:
@@ -467,9 +467,8 @@ def _search(
         scored = play.scores([one], few)[ours.team]
         return float(wins((scored - faced).round(10), thin, tie).mean())
 
-    # As many choices as tie are tried in the same order every time.
+    # Sorted by player first, so that ties fall in the same order every time.
     likely = sorted(sorted(others, key=sorted), key=roughly, reverse=True)[:FINALISTS]
-    # Each is played against the pickups the rest of the league makes in `base`.
     found = {planned: base.margins}
     for choice in likely:
         found[choice] = margins(play.scores([ours.trying(at, choice), theirs], runs))
