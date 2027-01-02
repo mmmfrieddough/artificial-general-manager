@@ -757,6 +757,20 @@ def test_looking_past_a_report_allows_for_what_it_will_say() -> None:
     assert (found.points[1] == 19).mean() > 0.9
 
 
+def test_a_report_on_a_man_already_added_is_heard() -> None:
+    thursday = SUNDAY - 65 * HOUR
+    everyone = np.ones(len(RUNS), dtype=bool)
+    clock = Clock(
+        {2: thursday, 3: MONDAY, 4: SUNDAY},
+        thursday - HOUR,
+        free=(player(3, 16), player(4, 8)),
+        places={1: Places(open=2, left=2)},
+    )
+    found = play({1: [STAR]}, clock, {2: 0.95, 3: 0.3}, out={2: everyone, 3: everyone})
+    # He is replaced on Sunday where the report ruled him out, which it mostly does.
+    assert 0.7 < (found.points[1] == 8).mean() < 1
+
+
 def test_runs_come_out_the_same_however_they_are_cut() -> None:
     clock = Clock(KICKOFFS, NOW, free=(COVER,), places={1: Places(open=1, left=1)})
     week = Week(clock, {2: 0.4, 3: 0.05})
