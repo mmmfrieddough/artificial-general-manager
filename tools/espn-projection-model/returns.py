@@ -1,7 +1,6 @@
 """Fit how many offensive snaps a player misses after an injury announcement."""
 
 import csv
-import re
 import sys
 from collections import defaultdict
 from itertools import groupby
@@ -23,10 +22,9 @@ def waits(directory, year, names):
             continue
         game = games[key]
         rows = list(group)
-        # As ESPN writes them, without nflverse's jersey numbers.
         written = {
             i: {
-                "text": re.sub(r"\b\d+-(?=[A-Z]\w*\.)", "", row["desc"]),
+                "text": row["desc"],
                 "participants": [{"athlete": pid} for _, pid, _ in game.plays[i]],
             }
             for i, row in enumerate(rows)
@@ -87,19 +85,28 @@ def waits(directory, year, names):
                     yield qb, volume, quiet, False, latest
 
 
+DELAYS = np.array([0, 1, 5, np.inf])
+
+
+def likelihood(volume, quiet, seen):
+    """Of so many quiet snaps before a touch, or the end of the game where none was
+    seen, under each of the delays."""
+    chance = np.minimum(0.95, volume / 64)
+    return (1 - chance) ** np.maximum(0, quiet - DELAYS) * np.where(
+        seen, chance * (quiet >= DELAYS), 1
+    )
+
+
 def fit(cases, *, announcements):
     # A player can return without another opportunity. In that case quiet
     # runs to the end of the game, even if a report confirms the return.
     volume, quiet, seen, latest = np.array(cases).T[:, :, None]
-    chance = np.minimum(0.95, volume / 64)
-    delays = np.array([0, 1, 5, np.inf])
-    likelihood = (1 - chance) ** np.maximum(0, quiet - delays)
-    likelihood *= np.where(seen, chance * (quiet >= delays), 1)
+    each = likelihood(volume, quiet, seen)
     if announcements:
-        likelihood *= delays <= latest
-    weights = np.full(len(delays), 1 / len(delays))
+        each *= DELAYS <= latest
+    weights = np.full(len(DELAYS), 1 / len(DELAYS))
     for _ in range(500):
-        posterior = likelihood * weights
+        posterior = each * weights
         weights = (posterior / posterior.sum(axis=1, keepdims=True)).mean(axis=0)
     return weights
 

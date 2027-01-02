@@ -217,7 +217,7 @@ def with_reports(
             add(note.attempt_id, pid, note_event, "note")
 
     injured: dict[int, int] = {}
-    unannounced: set[int] = set()
+    announced: set[int] = set()
     rulings: dict[int, set[str]] = defaultdict(set)
     back: set[int] = set()
     opportunities: tuple[list[Opportunity], list[Opportunity]] = ([], [])
@@ -229,7 +229,7 @@ def with_reports(
             side = int(pid in snapshot.sides[1])
             passer_start[side] = len(opportunities[side])
         injured.pop(pid, None)
-        unannounced.discard(pid)
+        announced.discard(pid)
         rulings.pop(pid, None)
         back.add(pid)
 
@@ -267,9 +267,7 @@ def with_reports(
                     returned(pid)
             elif pid not in back:
                 if source == "play":
-                    unannounced.discard(pid)
-                elif pid not in injured:
-                    unannounced.add(pid)
+                    announced.add(pid)
                 injured.setdefault(pid, 0)
 
     def recent(side: int) -> tuple[int, ...]:
@@ -281,7 +279,7 @@ def with_reports(
         injuries={
             pid: None if rulings[pid] else count for pid, count in injured.items()
         },
-        unannounced=frozenset(unannounced),
+        unannounced=frozenset(injured.keys() - announced),
         returned=frozenset(back),
         recent_passers=(recent(0), recent(1)),
         opportunities=(tuple(opportunities[0]), tuple(opportunities[1])),

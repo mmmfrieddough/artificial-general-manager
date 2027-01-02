@@ -8,7 +8,6 @@ downloads, since each takes a request."""
 import argparse
 import gzip
 import json
-import re
 import sqlite3
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -19,15 +18,11 @@ from pathlib import Path
 import numpy as np
 from fantasy_data.live_injuries import ANNOUNCEMENT, announced_player
 from fantasy_data.live_starts import _GAMEBOOK
+from fantasy_data.plays import CORE, PAGE, parse_plays
 from fantasy_engine.play_by_play.parameters import parameters
 from fetch import SCOREBOARD, fetch
 from live_cases import RB, TE, WR
-
-PLAYS = (
-    "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl"
-    "/events/{game}/competitions/{game}/plays?limit=500"
-)
-DELAYS = np.array([0, 1, 5, np.inf])
+from returns import likelihood
 
 
 def schedule(season, week):
@@ -38,11 +33,7 @@ def schedule(season, week):
         for side in event["competitions"][0]["competitors"]:
             name = side["team"]["abbreviation"]
             clubs[_GAMEBOOK.get(name, name)] = clubs[name] = int(side["id"])
-        yield int(event["id"]), week, clubs
-
-
-def number(ref):
-    return int(re.search(r"/(\d+)(?:\?|$)", ref["$ref"])[1])
+        yield int(event["id"]), clubs
 
 
 def read_list(directory, game):
@@ -51,27 +42,20 @@ def read_list(directory, game):
     path = directory / "plays" / f"{game}.json.gz"
     if not path.exists():
         path.parent.mkdir(exist_ok=True)
-        path.write_bytes(
-            gzip.compress(json.dumps(fetch(PLAYS.format(game=game))).encode())
-        )
-    plays = []
-    for item in json.loads(gzip.decompress(path.read_bytes()))["items"]:
-        if "wallclock" not in item:
-            continue
-        team = item.get("start", {}).get("team")
-        participants = [
-            {"athlete": number(one["athlete"]), "type": one.get("type")}
-            for one in item.get("participants", ())
-            if "athlete" in one
-        ]
-        plays.append(
+        url = f"{CORE}/events/{game}/competitions/{game}/plays?limit={PAGE}"
+        path.write_bytes(gzip.compress(json.dumps(fetch(url)).encode()))
+    return sorted(
+        (
             (
-                datetime.fromisoformat(item["wallclock"]).timestamp(),
-                team and number(team),
-                {"text": item.get("text", ""), "participants": participants},
+                datetime.fromisoformat(play.fields["wallclock"]).timestamp(),
+                play.fields["start"].get("team"),
+                play.fields,
             )
-        )
-    return sorted(plays, key=lambda play: play[0])
+            for play in parse_plays(gzip.decompress(path.read_bytes())).plays
+            if "wallclock" in play.fields
+        ),
+        key=lambda play: play[0],
+    )
 
 
 class History:
@@ -148,13 +132,14 @@ def cases(history, plays, clubs, week):
             snaps = [
                 any(
                     one["athlete"] == pid and one["type"] in ("rusher", "receiver")
-                    for one in play["participants"]
+                    for one in play.get("participants", ())
                 )
                 for at, side, play in plays
                 if at > tagged
                 and side == club
                 and any(
-                    one["type"] in ("passer", "rusher") for one in play["participants"]
+                    one["type"] in ("passer", "rusher")
+                    for one in play.get("participants", ())
                 )
             ]
             if snaps:
@@ -166,27 +151,21 @@ def chances(out, prior):
     return np.r_[prior[:3] / prior[:3].sum() * (1 - out), out]
 
 
-def likelihood(work, snaps):
-    """Of what he did after the tag, under each of the delays."""
-    chance = min(0.95, work / 64)
-    if True in snaps:
-        quiet = snaps.index(True)
-        return (
-            chance * (1 - chance) ** np.maximum(0, quiet - DELAYS) * (quiet >= DELAYS)
-        )
-    return (1 - chance) ** np.maximum(0, len(snaps) - DELAYS)
-
-
 def fit(found, prior):
     """The likeliest chance he is done, with announced players' delays otherwise."""
     tried = np.linspace(0.01, 0.99, 197)
-    each = np.array([likelihood(*case) for case in found])
+    each = np.array(
+        [
+            likelihood(work, (snaps + [True]).index(True), any(snaps))
+            for work, snaps in found
+        ]
+    )
     return max(tried, key=lambda out: np.log(each @ chances(out, prior)).sum())
 
 
 def again(work, snaps, weights):
     """The chance he gets the ball again."""
-    return 1 - float(likelihood(work, [False] * len(snaps)) @ weights)
+    return 1 - float(likelihood(work, len(snaps), False) @ weights)
 
 
 def main():
@@ -202,7 +181,7 @@ def main():
         games = list(schedule(args.season, week))
         with ThreadPoolExecutor(8) as threads:
             lists = threads.map(lambda game: read_list(args.directory, game[0]), games)
-        for (_, _, clubs), plays in zip(games, lists, strict=True):
+        for (_, clubs), plays in zip(games, lists, strict=True):
             found[week].extend(cases(history, plays, clubs, week))
     prior = parameters(2026)[0]["returns"][1]
     rows = [case for week in found.values() for case in week]
