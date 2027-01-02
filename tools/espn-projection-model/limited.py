@@ -2,8 +2,6 @@
 projected for them, and fit how often they get a limited role."""
 
 import argparse
-import csv
-import gzip
 from collections import defaultdict
 from functools import partial
 from itertools import chain
@@ -12,13 +10,17 @@ from operator import itemgetter
 from pathlib import Path
 
 import numpy as np
-from exits import HURT, announced_out, cases, players, read
+from exits import announced_out, cases, left_hurt, looked_up, players, read
+from fantasy_engine.play_by_play.parameters import expit
+from game_cases import player_ids
+from live_odds import clustered
 from model import QB, RB, TE, WR, Season
 
 POSITIONS = {QB: "QB", RB: "RB", WR: "WR", TE: "TE"}
 LIMITED = 0.7
 """A limited role is less than this share of a player's usual snaps."""
 
+INJURIES = ("ankle", "knee", "hamstring", "shoulder", "groin", "hip", "concussion")
 STATS = {
     "targets": 58,
     "catches": 53,
@@ -34,13 +36,14 @@ def season(directory, year):
     projected, actual = {}, {}
     for pid, week, source, points, _, stats in stored.rows:
         line = {int(k): v for k, v in stats.items()}
-        if source == 1 and len(line) > 1:
-            projected[pid, week] = points or 0, line
-        elif source == 0 and line:
-            actual[pid, week] = points or 0, line
-    listed = players(directory)
-    by_snaps = {r["pfr_id"]: pid for pid, r in listed.items() if r["pfr_id"]}
-    by_report = {r["gsis_id"]: pid for pid, r in listed.items()}
+        if source == 1 and points:
+            projected[pid, week] = points, line
+        elif source == 0:
+            actual[pid, week] = points, line
+    by_snaps = {
+        r["pfr_id"]: pid for pid, r in players(directory).items() if r["pfr_id"]
+    }
+    by_report = player_ids(directory / "players.csv")
     club_games = defaultdict(dict)
     played = defaultdict(dict)
     for r in read(directory / f"snaps-{year}.csv.gz"):
@@ -48,7 +51,7 @@ def season(directory, year):
             continue
         week = int(r["week"])
         club_games[r["team"]][week] = r["game_id"]
-        if float(r["offense_snaps"] or 0) and r["pfr_player_id"] in by_snaps:
+        if float(r["offense_snaps"]) and r["pfr_player_id"] in by_snaps:
             share = float(r["offense_pct"]), r["team"]
             played[by_snaps[r["pfr_player_id"]]][week] = share
     reports = {
@@ -60,6 +63,21 @@ def season(directory, year):
     rows = []
     for pid, weeks in played.items():
         position = stored.pos(pid)
+        first = min(weeks)
+        late = any(w < first for w in club_games[weeks[first][1]])
+        # A traded player misses a game only where both of his clubs had one.
+        gaps = [
+            w
+            for w in range(first, max(weeks))
+            if w not in weeks
+            and all(
+                w in club_games[weeks[near][1]]
+                for near in (
+                    max(x for x in weeks if x < w),
+                    min(x for x in weeks if x > w),
+                )
+            )
+        ]
         for week, (share, club) in weeks.items():
             before = sorted(w for w in weeks if w < week)[-4:]
             # Starters rest in the last week.
@@ -76,38 +94,30 @@ def season(directory, year):
             if usual < 0.5 or points < 6:
                 continue
             result, stats = actual.get((pid, week), (0, {}))
-            report = reports.get((pid, week))
-            # A traded player can have had his bye with the earlier club.
-            earlier = club_games[weeks[before[-1]][1]]
-            games = [w for w in club_games[club] if w < week and w in earlier]
-            absences = [w for w in games if w > min(weeks) and w not in weeks]
-            recent = [projected[pid, w] for w in before if (pid, w) in projected]
+            report = reports.get((pid, week)) or defaultdict(str)
+            absences = [w for w in gaps if w < week]
+            recent = [projected[pid, w][0] for w in before if (pid, w) in projected]
             work = (0, 23) if position == QB else (23, 58)
             rows.append(
                 {
                     "week": 100 * year + week,
-                    "game": club_games[club][week],
-                    "player": pid,
+                    "key": (club_games[club][week], pid),
                     "position": position,
-                    "listed": report is not None,
-                    "questionable": bool(report)
-                    and report["report_status"] == "Questionable",
-                    "ruled": bool(report)
-                    and report["report_status"] in ("Out", "Doubtful"),
-                    "practice": report["practice_status"].strip()[:1] if report else "",
+                    "listed": (pid, week) in reports,
+                    "questionable": report["report_status"] == "Questionable",
+                    "ruled": report["report_status"] in ("Out", "Doubtful"),
+                    "practice": report["practice_status"].strip()[:1],
                     "injury": (
                         report["report_primary_injury"]
                         or report["practice_primary_injury"]
-                    ).lower()
-                    if report
-                    else "",
-                    "missed": sum(w > before[-1] for w in games),
-                    "late": any(w < min(weeks) for w in games),
+                    ).lower(),
+                    "missed": sum(w > before[-1] for w in absences),
+                    "late": late,
                     "last": weeks[before[-1]][0]
                     / (
                         np.median([weeks[w][0] for w in before[:-1]])
                         if before[1:]
-                        else 1
+                        else np.nan
                     ),
                     # His games since an absence. This is the first at 1.
                     "back": 1 + sum(w > max(absences) for w in weeks if w < week)
@@ -117,9 +127,7 @@ def season(directory, year):
                     "projected": points,
                     "points": result,
                     "expected_work": sum(line.get(k, 0) for k in work),
-                    "moved": points / np.mean([p for p, _ in recent])
-                    if sum(p for p, _ in recent)
-                    else None,
+                    "moved": points / np.mean(recent) if recent else np.nan,
                     "work": sum(stats.get(k, 0) for k in work),
                     "line": line,
                     "stats": stats,
@@ -130,6 +138,10 @@ def season(directory, year):
 
 def healthy(row):
     return not (row["listed"] or row["back"] or row["late"])
+
+
+questionable = itemgetter("questionable")
+GROUPS = (("Healthy", healthy), ("Questionable", questionable))
 
 
 def quiet(row):
@@ -156,9 +168,9 @@ def calibrate(rows):
                 r[out] = float(np.polyval(line, r[ours]))
 
 
-def shortfall(rows, got, expected):
+def shortfall(rows, got="points", expected="fair"):
     """Percent over or under, with weeks as the unit for its 95% interval."""
-    got, expected = (np.array([f(r) for r in rows], float) for f in (got, expected))
+    got, expected = (np.array([r[k] for r in rows]) for k in (got, expected))
     _, week = np.unique([r["week"] for r in rows], return_inverse=True)
     ratio = got.sum() / expected.sum()
     miss = np.bincount(week, got - ratio * expected)
@@ -177,17 +189,14 @@ def table(rows, groups):
     for name, test in groups.items():
         mine = [r for r in rows if test(r)]
         rest = [r for r in mine if r["snaps"] >= LIMITED]
-        points = itemgetter("points"), itemgetter("fair")
-        work = itemgetter("work"), itemgetter("fair_work")
-        low = np.mean([r["points"] < r["projected"] / 3 for r in mine])
-        high = np.mean([r["points"] > 1.25 * r["projected"] for r in mine])
         print(
             f"{name:46}{len(mine):5}",
-            signed(shortfall(mine, *points)),
-            signed(shortfall(mine, *work)),
+            signed(shortfall(mine)),
+            signed(shortfall(mine, "work", "fair_work")),
             f"{100 * (1 - len(rest) / len(mine)):6.1f}%",
-            signed(shortfall(rest, *points)),
-            f"{100 * low:5.1f}% {100 * high:5.1f}%",
+            signed(shortfall(rest)),
+            f"{100 * np.mean([r['points'] < r['projected'] / 3 for r in mine]):5.1f}%",
+            f"{100 * np.mean([r['points'] > 1.25 * r['projected'] for r in mine]):5.1f}%",
             sep="  ",
         )
 
@@ -196,7 +205,7 @@ def causes(rows):
     """Split the points missing into more limited roles, and less within each kind."""
     for position in (None, *POSITIONS):
         share, scored = np.zeros((2, 2)), np.zeros((2, 2))
-        for i, test in enumerate((itemgetter("questionable"), healthy)):
+        for i, test in enumerate((questionable, healthy)):
             mine = [r for r in rows if test(r) and position in (None, r["position"])]
             for j in (0, 1):
                 part = [r for r in mine if (r["snaps"] >= LIMITED) == j]
@@ -214,24 +223,12 @@ def causes(rows):
 
 def hurt(rows, found, checked):
     """How often a player left hurt, announced or looked up, where both were checked."""
-    known = {(c["game"], c["player"]): announced_out(c) for c in found}
-    for name, test in (
-        ("Healthy", healthy),
-        ("Questionable", itemgetter("questionable")),
-    ):
-        mine = [r for r in rows if r["position"] in HURT and test(r)]
-        left = [
-            known.get(k) or k in checked
-            for r in mine
-            if (k := (r["game"], r["player"])) in known
-        ]
-        rest = [
-            r
-            for r in mine
-            if not known.get((r["game"], r["player"]))
-            and (r["game"], r["player"]) not in checked
-        ]
-        points = shortfall(rest, itemgetter("points"), itemgetter("fair"))
+    known = {(c["game"], c["player"]) for c in found}
+    exits = checked | {(c["game"], c["player"]) for c in found if announced_out(c)}
+    for name, test in GROUPS:
+        mine = [r for r in rows if r["position"] != QB and test(r)]
+        left = [r["key"] in exits for r in mine if r["key"] in known]
+        points = shortfall([r for r in mine if r["key"] in known - exits])
         print(
             f"  {name}: {100 * np.mean(left):.1f}% of {len(left)} games;"
             f" points in games without an exit {signed(points)}"
@@ -240,47 +237,47 @@ def hurt(rows, found, checked):
 
 def quarters(directory, year):
     """Carries and targets by quarter, then targets in the end zone."""
-    ids = {r["gsis_id"]: pid for pid, r in players(directory).items()}
+    ids = player_ids(directory / "players.csv")
     found = defaultdict(lambda: np.zeros(5))
-    with gzip.open(directory / f"pbp-{year}.csv.gz", "rt") as f:
-        for r in csv.DictReader(f):
-            if r["play_type"] in ("run", "pass") and r["qtr"] in ("1", "2", "3", "4"):
-                for role in ("rusher_player_id", "receiver_player_id"):
-                    if r[role] in ids:
-                        found[r["game_id"], ids[r[role]]][int(r["qtr"]) - 1] += 1
-                if r["receiver_player_id"] in ids and r["air_yards"]:
-                    deep = float(r["air_yards"]) >= float(r["yardline_100"])
-                    found[r["game_id"], ids[r["receiver_player_id"]]][4] += deep
-    return dict(found)
+    for r in read(directory / f"pbp-{year}.csv.gz"):
+        if r["play_type"] in ("run", "pass") and r["qtr"] in ("1", "2", "3", "4"):
+            for role in ("rusher_player_id", "receiver_player_id"):
+                if r[role] in ids:
+                    found[r["game_id"], ids[r[role]]][int(r["qtr"]) - 1] += 1
+            if r["receiver_player_id"] in ids and r["air_yards"]:
+                deep = float(r["air_yards"]) >= float(r["yardline_100"])
+                found[r["game_id"], ids[r["receiver_player_id"]]][4] += deep
+    return list(found.items())
 
 
 def logistic(x, y):
     """Coefficients with a light penalty on all but the intercept."""
     beta = np.zeros(x.shape[1])
-    beta[0] = -2.5
-    penalty = np.r_[1e-9, np.full(len(beta) - 1, 2.0)]
+    penalty = np.r_[0, np.full(len(beta) - 1, 2)]
     for _ in range(30):
-        p = 1 / (1 + np.exp(-x @ beta))
+        p = expit(x @ beta)
         beta -= np.linalg.solve(
             (x.T * p * (1 - p)) @ x + np.diag(penalty), x.T @ (p - y) + penalty * beta
         )
     return beta
 
 
-def features(row):
-    return [
-        1,
-        row["position"] == RB,
-        row["position"] == TE,
-        doubtful(row),
-        doubtful(row) and row["missed"] > 0,
-    ]
-
-
 def chances(rows):
     """Fit the chance of a limited role, and test it on each season left out."""
     rows = [r for r in rows if r["position"] != QB and (doubtful(r) or healthy(r))]
-    x = np.array([features(r) for r in rows], float)
+    x = np.array(
+        [
+            [
+                1,
+                r["position"] == RB,
+                r["position"] == TE,
+                doubtful(r),
+                doubtful(r) and r["missed"] > 0,
+            ]
+            for r in rows
+        ],
+        float,
+    )
     y = np.array([r["snaps"] < LIMITED for r in rows], float)
     year, place = np.unique([r["week"] for r in rows], return_inverse=True)
     year = year[place] // 100
@@ -289,7 +286,7 @@ def chances(rows):
         for left in np.unique(year):
             out = year == left
             beta = logistic(x[~out, :columns], y[~out])
-            p = 1 / (1 + np.exp(-x[out, :columns] @ beta))
+            p = expit(x[out, :columns] @ beta)
             loss[i, out] = -np.log(np.where(y[out] == 1, p, 1 - p))
     for name, gain in zip(
         ("in doubt", "and missed his last game"), np.diff(loss, axis=0)
@@ -304,9 +301,7 @@ def chances(rows):
         beta = logistic(x[year <= last, :4], y[year <= last])
         print(f"  through {last}", beta.round(2).tolist())
         for name, *role in (("RB", 1, 0), ("WR", 0, 0), ("TE", 0, 1)):
-            usual, doubt = (
-                1 / (1 + np.exp(-np.array([1, *role, flag]) @ beta)) for flag in (0, 1)
-            )
+            usual, doubt = (expit(np.array([1, *role, flag]) @ beta) for flag in (0, 1))
             print(f"    {name}: {usual:.3f} healthy, {doubt:.3f} in doubt")
 
 
@@ -318,7 +313,7 @@ def choices(rows):
             pool[r["week"], r["position"]].append(r)
     for name, test in (("In doubt", doubtful), ("Healthy", healthy)):
         for low, high in ((0, 1), (1, 2), (2, 3)):
-            weeks = defaultdict(list)
+            weeks, leads = [], []
             for r in rows:
                 others = [
                     o["points"]
@@ -326,13 +321,12 @@ def choices(rows):
                     if low < r["projected"] - o["projected"] <= high
                 ]
                 if r["position"] != QB and test(r) and others:
-                    weeks[r["week"]].append(r["points"] - np.mean(others))
-            count = sum(map(len, weeks.values()))
-            mean = sum(map(sum, weeks.values())) / count
-            error = sum((sum(w) - mean * len(w)) ** 2 for w in weeks.values())
+                    weeks.append(r["week"])
+                    leads.append(r["points"] - np.mean(others))
+            mean, error = clustered(weeks, np.array(leads))
             print(
                 f"  {name}, ahead by {low} to {high}: outscored them by"
-                f" {mean:+.2f} ± {1.96 * error**0.5 / count:.2f} in {count}"
+                f" {mean:+.2f} ± {error:.2f} in {len(leads)}"
             )
 
 
@@ -342,23 +336,12 @@ def main():
     args = parser.parse_args()
     years = range(2018, 2026)
     with Pool(8) as pool:
-        rows, found = (
+        rows, found, touches = (
             list(chain.from_iterable(pool.map(partial(f, args.directory), years)))
-            for f in (season, cases)
+            for f in (season, cases, quarters)
         )
-        touches = dict(
-            chain.from_iterable(
-                t.items() for t in pool.map(partial(quarters, args.directory), years)
-            )
-        )
-    with Path(__file__).with_name("exits.csv").open(newline="") as f:
-        checked = {
-            (r["game"], int(r["player"]))
-            for r in csv.DictReader(f)
-            if r["cause"] == "hurt" and r["returned"] != "yes"
-        }
+    touches = defaultdict(lambda: np.zeros(5), touches)
     calibrate(rows)
-    listed = itemgetter("questionable")
     roles = POSITIONS.items()
     groups = {
         "Healthy: unlisted, every game played": healthy,
@@ -366,29 +349,30 @@ def main():
             f"  healthy {name}": lambda r, p=p: healthy(r) and r["position"] == p
             for p, name in roles
         },
-        "Questionable": listed,
+        "Questionable": questionable,
         **{
-            f"  {name}": lambda r, p=p: listed(r) and r["position"] == p
+            f"  {name}": lambda r, p=p: questionable(r) and r["position"] == p
             for p, name in roles
         },
-        "  did not practice": lambda r: listed(r) and r["practice"] == "D",
-        "  limited practice": lambda r: listed(r) and r["practice"] == "L",
-        "  full practice": lambda r: listed(r) and r["practice"] == "F",
+        "  did not practice": lambda r: questionable(r) and r["practice"] == "D",
+        "  limited practice": lambda r: questionable(r) and r["practice"] == "L",
+        "  full practice": lambda r: questionable(r) and r["practice"] == "F",
         "  full practice, played last game": lambda r: (
-            listed(r) and r["practice"] == "F" and not r["missed"]
+            questionable(r) and r["practice"] == "F" and not r["missed"]
         ),
-        "  played last game": lambda r: listed(r) and not r["missed"],
-        "  missed last game": lambda r: listed(r) and r["missed"],
-        "  limited role last game": lambda r: listed(r) and r["last"] < LIMITED,
-        "  projection cut 15% or more": lambda r: (
-            listed(r) and r["moved"] is not None and r["moved"] < 0.85
-        ),
-        "  hamstring": lambda r: listed(r) and "hamstring" in r["injury"],
+        "  played last game": lambda r: questionable(r) and not r["missed"],
+        "  missed last game": lambda r: questionable(r) and r["missed"],
+        "  limited role last game": lambda r: questionable(r) and r["last"] < LIMITED,
+        "  projection cut 15% or more": lambda r: questionable(r) and r["moved"] < 0.85,
+        **{
+            f"  {part}": lambda r, part=part: questionable(r) and part in r["injury"]
+            for part in INJURIES
+        },
         "No designation, practice limited or missed": lambda r: (
-            not (listed(r) or r["ruled"]) and r["practice"] in ("L", "D")
+            not (questionable(r) or r["ruled"]) and r["practice"] in ("L", "D")
         ),
         "No designation, full practice, never absent": lambda r: (
-            quiet(r) and r["listed"] and not r["back"]
+            quiet(r) and r["listed"] and not (r["back"] or r["late"])
         ),
         "  first game back": lambda r: quiet(r) and r["missed"],
         "  first game back after four or more": lambda r: quiet(r) and r["missed"] > 3,
@@ -400,53 +384,46 @@ def main():
         ),
     }
     table(rows, groups)
-    print("\nProjected work against his recent projections")
+    print("\nProjection over his average in the last four games, median")
     for name, test in (
-        ("Healthy", healthy),
-        ("Questionable", listed),
+        *GROUPS,
         ("  missed last game", groups["  missed last game"]),
     ):
-        print(
-            f"  {name:18} {np.median([r['moved'] for r in rows if test(r) and r['moved']]):.3f}"
-        )
+        print(f"  {name:18} {np.nanmedian([r['moved'] for r in rows if test(r)]):.3f}")
     print("\nPoints a Questionable player misses, percent")
     causes(rows)
     print("\nLeft hurt")
-    hurt(rows, found, checked)
+    hurt(rows, found, left_hurt(looked_up()))
     print("\nReceivers' stats against healthy ones, percent")
     receivers = [r for r in rows if r["position"] == WR]
     for r in receivers:
         # Set against projected touchdowns, as no target there is projected.
-        r["stats"] |= {
-            "end zone": touches.get((r["game"], r["player"]), np.zeros(5))[4]
-        }
-        r["line"] |= {"end zone": r["line"].get(43, 0)}
+        r["stats"]["end zone"] = touches[r["key"]][4]
+        r["line"]["end zone"] = r["line"].get(43, 0)
+    base = [r for r in receivers if healthy(r)]
+    for name, stat in STATS.items():
+        rate = sum(r["stats"].get(stat, 0) for r in base) / sum(
+            r["line"].get(stat, 0) for r in base
+        )
+        for r in receivers:
+            r[name] = r["stats"].get(stat, 0)
+            r["fair " + name] = rate * r["line"].get(stat, 0)
     for label, keep in (
-        ("Questionable", listed),
-        ("  2018 to 2021", lambda r: listed(r) and r["week"] < 202200),
-        ("  2022 to 2025", lambda r: listed(r) and r["week"] > 202200),
-        ("  usual role", lambda r: listed(r) and r["snaps"] >= LIMITED),
+        ("Questionable", questionable),
+        ("  2018 to 2021", lambda r: questionable(r) and r["week"] < 202200),
+        ("  2022 to 2025", lambda r: questionable(r) and r["week"] > 202200),
+        ("  usual role", lambda r: questionable(r) and r["snaps"] >= LIMITED),
         ("Healthy, usual role", lambda r: healthy(r) and r["snaps"] >= LIMITED),
     ):
-        out = []
-        for name, stat in STATS.items():
-            base = [r for r in receivers if healthy(r)]
-            rate = sum(r["stats"].get(stat, 0) for r in base) / sum(
-                r["line"].get(stat, 0) for r in base
-            )
-            pair = shortfall(
-                [r for r in receivers if keep(r)],
-                lambda r, s=stat: r["stats"].get(s, 0),
-                lambda r, s=stat, k=rate: k * r["line"].get(s, 0),
-            )
-            out.append(f"{name} {signed(pair)}")
+        mine = [r for r in receivers if keep(r)]
+        out = [f"{k} {signed(shortfall(mine, k, 'fair ' + k))}" for k in STATS]
         print(f"  {label:20}", ", ".join(out))
     print("\nCarries and targets by quarter in limited roles, against expected")
-    for name, test in (("Healthy", healthy), ("Questionable", listed)):
+    for name, test in GROUPS:
         mine = [
             r for r in rows if r["position"] != QB and test(r) and r["snaps"] < LIMITED
         ]
-        work = sum(touches.get((r["game"], r["player"]), np.zeros(5)) for r in mine)
+        work = sum(touches[r["key"]] for r in mine)
         expected = sum(r["fair_work"] for r in mine) / 4
         print(f"  {name:13}", (work[:4] / expected).round(2).tolist(), len(mine))
     print("\nChance of a limited role")

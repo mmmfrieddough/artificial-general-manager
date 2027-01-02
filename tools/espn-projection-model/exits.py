@@ -154,6 +154,19 @@ def gap(row):
     return row["played"] * len(row["touched"]) - last_touch(row)
 
 
+def looked_up():
+    with Path(__file__).with_name("exits.csv").open(newline="") as f:
+        return {(r["game"], int(r["player"])): r for r in csv.DictReader(f)}
+
+
+def left_hurt(checked):
+    return {
+        key
+        for key, r in checked.items()
+        if r["cause"] == "hurt" and r["returned"] != "yes"
+    }
+
+
 def fit(rows, left, delays):
     """Chances on a touch and on any other snap by position, the rate in each quarter
     over the average, and how long an injury lasts."""
@@ -234,8 +247,7 @@ def main():
             for name in (f"{y}.json.gz", f"pbp-{y}.csv.gz", f"snaps-{y}.csv.gz")
         )
     ]
-    with Path(__file__).with_name("exits.csv").open(newline="") as f:
-        checked = {(r["game"], int(r["player"])): r for r in csv.DictReader(f)}
+    checked = looked_up()
     with Pool(4) as pool:
         found = pool.map(partial(cases, args.directory), years)
         rows = [row for season in found for row in season]
@@ -247,11 +259,7 @@ def main():
                     )
             return
         misses = dict(pool.map(partial(missed, args.directory), years))
-    left = {
-        key
-        for key, r in checked.items()
-        if r["cause"] == "hurt" and r["returned"] != "yes"
-    }
+    left = left_hurt(checked)
     for last in (2021, 2025):
         print("Through", last)
         delays = fit_returns(
