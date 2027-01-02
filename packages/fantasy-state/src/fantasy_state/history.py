@@ -503,7 +503,7 @@ class WeeklyChange:
     week: int
     seen_at: float
     stats: Mapping[int, float] | None
-    """Nothing where ESPN published no projection."""
+    """None where ESPN published no stat line for the projection or result."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -1410,6 +1410,77 @@ class SqliteHistory:
                 (after, until, *but),
             ).fetchone()[0]
         )
+
+    def roster_weeks(self, *, season: int, league_id: int, at: int) -> set[int]:
+        """Weeks with a successful roster read, including unchanged lineups."""
+        return {
+            week
+            for (week,) in self._connection.execute(
+                "SELECT DISTINCT scope ->> 'scoring_period' FROM attempts"
+                " WHERE source = ? AND season = ? AND id <= ?"
+                " AND scope ->> 'league_id' = ? AND scope ->> 'scoring_period' IS NOT NULL"
+                " AND NOT EXISTS (SELECT 1 FROM json_each(scope, '$.failed') WHERE key = ?)",
+                (LEAGUE, season, at, league_id, ROSTERS),
+            )
+        }
+
+    def lineup_reads(
+        self, *, season: int, league_id: int, week: int, at: int
+    ) -> Iterator[Attempt]:
+        """Roster observations in one week in the order they arrived."""
+        for row in self._connection.execute(
+            f"SELECT {_ATTEMPT} FROM attempts WHERE source = ? AND season = ? AND id <= ?"
+            " AND scope ->> 'league_id' = ? AND scope ->> 'scoring_period' = ?"
+            " AND NOT EXISTS (SELECT 1 FROM json_each(scope, '$.failed') WHERE key = ?)"
+            " ORDER BY id",
+            (LEAGUE, season, at, league_id, week, ROSTERS),
+        ):
+            yield _attempt(row)
+
+    def matchup_changes(
+        self, *, season: int, league_id: int, matchup: int, at: int
+    ) -> Iterator[tuple[float, Any]]:
+        """Earlier reads may have weekly scores that disappear after settlement."""
+        for seen, record in self._connection.execute(
+            "SELECT a.finished_at, l.record FROM league_state l JOIN attempts a ON a.id = l.attempt_id"
+            " WHERE l.season = ? AND l.league_id = ? AND l.kind = 'matchup'"
+            " AND l.id = ? AND l.attempt_id <= ? AND l.record IS NOT NULL"
+            " ORDER BY l.attempt_id",
+            (season, league_id, matchup, at),
+        ):
+            yield seen, json.loads(record)
+
+    def result_changes(
+        self, *, season: int, player_ids: Iterable[int], week: int, at: int
+    ) -> Iterator[WeeklyChange]:
+        """Each revision of the week's actual lines, at the time it was read."""
+        players = tuple(player_ids)
+        marks = ", ".join("?" * len(players))
+        for player, seen, stats in self._connection.execute(
+            "SELECT r.player_id, a.finished_at, r.stats FROM results r"
+            " JOIN attempts a ON a.id = r.attempt_id"
+            f" WHERE r.season = ? AND r.player_id IN ({marks})"
+            " AND r.week = ? AND r.attempt_id <= ? ORDER BY r.attempt_id",
+            (season, *players, week, at),
+        ):
+            yield WeeklyChange(
+                player, week, seen, None if stats is None else _stat_line(stats)
+            )
+
+    def play_observations(
+        self, *, season: int, game_id: int, at: int
+    ) -> dict[int, tuple[float, float]]:
+        """When each play first appeared and when it last changed."""
+        return {
+            play: (first, last)
+            for play, first, last in self._connection.execute(
+                "SELECT p.play_id, MIN(a.finished_at), MAX(a.finished_at)"
+                " FROM plays p JOIN attempts a ON a.id = p.attempt_id"
+                " WHERE p.season = ? AND p.game_id = ? AND p.attempt_id <= ?"
+                " AND p.play IS NOT NULL GROUP BY p.play_id",
+                (season, game_id, at),
+            )
+        }
 
     def last_attempt(self, *, source: str, at: int) -> Attempt | None:
         """The source's latest attempt at or before attempt `at`."""

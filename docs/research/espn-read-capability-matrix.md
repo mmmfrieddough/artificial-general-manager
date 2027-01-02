@@ -308,6 +308,14 @@ A touchdown of 50 yards or more counts in both its 40+ and its 50+ category,
 and the four shorter bands with the 40+ one account for every touchdown on
 all but 35 of 10,881 lines.
 
+**Derived, January 1, 2027**, from the 4,254 defense lines for the same seasons
+and nflverse's play by play. Total return touchdowns, `105`, equal `93` plus
+`101` to `104` on every line. Points allowed, `120`, leave out touchdowns on
+interception and fumble returns, safeties, and returned tries. They count
+touchdowns on kickoff, punt, and blocked-kick returns, and the extra point after
+any touchdown. A kick returner's touchdown is on his own line and on his
+defense's. No line has a one-point safety, `209`.
+
 #### 4.1.2 The tiebreaker settings are explained only in the client bundle
 
 **Client bundle, October 17, 2026.** The league settings page chunk,

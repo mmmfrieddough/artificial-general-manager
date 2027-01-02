@@ -249,7 +249,7 @@ def _limit(value: float) -> int | None:
     return None if value == NO_LIMIT else int(value)
 
 
-def _scoring_rule(payload: Mapping[str, Any]) -> ScoringRule:
+def scoring_rule(payload: Mapping[str, Any]) -> ScoringRule:
     return ScoringRule(
         stat_id=payload["statId"],
         points=payload["points"],
@@ -352,7 +352,7 @@ def parse_league(payload: Any) -> League:
         final_scoring_period=status["finalScoringPeriod"],
         playoff_team_count=settings["scheduleSettings"]["playoffTeamCount"],
         is_active=status["isActive"],
-        scoring_rules=tuple(_scoring_rule(item) for item in scoring["scoringItems"]),
+        scoring_rules=tuple(scoring_rule(item) for item in scoring["scoringItems"]),
         roster=_roster(settings["rosterSettings"]),
         acquisition=_acquisition(settings["acquisitionSettings"]),
         trade=_trade(settings["tradeSettings"]),

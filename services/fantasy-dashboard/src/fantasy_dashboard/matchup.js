@@ -630,7 +630,7 @@ async function remember() {
   }
   if (turn !== asked) return;
   lost = false;
-  if (!past.chances || (data && past.period !== data.period)) return;
+  if (!past.chances || (data && (past.period !== data.period || past.week !== data.week))) return;
   chances = past.chances;
   original = past.projected ?? {};
   kickoff = past.kickoff ?? 0;
@@ -651,7 +651,8 @@ async function remember() {
 
 follow("/matchup/stream", {
   take(view) {
-    if (data && data.period !== view.period) {
+    if (data && (data.period !== view.period || data.week !== view.week)) {
+      remember();
       chances = [];
       original = {};
       kickoff = 0;

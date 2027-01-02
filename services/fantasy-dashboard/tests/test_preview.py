@@ -612,3 +612,238 @@ def test_stream_follows_saved_state_without_a_model(
         assert data["polls"][MATCHUPS]["failed"] == 2
         assert not (state / "model-runs.work.sqlite3").exists()
         response.close()
+
+
+def test_week_rollover_and_frozen_playoff_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkout = tmp_path / "checkout"
+    state = checkout / ".run/state"
+    monkeypatch.setenv(STATE_DIR_VARIABLE, str(state))
+    path = "/api/matchup/history"
+    with (
+        preview(checkout) as port,
+        closing(open_history()) as history,
+        closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client,
+    ):
+        install_profile(Installation(season=2026, league_id=12, team_id=2))
+
+        def save(source: str, at: int, facts: tuple[Fact, ...], **scope: int) -> None:
+            history.record_attempt(
+                source=source,
+                started_at=at,
+                finished_at=at,
+                outcome="read",
+                scope={"league_id": 12, **scope},
+                season=2026,
+                facts=facts,
+            )
+
+        def roster(first: int) -> tuple[Fact, ...]:
+            return league_facts(
+                2026,
+                12,
+                "roster",
+                {
+                    1: [
+                        {"playerId": 2, "lineupSlotId": 2},
+                        {"playerId": first, "lineupSlotId": 0},
+                        {"playerId": 4, "lineupSlotId": 20},
+                    ]
+                },
+            )
+
+        settings = {
+            "name": "League",
+            "scheduleSettings": {
+                "matchupPeriodCount": 14,
+                "matchupPeriods": {"15": [15, 16], "16": [17], "17": [18]},
+                "divisions": [],
+            },
+            "scoringSettings": {
+                "scoringItems": [
+                    {
+                        "statId": 1,
+                        "points": 2,
+                        "pointsOverrides": {"1": 3},
+                        "isReverseItem": False,
+                    }
+                ]
+            },
+        }
+        save(
+            LEAGUE,
+            1,
+            (
+                *league_facts(2026, 12, "settings", {0: settings}),
+                *roster(3),
+                *(
+                    Fact(
+                        "players",
+                        (2026, p),
+                        (f"Player {p}", 11, 1, "[]", None, None, True),
+                    )
+                    for p in (2, 3, 4, 5)
+                ),
+                Fact(
+                    "nfl_schedule",
+                    (2026, "game", 101),
+                    (
+                        json.dumps(
+                            {
+                                "scoringPeriodId": 16,
+                                "date": 5000,
+                                "homeProTeamId": 11,
+                                "awayProTeamId": 12,
+                                "statsOfficial": True,
+                            }
+                        ),
+                    ),
+                ),
+                Fact("projections", (2026, 3, "week", 16), ('{"1":4}',)),
+            ),
+            scoring_period=16,
+        )
+
+        def scores(at: int, period: int, points: int) -> None:
+            def side(team: int, n: int) -> dict[str, Any]:
+                return {
+                    "teamId": team,
+                    "totalPoints": n + 10,
+                    **(
+                        {"pointsByScoringPeriod": {"15": 10, "16": n}}
+                        if period == 15
+                        else {}
+                    ),
+                }
+
+            game = {
+                "id": 8,
+                "matchupPeriodId": 15,
+                "winner": "AWAY" if period > 15 else "UNDECIDED",
+                "playoffTierType": "WINNERS_BRACKET",
+                "home": side(1, points),
+                "away": side(2, 30),
+            }
+            bye = dict(game, id=9, home=side(3, 0), away=None, winner="UNDECIDED")
+            later = dict(
+                game,
+                id=10,
+                matchupPeriodId=16,
+                winner="UNDECIDED",
+                home={"teamId": 1, "totalPoints": 0},
+                away={"teamId": 3, "totalPoints": 0},
+            )
+            save(
+                MATCHUPS,
+                at,
+                league_facts(
+                    2026,
+                    12,
+                    "matchup",
+                    {
+                        8: game,
+                        9: bye,
+                        10: later,
+                        11: dict(later, id=11, matchupPeriodId=17),
+                    },
+                ),
+                matchup_period=period,
+            )
+
+        scores(2, 15, 0)
+        key = {"season": 2026, "league_id": 12, "period": 15}
+        with closing(open_model_runs()) as runs:
+            runs.record_players(**key, expected={3: 11})
+            for at, chance in ((3, 0.55), (6, 0.25)):
+                instant = datetime.fromtimestamp(at, UTC)
+                runs.record_week(
+                    **key,
+                    state_at=instant,
+                    computed_at=instant,
+                    model="a",
+                    runs=10,
+                    matchups=[{"home": 1, "win_chance": chance, "projected": [20, 25]}],
+                )
+            runs.record_plays(
+                **key,
+                at=instant,
+                plays=[
+                    (
+                        101,
+                        7,
+                        {"found": {"1": [-0.3, True], "4": [0.5, True]}, "said": "Run"},
+                    )
+                ],
+            )
+        client.request("GET", "/api/matchup/stream")
+        response = client.getresponse()
+
+        def next_week() -> int:
+            while True:
+                line = response.readline()
+                assert line
+                if line.startswith(b"data: "):
+                    return int(json.loads(line[6:])["week"])
+
+        assert next_week() == 16
+        save(
+            PLAYS,
+            6,
+            (
+                Fact("plays", (2026, 101, 7), ('{"text":"Run"}', None)),
+                Fact("projections", (2026, 3, "week", 16), ('{"1":15}',)),
+                Fact("results", (2026, 3, 16), ('{"1":2}',)),
+            ),
+        )
+        save(LEAGUE, 7, roster(5), scoring_period=16)
+        save(LEAGUE, 8, roster(4), scoring_period=17)
+        scores(9, 16, 6)
+        save(
+            PLAYS,
+            10,
+            (
+                Fact("plays", (2026, 101, 7), ('{"text":"Pass"}', None)),
+                Fact("results", (2026, 3, 16), ('{"1":3}',)),
+            ),
+        )
+        scores(11, 16, 9)
+        while next_week() == 16:
+            pass
+        assert json.loads(request(port, path)[1])["current"] == 17
+        old = json.loads(request(port, path + "?week=16&matchup=8")[1])
+        (game,) = old["matchups"]
+        assert game["decision"] == "AWAY"
+        assert [r["home"] for r in game["final_scores"]] == [16, 19]
+        assert (
+            game["home"]["points"],
+            game["home"]["carry"],
+            game["home"]["total"],
+        ) == (9, 10, 19)
+        qb, rb = game["home"]["lineup"]
+        assert (
+            qb["id"],
+            qb["points"],
+            qb["points_at"],
+            qb["before"],
+            qb["projected"],
+        ) == (3, 9, 10, 11, 12)
+        assert rb["id"] == 2 and rb["points"] is None
+        assert old["opening"]["1"]["win_chance"] == 0.55
+        assert old["chances"] == [[3, {"1": 0.55}], [6, {"1": 0.25}]]
+        (play,) = old["plays"]
+        assert play["said"] == "Pass" and set(play["found"]) == {"1"}
+        assert (play["play"], play["observed_at"], play["corrected_at"]) == (7, 6, 10)
+        early = json.loads(request(port, path + "?week=15")[1])
+        assert not early["chances"] and not early["plays"]
+        assert early["matchups"][0]["home"]["lineup"] == []
+        assert early["matchups"][0]["decision"] is None
+        assert early["matchups"][1]["away"] is None
+        assert early["matchups"][1]["home"]["total"] == 10
+        future = json.loads(request(port, path + "?week=18")[1])
+        assert future["matchups"][0]["home"]["points"] is None
+        assert not future["opening"]
+        assert request(port, path + "?week=16&matchup=10")[0] == 404
+        assert request(port, path + "?week=19")[0] == 404
+        assert request(port, path + "?week=16&league_id=13")[0] == 400
+        assert not (state / "model-runs.work.sqlite3").exists()

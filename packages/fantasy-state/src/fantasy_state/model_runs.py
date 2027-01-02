@@ -267,6 +267,8 @@ class SqliteModelRuns:
 
     def players(self, *, season: int, league_id: int, period: int) -> dict[int, float]:
         """What each starter was expected to score, as last kept before his game."""
+        if not self._has_table("week_players"):
+            return {}
         return dict(
             self._connection.execute(
                 "SELECT player_id, expected FROM week_players"
@@ -317,6 +319,32 @@ class SqliteModelRuns:
                 for at, game_id, play_id, record in sorted(plays)
             ),
         )
+
+    def opening(
+        self, *, season: int, league_id: int, period: int, at: float
+    ) -> dict[str, Any]:
+        """Each pairing's forecast for the latest state before `at`, even if
+        the model finished computing it later."""
+        if not self._has_table("week_odds"):
+            return {}
+        found: dict[str, Any] = {}
+        for seen, computed, model, runs, matchups in self._connection.execute(
+            "SELECT state_at, computed_at, model, runs, matchups FROM week_odds"
+            " WHERE season = ? AND league_id = ? AND period = ? AND state_at < ?"
+            " ORDER BY computed_at",
+            (season, league_id, period, at),
+        ):
+            for one in json.loads(matchups):
+                key = str(one["home"])
+                if key not in found or seen >= found[key]["at"]:
+                    found[key] = {
+                        **one,
+                        "at": seen,
+                        "computed": computed,
+                        "version": model,
+                        "runs": runs,
+                    }
+        return found
 
     def projected_before(
         self, *, season: int, league_id: int, period: int, at: float
