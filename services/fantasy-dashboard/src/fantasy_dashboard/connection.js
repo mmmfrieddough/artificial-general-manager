@@ -6,7 +6,7 @@ const PATIENCE = 10_000;
 function launchData() {
   const launch = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData");
   if (launch !== null) {
-    history.replaceState(null, "", location.pathname);
+    history.replaceState(null, "", location.pathname + location.search);
     // If this launch fails, a refresh must not reuse the previous credentials.
     sessionStorage.removeItem("agm.launch");
     return launch;

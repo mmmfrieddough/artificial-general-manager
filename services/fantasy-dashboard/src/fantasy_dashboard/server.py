@@ -6,6 +6,7 @@ import os
 import signal
 import socket
 import sqlite3
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 from time import monotonic
@@ -40,6 +41,9 @@ _FILES = {
     "/matchup.css": "text/css",
     "/matchup.js": "text/javascript",
     "/needle.js": "text/javascript",
+    "/navigation.css": "text/css",
+    "/navigation.js": "text/javascript",
+    "/routes.mjs": "text/javascript",
     "/theme.js": "text/javascript",
 }
 
@@ -54,7 +58,7 @@ def sources() -> list[dict[str, object]]:
         ]
 
 
-_VIEWS = {
+_VIEWS: dict[str, Callable[..., object]] = {
     "/api/matchup": matchup,
     "/api/matchup/history": recorded_week,
     "/api/matchup/week": week,
@@ -68,7 +72,7 @@ def _data(path: str, query: dict[str, int]) -> Response:
     if view is None:
         return Response(status_code=404)
     try:
-        data = recorded_week(**query) if query else view()
+        data = view(**query)
         return JSONResponse(data, status_code=404 if query and not data else 200)
     except sqlite3.Error:
         _logger.exception("%s could not be read", path)
@@ -88,10 +92,12 @@ class _ReaderServer(uvicorn.Server):
 def _view(request: Request, *, local: bool) -> Response:
     path = request.scope["path"]
     query = {}
-    if path == "/api/matchup/history":
+    if path in ("/api/matchup/history", "/api/season"):
         for key, value in request.query_params.multi_items():
+            if path == "/api/season" and key != "team":
+                continue
             if (
-                key not in ("week", "matchup")
+                (path == "/api/matchup/history" and key not in ("week", "matchup"))
                 or key in query
                 or not value.isascii()
                 or not value.isdecimal()
@@ -100,7 +106,7 @@ def _view(request: Request, *, local: bool) -> Response:
             ):
                 return Response(status_code=400)
             query[key] = int(value)
-        if query and "week" not in query:
+        if path == "/api/matchup/history" and query and "week" not in query:
             return Response(status_code=400)
     return _data(path, query) if local else _recorded(path, query)
 

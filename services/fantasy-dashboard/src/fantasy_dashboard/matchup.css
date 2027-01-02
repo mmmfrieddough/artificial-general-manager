@@ -57,6 +57,7 @@ main { overflow-wrap: anywhere }
 /* What does not fit beside the status wraps out of sight. */
 .title { display: flex; flex-wrap: wrap; align-items: center; align-content: start; justify-content: space-between; gap: 10px 8px; height: 30px; overflow: clip; overflow-clip-margin: 4px }
 .title > * { line-height: 30px }
+.title h1 { margin-right: 10px }
 #chance.bare .face-box { display: none }
 .dial { display: block; width: 100%; max-width: 340px; margin: 2px auto 0 }
 .dial > path { fill: var(--face); stroke: var(--edge); stroke-width: .7 }
@@ -74,8 +75,6 @@ main { overflow-wrap: anywhere }
 .read { display: block; margin-top: 1px; font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em }
 .read small { font-size: .6em; font-weight: 600; color: inherit; letter-spacing: 0 }
 .name { display: block; font-size: 17px; font-weight: 600 }
-.period { flex: none; font-size: 13px; color: var(--soft) }
-.behind .period { display: none }
 .live { display: flex; flex: none; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 15px; background: var(--panel); font-size: 13px; font-weight: 600; white-space: nowrap }
 .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--well) }
 .live.idle i { background: var(--soft) }
@@ -309,7 +308,7 @@ main { overflow-wrap: anywhere }
 }
 /* With room for it the page stays still, and each column moves by itself. */
 @media (min-width: 680px) and (min-height: 640px) {
-  main { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100dvh }
+  main { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: calc(100dvh - 42px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) }
   #status:not(:empty) { grid-row: 1 }
   .page { width: 100%; margin-block: 0; overflow-y: auto }
   .page:not(.whole) { grid-template-rows: auto auto auto minmax(0, 1fr); align-items: stretch; overflow: hidden }
@@ -346,3 +345,27 @@ main { overflow-wrap: anywhere }
   .page.whole .every { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
+
+.man[aria-pressed=true] { outline:2px solid var(--side); outline-offset:2px; border-radius:4px }
+.man[aria-pressed=true] .tip { visibility:visible }
+.total > :first-child { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+@media (max-width:679px) and (max-height:680px) {
+  .page:not(.whole) { row-gap:6px }
+  .hero { gap:7px }
+  .strip { padding-top:5px }
+}
+@media (max-width:679px) and (max-height:625px) {
+  .why { padding:6px 9px; column-gap:8px }
+  .hero { gap:4px }
+  .why small { font-size:12px }
+  .score .bar + .total { margin-top:3px }
+  .why > span { line-height:1.16 }
+  .strip { padding-top:2px }
+}
+@media (max-width: 355px) and (max-height: 590px) {
+  #chance .read, #chance .name { display: inline-block; vertical-align: middle; max-width: 54% }
+  #chance .name { margin-left: 6px; font-size: 15px }
+  .why { padding: 4px 7px; font-size: 14px }
+  .why > b { font-size: 18px }
+  .score .bar { height: 7px }
+}

@@ -5,6 +5,7 @@ import sqlite3
 import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import closing
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -392,22 +393,47 @@ def week() -> dict[str, object]:
     }
 
 
-def season() -> dict[str, object]:
-    team = bound_league()
-    if team is None:
+def season(team: int | None = None) -> dict[str, object]:
+    bound = bound_league()
+    if bound is None:
         return {}
-    data: dict[str, object] = {"season": team.season}
+    installation = replace(bound, team_id=team) if team is not None else bound
+    data: dict[str, object] = {"season": installation.season}
+    if team is not None and not history_path().is_file():
+        return {}
     # A damaged or unavailable store must not hide the other forecast.
     if history_path().is_file():
         try:
             with closing(open_history(readonly=True)) as history:
+                latest = history.latest_attempt()
+                teams = (
+                    history.league_state(
+                        season=bound.season,
+                        league_id=bound.league_id,
+                        kind="team",
+                        at=latest.attempt_id,
+                    )
+                    if latest
+                    else {}
+                )
+                if teams:
+                    data.update(
+                        team=installation.team_id,
+                        teams=[
+                            {"team": key, "name": value["name"]}
+                            for key, value in sorted(teams.items())
+                        ],
+                    )
+                if team is not None and team not in teams:
+                    return {}
                 data.update(
-                    _recorded(history, team, SIMULATION), espn=_espn(history, team)
+                    _recorded(history, installation, SIMULATION),
+                    espn=_espn(history, installation),
                 )
         except (sqlite3.Error, ValueError, KeyError, TypeError):
             data["history_error"] = True
     try:
-        data["model"] = _model(team)
+        data["model"] = _model(installation)
     except sqlite3.Error:
         data["model_error"] = True
     return data

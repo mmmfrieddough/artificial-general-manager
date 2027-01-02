@@ -1,0 +1,20 @@
+#navigation { display:flex; align-items:center; box-sizing:border-box; gap:5px; max-width:1500px; margin:auto; height:42px; padding:0 16px; border-bottom:1px solid var(--rule,#d7dde2); font:600 14px system-ui,sans-serif }
+#navigation [hidden], #notice[hidden] { display:none }
+#navigation a, #navigation select, #navigation button { font:inherit; color:var(--soft,#586678); border:none; padding:5px 8px; border-radius:8px; background:transparent; text-decoration:none; cursor:pointer }
+#navigation a:first-child { margin-left:-8px }
+#navigation a[aria-current], #navigation button:hover:enabled { color:var(--ink,#192635); background:var(--panel,#e1eef9) }
+#navigation div { margin-left:auto; display:flex; align-items:center }
+#navigation select { width:91px; color:inherit; background:var(--bg,#f6f7f8) }
+#navigation button { min-width:30px; text-align:center; line-height:24px }
+#navigation button[aria-label] { font-size:22px }
+#navigation button:disabled { opacity:.35; cursor:default }
+#notice { padding:6px 16px; font-size:14px; text-align:center; color:var(--warn,#8a5200) }
+@media(min-width:1060px) { #navigation { padding-inline:32px } }
+@media(max-width:380px) {
+  #navigation { padding-inline:10px; gap:0; font-size:13px }
+  #navigation a, #navigation button, #navigation select { padding-inline:4px }
+  #navigation a:first-child { margin-left:-4px }
+  #navigation select { width:81px }
+  #navigation button { min-width:25px }
+}
+body { padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom) }

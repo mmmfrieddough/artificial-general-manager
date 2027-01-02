@@ -1,7 +1,9 @@
 // The week's matchups as their games are played: the odds, what moved them, and every
 // game and player behind them. Everything of a matchup is from its left team's side.
 
-import {ask, follow, preview} from "/connection.js";
+import {changeWeek, destination, focusTeam} from "/routes.mjs";
+import {navigate, notice, requested, weeks} from "/navigation.js";
+import {Refused, ask, follow, preview} from "/connection.js";
 import {Graph, before, escaped, spark, weekday} from "/graph.js";
 import {ChanceDial, MarginDial, flattened} from "/needle.js";
 
@@ -74,7 +76,7 @@ function write(node, {text}) {
 const time = (at, options) => new Date(1000 * at).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit", ...options});
 const date = at => new Date(1000 * at).toDateString();
 const now = () => Date.now() / 1000;
-const signed = value => (value < 0 ? "−" : "") + Math.abs(value).toFixed(1);
+const signed = value => value == null ? "N/A" : (value < 0 ? "−" : "") + Math.abs(value).toFixed(1);
 const plural = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
 
 // Today's time, or another day's with its name.
@@ -91,45 +93,42 @@ const plainName = name => name.replace(/ (Jr\.|Sr\.|I{2,3}|IV|V)$/, "");
 const lastName = name => defense(name) ? name : plainName(name).split(" ").slice(1).join(" ") || name;
 const initialed = name => defense(name) ? name : `${name[0]}. ${lastName(name)}`;
 
-// The owner goes on the left, and otherwise the home team.
+// Matchup odds and play effects are recorded from the home team’s side.
 function seated(game) {
   const {home, away, odds, decision} = game;
-  const flipped = !!away?.mine;
-  const teams = flipped ? [away, home] : [home, away];
+  const teams = [home, away];
   const games = new Map(data.games.map(one => [one.id, one]));
   const first = original[home.team];
   const sides = teams.map((team, n) => team && {
     ...team,
-    original: first?.[flipped ? 1 - n : n],
+    original: first?.[n],
     over: team.lineup.length > 0 && team.lineup.every(({game: id}) => !games.has(id) || games.get(id).over),
   });
   const starters = new Map(sides.flatMap((side, n) => (side?.lineup ?? []).map(one => [one.id, {...one, side: SIDES[n]}])));
   return {
     ...game,
     key: String(home.team),
-    flipped,
     sides,
     starters,
     settled: !!decision || sides.every(side => side?.over),
     winner: decision === "HOME" ? home : decision === "AWAY" ? away : null,
-    chance: odds && (flipped ? 1 - odds.win_chance : odds.win_chance),
-    margins: odds && (flipped ? odds.margins.map(margin => -margin).reverse() : odds.margins),
+    chance: odds?.win_chance,
+    margins: odds?.margins,
     margin: odds && sides[0].projected - sides[1].projected,
   };
 }
 
 const matchups = () => data.matchups.map(seated);
-const chosen = all => all.find(one => String(one.id) === choice) ?? all.find(one => one.sides[0].mine) ?? all[0];
+const chosen = all => all.find(one => String(one.id) === choice) ?? all.find(one => one.sides.some(side => side?.mine)) ?? all[0];
 const leader = (value, {sides}) => value >= 0 ? {...sides[0], side: "left"} : {...sides[1], side: "right"};
 const startersIn = (id, {starters}) => [...starters.values()].filter(one => one.game === id);
 
 // What a play did to a matchup. It is `clear` where that can be told from nothing, and
 // `told` where the number is worth giving.
-function effectOf(play, {key, flipped}) {
+function effectOf(play, {key}) {
   const [found, clear] = play.found[key] ?? [];
   if (found === undefined) return null;
-  const effect = flipped ? -found : found;
-  return {effect, clear, told: key in play.effects, side: effect > 0 ? "left" : "right"};
+  return {effect: found, clear, told: key in play.effects, side: found > 0 ? "left" : "right"};
 }
 
 const told = (play, matchup) => {
@@ -141,8 +140,8 @@ const big = (play, matchup) => {
   return found && Math.abs(found.effect) >= BIG ? found : null;
 };
 
-const line = ({key, flipped}) => chances.filter(([, all]) => key in all)
-  .map(([at, all]) => [at, flipped ? 1 - all[key] : all[key]]);
+const line = ({key}) => chances.filter(([, all]) => key in all)
+  .map(([at, all]) => [at, all[key]]);
 
 const points = found => "+" + (100 * Math.abs(found.effect)).toFixed(1);
 
@@ -197,9 +196,9 @@ const tick = (at, most, side = "left") => at != null && html`<s data-style="${si
 // Both teams' points so far and still expected, one above the other from the same
 // edge, so that their lengths compare.
 function banked({sides}) {
-  if (!sides[1]) return html`<span class="total"><span>${sides[0].name}</span><b>${sides[0].points.toFixed(1)}</b></span>`;
+  if (!sides[1]) return html`<span class="total"><span>${sides[0].name}</span><b>${signed(sides[0].points)}</b></span>`;
   const most = Math.max(1, ...sides.flatMap(side => [side.points, side.projected ?? 0, side.original ?? 0])) / 0.99;
-  return html`${sides.map((side, n) => html`<span class="total"><span>${side.name}</span><span><b>${side.points.toFixed(1)}</b> <small>${side.over ? "final" : side.projected != null && `of ${side.projected.toFixed(1)} proj.`}</small></span></span>
+  return html`${sides.map((side, n) => html`<span class="total"><span>${side.name}</span><span><b>${signed(side.points)}</b> <small>${side.over ? "final" : side.projected != null && `of ${side.projected.toFixed(1)} proj.`}</small></span></span>
     <span class="bar ${SIDES[n]}" title="${side.original != null && `Projected ${side.original.toFixed(1)} before the week’s first kickoff`}"><i data-style="width:${100 * side.points / most}%"></i><i data-style="width:${100 * Math.max(0, (side.projected ?? 0) - side.points) / most}%"></i>${tick(side.original, most)}</span>`)}`;
 }
 
@@ -210,11 +209,11 @@ function gauge({margin, margins}) {
 
 // How current the odds are. `short` leaves out how long they have been behind.
 function pill(behind, short) {
-  const words = troubled ? "Not updating"
+  const words = !data.archive && !troubled && (data.late || lost || data.polls?.matchups?.failed || data.polls?.league?.failed) ? "Out of date" : data.archive ? (data.week > data.current ? "Scheduled" : "Recorded") : troubled ? "Not updating"
     : behind ? `${behind.plays}${short ? "" : behind.plays === 1 ? " play" : " plays"} behind${short ? "" : ` · ${Math.max(0, Math.floor(now() - behind.since))} s`}`
     : !data.forecast || !data.games.length ? "No odds yet"
     : data.games.some(one => one.live) ? "Live" : "No games on";
-  const state = troubled || behind ? "late" : words === "Live" ? "" : "idle";
+  const state = troubled || behind || words === "Out of date" ? "late" : words === "Live" ? "" : "idle";
   return {words: html`<i></i><span>${words}</span>`, state};
 }
 
@@ -225,7 +224,7 @@ function setPill(node, behind, short) {
   node.classList.toggle("idle", state === "idle");
 }
 
-const period = () => data.weeks?.length > 1 ? "Weeks " + data.weeks.join(" & ") : data.weeks?.length ? "Week " + data.weeks[0] : "Period " + data.period;
+const period = () => data.archive ? "Week " + data.week : data.weeks?.length > 1 ? "Weeks " + data.weeks.join(" & ") : data.weeks?.length ? "Week " + data.weeks[0] : "Period " + data.period;
 
 const FOLD = html`<svg class="fold" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>`;
 const chanceDial = new ChanceDial(document.querySelector("#chance .face-box"));
@@ -236,9 +235,9 @@ let marginDial, cards = [];
 function drawStrip(all, matchup) {
   const row = (side, n, one) => {
     const shown = one.odds ? rounded(one) : null;
-    return html`<span class="${SIDES[n]} ${shown && shown[n] >= 50 && "lead"}"><span>${side ? side.short : "Bye"}</span><span>${shown?.[n] ?? (side ? side.points.toFixed(0) : "")}</span></span>`;
+    return html`<span class="${SIDES[n]} ${shown && shown[n] >= 50 && "lead"}"><span>${side ? side.short : "Bye"}</span><span>${shown?.[n] ?? (side ? side.points?.toFixed(0) ?? "" : "")}</span></span>`;
   };
-  write($("strip"), html`${all.length > 1 && html`<button type="button" class="whole" data-matchup="all" aria-pressed="${!matchup}">All</button>`}${all.map(one =>
+  write($("strip"), html`<button type="button" class="whole" data-matchup="all" aria-pressed="${!matchup}">All</button>${all.map(one =>
     html`<button type="button" data-matchup="${one.id}" aria-pressed="${one.id === matchup?.id}">${one.sides.map((side, n) => row(side, n, one))}</button>`)}`);
 }
 
@@ -246,12 +245,11 @@ function drawHero(matchup, quick) {
   const {sides, odds, chance, margin, margins, behind} = matchup;
   $("hero").classList.toggle("behind", !!(behind || troubled));
   setPill($("live"), behind);
-  document.querySelector(".period").textContent = period();
   $("chance").classList.toggle("bare", !odds);
   const title = $("chance").querySelector("h1");
   const [read, name] = $("chance").querySelectorAll(".read, .name");
   const ahead = odds ? leader(chance - 0.5, matchup) : matchup.winner && leader(matchup.winner.team === sides[0].team ? 1 : -1, matchup);
-  title.textContent = odds ? "Chance of winning" : matchup.decision ? "Final" : sides[1] ? "No odds yet" : "No opponent";
+  title.textContent = odds ? "Chance of winning" : matchup.decision ? "Final" : sides[1] ? data.archive ? period() : "No odds yet" : "No opponent";
   read.className = `read ${ahead?.side ?? ""}`;
   name.className = `name cut ${ahead?.side ?? ""}`;
   write(read, odds ? reading(matchup) : html``);
@@ -266,7 +264,7 @@ function drawHero(matchup, quick) {
   const by = odds && leader(margin, matchup);
   write($("mini").children[1], odds
     ? html`<b class="${ahead.side}">${Math.max(...rounded(matchup))}% ${ahead.short}</b> ${by.short} +${Math.abs(margin).toFixed(1)}`
-    : html`<b>${sides.filter(Boolean).map(side => `${side.short} ${side.points.toFixed(1)}`).join(", ")}</b>`);
+    : html`<b>${sides.filter(Boolean).map(side => `${side.short} ${signed(side.points)}`).join(", ")}</b>`);
   setPill($("mini").children[2], behind, true);
   write($("score"), banked(matchup));
   drawWarnings(matchup);
@@ -299,8 +297,17 @@ function drawMargin(matchup, quick) {
 function drawWarnings(matchup) {
   const {forecast, no_forecast: reason, polls} = data;
   const lines = [];
-  if (troubled) lines.push(troubled);
-  else if (lost) lines.push(LOST);
+  if (data.archive) {
+    $("warnings").hidden = false;
+    if (data.weeks.length > 1) {
+      const scores = matchup.sides.filter(Boolean).map(side => side.short + " " + signed(side.total));
+      if (matchup.series) lines.push("Series final · " + scores.join(", "));
+      if (data.week !== data.weeks[0]) lines.push("Carry-in · " + matchup.sides.filter(Boolean).map(side => side.short + " " + signed(side.carry)).join(", "));
+    }
+    if (matchup.final_scores?.length > 1) lines.push("Score corrected " + moment(matchup.final_scores.at(-1).at));
+    if (!matchup.starters.size) lines.push("No starting lineup recorded for this week.");
+    return write($("warnings"), html`${lines.map(one => html`<p class="warning">${one}</p>`)}`);
+  }
   if (matchup.no_odds) lines.push("No odds: " + matchup.no_odds);
   else if (!matchup.decision && matchup.sides[1] && !matchup.odds) {
     lines.push(reason ? "No odds: " + reason : "The odds aren’t ready yet.");
@@ -311,13 +318,14 @@ function drawWarnings(matchup) {
   if (polls?.matchups?.failed) lines.push(`The latest read of ESPN’s scores failed at ${moment(polls.matchups.failed)}.`);
   if (polls?.league?.failed) lines.push(`The latest read of the league failed at ${moment(polls.league.failed)}.`);
   write($("warnings"), html`${lines.map(one => html`<p class="warning">${one}</p>`)}`);
+  $("warnings").hidden = !!matchup.odds && !about;
 }
 
 // What the odds were run from. A play brings nothing newer from the league, so each
 // has its own time, and either can be behind what ESPN shows now.
 function drawAbout({bracket}) {
   const {forecast, polls} = data;
-  write($("sheet"), html`<p>${bracket ?? "Regular season"}</p>${forecast && html`
+  write($("sheet"), html`${(troubled || lost) && html`<p>${troubled || LOST}</p>`}<p>${bracket ?? "Regular season"}</p>${forecast && html`
     <p>Plays counted through <b>${moment(forecast.at, {second: "2-digit"})}</b></p>
     <p>Rosters, projections, and injuries as of <b>${moment(forecast.polled_at)}</b></p>
     <p><b>${forecast.runs.toLocaleString()}</b> simulations of each game</p>
@@ -383,7 +391,7 @@ function drawGames(matchup, again) {
   write($("games"), html`${live.map(row)}
     ${soon.length > 0 && html`<h2 class="group">Still to come</h2>${soon.map(one => html`<div class="later"><span>${one.kickoff ? kicksOff(one) : ""}</span><span>${one.away} at ${one.home}</span><span class="who">${one.starters.map(man => starter(man, false))}</span></div>`)}`}
     ${done.length > 0 && html`<h2 class="group">Final</h2>${done.map(one => html`<button type="button" class="later" data-game="${one.id}"><span>${one.kickoff ? weekday(one.kickoff) : ""}</span><span>${one.away} ${one.score[1]}, ${one.home} ${one.score[0]}</span><span class="who">${one.starters.map(man => starter(man))}</span></button>`)}`}
-    ${!games.length && html`<p class="empty">Games show here once the odds are ready.</p>`}`);
+    ${!games.length && html`<p class="empty">${data.archive ? "No games recorded for these starters." : "Games show here once the odds are ready."}</p>`}`);
 }
 
 const TAGS = {QUESTIONABLE: "Q", DOUBTFUL: "D", OUT: "Out", INJURY_RESERVE: "IR", SUSPENSION: "Susp."};
@@ -402,8 +410,15 @@ function doubt(one, {waiting, over}) {
 
 function drawPlayers({sides}) {
   const games = new Map(data.games.map(one => [one.id, one]));
-  const lineups = sides.map(side => (side?.lineup ?? []).toSorted((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot)));
-  const most = Math.max(20, ...lineups.flat().map(one => Math.max(one.points, one.expected ?? 0, one.before ?? 0))) / 0.99;
+  const slots = new Set([...SLOTS, ...sides.flatMap(side => side?.lineup.map(one => one.slot) ?? [])]);
+  const lineups = [[], []];
+  for (const slot of slots) {
+    const pair = sides.map(side => side?.lineup.filter(one => one.slot === slot) ?? []);
+    const count = Math.max(...pair.map(row => row.length));
+    for (let n = 0; n < count; n++) pair.forEach((row, i) => lineups[i].push(row[n]));
+  }
+  const players = lineups.flat().filter(Boolean);
+  const most = Math.max(20, ...players.map(one => Math.max(one.points, one.expected ?? 0, one.before ?? 0))) / 0.99;
   const stands = game => !game ? "No game" : game.over ? "Final" : game.live ? shortClock(game) : game.kickoff ? kicksOff(game) : "To play";
   const man = (one, side) => {
     if (!one) return html`<span></span>`;
@@ -413,7 +428,7 @@ function drawPlayers({sides}) {
       : waiting ? [unsure && one.injury, unsure && one.plays != null && `${toPlay(one)} to play`, espn && `ESPN projects ${espn}`]
       : [unsure && one.injury, one.before != null && `Projected ${one.before.toFixed(1)} before the game`, espn && `ESPN projected ${espn}`];
     const tip = more.filter(Boolean).join(" · ");
-    return html`<button type="button" class="man ${side} ${game?.live ? "on" : waiting && "wait"}"><span class="by"><span class="cut">${initialed(one.name)}</span>${unsure && html`<em>${unsure}</em>`}</span><b>${signed(one.points)}</b>
+    return html`<button type="button" data-player="${one.id}" aria-pressed="${player === one.id}" class="man ${side} ${game?.live ? "on" : waiting && "wait"}"><span class="by"><span class="cut">${initialed(one.name)}</span>${unsure && html`<em>${unsure}</em>`}</span><b>${signed(one.points)}</b>
       <span class="bar ${side}"><i data-style="width:${100 * scored / most}%"></i><i data-style="width:${100 * Math.max(0, (one.expected ?? 0) - scored) / most}%"></i>${!waiting && !(one.plays === 0 && !one.before) && tick(one.before, most, side === "left" ? "right" : "left")}</span>
       <small class="stands">${stands(game)}</small><small class="due">${!game?.over && one.expected?.toFixed(1)}</small>
       ${tip && html`<span class="tip">${tip}</span>`}</button>`;
@@ -423,11 +438,11 @@ function drawPlayers({sides}) {
     const waiting = lineup.filter(one => games.has(one.game) && !games.get(one.game).live && !games.get(one.game).over).length;
     return [playing && `${playing} playing`, waiting && `${waiting} to go`].filter(Boolean).join(", ") || "All final";
   };
-  const rows = Math.max(...lineups.map(one => one.length));
-  write($("players"), rows ? html`<div class="heads">${sides.map((side, n) => html`<div class="${SIDES[n]}"><b>${side?.name}</b><small>${side && left(lineups[n])}</small></div>`)}</div>
-    <div class="key"><span><i></i>Scored</span><span><i class="pale"></i>Still expected</span>${lineups.flat().some(one => one.before != null && (games.get(one.game)?.live || games.get(one.game)?.over)) && html`<span><s></s>Projected before the game</span>`}</div>
+  const rows = lineups[0].length;
+  write($("players"), rows ? html`<div class="heads">${sides.map((side, n) => html`<div class="${SIDES[n]}"><b>${side?.name}</b><small>${side && left(lineups[n].filter(Boolean))}</small></div>`)}</div>
+    <div class="key"><span><i></i>Scored</span><span><i class="pale"></i>Still expected</span>${players.some(one => one.before != null && (games.get(one.game)?.live || games.get(one.game)?.over)) && html`<span><s></s>Projected before the game</span>`}</div>
     ${Array.from({length: rows}, (_, n) => html`<div class="pair">${man(lineups[0][n], "left")}<small>${(lineups[0][n] ?? lineups[1][n]).slot}</small>${man(lineups[1][n], "right")}</div>`)}`
-    : html`<p class="empty">Players show here once the odds are ready.</p>`);
+    : html`<p class="empty">${data.archive ? "No players recorded." : "Players show here once the odds are ready."}</p>`);
 }
 
 // When each day's games began, for the days that have. A night without a kickoff parts
@@ -472,7 +487,9 @@ const graph = new Graph(
     },
     pick(play) {
       picked = play.id;
-      drawStory();
+      tab = "plays";
+      save();
+      draw();
     },
     looked: drawStory,
   },
@@ -482,7 +499,14 @@ function drawStory() {
   const matchup = chosen(matchups()), range = extent(), points = line(matchup);
   const shown = !!range && points.length > 0 && !!matchup.sides[1];
   $("story").hidden = !shown;
-  if (!shown) return write($("list"), html`<p class="empty">${lost ? LOST : "Plays show here once a game starts."}</p>`);
+  if (!shown) {
+    const known = [...plays.values()].filter(play => startersIn(play.game, matchup).length && (!onlyGame || play.game === onlyGame));
+    if (known.length && data.archive) {
+      bigOnly = false;
+      return drawList(matchup, known);
+    }
+    return write($("list"), html`<p class="empty">${lost ? LOST : data.archive ? "No plays recorded." : "Plays show here once a game starts."}</p>`);
+  }
   const playing = data.games.filter(one => (one.live || one.over) && (week || one.id === onlyGame || one.kickoff >= days().at(-1)))
     .filter(one => startersIn(one.id, matchup).length)
     .sort((a, b) => b.live - a.live || order.indexOf(a.id) - order.indexOf(b.id) || b.kickoff - a.kickoff);
@@ -510,10 +534,10 @@ function drawList(matchup, own) {
     : Math.abs(play.effect) < 0.0005 ? html`<span class="none">0</span>` : mark(play, matchup);
   const row = play => {
     const why = reasons(play, matchup, 3);
-    return html`<button type="button" class="play${play.id === picked && " picked"}" data-play="${play.id}">${number(play)}<span>${worded(play, matchup)}<small>${several && weekday(day(play)) + " "}${where(play)}${play.plays > 1 && ` · ${play.plays} plays together`}${why.length > 0 && " · "}${why}</small></span><span class="after ${play.chance >= 0.5 ? "left" : "right"}">${Math.round(100 * Math.max(play.chance, 1 - play.chance))}%</span></button>`;
+    return html`<button type="button" class="play${play.id === picked && " picked"}" data-play="${play.id}">${number(play)}<span>${worded(play, matchup)}<small>${several && weekday(day(play)) + " "}${where(play)}${play.plays > 1 && ` · ${play.plays} plays together`}${why.length > 0 && " · "}${why}</small></span><span class="after ${play.chance >= 0.5 ? "left" : "right"}">${play.chance != null && Math.round(100 * Math.max(play.chance, 1 - play.chance)) + "%"}</span></button>`;
   };
-  write($("list"), html`<div class="count"><span>${plural(rows.length, bigOnly ? "big play" : "play")}${graph.zoomed && `, ${time(graph.from)} to ${time(graph.to)}`}</span><span class="sort">${[["Newest", false], ["Biggest", true]].map(([words, on]) => html`<button type="button" data-sort="${words}" aria-pressed="${on === biggest}">${words}</button>`)}</span></div>
-    ${rows.length > 0 && html`<div class="hint"><span>By each name: change in expected points</span><span>Odds after</span></div>`}
+  write($("list"), html`<div class="count"><span>${plural(rows.length, bigOnly ? "big play" : "play")}${graph.data && graph.zoomed && `, ${time(graph.from)} to ${time(graph.to)}`}</span><span class="sort">${[["Newest", false], ["Biggest", true]].map(([words, on]) => html`<button type="button" data-sort="${words}" aria-pressed="${on === biggest}">${words}</button>`)}</span></div>
+    ${rows.length > 0 && rows[0].chance != null && html`<div class="hint"><span>By each name: change in expected points</span><span>Odds after</span></div>`}
     ${rows.slice(0, listed).map(row)}
     ${rows.length > listed && html`<button type="button" class="more" data-more>Show more</button>`}`);
 }
@@ -564,7 +588,7 @@ function draw({quick = false, again = false} = {}) {
   if ($("status").textContent !== status) $("status").textContent = status;
   $("league").textContent = [data?.league, data?.season, preview && "Local preview"].filter(Boolean).join(" · ");
   if (!ready) return;
-  const all = matchups(), whole = choice === "all" && all.length > 1, matchup = whole ? null : chosen(all);
+  const all = matchups(), whole = choice === "all", matchup = whole ? null : chosen(all);
   page.classList.toggle("whole", whole);
   drawStrip(all, matchup);
   if (whole) return drawEvery(all, quick);
@@ -611,8 +635,77 @@ function extend({forecast, matchups: all = []}) {
   if (last === undefined || last <= forecast.at) chances.push(point);
 }
 
+let selected = Number(requested.team);
+let player = Number(requested.player) || 0;
+let restored = false;
+
+function save(action = "pushState") {
+  if (!restored) return;
+  const state = {season: data.season, ...(data.week && {week: data.week}), team: selected, matchup: choice};
+  if (choice !== "all") {
+    if (tab !== "games") state.tab = tab;
+    if (tab === "players" && player) state.player = player;
+    if (tab === "plays") {
+      if (onlyGame) state.game = onlyGame;
+      if (picked) state.play = picked;
+    }
+  }
+  navigate(state, action);
+}
+
+function restore() {
+  if (!data?.matchups?.length || restored) return;
+  restored = true;
+  const all = matchups();
+  const focused = all.find(one => one.sides.some(side => side?.team === selected));
+  const explicit = all.find(one => String(one.id) === requested.matchup);
+  const mine = all.find(one => one.sides.some(side => side?.mine));
+  const whole = requested.matchup === "all" || !Object.keys(requested).length && choice === "all";
+  const previous = Object.keys(requested).length ? null : all.find(one => String(one.id) === choice);
+  const pair = explicit ?? focused ?? previous ?? mine ?? all[0];
+  if (selected && !focused || explicit && selected && explicit !== focused || requested.matchup && !whole && !explicit) {
+    notice("That team or matchup is unavailable this week. Showing all matchups.");
+    choice = "all";
+    selected = focusTeam((mine ?? all[0]).sides, 0);
+    player = 0;
+  } else {
+    choice = whole ? "all" : String(pair.id);
+    selected = focusTeam(pair.sides, selected);
+    tab = requested.tab ?? (player ? "players" : requested.game || requested.play ? "plays" : "games");
+    onlyGame = Number(requested.game) || 0;
+    picked = Number(requested.play) || 0;
+    if (player && !pair.starters.has(player)) {
+      notice("That player is unavailable in this lineup.");
+      player = 0;
+    }
+    if (onlyGame && (!startersIn(onlyGame, pair).length || !data.games.some(game => game.id === onlyGame))) {
+      notice("That game is unavailable for this matchup.");
+      onlyGame = 0;
+    }
+    const play = plays.get(picked);
+    if (picked && (!play || onlyGame && play.game !== onlyGame || !startersIn(play.game, pair).length)) {
+      notice("That play is unavailable for this matchup.");
+      picked = 0;
+    }
+    if (picked || onlyGame) {
+      week = true;
+      bigOnly = false;
+      listed = Math.max(listed, plays.size);
+    }
+  }
+  save("replaceState");
+  requestAnimationFrame(() => {
+    $("strip").querySelector('[aria-pressed="true"]')?.scrollIntoView({block:"nearest", inline:"nearest"});
+    if (tab !== "games") {
+      settle();
+      const focus = document.querySelector(".man[aria-pressed=true], .play.picked");
+      focus?.scrollIntoView({block:"center"});
+    }
+  });
+}
+
 let opening = true; // whether the page is just being looked at
-let asked = 0;
+let asked = 0, remembered = false;
 
 // What went before is asked for at every connection, since nothing that came while the
 // page was hidden is sent again.
@@ -630,7 +723,15 @@ async function remember() {
   }
   if (turn !== asked) return;
   lost = false;
-  if (!past.chances || (data && (past.period !== data.period || past.week !== data.week))) return;
+  remembered = true;
+  if (!past.chances) {
+    if (data) {
+      restore();
+      draw();
+    }
+    return;
+  }
+  if (data && (past.period !== data.period || past.week !== data.week)) return;
   chances = past.chances;
   original = past.projected ?? {};
   kickoff = past.kickoff ?? 0;
@@ -644,34 +745,75 @@ async function remember() {
   const newest = (past.plays ?? []).at(-1)?.at ?? 0;
   for (const one of known) if (one.at > newest) plays.set(one.id, one);
   if (!data) return;
+  restore();
   count(data, true);
   extend(data);
   draw();
 }
 
-follow("/matchup/stream", {
-  take(view) {
-    if (data && (data.period !== view.period || data.week !== view.week)) {
-      remember();
-      chances = [];
-      original = {};
-      kickoff = 0;
-      plays.clear();
+function live() {
+  follow("/matchup/stream", {
+    take(view) {
+      if (data && view.week && (data.period !== view.period || data.week !== view.week)) {
+        if (requested.week) return location.reload();
+        if (restored) {
+          location.replace(destination("matchup", changeWeek({team:selected,matchup:choice},view.week)));
+          return;
+        }
+        remember();
+        chances = [];
+        original = {};
+        kickoff = 0;
+        plays.clear();
+      }
+      if (requested.week && view.week && Number(requested.week) !== view.week) return location.reload();
+      data = {...view, games: view.games ?? []};
+      // The stream can arrive before the history that proves a linked play exists.
+      if (!requested.play || remembered || plays.has(Number(requested.play))) restore();
+      count(data, opening);
+      extend(data);
+      draw({quick: opening, again: opening});
+      opening = false;
+    },
+    opened: remember,
+    heard(trouble, since) {
+      const words = trouble && (since ? `Updates stopped at ${time(since / 1000)}. ${trouble}` : trouble);
+      if (words === troubled) return;
+      troubled = words;
+      draw();
+    },
+  });
+}
+
+async function start() {
+  if (!requested.week && !requested.season) {
+    weeks().catch(() => {});
+    return live();
+  }
+  try {
+    const schedule = await weeks();
+    if (requested.season && requested.season != schedule.season ||
+        requested.week && !schedule.weeks?.some(w => w.week == requested.week)) {
+      notice("That week is unavailable. Showing the current week.");
+      for (const key of Object.keys(requested)) delete requested[key];
+      selected = player = 0;
+      return live();
     }
-    data = {...view, games: view.games ?? []};
-    count(data, opening);
-    extend(data);
-    draw({quick: opening, again: opening});
-    opening = false;
-  },
-  opened: remember,
-  heard(trouble, since) {
-    const words = trouble && (since ? `Updates stopped at ${time(since / 1000)}. ${trouble}` : trouble);
-    if (words === troubled) return;
-    troubled = words;
-    draw();
-  },
-});
+    if (!requested.week || requested.week == schedule.current) return live();
+    const past = await (await ask("/matchup/history?week=" + requested.week)).json();
+    data = {...past, archive:true};
+    week = true;
+    chances = past.chances;
+    original = past.projected;
+    kickoff = past.kickoff;
+    for (const {play, ...one} of past.plays) plays.set(play, {id:play, ...one});
+    restore();
+    draw({quick:true, again:true});
+  } catch (error) {
+    $("status").textContent = error instanceof Refused ? error.message : "Couldn’t load this week. Refresh to try again.";
+  }
+}
+start();
 
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) opening = true;
@@ -679,7 +821,7 @@ document.addEventListener("visibilitychange", () => {
 
 // Ages and how far behind the odds are go on by themselves, and a mark runs out.
 setInterval(() => {
-  if (!data?.matchups?.length) return;
+  if (data?.archive || !data?.matchups?.length) return;
   const all = matchups();
   if (page.classList.contains("whole")) return drawEvery(all);
   drawHero(chosen(all), fresh(latestBig(chosen(all))));
@@ -711,7 +853,11 @@ page.addEventListener("click", event => {
   const hit = name => event.target.closest(`[data-${name}]`)?.dataset[name];
   if (hit("matchup") !== undefined) {
     choice = hit("matchup");
+    notice("");
     sessionStorage.setItem(CHOICE, choice);
+    const pair = matchups().find(one => String(one.id) === choice);
+    if (pair) selected = focusTeam(pair.sides, selected);
+    player = 0;
     onlyGame = picked = 0;
     order = [];
     graph.read(null);
@@ -719,6 +865,10 @@ page.addEventListener("click", event => {
     draw({quick: true, again: true});
     scrollTo({top: 0});
     for (const id of ["hero", "games", "players", "list"]) $(id).scrollTop = 0;
+  } else if (hit("player")) {
+    player = player === Number(hit("player")) ? 0 : Number(hit("player"));
+    tab = "players";
+    draw();
   } else if (event.target.closest(".little")) {
     scrollTo({top: 0, behavior: behavior()});
   } else if (hit("fold") !== undefined) {
@@ -736,14 +886,17 @@ page.addEventListener("click", event => {
     graph.reset();
     open("plays");
   } else if (hit("game")) {
+    picked = 0;
     onlyGame = Number(hit("game"));
     bigOnly = false;
     graph.reset();
     open("plays");
   } else if (hit("only")) {
+    picked = 0;
     onlyGame = Number(hit("only"));
+    tab = "plays";
     listed = PAGE;
-    drawStory();
+    draw();
   } else if (event.target.closest("#big")) {
     bigOnly = !bigOnly;
     listed = PAGE;
@@ -759,11 +912,12 @@ page.addEventListener("click", event => {
     graph.data.extent = extent();
     graph.look(all ? Infinity : Number(span), undefined, true);
   } else if (hit("play")) {
+    tab = "plays";
     const play = plays.get(Number(hit("play")));
     picked = picked === play.id ? 0 : play.id;
-    const near = graph.to - graph.from <= 2400 && play.at >= graph.from && play.at <= graph.to;
+    const near = !graph.data || graph.to - graph.from <= 2400 && play.at >= graph.from && play.at <= graph.to;
     // Going to where it was would take the rest of the biggest off the list.
-    if (picked && !near && !biggest) graph.look(1200, play.at + 600, true);
+    if (picked && !near && !biggest && !$("story").hidden) graph.look(1200, play.at + 600, true);
     else drawStory();
   } else if (hit("more") !== undefined) {
     listed += 2 * PAGE;
@@ -772,7 +926,8 @@ page.addEventListener("click", event => {
     open(hit("go"));
   } else if (hit("tab") && event.target.closest("#tabs")) {
     open(hit("tab"));
-  }
+  } else return;
+  save();
 });
 
 addEventListener("scroll", () => page.classList.toggle("past", $("score").getBoundingClientRect().top < 20), {passive: true});
