@@ -446,10 +446,10 @@ The fit through 2021 serves 2022 through 2025, and the one through 2025 serves 2
 
 Run `uv run python runbacks.py "$data"` with the play-by-play files for 2018 to 2025. It takes under a minute and rewrites `fit-runbacks.json` beside the game model, for both of its fits, and prints the later one.
 
-- **Runbacks.** For kickoffs, punts, interceptions by the throw's depth, and lost fumbles by whether they came on a sack: the chance the ball goes nowhere, then the chance of a stop on each yard, one rate for each stretch of yards. A touchdown counts as not stopped by the yards there were to run, so the chance of one follows from where the ball was taken.
+- **Runbacks.** For kickoffs by where they are caught, punts by how far they are kicked, interceptions by the throw's depth, and lost fumbles by whether they came on a sack: the chance the ball goes nowhere, then the chance of a stop on each yard, one rate for each stretch of yards. A touchdown counts as not stopped by the yards there were to run, so the chance of one follows from where the ball was taken. Past 40 yards, all kickoffs share one set of chances, and so do all punts.
 - **Kickoffs** are those kicked at least 30 yards and not recovered by the kicking side: how often they are returned and where they are caught.
 - **Punts**, by where they were kicked from: the chance of a touchback and of a return, and where the rest come down.
-- **Blocks:** the share of missed field goals, by distance, and of missed extra points that were blocked, the share of punts blocked, and what followed.
+- **Blocks:** the share of field goals, by distance, extra points, and punts that were blocked, and what followed. A blocked kick is one of the kicker's misses. The chance does not depend on him: from 2018 to 2026, kickers ESPN projected to be more accurate missed less but were blocked as often.
 - **Seconds** each kind of play takes, by its yards.
 
 The fit through 2021 serves 2022 through 2025, and the one through 2025 serves 2026 onward. The later one takes kickoffs from the seasons under the current rules alone: 2025 for how often they are returned and from where, and 2024 and 2025 for the rest, since kicks have landed in front of the returners since 2024.

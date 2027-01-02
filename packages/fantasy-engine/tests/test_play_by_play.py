@@ -12,7 +12,17 @@ from fantasy_engine.nfl_model import Next, Overtime, State, totals
 from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.play_by_play.allocate import choose
 from fantasy_engine.play_by_play.roster import AVERAGE_KICKER
-from fantasy_engine.play_by_play.simulation import BLOCK, HALF, SPECIAL, TD
+from fantasy_engine.play_by_play.simulation import (
+    BLOCK,
+    BLOCKED,
+    FG,
+    HALF,
+    KIND,
+    MADE,
+    SPECIAL,
+    TD,
+    TEAM,
+)
 from fantasy_engine.projection_model import QB, RB, TE, WR
 from test_nfl_model import matchup
 
@@ -112,6 +122,23 @@ def test_an_injury_costs_a_returner_his_kicks_and_a_quiet_game_does_not(
         assert stats[-16001][stat].any()
         returned = line.get(stat, np.zeros(4 * BLOCK))
         assert np.array_equal(returned, stats[-16001][stat] * (not out))
+
+
+def test_a_better_kicker_misses_less_and_is_blocked_as_often() -> None:
+    def kicks(rate: float) -> tuple[float, float]:
+        snap = matchup()
+        line = {84: 2.0, 83: 2 * rate, 87: 3.0, 86: 2.9}
+        for made in (74, 77, 80):
+            line |= {made: rate, made + 1: 1.0}
+        snap = replace(snap, sides=({**snap.sides[0], 5: line}, snap.sides[1]))
+        f = Forecast(snap, season=2026, week=10)
+        plays = np.concatenate([f.paths(block, 5)[1] for block in range(24)])
+        tried = plays[(plays[:, KIND] == FG) & (plays[:, TEAM] == 0)]
+        return float(1 - tried[:, MADE].mean()), float(tried[:, BLOCKED].mean())
+
+    (missed, blocked), (fewer, same) = kicks(0.75), kicks(0.95)
+    assert fewer < 0.75 * missed
+    assert same == pytest.approx(blocked, rel=0.3)
 
 
 @pytest.mark.parametrize("season", [2024, 2026])
@@ -309,7 +336,7 @@ def test_no_snap_when_the_game_clock_can_expire() -> None:
 
 
 def test_overtime_reply_does_not_voluntarily_concede() -> None:
-    from fantasy_engine.play_by_play.simulation import FG, KIND, LEAD, PUNT
+    from fantasy_engine.play_by_play.simulation import LEAD, PUNT
 
     snap = matchup(State(1, 0, 70, 1, 10, 0, 0))
     snap.score = (10, 10)
@@ -322,7 +349,7 @@ def test_overtime_reply_does_not_voluntarily_concede() -> None:
 
 
 def test_opening_down_after_touchback_excludes_the_current_possession() -> None:
-    from fantasy_engine.play_by_play.simulation import DRIVE, KIND, RETURN, TEAM, TRY
+    from fantasy_engine.play_by_play.simulation import DRIVE, RETURN, TRY
 
     snap = matchup(State(3600, 0, 65, 1, 10, 3, 3))
     snap.score = (0, 0)
@@ -434,7 +461,7 @@ def test_the_try_after_a_first_or_an_answering_touchdown_is_played() -> None:
 
 @pytest.mark.parametrize("seconds", [0, 1800])
 def test_an_untimed_down_is_the_last_of_its_period(seconds: int) -> None:
-    from fantasy_engine.play_by_play.simulation import DRIVE, FG, KIND, PENALTY
+    from fantasy_engine.play_by_play.simulation import DRIVE, PENALTY
 
     snap = matchup(State(seconds, -2, 20, 1, 10, 0, 0))
     snap.offense, snap.score = 0, (20, 22)
