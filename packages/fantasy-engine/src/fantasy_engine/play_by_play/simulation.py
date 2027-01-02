@@ -30,11 +30,26 @@ type Plays = tuple[Array, Array]
     DISTANCE,
     MADE,
     PASSER,
-) = range(17)
+    BLOCKED,
+) = range(18)
 STARTER, RELIEF, RESTING = range(3)
-RUSH, CATCH, MISS, PICK, SACK, SCRAMBLE, PUNT, FG, KNEEL, SPIKE, PENALTY, TRY = range(
-    12
-)
+(
+    RUSH,
+    CATCH,
+    MISS,
+    PICK,
+    SACK,
+    SCRAMBLE,
+    PUNT,
+    FG,
+    KNEEL,
+    SPIKE,
+    PENALTY,
+    TRY,
+    RETURN,
+) = range(13)
+"""A return is a play of the side that runs a kick or a try back. Only one that
+scores or loses the ball is recorded, and SPECIAL holds its stat."""
 
 
 def metrics(i: Array, z: Array, n: int) -> Array:
@@ -126,7 +141,7 @@ class Matchup:
         )
         scores = np.frombuffer(results, dtype=np.int32).reshape(n, 5)
         i = np.repeat(np.arange(n), scores[:, 0])
-        return i, np.frombuffer(plays, dtype=np.int16).reshape(-1, 17), scores
+        return i, np.frombuffer(plays, dtype=np.int16).reshape(-1, BLOCKED + 1), scores
 
     def features(self, i: Array, z: Array, scores: Array) -> Array:
         a = metrics(i, z, len(scores))

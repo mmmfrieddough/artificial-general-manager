@@ -54,7 +54,7 @@ def game_model_version() -> str:
 
     code = fingerprint(play_by_play.Forecast, nfl_draws.draw_nfl)
     version = hashlib.sha256(code.encode())
-    fits = Path(play_by_play.__file__).parent.glob("fit-*.npz")
+    fits = Path(play_by_play.__file__).parent.glob("fit-*")
     for path in (Path(_fantasy_snaps.__file__), *sorted(fits)):
         version.update(path.read_bytes())
     return version.hexdigest()[:12]
