@@ -1078,6 +1078,9 @@ def test_an_ambiguous_name_is_not_assumed_to_be_the_runner(
     [
         ("A.St. Brown", "B up the middle.", WR),
         ("Br.Robinson", "B up the middle.", QB),
+        ("Bi.Robinson", "B up the middle.", RB),
+        ("Bi.Robinson", "Bi.Robinson up the middle.", RB),
+        ("Br.Robinson", "Lateral to Br.Robinson.", QB),
         ("B.Robinson", "B up the middle.", None),
         ("B.Robinson", "B.Robinson up the middle.", RB),
         ("Br.Robinson", "B.Robinson up the middle.", QB),

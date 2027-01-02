@@ -51,7 +51,7 @@ def _named(
 ) -> int | None:
     """The player a play's text calls this, such as `A.St. Brown`, or nobody
     where it could be more than one. Teammates who share a last name get longer
-    initials, `Br.Robinson` beside `B.Robinson`, and the plays already credited
+    initials, `Bi.Robinson` and `Br.Robinson`, and the plays already credited
     to a player show which are his."""
     initials, rest = called.split(".", 1)
     last = " ".join(_words(rest))
@@ -76,9 +76,13 @@ def _named(
                     known |= forms
         if initials in known:
             credited.append(pid)
-        elif not known and _letters(name).startswith(initials.lower()):
+        if (not known or initials in known) and _letters(name).startswith(
+            initials.lower()
+        ):
             fits.append(pid)
-    found = credited or fits
+    found = fits or credited
+    if len(found) > 1:
+        found = [pid for pid in found if pid in credited]
     return found[0] if len(found) == 1 else None
 
 

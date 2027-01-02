@@ -328,7 +328,9 @@ game live at a time.
 
 **Observed January 1, 2027.** In `401873156`, with the play list read every 20 seconds, Cook's injury was in the push at 8:54:26 PM EST and in the list read at 8:54:36, and N. Wiggins's at 11:23:51 and 11:23:56. The fantasy player pool lists neither, since both are defenders. No quarterback, back, receiver, or tight end was announced hurt.
 
-**Observed.** An announcement names a player as the play text does, which is not always his first initial. Teammates who share one get longer initials (`Br.Robinson`, `Bri.Thomas`), a last name keeps its space (`A.St. Brown`), and the initial can come from another first name (`A.Ogletree` for Drew Ogletree). nflverse's 2023 to 2025 plays announce `DET-A.St. Brown` nine times.
+**Observed.** An announcement names a player as the play text does, which is not always his first initial. Teammates who share one can get longer initials (`Br.Robinson`, `Bri.Thomas`), a last name keeps its space (`A.St. Brown`), and the initial can come from another first name (`A.Ogletree` for Drew Ogletree). nflverse's 2023 to 2025 plays announce `DET-A.St. Brown` nine times.
+
+**Observed January 1, 2027.** The form can change from game to game. In the Falcons' finished play lists for Weeks 1 to 15, Bijan Robinson is `Bi.Robinson` in nine games and `B.Robinson` in the five of Weeks 9 to 14, when his teammate Brian Robinson Jr. had no play. Brian is `Br.Robinson` in every game he had one, including Week 16, which Bijan missed.
 
 ### 1.4.3 What the push gets wrong about where a game stands
 
