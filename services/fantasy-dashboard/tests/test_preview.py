@@ -466,7 +466,7 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_the_week_so_far_leaves_out_what_no_longer_stands(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
     checkout = tmp_path / "checkout"
     monkeypatch.setenv(STATE_DIR_VARIABLE, str(checkout / ".run/state"))
@@ -577,6 +577,11 @@ def test_the_week_so_far_leaves_out_what_no_longer_stands(
         plays(5, p2=None)
         found = json.loads(request(port, "/api/matchup/week")[1])
         assert [one["play"] for one in found["plays"]] == [1]
+
+        # A failed read is not a week with nothing in it.
+        (checkout / ".run/state/model-runs.sqlite3").write_bytes(b"invalid database")
+        assert request(port, "/api/matchup/week")[0] == 503
+        assert "/api/matchup/week could not be read" in capfd.readouterr().err
 
 
 def test_stream_follows_saved_state_without_a_model(

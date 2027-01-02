@@ -2,6 +2,7 @@
 also what the agent saw. A run kept twice, or a change of odds or of model
 never kept, would misdate when the odds moved and why."""
 
+import resource
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -109,8 +110,14 @@ def test_a_kept_run_reads_back_exactly_once_the_file_is_reopened(
 def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> None:
     runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
     week = {**LEAGUE, "period": 16}
-    # The second answer about a moment is the closer one.
-    for computed, state, chance in ((1, 0, 0.5), (2, 0, 0.52), (3, 3, 0.7)):
+    # The second answer about a moment is the closer one, and the last answer is about
+    # an earlier moment than the one before it.
+    for computed, state, chance in (
+        (1, 0, 0.5),
+        (2, 0, 0.52),
+        (3, 3, 0.7),
+        (4, 1, 0.6),
+    ):
         runs.record_week(
             **week,
             state_at=hours(state),
@@ -129,21 +136,55 @@ def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> 
     keep(2, 7, {"4": [0.2, True]})
     keep(3, 7, {})
     keep(3, 8, {})
+    runs.record_plays(**week, at=hours(4), plays=[(8, 1, {"found": {}})])
 
     found = runs.week(**week)
     assert found.chances == (
         (MONDAY.timestamp(), {"4": 0.52}),
+        (hours(1).timestamp(), {"4": 0.6}),
         (hours(3).timestamp(), {"4": 0.7}),
     )
     assert found.plays == (
         {"game": 9, "play": 7, "at": hours(1).timestamp(), "found": {"4": [0.2, True]}},
         {"game": 9, "play": 8, "at": hours(3).timestamp(), "found": {}},
+        {"game": 8, "play": 1, "at": hours(4).timestamp(), "found": {}},
     )
-    assert runs.projected_before(**week, at=hours(3).timestamp()) == {"4": [90, 99]}
+    assert runs.projected_before(**week, at=hours(3).timestamp()) == {"4": [90, 101]}
     assert runs.projected_before(**week, at=MONDAY.timestamp()) == {}
 
     other = runs.week(**LEAGUE, period=17)
     assert (other.chances, other.plays) == ((), ())
+
+
+def test_a_long_week_is_read_without_writing_a_file(tmp_path: Path) -> None:
+    path = tmp_path / "model-runs.sqlite3"
+    writing = open_model_runs_store(path)
+    week = {**LEAGUE, "period": 16}
+    # The odds and the plays are each more than SQLite sorts in memory.
+    matchups = [{"home": 4, "win_chance": 0.5, "margins": [0.0] * 5_000}]
+    for computed in range(400):
+        writing.record_week(
+            **week,
+            state_at=hours(computed),
+            computed_at=hours(computed),
+            model="a",
+            runs=1,
+            matchups=matchups,
+        )
+    record = {"said": "x" * 10_000}
+    writing.record_plays(
+        **week, at=MONDAY, plays=[(9, play, record) for play in range(400)]
+    )
+    reading = open_model_runs_store(path, readonly=True)
+
+    limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (0, limits[1]))
+    try:
+        found = reading.week(**week)
+        reading.projected_before(**week, at=hours(400).timestamp())
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+    assert (len(found.chances), len(found.plays)) == (400, 400)
 
 
 def test_a_player_has_what_was_last_kept_of_him(tmp_path: Path) -> None:
@@ -152,6 +193,15 @@ def test_a_player_has_what_was_last_kept_of_him(tmp_path: Path) -> None:
     runs.record_players(**LEAGUE, period=16, expected={7: 12.5})
     assert runs.players(**LEAGUE, period=16) == {7: 12.5, 8: 4.0}
     assert runs.players(**LEAGUE, period=17) == {}
+
+
+def test_a_file_from_before_a_week_was_kept_has_nothing_of_one(tmp_path: Path) -> None:
+    path = tmp_path / "model-runs.sqlite3"
+    open_database(path, MIGRATIONS[:1])
+    runs, week = open_model_runs_store(path, readonly=True), {**LEAGUE, "period": 16}
+    found = runs.week(**week)
+    assert (found.chances, found.plays) == ((), ())
+    assert runs.projected_before(**week, at=1) == {}
 
 
 def test_a_file_from_before_plays_were_kept_still_gives_the_odds(

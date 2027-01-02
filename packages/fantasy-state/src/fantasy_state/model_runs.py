@@ -277,11 +277,30 @@ class SqliteModelRuns:
 
     def week(self, *, season: int, league_id: int, period: int) -> WeekSoFar:
         """Each matchup's chances at every moment kept, as last worked out for it,
-        and what the plays did. A file last written before plays were kept has none."""
+        and what the plays did. A file last written before either was kept has none."""
         where = season, league_id, period
-        (plays_kept,) = self._connection.execute(
-            "SELECT COUNT(*) FROM sqlite_master WHERE name = 'week_plays'"
-        ).fetchone()
+        if not self._has_table("week_odds"):
+            return WeekSoFar((), ())
+        # SQLite sorts a busy week in a temporary file, which a confined process may not
+        # be allowed, so Python sorts. `computed_at` ends the primary key, so that order
+        # takes no sort, and it leaves each moment its last answer.
+        latest = dict(
+            self._connection.execute(
+                "SELECT state_at, matchups FROM week_odds"
+                " WHERE season = ? AND league_id = ? AND period = ?"
+                " ORDER BY computed_at",
+                where,
+            )
+        )
+        plays = (
+            self._connection.execute(
+                "SELECT at, game_id, play_id, record FROM week_plays"
+                " WHERE season = ? AND league_id = ? AND period = ?",
+                where,
+            )
+            if self._has_table("week_plays")
+            else ()
+        )
         return WeekSoFar(
             tuple(
                 (
@@ -291,25 +310,12 @@ class SqliteModelRuns:
                         for one in json.loads(matchups)
                     },
                 )
-                # SQLite takes `matchups` from the row with the maximum.
-                for at, matchups, _ in self._connection.execute(
-                    "SELECT state_at, matchups, MAX(computed_at) FROM week_odds"
-                    " WHERE season = ? AND league_id = ? AND period = ?"
-                    " GROUP BY state_at ORDER BY state_at",
-                    where,
-                )
+                for at, matchups in sorted(latest.items())
             ),
             tuple(
                 {"game": game_id, "play": play_id, "at": at, **json.loads(record)}
-                for game_id, play_id, at, record in self._connection.execute(
-                    "SELECT game_id, play_id, at, record FROM week_plays"
-                    " WHERE season = ? AND league_id = ? AND period = ?"
-                    " ORDER BY at, game_id, play_id",
-                    where,
-                )
-            )
-            if plays_kept
-            else (),
+                for at, game_id, play_id, record in sorted(plays)
+            ),
         )
 
     def projected_before(
@@ -317,6 +323,8 @@ class SqliteModelRuns:
     ) -> dict[str, list[float]]:
         """The home and away totals projected in the last answer about the week as it
         stood before a time, by each matchup's home team."""
+        if not self._has_table("week_odds"):
+            return {}
         found = self._connection.execute(
             "SELECT matchups FROM week_odds"
             " WHERE season = ? AND league_id = ? AND period = ? AND state_at < ?"
@@ -328,6 +336,14 @@ class SqliteModelRuns:
             for one in (json.loads(found[0]) if found else ())
             if "projected" in one
         }
+
+    def _has_table(self, name: str) -> bool:
+        """A file opened to be read can be from before a table was added."""
+        return bool(
+            self._connection.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name = ?", (name,)
+            ).fetchone()[0]
+        )
 
     def close(self) -> None:
         self._connection.close()
