@@ -39,13 +39,17 @@ class Spot:
     locked: bool
     """He keeps his seat whether or not he plays."""
 
+    ruled_out: bool = False
+    """He does not start, whatever his chance to play."""
+
 
 @dataclass(frozen=True)
 class Side:
     team_id: int
     roster: tuple[Spot, ...]
     starters: tuple[int, ...] | None
-    """The lineup to judge, or nothing for the best by projected points."""
+    """Who starts unless he turns out not to play, or nothing to leave every seat to
+    the managers' rules."""
 
 
 @dataclass(frozen=True)
@@ -57,7 +61,7 @@ class Question:
     side: Side
     opponent: Side
     search: bool
-    """Also look for the likeliest lineup `side` can still be set to."""
+    """Also look for the likeliest choice `side` has at its next kickoff."""
 
     @classmethod
     def read(cls, text: str) -> "Question":

@@ -34,6 +34,13 @@ class Forecast(Protocol):
     def draw(self, run: int, seed: int) -> Outcome: ...
 
 
+def uniform(key: str, runs: range) -> NDArray[np.float64]:
+    """One number from 0 to 1 for each run, the same for a run however they are cut."""
+    # Slices align because each float64 draw takes one PCG64 step.
+    bitgen = np.random.PCG64(int.from_bytes(key.encode(), "big")).advance(runs.start)
+    return np.random.Generator(bitgen).random(len(runs))
+
+
 def _absences(
     week: int, chances: Mapping[int, float], runs: range, seed: int
 ) -> dict[int, NDArray[np.bool_]]:
@@ -44,10 +51,7 @@ def _absences(
         if chance == 1:
             out[pid] = np.ones(len(runs), dtype=bool)
         else:
-            # Slices align because each float64 draw takes one PCG64 step.
-            key = f"{seed}/{week}/{pid}".encode()
-            bitgen = np.random.PCG64(int.from_bytes(key, "big")).advance(runs.start)
-            out[pid] = np.random.Generator(bitgen).random(len(runs)) < chance
+            out[pid] = uniform(f"{seed}/{week}/{pid}", runs) < chance
     return out
 
 

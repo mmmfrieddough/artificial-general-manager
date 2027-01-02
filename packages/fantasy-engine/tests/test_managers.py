@@ -1,0 +1,297 @@
+"""A lineup set on news that had not come yet reads as a safer team than it is."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from fantasy_engine import Position, Starter
+from fantasy_engine.managers import (
+    Clock,
+    Drop,
+    Manager,
+    Places,
+    Played,
+    Week,
+    play_week,
+)
+from fantasy_engine.nfl_draws import Branch, uniform
+from fantasy_engine.uncertain_week import Candidate
+
+HOUR = 3600.0
+SUNDAY = 1_000 * HOUR
+NIGHT = SUNDAY + 7 * HOUR
+MONDAY = SUNDAY + 31 * HOUR
+NOW = SUNDAY - 2 * HOUR
+WR, RB, FLEX = 4, 2, 23
+RUNS = range(4_000)
+
+
+def player(
+    number: int,
+    points: float,
+    *,
+    slots: Sequence[int] = (WR,),
+    position: Position = Position.WR,
+) -> Candidate:
+    return Candidate(number, frozenset(slots), Starter(position, points), 0.0)
+
+
+def play(
+    rosters: Mapping[int, Sequence[Candidate]],
+    clock: Clock,
+    sits: Mapping[int, float],
+    *,
+    seats: Mapping[int, int] | None = None,
+    named: frozenset[int] = frozenset(),
+    branches: Sequence[Branch[Mapping[int, float]]] = (),
+    out: Mapping[int, np.ndarray] | None = None,
+) -> Played:
+    """Everybody scores what he is projected for, or nothing where he sits."""
+    absent = out or {p: uniform(f"{p}", RUNS) < chance for p, chance in sits.items()}
+    everyone = [one for found in (*rosters.values(), clock.free) for one in found]
+    points = {
+        one.player_id: np.where(
+            absent.get(one.player_id, np.zeros(len(RUNS), dtype=bool)),
+            0.0,
+            one.starter.projection,
+        )
+        for one in everyone
+    }
+    week = Week(clock, sits, branches)
+    return play_week(
+        [
+            Manager(team, roster, seats or {WR: 1}, week, named=named)
+            for team, roster in rosters.items()
+        ],
+        points,
+        absent,
+        runs=RUNS,
+        seed=0,
+        week=1,
+    )
+
+
+SAFE, STAR, COVER = player(1, 10), player(2, 14), player(3, 8)
+KICKOFFS = {1: SUNDAY, 2: MONDAY, 3: MONDAY}
+
+
+def wins(kickoff: float, *, named: frozenset[int] = frozenset()) -> int:
+    """Of ten equally likely runs against 9 points, how many a team wins whose safe
+    player scores 12 in three of five and 7 in two."""
+    sits = np.repeat([False, True], 5)
+    clock = Clock({**KICKOFFS, 2: kickoff}, NOW)
+    found = play_week(
+        [Manager(1, [SAFE, STAR], {WR: 1}, Week(clock, {2: 0.5}), named=named)],
+        {1: np.tile([12.0, 12, 12, 7, 7], 2), 2: np.where(sits, 0.0, 14.0)},
+        {2: sits},
+        runs=range(10),
+        seed=0,
+        week=1,
+    )
+    return int((found.points[1] > 9).sum())
+
+
+def test_a_choice_rests_only_on_news_that_has_come() -> None:
+    assert wins(MONDAY) == 6
+    assert wins(MONDAY, named=frozenset({2})) == 5
+    assert wins(SUNDAY) == wins(SUNDAY, named=frozenset({2})) == 8
+
+
+@pytest.mark.parametrize(
+    ("places", "above"),
+    [
+        (Places(), 0.29),
+        (Places(open=1, left=1), 0.67),
+        (Places(drops=(Drop(9, Position.WR, 3.0),), left=1), 0.44),
+    ],
+    ids=["nobody", "a place to spare", "a drop that costs 3"],
+)
+def test_the_safe_player_starts_from_the_chance_that_makes_him_worth_it(
+    places: Places, above: float
+) -> None:
+    clock = Clock(KICKOFFS, NOW, free=(COVER,), places={1: places})
+
+    def waits(chance: float) -> bool:
+        return bool(play({1: [SAFE, STAR]}, clock, {2: chance}).points[1].max() == 14)
+
+    assert waits(above - 0.03)
+    assert not waits(above + 0.03)
+
+
+def test_later_news_changes_no_earlier_choice() -> None:
+    clock = Clock(KICKOFFS, NOW, free=(COVER,), places={1: Places(open=1, left=1)})
+    plays = np.zeros(len(RUNS), dtype=bool)
+    roster = {1: [SAFE, STAR]}
+    first, second = (
+        play(roster, clock, {2: 0.8}, out={2: sits}).points[1]
+        for sits in (plays, ~plays)
+    )
+    # The same man started on Sunday whether or not the other was to play on Monday.
+    np.testing.assert_array_equal(first, second)
+    assert set(first) == {10.0}
+
+
+def test_cover_is_added_early_only_where_waiting_costs_more() -> None:
+    cheap, dear = Drop(8, Position.WR, 0.5), Drop(9, Position.WR, 5.0)
+    kickoffs = {**KICKOFFS, 8: SUNDAY, 9: MONDAY}
+    roster = {1: [SAFE, STAR]}
+
+    def added(drops: tuple[Drop, ...]) -> set[tuple[float, tuple[int, ...]]]:
+        places = {1: Places(drops=drops, left=1)}
+        clock = Clock(kickoffs, NOW, free=(COVER,), places=places)
+        found = play(roster, clock, {2: 0.5}).pickups
+        return {(one.at, one.dropped) for one in found}
+
+    assert added((cheap, dear)) == {(SUNDAY, (8,))}
+    assert added((replace(cheap, player_id=9),)) == {(MONDAY, (9,))}
+
+
+def test_two_teams_cannot_add_the_same_player() -> None:
+    other, next_best = player(5, 14), player(4, 6)
+    kickoffs = {**KICKOFFS, 4: MONDAY, 5: MONDAY}
+    places = {team: Places(open=1, left=1) for team in (1, 2)}
+    clock = Clock(kickoffs, NOW, free=(COVER, next_best), places=places)
+    everyone = np.ones(len(RUNS), dtype=bool)
+    found = play(
+        {1: [STAR], 2: [other]},
+        clock,
+        {2: 0.5, 5: 0.5},
+        out={2: everyone, 5: everyone},
+    )
+    np.testing.assert_array_equal(
+        found.points[1] + found.points[2], np.full(len(RUNS), 14.0)
+    )
+    assert found.points[1].mean() == pytest.approx(7, abs=0.1)
+
+
+@pytest.mark.parametrize(
+    ("clock", "covered"),
+    [
+        (Clock(KICKOFFS, NOW), True),
+        (Clock({**KICKOFFS, 3: SUNDAY}, NOW), False),
+        (Clock(KICKOFFS, NOW, clears={3: MONDAY + HOUR}), False),
+        (Clock(KICKOFFS, NOW, clears={3: NIGHT}), True),
+    ],
+    ids=["free", "already locked", "clears too late", "clears in time"],
+)
+def test_only_a_player_who_can_still_be_had_covers(clock: Clock, covered: bool) -> None:
+    clock = replace(clock, free=(COVER,), places={1: Places(open=1, left=1)})
+    # Even at 1 in 10 nobody is added ahead of time at no gain.
+    found = play({1: [STAR]}, clock, {2: 0.1})
+    assert bool(found.points[1].min() == 8) is covered
+
+
+@pytest.mark.parametrize(
+    ("places", "dropped"),
+    [
+        (Places(reserve=1, left=1), ()),
+        (Places(reserve=1, unreserved=frozenset({2}), left=1), None),
+        (Places(open=1), None),
+        (Places(open=1, room={Position.WR: 0}, left=1), None),
+        (
+            Places(
+                open=1,
+                room={Position.WR: 0},
+                drops=(Drop(7, Position.RB, 0.0), Drop(8, Position.WR, 1.0)),
+                left=1,
+            ),
+            (8,),
+        ),
+        (Places(open=-1, drops=(Drop(7, Position.RB, 0.0),), left=1), None),
+    ],
+    ids=[
+        "injured reserve",
+        "one it does not take",
+        "no adds left",
+        "position full",
+        "position full but for a drop there",
+        "one to leave injured reserve first",
+    ],
+)
+def test_a_pickup_needs_a_place(
+    places: Places, dropped: tuple[int, ...] | None
+) -> None:
+    clock = Clock(KICKOFFS, NOW, free=(COVER,), places={1: places})
+    found = play({1: [STAR]}, clock, {2: 0.3}).pickups
+    assert [one.dropped for one in found] == ([] if dropped is None else [dropped])
+
+
+def test_a_better_free_agent_is_no_reason_to_add_him_with_everybody_healthy() -> None:
+    better = player(3, 20)
+    clock = Clock(KICKOFFS, NOW, free=(better,), places={1: Places(open=1, left=1)})
+    assert not play({1: [SAFE, STAR]}, clock, {}).pickups
+
+
+def test_one_ruled_out_or_a_seat_nobody_fills_is_covered() -> None:
+    clock = Clock(KICKOFFS, NOW, free=(COVER,), places={1: Places(open=1, left=1)})
+    assert set(play({1: []}, clock, {}).points[1]) == {8.0}
+    # A fill-in is upgraded only because the man he stands in for was worth more.
+    low, out = player(1, 2), player(2, 0)
+    assert not play({1: [low, out]}, clock, {2: 1.0}).pickups
+    missed = replace(clock, healthy={2: 14.0})
+    assert set(play({1: [low, out]}, missed, {2: 1.0}).points[1]) == {8.0}
+
+
+def test_a_late_player_keeps_the_flex_open() -> None:
+    """Two starters of equal worth: the one who may be replaced from either position is
+    kept for the seat that either fits."""
+    early = player(1, 12, slots=(WR, FLEX))
+    late = player(2, 12, slots=(WR, FLEX))
+    back = player(3, 9, slots=(RB, FLEX), position=Position.RB)
+    clock = Clock({1: SUNDAY, 2: MONDAY, 3: MONDAY}, NOW)
+    found = play({1: [early, late, back]}, clock, {2: 0.3}, seats={WR: 1, FLEX: 1})
+    assert set(found.points[1]) == {24.0, 21.0}
+
+
+def test_a_league_that_locks_everyone_at_once_sets_one_lineup() -> None:
+    clock = Clock(KICKOFFS, NOW, deadline=SUNDAY)
+    assert set(play({1: [SAFE, STAR]}, clock, {2: 0.5}).points[1]) == {10.0}
+    assert set(play({1: [SAFE, STAR]}, clock, {2: 0.2}).points[1]) == {0.0, 14.0}
+
+
+def test_a_report_out_before_the_lock_is_news_and_the_inactive_list_is_not() -> None:
+    sits = {2: 0.5}
+    roster = {1: [SAFE, STAR]}
+    found = play(roster, Clock(KICKOFFS, SUNDAY - 24 * HOUR), sits).points[1]
+    # Some are ruled out by Saturday's report and replaced. The rest are not, which
+    # makes playing likely enough to wait.
+    assert 0.3 < (found == 10).mean() < 0.42
+    assert 0.1 < (found == 0).mean() < 0.17
+    after = play(roster, Clock(KICKOFFS, NOW), sits).points[1]
+    assert set(after) == {10.0}
+
+
+def test_a_teammates_line_does_not_give_a_scratch_away() -> None:
+    """The backup is worth starting only where the man ahead of him sits, which is not
+    known when the safe player locks."""
+    backup = player(2, 1)
+    branches = [Branch(frozenset(), frozenset({9}), {2: 16.0})]
+    kickoffs = {**KICKOFFS, 9: MONDAY}
+    found = play({1: [SAFE, backup]}, Clock(kickoffs, NOW), {9: 0.5}, branches=branches)
+    assert set(found.points[1]) == {10.0}
+
+
+def test_runs_come_out_the_same_however_they_are_cut() -> None:
+    clock = Clock(KICKOFFS, NOW, free=(COVER,), places={1: Places(open=1, left=1)})
+    week = Week(clock, {2: 0.4, 3: 0.05})
+    out = {p: uniform(f"{p}", RUNS) < chance for p, chance in week.sits.items()}
+    points = {
+        one.player_id: np.where(
+            out.get(one.player_id, False), 0.0, one.starter.projection
+        )
+        * np.ones(len(RUNS))
+        for one in (SAFE, STAR, COVER)
+    }
+    team = Manager(1, [SAFE, STAR], {WR: 1}, week)
+    whole = play_week([team], points, out, runs=RUNS, seed=0, week=1).points[1]
+    later = slice(1_000, None)
+    part = play_week(
+        [team],
+        {p: values[later] for p, values in points.items()},
+        {p: values[later] for p, values in out.items()},
+        runs=RUNS[later],
+        seed=0,
+        week=1,
+    )
+    np.testing.assert_array_equal(whole[later], part.points[1])

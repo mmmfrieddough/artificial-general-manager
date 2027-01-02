@@ -124,7 +124,9 @@ def poll(
     periods: Mapping[str, list[int]] | None = None,
     tier: str = "NONE",
     week_one: tuple[float, float] = (0.0, 0.0),
+    pickups: bool = False,
 ) -> None:
+    """Without `pickups` ESPN lets neither team add anyone."""
     items = [
         {
             "statId": stat,
@@ -164,7 +166,14 @@ def poll(
             *kept("status", {0: STATUS | {"currentMatchupPeriod": period}}),
             *kept(
                 "team",
-                {n: team(n) | {"currentSimulationResults": OUTLOOK} for n in (1, 2)},
+                {
+                    n: team(n)
+                    | {
+                        "currentSimulationResults": OUTLOOK,
+                        "isTransactionLocked": not pickups,
+                    }
+                    for n in (1, 2)
+                },
             ),
             *kept("managers", {1: [], 2: []}),
             *kept("roster", dict(rosters)),

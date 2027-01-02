@@ -104,8 +104,9 @@ The initial product does not target multiple end users, multiple owners, or a pu
    lineup, matchup, eligibility, locks, game timing, availability, and
    league-applied ESPN projections.
 2. Exclude hard-infeasible choices and optimize the highest-projected legal
-   lineup using deterministic tools, together with the lineup likeliest to win
-   this week's matchup on the simulated NFL games the matchup page uses.
+   lineup using deterministic tools, together with the choice at the next
+   kickoff likeliest to win this week's matchup on the simulated NFL games the
+   matchup page uses.
    Recommend the likeliest where its gain is clear of the sampling error, and
    the highest-projected otherwise.
 3. Preserve late-swap and FLEX flexibility among equal-projection assignments.

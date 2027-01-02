@@ -56,6 +56,7 @@ COUNTED = {
     "held": {},
     "uneven": [],
     "uncovered": ["2pt conversions"],
+    "pickups": [],
 }
 
 
@@ -171,8 +172,11 @@ def test_the_likeliest_lineup_is_set_beside_the_highest_projected(
 ) -> None:
     service.result = COUNTED | {
         "tried": 6,
+        "before": 1_800_000_000.0,
+        "planned": {"starters": [102, 103], "benched": [104]},
         "likeliest": {
-            "starters": [101, 102, 104],
+            "starters": [102, 104],
+            "benched": [103],
             "win_chance": 0.43311,
             "gain": 0.02074,
             "error": 0.0021,
@@ -183,18 +187,39 @@ def test_the_likeliest_lineup_is_set_beside_the_highest_projected(
 
     asked = service.asked
     assert asked is not None and asked.search
-    assert asked.side.starters is not None
-    assert set(asked.side.starters) == {101, 102, 103}
-    assert asked.opponent.starters is None
+    # Nobody is named, so later kickoffs are left open on both sides.
+    assert (asked.side.starters, asked.opponent.starters) == (None, None)
+    assert found["decided_before"] == "2027-01-15T08:00:00Z"
     # A search offers only lineups that can be set without a roster move.
     assert 106 not in {spot.player_id for spot in asked.side.roster}
     assert (found["win_chance"], found["likeliest_win_chance"]) == (0.4124, 0.4331)
     assert (found["gain"], found["gain_error"]) == (0.0207, 0.0021)
+    assert found["expected"]["changes"] == []
     assert found["points_given_up"] == pytest.approx((150 - 100) / WEEKS)
     assert {
         (move["player_id"], move["from_slot"], move["to_slot"])
         for move in found["likeliest"]["changes"]
     } == {(103, "FLEX", None), (104, None, "FLEX")}
+
+
+def test_a_pickup_the_chance_rests_on_is_named(service: Service) -> None:
+    service.result = COUNTED | {
+        "pickups": [
+            {
+                "team": TEAM_ID,
+                "player": 201,
+                "dropped": [103],
+                "reserve": False,
+                "before": 1_800_000_000.0,
+                "share": 0.31,
+            }
+        ]
+    }
+
+    (pickup,) = call(CHANCE)["pickups"]
+    assert (pickup["player_id"], pickup["team_id"]) == (201, TEAM_ID)
+    assert pickup["name"] and pickup["share"] == 0.31
+    assert [one["player_id"] for one in pickup["dropped"]] == [103]
 
 
 def test_a_search_offers_nobody_espn_rules_out(
@@ -207,12 +232,12 @@ def test_a_search_offers_nobody_espn_rules_out(
     monkeypatch.setattr(league_fixture, "ROSTERS", rosters)
     service.failure = "only the question matters here"
 
-    def fits(tool: str) -> tuple[int, ...]:
+    def ruled_out(tool: str) -> bool:
         with suppress(ToolError):
             call(tool)
         assert service.asked is not None
-        return {s.player_id: s.slots for s in service.asked.side.roster}[104]
+        return {s.player_id: s.ruled_out for s in service.asked.side.roster}[104]
 
-    assert fits(SEARCH) == ()
+    assert ruled_out(SEARCH)
     # The page lets a player his club has practicing start for the chance he plays.
-    assert fits(CHANCE)
+    assert not ruled_out(CHANCE)

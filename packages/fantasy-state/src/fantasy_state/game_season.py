@@ -6,6 +6,7 @@ from dataclasses import replace
 from fantasy_engine.game_season import GameSeason, Week
 
 from .engine_terms import PER_GAME_YARDS, league_points, scoring
+from .pickups import Pool, week_clock
 from .season_model import (
     Overrides,
     SeasonReads,
@@ -23,6 +24,7 @@ def game_plan(
     *,
     lines: Mapping[tuple[int, int], Mapping[int, float]] | None = None,
     through: int | None = None,
+    pool: Pool | None = None,
 ) -> GameSeason:
     """Use the ordinary schedule, moves, locks, and availability. The caller
     supplies the full NFL forecasts separately, including free agents.
@@ -30,6 +32,9 @@ def game_plan(
     `lines` are the stat lines those forecasts are drawn from, by player and
     week, and lineups are then chosen on them. The projections here can differ:
     they keep a hurt player's line after ESPN has given his work to teammates.
+
+    Lineups are set at each kickoff. With `pool`, teams can also add a free agent
+    this week.
 
     The plan stops after matchup period `through` where one is given.
     """
@@ -52,13 +57,9 @@ def game_plan(
     stages = season_stages(reads, given)
     seats = reads.league.roster.starting_slot_counts
     held = _by_team_week(stages.players)
-    planned = {
-        (t.week, t.team_id): {p.player.player_id for p in t.starters}
-        for t in stages.lineups
-    }
     # A fantasy drop leaves an NFL player's status unchanged.
-    pool = {p.player_id: p for p in (*reads.figures, *reads.unrostered)}
-    pool.update(rostered)
+    everyone = {p.player_id: p for p in (*reads.figures, *reads.unrostered)}
+    everyone.update(rostered)
     weeks = []
     for period, periods in reads.schedule.scoring_periods.items():
         if period < reads.schedule.current_matchup_period:
@@ -70,22 +71,19 @@ def game_plan(
                 continue
             rosters = {}
             sits = {}
-            for pid, member in pool.items():
+            for pid, member in everyone.items():
                 game, reason, chance = _participation(reads, given, member, week)
                 if game is not None:
                     sits[pid] = 1.0 if reason else chance or 0.0
             for team in stages.season.divisions:
                 roster = held.get((team, week), [])
                 named = _named(given, team, week, roster, seats)
-                # With no uncertainty, keep the optimizer's choices, including
-                # any seat better left empty or decided on a projection tie.
-                uncertain = any(p.sit_chance for p in roster)
                 rosters[team] = [
                     replace(c, sits=sits[c.player_id])
                     for c in _candidates(reads, roster, named)
-                    if uncertain or c.player_id in planned[week, team]
                 ]
-            weeks.append(Week(week, period, rosters, sits))
+            clock = week_clock(reads, week, rules, lines or {}, pool)
+            weeks.append(Week(week, period, rosters, sits, clock=clock))
 
     for stat in PER_GAME_YARDS:
         rules.pop(stat, None)

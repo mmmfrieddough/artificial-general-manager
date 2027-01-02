@@ -253,6 +253,8 @@ Responsibilities:
   kickoff or a live down, drawn from fitted data shipped in the package
   (ADR 0164). Live matchups use the play-by-play model, and the engine
   keeps the week's draws so that a play redraws one game (ADR 0167);
+- simulated managers, who set each team's lineup at each kickoff and add a
+  free agent where a starter cannot play, on the same draws (ADR 0200);
 - the backup estimate: the figure ESPN can be expected to give a starter's
   likely replacement if he is ruled out, rebuilt on ESPN's projection
   arithmetic from the requested week's lines and the club's last completed

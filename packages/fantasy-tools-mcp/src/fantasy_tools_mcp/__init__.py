@@ -391,6 +391,17 @@ class SimulatedGames:
     """Scoring the simulation leaves out."""
 
 
+@dataclass(frozen=True, slots=True)
+class SimulatedPickup(NamedPlayer):
+    """A free agent a team adds in some of the simulated weeks."""
+
+    team_id: int
+    before: datetime
+    share: float
+    dropped: tuple[NamedPlayer, ...]
+    uses_injured_reserve: bool
+
+
 @dataclass(frozen=True)
 class LineupSearch:
     opponent_team_id: int
@@ -400,8 +411,11 @@ class LineupSearch:
     gain: float
     gain_error: float
     points_given_up: float
+    expected: LineupOptimum
     likeliest: LineupOptimum
+    decided_before: datetime | None
     tried: int
+    pickups: tuple[SimulatedPickup, ...]
     simulation: SimulatedGames
 
 
@@ -593,6 +607,7 @@ class WinChanceReport:
     no_win_chance: str | None
     """Why there is none."""
 
+    pickups: tuple[SimulatedPickup, ...]
     simulation: SimulatedGames | None
 
 
@@ -1355,9 +1370,12 @@ def _side(
     starting: Mapping[int, int],
     *,
     starters: Iterable[int] | None = None,
+    never_ruled_out: bool = False,
     now: datetime,
 ) -> Side:
-    """A team's players with a game this week, as the simulated games seat them."""
+    """A team's players with a game this week, as the simulated games seat them. With
+    `never_ruled_out`, one ESPN rules out does not start, whatever his chance to
+    play."""
     playing = {one.player_id: one for one in players if one.game is not None}
     locks = player_locks({p: one.game for p, one in playing.items()}, now=now)
     named = None if starters is None else tuple(p for p in starters if p in playing)
@@ -1374,6 +1392,7 @@ def _side(
                 tuple(sorted(starting.keys() & fits)),
                 one.projection or 0.0,
                 locked,
+                ruled_out=never_ruled_out and one.ruled_out,
             )
         )
     return Side(team_id, tuple(roster), named)
@@ -2466,6 +2485,27 @@ def build_server(
         )
         return await named_against_schedule(installation, read.players)
 
+    async def pickups_of(
+        installation: Installation, answer: Answer
+    ) -> tuple[SimulatedPickup, ...]:
+        found = answer.result["pickups"]
+        named = await named_as_read(
+            installation,
+            sorted({p for one in found for p in (one["player"], *one["dropped"])}),
+        )
+        return tuple(
+            SimulatedPickup(
+                **vars(named[one["player"]]),
+                team_id=one["team"],
+                before=datetime.fromtimestamp(one["before"], UTC),
+                share=one["share"],
+                dropped=tuple(named[p] for p in one["dropped"] if p in named),
+                uses_injured_reserve=one["reserve"],
+            )
+            for one in found
+            if one["player"] in named
+        )
+
     async def roster_reads(
         installation: Installation, team_id: int | None = None
     ) -> tuple[League, Roster, NflSeasonSchedule]:
@@ -3410,21 +3450,36 @@ def build_server(
 
     @server.tool()
     async def fantasy_search_lineup() -> LineupSearch:
-        """The legal lineup likeliest to win this week's matchup, beside your
-        highest-projected one.
+        """Who to start of your players who lock next, for the best chance to win
+        this week's matchup.
 
-        The lineups your open seats still allow are tried, from the highest
-        projected down, on the same simulated NFL games the matchup page uses,
-        which go on from where each game stands. `win_chance` is the
-        highest-projected lineup's and `likeliest_win_chance` the best found,
-        with that lineup in `likeliest` and the projected points it gives up in
-        `points_given_up`. `error` and `gain_error` are one standard error, from
-        the number of runs alone. A `gain` under about twice its error cannot be
-        told from none.
+        Every choice your open seats allow at the next kickoff that locks one of
+        your players is tried on the same simulated NFL games the matchup page
+        uses, which go on from where each game stands. Later kickoffs are left
+        open in all of them. `win_chance` is for `expected`, the choice with the
+        most expected points counting the chance that each player sits and who
+        could then replace him, which can leave out the highest projected.
+        `likeliest_win_chance` is for `likeliest`, the best choice found. Each is
+        a whole lineup around its choice. Only the players who lock at
+        `decided_before` are settled by this search, and the rest are the
+        highest projected as things stand. `points_given_up` is how far
+        `likeliest` falls below the highest-projected lineup. `error` and
+        `gain_error` are one standard error, from the number of runs alone. A
+        `gain` under about twice its error cannot be told from none.
 
-        The opponent keeps every starter whose game has started and fills the
-        rest with its best projected lineup. On either side a starter who turns
-        out not to play is replaced by the best projected bench player who fits.
+        In the simulation both teams set their lineups at each kickoff by
+        expected points, knowing who plays in the games about to start and only
+        the chance of it in later ones. A starter who may not play, or turns out
+        not to, can be covered from the bench or by adding a free agent still to
+        play, where the roster has an open place, an injured reserve slot for a
+        player ruled out, or somebody worth less to drop who has not locked.
+        `pickups` are the ones a team makes, each with the `share` of the
+        simulated weeks it happens in, the kickoff it is made before, and who is
+        `dropped`. One of yours before the next kickoff with a high share says
+        that adding cover now is worth more than waiting. They are what the
+        chance assumes, not moves that have been made, and no waiver claims are
+        among them.
+
         A player in doubt whose projection ESPN withdrew counts zero in
         projected points, but `likeliest` can start him, on what ESPN projected
         before, for the games where he plays.
@@ -3454,14 +3509,10 @@ def build_server(
             reads.starting,
             _side(
                 roster.team_id,
-                # As in the highest-projected lineup, one ESPN rules out is
-                # never offered, whatever his chance to play.
-                [
-                    replace(one, eligible_slots=frozenset()) if one.ruled_out else one
-                    for one in reads.players
-                ],
+                reads.players,
                 reads.starting,
-                starters=_started(points, reads.starting),
+                # As in the highest-projected lineup.
+                never_ruled_out=True,
                 now=now,
             ),
             _side(
@@ -3477,13 +3528,19 @@ def build_server(
         found = answer.result["likeliest"]
         compared = compare_lineup_scenarios(
             reads.players,
-            [Scenario(name="likeliest", require=frozenset(found["starters"]))],
+            [
+                Scenario(
+                    name=name,
+                    require=frozenset(answer.result[name]["starters"]),
+                    without=frozenset(answer.result[name]["benched"]),
+                )
+                for name in ("planned", "likeliest")
+            ],
             starting_slots=reads.starting,
             now=now,
         )
-        (outcome,) = compared.scenarios
-        likeliest = outcome.lineup
-        assert likeliest is not None
+        expected, likeliest = (one.lineup for one in compared.scenarios)
+        assert expected is not None and likeliest is not None
         return LineupSearch(
             opponent_team_id=other.team_id,
             win_chance=_rounded(answer.result["win_chance"], 4),
@@ -3492,8 +3549,13 @@ def build_server(
             gain=round(found["gain"], 4),
             gain_error=_rounded_error(found["error"]),
             points_given_up=points.total_points - likeliest.total_points,
+            expected=_optimum_row(reads, expected),
             likeliest=_optimum_row(reads, likeliest),
+            decided_before=None
+            if answer.result["before"] is None
+            else datetime.fromtimestamp(answer.result["before"], UTC),
             tried=answer.result["tried"],
+            pickups=await pickups_of(installation, answer),
             simulation=_simulated(answer),
         )
 
@@ -4089,10 +4151,16 @@ def build_server(
         simulated NFL games the matchup page uses, which go on from where each
         game stands.
 
-        A side without named starters keeps whoever has started and fills the
-        rest with its best projected lineup, which makes it the page's own
-        figure. On either side a starter who turns out not to play is replaced
-        by the best projected bench player who fits.
+        Both teams set their lineups at each kickoff by expected points, knowing
+        who plays in the games about to start and only the chance of it in later
+        ones, which makes this the page's own figure. Named starters are kept in
+        the lineup until their own kickoffs, and the seats they leave go by the
+        same rule. A starter who may not play, or turns out not to, can be
+        covered from the bench or by adding a free agent still to play.
+        `pickups` are the ones a team makes, each with the `share` of the
+        simulated weeks it happens in, the kickoff it is made before, and who is
+        `dropped` for him. They are what the chance assumes, not moves that have
+        been made.
 
         `projected_points` and `opponent_projected_points` are what each lineup
         scores on average, and `spread` is one standard deviation of the final
@@ -4166,6 +4234,7 @@ def build_server(
             error=None if found is None else _rounded_error(found["error"]),
             spread=None if found is None else found["spread"],
             no_win_chance=reason,
+            pickups=() if answer is None else await pickups_of(installation, answer),
             simulation=None if answer is None else _simulated(answer),
         )
 
