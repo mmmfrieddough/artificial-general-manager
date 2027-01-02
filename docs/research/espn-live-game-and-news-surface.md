@@ -314,6 +314,22 @@ game live at a time.
 
 **Observed December 28, 2026.** The final core play lists for the same 15 games (401873140 through 401873154) held 81 mentions by that count, all present in the push. Two extra live mentions were Burden and Monangai on 4018731413281. The drive removed the wording there and added it on the earlier 4018731413206. Monangai returned on 4018731413859 and was injured again on 4018731413881. The third extra mention was R.Jenkins on 4018731493289. A final list cannot establish the first time its wording was visible.
 
+**Derived January 1, 2027**, from the same connection, for `401873140` through `401873156`: 17 games and 36 players of any position whose line gained an injury report during play.
+
+- **Most notes trail the play text.** For the 22 players also announced hurt in a play's text, the first report came a median of about 20 minutes later (8 to 46). The other 14 had no such announcement before it, and for most the report was the only sign.
+- **Reports change about every 15 minutes.** A game's reports came at the same few minutes past each quarter hour, such as 2:12, 2:27, 2:42, and 2:57 PM EST.
+- **A bare designation often comes first**, with a negative `id` and a `shortComment` of `questionable` or `out`. About 15 minutes later a written note replaces it under another `id`. It is the same injury.
+- **A note can be older than the return.** Five players had a first written note, "questionable to return", 5 to 44 minutes after a play's text said they were back. For two of them it replaced a bare designation from before the return.
+- **Concussion checks have their own wording**: "is being evaluated for a possible concussion and is questionable to return to Sunday's game", or "is being evaluated for a concussion Sunday night against the Cowboys". Nine players had one.
+- **A status of `Active` on a "questionable to return" note means he is back.** Both players it happened to had been announced back 3 and 20 minutes earlier. Each report was gone 5 minutes later.
+- **Rulings held.** None of the 21 players ruled out was announced back.
+- **A note can go back to an earlier one.** B. Cook's went from ruled out to "questionable to return" 45 minutes later, still with a status of `Out`.
+- **The push can miss an announcement the play list has.** The list's `4018731552010` ends "NYG-J.McCarthy was injured during the play.", on the last play of a half. Every pushed copy during the game stopped at the sentence before it, which named another player.
+
+**Observed January 1, 2027.** In `401873156`, with the play list read every 20 seconds, Cook's injury was in the push at 8:54:26 PM EST and in the list read at 8:54:36, and N. Wiggins's at 11:23:51 and 11:23:56. The fantasy player pool lists neither, since both are defenders. No quarterback, back, receiver, or tight end was announced hurt.
+
+**Observed.** An announcement names a player as the play text does, which is not always his first initial. Teammates who share one get longer initials (`Br.Robinson`, `Bri.Thomas`), a last name keeps its space (`A.St. Brown`), and the initial can come from another first name (`A.Ogletree` for Drew Ogletree). nflverse's 2023 to 2025 plays announce `DET-A.St. Brown` nine times.
+
 ### 1.4.3 What the push gets wrong about where a game stands
 
 **Derived December 31, 2026**, from the recorded pushes of `401873140` through `401873155`, 45 hours of play without halftime. Each of 13,934 updates was read as the live odds read it, for who has the ball or kicks off, the down, distance, spot, score, clock, timeouts, and stat lines. What it gave was set beside the finished play list and nflverse's next snap. ESPN's own record was wrong in these ways, the ones that change the odds most first.

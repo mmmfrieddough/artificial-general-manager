@@ -13,7 +13,8 @@ from fantasy_engine.projection_model import QB, RB, TE, WR
 from fantasy_state import PlayReportChange, SqliteHistory
 
 _ANNOUNCEMENT = re.compile(
-    r"\b([A-Z0-9]{2,3})-(?:\d+-)?([\w.'’-]+) (was injured|has returned)\b"
+    r"\b([A-Z0-9]{2,3})-(?:\d+-)?(\w+\.(?:[\w.'’-]+ ){0,2}[\w.'’-]+)"
+    r" (was injured|has returned)\b"
 )
 _OUT = re.compile(
     r"\b(?:won't|will not) return\b|\bruled\b[^.]*?\bout for (?:the )?(?:rest|remainder)\b",
@@ -24,16 +25,54 @@ _BACK = re.compile(
     re.IGNORECASE,
 )
 _HURT = re.compile(
-    r"\b(?:questionable|doubtful) to return\b|\b(?:sustained|suffered|exited|left|evaluated)\b.*\b(?:game|contest)\b",
+    r"\b(?:questionable|doubtful) to return\b|\bbeing evaluated for a (?:\w+ )?concussion\b|\b(?:sustained|suffered|exited|left|evaluated)\b.*\b(?:game|contest)\b",
     re.IGNORECASE,
 )
 
 
-def _short(name: str) -> str:
+_SUFFIXES = ("Jr", "Sr", "II", "III", "IV", "V")
+_DESIGNATIONS = ("out", "questionable", "doubtful")
+
+type Mention = tuple[str, str, str]
+
+
+def _letters(name: str) -> str:
     return re.sub(r"[^a-z]", "", name.lower())
 
 
-type Mention = tuple[str, str, str]
+def _last_name(name: str) -> str:
+    words = name.split()
+    if words[-1].rstrip(".") in _SUFFIXES:
+        words.pop()
+    return " ".join(words[1:])
+
+
+def _named(
+    called: str, team: Mapping[int, str], plays: Mapping[int, Mapping[str, Any]]
+) -> int | None:
+    """The player a play's text calls this, such as `A.St. Brown`, or nobody
+    where it could be more than one. Teammates who share a last name get longer
+    initials, `Br.Robinson` beside `B.Robinson`, and the plays already credited
+    to a player show which are his."""
+    initials, last = called.split(".", 1)
+    credited, fits = [], []
+    for pid, name in team.items():
+        if not (own := _last_name(name)) or _letters(own) != _letters(last):
+            continue
+        written = re.compile(rf"\b(\w+)\.{re.escape(own)}\b", re.IGNORECASE)
+        known = {
+            form.lower()
+            for play in plays.values()
+            if any(one["athlete"] == pid for one in play.get("participants", ()))
+            # A teammate can be the one hurt on his play.
+            for form in written.findall(_ANNOUNCEMENT.sub("", play.get("text", "")))
+        }
+        if initials.lower() in known:
+            credited.append(pid)
+        elif not known and _letters(name).startswith(initials.lower()):
+            fits.append(pid)
+    found = credited or fits
+    return found[0] if len(found) == 1 else None
 
 
 def _reports(changes: Sequence[PlayReportChange]) -> dict[int, dict[Mention, int]]:
@@ -55,11 +94,17 @@ def _reports(changes: Sequence[PlayReportChange]) -> dict[int, dict[Mention, int
     return current
 
 
+def _bare(report: Mapping[str, Any]) -> bool:
+    """Whether the report is a designation alone, which ESPN gives first and
+    follows with a note on the same injury."""
+    return (report.get("shortComment") or "").strip().lower() in ("", *_DESIGNATIONS)
+
+
 def _note(report: Mapping[str, Any], week: int, *, started: bool) -> str | None:
     text = str(report.get("shortComment") or "").replace("’", "'").strip()
     # Look at the ruling itself, before any follow-up about next week.
     clause = re.split(
-        r"[,;]|\band (?:will|is|could|should|may)\b",
+        r"[,;]|\band (?:will|is(?! (?:questionable|doubtful) to)|could|should|may)\b",
         text,
         maxsplit=1,
         flags=re.IGNORECASE,
@@ -74,11 +119,9 @@ def _note(report: Mapping[str, Any], week: int, *, started: bool) -> str | None:
     if _BACK.search(clause):
         return "back"
     tag = (report.get("status") or text).lower()
-    tags = ("out", "questionable", "doubtful")
-    if _HURT.search(clause) or (
-        started and tag in tags and (not text or text.lower() in tags)
-    ):
-        return "out" if tag == "out" else "hurt"
+    if _HURT.search(clause) or (started and tag in _DESIGNATIONS and _bare(report)):
+        # ESPN changes the status to Active before it takes the note down.
+        return {"out": "out", "active": "back"}.get(tag, "hurt")
     return None
 
 
@@ -97,22 +140,10 @@ def with_reports(
     arrivals = history.play_arrivals(season=season, game_id=game, until=at)
     first = min(arrivals.values())
     players = history.players_at(season=season, at=first, player_ids=snapshot.positions)
-    names: dict[tuple[int, str], list[int]] = defaultdict(list)
-    for side, roster in enumerate(snapshot.sides):
-        for pid in roster:
-            if pid in players and (name := players[pid].name):
-                parts = name.split()
-                if parts and parts[-1].rstrip(".") in (
-                    "Jr",
-                    "Sr",
-                    "II",
-                    "III",
-                    "IV",
-                    "V",
-                ):
-                    parts.pop()
-                if len(parts) >= 2:
-                    names[side, _short(parts[0][0] + parts[-1])].append(pid)
+    teams = tuple(
+        {pid: name for pid in roster if pid in players and (name := players[pid].name)}
+        for roster in snapshot.sides
+    )
 
     reports = _reports(
         history.play_report_changes(season=season, game_id=game, until=at)
@@ -130,10 +161,11 @@ def with_reports(
 
     for play, mentions in reports.items():
         for (club, name, kind), attempt in mentions.items():
-            matches = names.get((clubs.get(club, -1), _short(name)), [])
-            if len(matches) == 1:
+            if (side := clubs.get(club)) is None:
+                continue
+            if (named := _named(name, teams[side], plays)) is not None:
                 event = "injury" if kind == "was injured" else "back"
-                news[play].append((attempt, matches[0], event, "play"))
+                news[play].append((attempt, named, event, "play"))
 
     def add(attempt: int, pid: int, event: str, source: str = "pool") -> None:
         last = max(play for play, read in arrivals.items() if read <= attempt)
@@ -164,11 +196,19 @@ def with_reports(
         if note_event is None:
             continue
         pid = note.player_id
-        identity = note.report.get("id") or note.report.get("shortComment")
+        identity = (
+            None
+            if _bare(note.report)
+            else note.report.get("id") or note.report.get("shortComment")
+        )
         previous = notes.get(pid)
         if previous != (identity, note_event):
             notes[pid] = identity, note_event
-            if note_event == "hurt" and previous and previous[0] != identity:
+            if (
+                note_event == "hurt"
+                and previous
+                and previous[0] not in (None, identity)
+            ):
                 note_event = "injury"
             add(note.attempt_id, pid, note_event, "note")
 

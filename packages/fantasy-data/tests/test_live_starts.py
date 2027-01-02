@@ -1073,6 +1073,71 @@ def test_an_ambiguous_name_is_not_assumed_to_be_the_runner(
     assert not found.snapshot.injuries
 
 
+@pytest.mark.parametrize(
+    ("called", "text", "hurt"),
+    [
+        ("A.St. Brown", "B up the middle.", WR),
+        ("Br.Robinson", "B up the middle.", QB),
+        ("B.Robinson", "B up the middle.", None),
+        ("B.Robinson", "B.Robinson up the middle.", RB),
+        ("Br.Robinson", "B.Robinson up the middle.", QB),
+        ("Bi.Robinson", "B.Robinson up the middle.", None),
+    ],
+)
+def test_an_announcement_names_players_as_the_plays_do(
+    history: SqliteHistory, called: str, text: str, hurt: int | None
+) -> None:
+    keep(
+        history,
+        EARLY,
+        named(QB, "Brian Robinson Jr."),
+        named(RB, "Bijan Robinson"),
+        named(WR, "Amon-Ra St. Brown"),
+    )
+    said = f"{text} C1-{called} was injured during the play."
+    run = play(2, "5", said, spot(HOME, 2, 6, 61), yards=4, roles={"rusher": RB})
+    found, _ = started(history, state(), KICKOFF, run)
+    assert found.snapshot.injuries == ({} if hurt is None else {hurt: 0})
+
+
+@pytest.mark.parametrize(
+    ("text", "hurt"),
+    [
+        (
+            "Marks is being evaluated for a possible concussion and is questionable to return to Sunday's game.",
+            True,
+        ),
+        ("Marks (head) is being evaluated for a concussion Sunday night.", True),
+        ("Marks will be evaluated and is questionable for next week.", False),
+    ],
+)
+def test_a_concussion_evaluation_counts_as_hurt(
+    history: SqliteHistory, text: str, hurt: bool
+) -> None:
+    started(history, state(), KICKOFF, RUN)
+    found, _ = started(history, note(RB, text))
+    assert found.snapshot.injuries == ({RB: 0} if hurt else {})
+
+
+def test_a_note_on_the_injury_he_returned_from_is_not_a_second_one(
+    history: SqliteHistory,
+) -> None:
+    started(history, state(), KICKOFF, RUN)
+    found, _ = started(history, note(RB, "questionable"))
+    assert found.snapshot.injuries == {RB: 0}
+    started(history, play(3, "5", "B.", spot(HOME, 3, 2, 57), roles=CARRY, yards=4))
+    found, _ = started(history, note(RB, "Marks (neck) is questionable to return."))
+    assert found.snapshot.returned == {RB} and not found.snapshot.injuries
+
+
+def test_a_note_turned_active_means_he_is_back(history: SqliteHistory) -> None:
+    started(history, state(), KICKOFF, RUN)
+    text = "Marks (oblique) is questionable to return."
+    started(history, note(RB, text))
+    found, _ = started(history, note(RB, text, "Active"))
+    assert found.snapshot.returned == {RB} and not found.snapshot.injuries
+
+
 def test_an_erased_play_and_a_teammates_play_can_report_injury_and_return(
     history: SqliteHistory,
 ) -> None:
