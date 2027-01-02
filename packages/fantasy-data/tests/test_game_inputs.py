@@ -41,6 +41,8 @@ LINES: Mapping[int, tuple[int, dict[int, float]]] = {
 projected stats."""
 
 
+POSITION = {1: "QB", 2: "RB", 3: "WR", 4: "K"}
+
 EXTRA = {58: 3, 53: 2, 42: 20, 43: 0.1}
 """A receiver's line beyond what makes a club add up."""
 
@@ -237,6 +239,37 @@ def test_chances_already_worked_out_stand(history: SqliteHistory) -> None:
     worked_out = read(history, BEFORE)[101].sits
     game = read(history, BEFORE, {13: 0.4, 12: 0.0})[101]
     assert game.sits == {**worked_out, 13: 0.4, 12: 0.0}
+
+
+def report(club: str, *rows: tuple[int, str, str]) -> Fact:
+    """A club's filing, with each player's last practice and designation."""
+    filed = {
+        f"player-{player}": [f"Player {player}", POSITION[player % 10], "Knee", *row]
+        for player, *row in rows
+    }
+    return Fact("injury_reports", (SEASON, PERIOD, club), (json.dumps(filed),))
+
+
+def test_only_the_final_report_puts_a_player_short_of_practice_in_doubt(
+    history: SqliteHistory,
+) -> None:
+    full, limited, none = (
+        "Full Participation in Practice",
+        "Limited Participation in Practice",
+        "Did Not Participate In Practice",
+    )
+    practiced = (12, limited, ""), (13, none, "")
+    keep(history, BEFORE + timedelta(minutes=1), report("C1", *practiced), source="nfl")
+    assert not read(history, BEFORE + timedelta(minutes=2))[101].questionable
+    designated = (
+        report("C1", (12, limited, "Questionable"), (13, none, "")),
+        report("C2", (22, full, "Questionable"), (23, none, "Questionable")),
+        report("C3", (32, limited, "Out"), (33, "", "Questionable")),
+    )
+    keep(history, BEFORE + timedelta(minutes=3), *designated, source="nfl")
+    games = read(history, LATE + timedelta(hours=1))
+    assert games[101].questionable == {12, 23}
+    assert not games[102].questionable
 
 
 def test_a_finished_week_is_refused(history: SqliteHistory) -> None:

@@ -165,6 +165,9 @@ yet, so a statement here says what the model is to do, not what it does now.
   and its current ones where he sits (ADR 0198). Where a starting quarterback in
   doubt sits, his backup has the passes (ADR 0199). The chance he plays comes from
   his designation and the injury report.
+- On simulated games, a back, receiver, or tight end who plays through a
+  Questionable designation without a full last practice can have a limited role
+  (ADR 0201). An injury that carries no designation takes nothing off anyone.
 - Each team's week is drawn 200 times over who plays, its manager starting the
   best lineup from them, and the mean and spread of those draws are the team's
   score. Weeks are drawn apart, so an absence that would carry from one week

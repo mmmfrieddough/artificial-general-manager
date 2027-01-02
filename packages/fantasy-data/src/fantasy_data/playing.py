@@ -334,6 +334,42 @@ def _practice_line(row: WeeklyInjuryReport) -> PracticeLine | None:
     return PracticeLine(participation, illness="illness" in reason.lower())
 
 
+def questionable_players(
+    players: Iterable[Player],
+    schedule: NflSeasonSchedule,
+    *,
+    season: int,
+    week: int,
+    now: datetime,
+    at: int,
+    history: SqliteHistory,
+) -> frozenset[int]:
+    """Those Questionable on their club's final injury report for a week who were
+    limited in its last practice or missed it. Nobody is before that report is in."""
+    report = filed_report(
+        history.filings_at(season=season, week=week, at=at),
+        season=season,
+        week=week,
+        observed_at=now,
+    )
+    clubs: dict[str, list[WeeklyInjuryReport]] = {}
+    for row in report.rows:
+        if (
+            row.designation is GameDesignation.QUESTIONABLE
+            and _PRACTICE.get(row.participation, "full") != "full"
+        ):
+            clubs.setdefault(row.team, []).append(row)
+
+    def listed(player: Player) -> bool:
+        club = schedule.teams.get(player.pro_team_id)
+        if club is None or club.abbrev not in clubs:
+            return False
+        rows = tuple(clubs[club.abbrev])
+        return _report_row(replace(report, rows=rows), player, club.abbrev) is not None
+
+    return frozenset(player.player_id for player in players if listed(player))
+
+
 _NO_INJURY = frozenset({"undisclosed", "personal", "coach's decision"})
 """What ESPN types in place of an injury, naming none."""
 

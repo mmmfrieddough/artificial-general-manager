@@ -1,6 +1,8 @@
 """Past games as a live forecast would have met them, one down at a time, and the
 play-by-play model's forecast from any of them."""
 
+import csv
+import gzip
 import itertools
 import math
 import sys
@@ -78,11 +80,12 @@ RULES[97] = ScoringRule(0, {DST: 2})
 GOAL_STATS = (0, 3, 4, 20, 64, 23, 24, 25)
 """The first columns of the club totals a draw aims at, and of `metrics`."""
 
-ADJUSTMENTS = ("goals", "gaps", "calibration", "shares", "usage", "injuries")
+ADJUSTMENTS = ("goals", "gaps", "calibration", "shares", "usage", "injuries", "limited")
 """What `--without` switches off: every change to ESPN's club totals, those to the
 gap between the clubs alone, the simulation's own correction toward the totals, each
-player's changed share of the work, what his use so far says of the rest, and the
-injuries to backs, receivers, and tight ends."""
+player's changed share of the work, what his use so far says of the rest, the
+injuries to backs, receivers, and tight ends, and the limited roles of those in
+doubt."""
 
 CLOCK = ("kickoff", "Q2", "halftime", "Q4", "5:00 left")
 LATE = (
@@ -269,6 +272,7 @@ class Past:
     prior_passers: dict = field(default_factory=dict)
     prior_carries: dict = field(default_factory=dict)
     short_runs: tuple = ((), ())
+    questionable: frozenset = frozenset()
 
     @property
     def projected_score(self):
@@ -324,6 +328,7 @@ class Past:
             prior_passers=self.prior_passers,
             prior_carries=self.prior_carries,
             short_runs=self.short_runs,
+            questionable=self.questionable,
         )
 
     @cached_property
@@ -412,6 +417,25 @@ def prior_passers(directory, year):
 
 
 @cache
+def in_doubt(directory, year):
+    """Each week's players who were Questionable and short of a full last practice, or
+    none for a season whose injury reports are not in the directory."""
+    path = directory / f"injuries-{year}.csv.gz"
+    found = defaultdict(set)
+    if path.exists():
+        ids = player_ids(directory / "players.csv")
+        with gzip.open(path, "rt") as f:
+            for r in csv.DictReader(f):
+                if (
+                    r["game_type"] == "REG"
+                    and r["report_status"] == "Questionable"
+                    and r["practice_status"].strip()[:1] in ("L", "D")
+                    and r["gsis_id"] in ids
+                ):
+                    found[int(r["week"])].add(ids[r["gsis_id"]])
+    return found
+
+
 def past_season(directory, year):
     """Every week's games, ESPN's final lines, and how many games were left out."""
     ids = player_ids(directory / "players.csv")
@@ -425,6 +449,7 @@ def past_season(directory, year):
     lines = prepared(season)
     clubs = nflverse_clubs(season)
     history = prior_passers(directory, year)
+    questionable = in_doubt(directory, year)
     past = defaultdict(list)
     carries = defaultdict(list)
     keepers = defaultdict(list)
@@ -519,6 +544,7 @@ def past_season(directory, year):
                     for p in side
                     if p in history.get(week, {})
                 },
+                questionable=frozenset(questionable[week]),
             )
         )
     previous = defaultdict(list)
@@ -551,6 +577,8 @@ def without(name, fit):
     elif name == "usage":
         fit["usage"] = np.zeros_like(fit["usage"])
         fit["silence"] = np.zeros_like(fit["silence"])
+    elif name == "limited":
+        fit["limited"] = np.array([1.0, 0, 0, 0, 0])
     elif name == "injuries":
         fit["hurt"] = np.zeros_like(fit["hurt"])
     return fit

@@ -159,6 +159,16 @@ def parameters(year: int) -> tuple[Fit, bytes]:
     fit["delays"] = np.array(
         [0.2374, 0.0944, 0.6682] if year >= 2026 else [0.2366, 0.0676, 0.6957]
     )
+    # Chances that a player in doubt keeps each share of his snaps in roles.KEPT.
+    fit["limited"] = np.array(
+        [0.792, 0.123, 0.043, 0.026, 0.016]
+        if year >= 2026
+        else [0.777, 0.123, 0.056, 0.021, 0.023]
+    )
+    # The share he keeps falls through the game: its power in each quarter.
+    fit["late"] = np.array(
+        [0.51, 0.84, 1.07, 1.80] if year >= 2026 else [0.40, 0.80, 1.25, 1.88]
+    )
     # Rows predict completions, interceptions, sacks, and yards per attempt
     # from an intercept and the starter's standardized projected rate.
     fit["relief"] = np.array(

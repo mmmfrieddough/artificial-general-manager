@@ -6,7 +6,28 @@ import numpy as np
 
 from ..nfl_model import Opportunity, Snapshot
 from ..projection_model import RB, TE, WR
-from .parameters import Array, expit
+from .parameters import Array, Fit, expit
+
+KEPT = np.array([1, 0.7, 0.5, 0.3, 0.1])
+"""The shares of his usual snaps a player in doubt can keep, his usual role first."""
+
+
+def limited(kept: Array, quarter: Array, fit: Fit) -> Array:
+    """The chance he is on the field for a snap he would usually play."""
+    return np.asarray(kept ** fit["late"][quarter])
+
+
+def role_chances(count: float, expected: float, seconds: int, fit: Fit) -> Array:
+    """The chance a player in doubt is in each of the roles in `KEPT`, given the
+    carries and targets he has and would usually have by now."""
+    left = np.array([2700, 1800, 900, 0])
+    played = (left + 900 - np.clip(seconds, left, left + 900)) / 900
+    if not played.any():
+        return fit["limited"]
+    # How much of his usual work each role would have given him so far.
+    kept = limited(KEPT[:, None], np.arange(4), fit) @ played / played.sum()
+    chances = fit["limited"] * kept**count * np.exp(-expected * kept)
+    return np.asarray(chances / chances.sum())
 
 
 def silence(

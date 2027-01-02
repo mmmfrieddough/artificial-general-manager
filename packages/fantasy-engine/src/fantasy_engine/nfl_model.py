@@ -137,6 +137,10 @@ class Snapshot:
     returned: frozenset[int] = frozenset()
     """Players seen back after an injury, even if the pool still lists them out."""
 
+    questionable: frozenset[int] = frozenset()
+    """Players Questionable on their club's final injury report who were limited in
+    its last practice or missed it, whether or not they play."""
+
     opportunities: tuple[tuple[Opportunity, ...], tuple[Opportunity, ...]] = ((), ())
     """Each offense's downs in order, grouped by drive."""
 

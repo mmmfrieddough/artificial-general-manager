@@ -10,7 +10,7 @@ from ..projection_model import QB, RB, TE, WR, K, kicker_line
 from .injuries import SNAPS, lost_work, risks
 from .parameters import Array, Fit, expit
 from .passer import active_passer, relief_shift
-from .roles import lost_roles
+from .roles import lost_roles, role_chances
 from .simulation import BLOCK
 
 AVERAGE_KICKER = kicker_line(2.1, 0.97, 2.3)
@@ -294,6 +294,14 @@ class Roster:
             for i, pid in enumerate(ids)
             if (missed := snapshot.injuries.get(pid)) is not None
         }
+        seconds = snapshot.state.seconds if snapshot.state else 3600
+        # His usual share of the carries and targets his club has had so far.
+        usual = p[:, [58, 23]] / self.team[[58, 23]] * counts[:, :2].sum(0)
+        self.limited = {
+            i: role_chances(counts[i, :2].sum(), usual[i].sum(), seconds, fit)
+            for i, pid in enumerate(ids)
+            if pid in snapshot.questionable and self.pos[i] in (RB, WR, TE)
+        }
         passer = active_passer(snapshot, side, ids[0])
         # An injury makes the next passer uncertain even after a backup plays.
         prior = (
@@ -336,7 +344,6 @@ class Roster:
         # How often the starting passer leaves is fitted with the rest of the offense.
         exposed = (work > 0) & (np.arange(len(p)) > 0)
         self.risk = risks(self.pos, fit) * exposed[:, None]
-        seconds = snapshot.state.seconds if snapshot.state else 3600
         lost = lost_work(self.risk, work, seconds, fit)
         for kind, players, share in (
             (0, self.receivers, mix),

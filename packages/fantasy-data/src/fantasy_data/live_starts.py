@@ -480,6 +480,7 @@ def _snapshot(
         recorded=recorded,
         prior_carries=game.prior_carries,
         short_runs=game.short_runs,
+        questionable=game.questionable,
     )
 
 
