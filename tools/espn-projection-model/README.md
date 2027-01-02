@@ -438,7 +438,7 @@ for year in {2018..2025}; do
 done
 ```
 
-It takes about five seconds and reproduces [the study of players who play through an injury](../../docs/research/playing-through-injury.md): their points, work, and snaps against healthy players with the same projection, and the fitted chance that one in doubt has a limited role. The record's trial in the game model and its check on 2026 are not part of it.
+It takes about ten seconds and reproduces [the study of players who play through an injury](../../docs/research/playing-through-injury.md): their points, work, and snaps against healthy players with the same projection, and the fitted chance that one in doubt has a limited role. The record's trial in the game model and its check on 2026 are not part of it.
 
 ## usage.py
 
