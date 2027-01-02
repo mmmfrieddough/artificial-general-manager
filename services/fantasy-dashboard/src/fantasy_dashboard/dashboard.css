@@ -3,9 +3,10 @@
   background: #f6f7f8;
   color: #192635;
 }
-body { max-width: 46rem; padding: 0 5%; margin: auto }
-header, nav, dl div { display: flex; align-items: center }
-header { gap: .65rem; padding: 1.6rem 0 }
+body { margin: 0 }
+header, main { max-width: 46rem; padding-inline: 5%; margin: auto }
+header, dl div { display: flex; align-items: center }
+header { gap: .65rem; padding-block: 1.6rem }
 strong { font-size: 1.5rem; letter-spacing: -.04em }
 header span {
   margin-left: auto;
@@ -16,11 +17,10 @@ header span {
   background: #e1eef9;
   border-radius: 1rem;
 }
-nav { gap: 1.6rem; border-bottom: 1px solid #d7dde2 }
+#team { max-width:100%; padding:.4rem; font:inherit; margin:.25rem 0 }
 a { color: #0965a5; text-decoration: none; font-weight: 600 }
 a:hover { text-decoration: underline }
-nav a { padding: .6rem 0; color: #586678; border-bottom: 3px solid transparent }
-nav [aria-current] { color: #0965a5; border-color: currentColor }
+
 h1 { font: bold clamp(2rem, 6vw, 2.7rem)/1.15 Georgia, serif; letter-spacing: -.04em; margin: 2rem 0 .6rem }
 p, dd, footer { color: #536275; margin: 0 }
 section { background: white; margin: 1.4rem 0; padding: 1.25rem; border: 1px solid #d7dde2; border-radius: 1rem }

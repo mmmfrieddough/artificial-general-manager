@@ -2,13 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dashboard · AGM</title>
   <link rel="stylesheet" href="/dashboard.css">
   <link rel="modulepreload" href="/connection.js">
   <script type="module" src="/dashboard.js"></script>
+  <link rel="stylesheet" href="/navigation.css">
 </head>
 <body>
+  <nav id="navigation" aria-label="Dashboard"></nav>
+  <p id="notice" role="status" hidden></p>
   <header>
     <svg aria-hidden="true" viewBox="0 0 40 40" width="40" height="40">
       <rect width="40" height="40" rx="11" fill="#192635"/>
@@ -20,18 +23,16 @@
     <strong>AGM</strong>
     <span>Read only</span>
   </header>
-  <nav aria-label="Dashboard">
-    <a href="/matchup">Matchup</a>
-    <a href="/season">Season</a>
-    <a href="/sources">Sources</a>
-  </nav>
+
   <main>
     <p id="league"></p>
     <h1></h1>
+    <select id="team" aria-label="Season team" hidden></select>
     <p id="summary" role="status">Loading…</p>
     <div id="content"></div>
     <a id="next"></a>
     <footer>AGM · Read only</footer>
+    <a href="/sources">Sources</a>
   </main>
 </body>
 </html>

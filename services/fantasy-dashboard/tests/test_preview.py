@@ -338,6 +338,10 @@ def test_bound_team_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         assert matchup["polls"][MATCHUPS] == {"read": 14, "failed": 18}
         assert matchup["late"] is True
         assert season["name"] == "Away"
+        other = json.loads(request(port, "/api/season?team=1")[1])
+        assert other["name"] == "Home" and other["model"]["title"] == 0.4
+        assert other["espn"] is None
+        assert request(port, "/api/season?team=999")[0] == 404
         assert season["model"] == {
             "at": 10,
             "version": "model-12",

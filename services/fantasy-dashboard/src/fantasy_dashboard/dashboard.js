@@ -1,10 +1,13 @@
 import {Refused, ask, preview} from "/connection.js";
 
+import {navigate, notice, requested, weeks} from "/navigation.js";
+import {destination, changeWeek} from "/routes.mjs";
+
 const page = location.pathname;
 const title = {"/season": "Season odds", "/sources": "Recorded sources"}[page];
 document.title = title + " · AGM";
 document.querySelector("h1").textContent = title;
-document.querySelector(`nav a[href="${page}"]`).setAttribute("aria-current", "page");
+
 
 if (preview) {
   document.querySelector("header span").textContent = "Local preview";
@@ -139,7 +142,14 @@ function show(data) {
   else if (!data.polls) note("Waiting for the first recorder poll.");
   poll(data, "league", "ESPN league");
   const next = document.querySelector("#next");
-  next.href = "/matchup";
+  const selector = document.querySelector("#team");
+  if (data.teams?.length) {
+    selector.hidden = false;
+    selector.replaceChildren(...data.teams.map(({name,team}) => new Option(name, team)));
+    selector.value = data.team;
+    selector.onchange = () => location.assign(destination("season", changeWeek({season: data.season, team: selector.value}, requested.week)));
+  }
+  next.href = document.querySelector("#navigation a").href;
   next.textContent = "View matchup →";
 }
 
@@ -147,7 +157,31 @@ setInterval(() => {
   for (const node of content.querySelectorAll("[data-since]")) node.textContent = age(node.dataset.since);
 }, 60_000);
 
-ask(page).then(response => response.json()).then(show).catch(error => {
+async function load() {
+  const schedule = weeks().catch(() => null);
+  if (page === "/sources") return show(await (await ask(page)).json());
+  const {team, season} = requested;
+  let data;
+  try {
+    data = await (await ask(page + (team ? "?team=" + team : ""))).json();
+  } catch (error) {
+    if (error.message !== "404") throw error;
+  }
+  if (!data || season && season != data.season) {
+    notice("That team or season is unavailable. Showing the default team.");
+    data = await (await ask(page)).json();
+    navigate({}, "replaceState");
+  }
+  const index = await schedule;
+  if (requested.week && index && !index.weeks?.some(one => one.week == requested.week)) {
+    notice("That week is unavailable. Showing the current week.");
+    delete requested.week;
+    navigate(data.team ? {team: data.team} : {}, "replaceState");
+  }
+  show(data);
+}
+
+load().catch(error => {
   summary.textContent = error instanceof Refused ? error.message
     : "Couldn’t load the dashboard. Refresh to try again.";
 });
