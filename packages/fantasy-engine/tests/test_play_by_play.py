@@ -360,7 +360,7 @@ def test_no_snap_when_the_game_clock_can_expire() -> None:
 
 
 def test_overtime_reply_does_not_voluntarily_concede() -> None:
-    from fantasy_engine.play_by_play.simulation import FG, KIND, LEAD, PUNT
+    from fantasy_engine.play_by_play.simulation import FG, PUNT
 
     snap = matchup(State(1, 0, 70, 1, 10, 0, 0))
     snap.score = (10, 10)
@@ -373,7 +373,7 @@ def test_overtime_reply_does_not_voluntarily_concede() -> None:
 
 
 def test_opening_down_after_touchback_excludes_the_current_possession() -> None:
-    from fantasy_engine.play_by_play.simulation import DRIVE, KIND, RETURN, TEAM, TRY
+    from fantasy_engine.play_by_play.simulation import DRIVE, RETURN, TRY
 
     snap = matchup(State(3600, 0, 65, 1, 10, 3, 3))
     snap.score = (0, 0)
@@ -485,7 +485,7 @@ def test_the_try_after_a_first_or_an_answering_touchdown_is_played() -> None:
 
 @pytest.mark.parametrize("seconds", [0, 1800])
 def test_an_untimed_down_is_the_last_of_its_period(seconds: int) -> None:
-    from fantasy_engine.play_by_play.simulation import DRIVE, FG, PENALTY, RETURN, TRY
+    from fantasy_engine.play_by_play.simulation import DRIVE, FG, RETURN, TRY
 
     snap = matchup(State(seconds, -2, 20, 1, 10, 0, 0))
     snap.offense, snap.score = 0, (20, 22)

@@ -228,10 +228,9 @@ struct Game {
       if (scored) {
         takeBack(93);
         scoreTD(true);
-      } else if (safety) {
-        pts[1 - team] += 2;
-        change(65);
-      } else
+      } else if (safety)
+        scoreSafety();
+      else
         change(100 - spot);
       return;
     }
@@ -266,6 +265,10 @@ struct Game {
     }
     team = who;
     tryAndKick();
+  }
+  void scoreSafety() {
+    pts[1 - team] += 2;
+    change(65);
   }
   void tryAndKick() {
     int l = margin();
@@ -503,8 +506,7 @@ struct Game {
       record(PENALTY, move, 0, 0, 0, safety ? 98 : 0);
       if (safety) {
         spend(5);
-        pts[opp] += 2;
-        change(65);
+        scoreSafety();
         return;
       }
       int interval = int(std::round(gap(t > (last ? 300 : 120) ? 4 : 5)));
@@ -859,8 +861,7 @@ struct Game {
       return;
     }
     if (safety) {
-      pts[opp] += 2;
-      change(65);
+      scoreSafety();
       return;
     }
     if (turnover) {
