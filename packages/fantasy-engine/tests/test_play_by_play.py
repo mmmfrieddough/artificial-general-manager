@@ -12,7 +12,17 @@ from fantasy_engine.nfl_model import Next, Overtime, State, totals
 from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.play_by_play.allocate import choose
 from fantasy_engine.play_by_play.roster import AVERAGE_KICKER
-from fantasy_engine.play_by_play.simulation import BLOCK, HALF, SPECIAL, TD
+from fantasy_engine.play_by_play.simulation import (
+    BLOCK,
+    CATCH,
+    HALF,
+    KIND,
+    RUSH,
+    SACK,
+    SCRAMBLE,
+    SPECIAL,
+    TD,
+)
 from fantasy_engine.projection_model import QB, RB, TE, WR
 from test_nfl_model import matchup
 
@@ -127,6 +137,25 @@ def test_a_returned_kickoff_opens_overtime_with_a_reply_since_2025(season: int) 
                 found += 1
                 assert (end - start == 1) == (season == 2024)
     assert found
+
+
+def test_a_team_near_its_own_goal_line_runs_more_and_is_sacked_less() -> None:
+    def first_plays(yardline: int) -> tuple[float, float]:
+        f = Forecast(
+            matchup(State(2700, -3, yardline, 1, 10, 3, 3)), season=2026, week=9
+        )
+        kinds = np.concatenate(
+            [
+                z[np.r_[True, run[1:] != run[:-1]], KIND]
+                for run, z in (f.paths(block, 5) for block in range(8))
+            ]
+        )
+        dropped = (kinds >= CATCH) & (kinds <= SCRAMBLE)
+        return float(np.mean(kinds == RUSH)), float(np.mean(kinds[dropped] == SACK))
+
+    (near, sacked), (far, usual) = first_plays(98), first_plays(65)
+    assert near > far + 0.1
+    assert sacked < usual / 1.5
 
 
 def test_a_finished_game_keeps_its_score() -> None:
@@ -434,14 +463,15 @@ def test_the_try_after_a_first_or_an_answering_touchdown_is_played() -> None:
 
 @pytest.mark.parametrize("seconds", [0, 1800])
 def test_an_untimed_down_is_the_last_of_its_period(seconds: int) -> None:
-    from fantasy_engine.play_by_play.simulation import DRIVE, FG, KIND, PENALTY
+    from fantasy_engine.play_by_play.simulation import DRIVE, FG, PENALTY, RETURN, TRY
 
     snap = matchup(State(seconds, -2, 20, 1, 10, 0, 0))
     snap.offense, snap.score = 0, (20, 22)
     f = Forecast(snap, season=2026, week=10, up_next=Next.UNTIMED)
     run, snaps = f.paths(0, 4)
     period = int(seconds == 0)
-    last = snaps[(snaps[:, HALF] == period) & (snaps[:, KIND] != PENALTY)]
+    after = np.isin(snaps[:, KIND], [PENALTY, RETURN, TRY])
+    last = snaps[(snaps[:, HALF] == period) & ~after]
     assert len(last) == len(set(run)) == BLOCK
     assert (last[:, KIND] == FG).mean() > 0.9
     assert (last[:, DRIVE] == 1).all()

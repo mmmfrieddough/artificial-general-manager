@@ -454,6 +454,18 @@ Run `uv run python runbacks.py "$data"` with the play-by-play files for 2018 to 
 
 The fit through 2021 serves 2022 through 2025, and the one through 2025 serves 2026 onward. The later one takes kickoffs from the seasons under the current rules alone: 2025 for how often they are returned and from where, and 2024 and 2025 for the rest, since kicks have landed in front of the returners since 2024.
 
+## goal_line.py
+
+Run `uv run python goal_line.py "$data"` with the play-by-play files for 2018 to 2025. It takes under a minute and prints, for each of the game model's two fits, how plays from a team's own 20 or closer differ from what the model gives the same down, distance, and score farther out.
+
+- **Runs, sacks, and completions:** a shift in the log odds of each, which fades with the distance from the goal line.
+- **Losses that end in the end zone:** a shift in the log odds of a safety, against how often the model's ordinary run or sack would lose that much.
+- **Penalties:** the chance that the offense's penalty gives up a safety.
+
+Each shift is held slightly toward none. Plays inside the last two minutes of a half are left out. Shifts for scrambles, interceptions, and the depth of throws did not improve predictions on 2022 to 2025 or did not hold across distances, and a shift in all the yards a run gains made too many of them losses, so none of those is used.
+
+The fit through 2021 serves 2022 through 2025, and the one through 2025 serves 2026 onward.
+
 ## relief.py
 
 Run `uv run python relief.py "$data"` with the same files as `returns.py`. For each game, take the first modeled down after three consecutive attempts by a quarterback other than the projected starter. Use the replacement's attempts from then on for the passing fit, requiring at least one earlier attempt by the starter. For the rushing share, count the replacement's share of designed carries from that down until a different quarterback passes, runs, or takes a sack. Exclude scrambles and kneels.
