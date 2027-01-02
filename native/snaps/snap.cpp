@@ -164,7 +164,8 @@ struct Game {
   const Runbacks &runs() const {
     return *reinterpret_cast<const Runbacks *>(table + FITTED);
   }
-  // What fits how plays change near the offense's own goal line.
+  // Changes near the offense's own goal line, in the order of `backed_up` in
+  // parameters().
   const double *backedUp() const { return table + FITTED - 6; }
   int runback(int kind, int togo) { return runs().yards(kind, togo, r.u()); }
   // How deep a desperate throw at the end zone goes.
@@ -552,9 +553,9 @@ struct Game {
       } else
         run += .026 + clip(l * .004, -.07, .07) + .07 * (d == 4 && y == 1);
       run += passBias[us] * 4 * run * (1 - run);
+      // The pace model below has its own terms for field position.
       if (t > 120)
         run = shiftOdds(run, near * backedUp()[0]);
-      // The pace model has its own terms for field position.
       if (t <= 300) {
         Pace choice(timing(), t, half, l, f, d, y, to[us], to[opp], 0, 0);
         double w = clip((300. - t) / 70, 0, 1);
@@ -771,8 +772,9 @@ struct Game {
       // Frequent scramblers also gain more yards per scramble, a weaker effect.
       if (type == SCRAMBLE)
         quantile = shiftOdds(quantile, .35 * mobility);
-      // Runners and passers get the ball out of their own end zone if they can.
-      // The other losses keep their proportions.
+      // Runners and passers get the ball out of their own end zone if they can,
+      // so shift the chance of losing the 100 - f yards to it. Outcomes on either
+      // side of that loss keep their proportions.
       if ((type == RUSH || type == SACK) && f >= 80) {
         double behind = cdf[f - 80];
         double shift = type == RUSH ? near * backedUp()[3]

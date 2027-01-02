@@ -51,7 +51,8 @@ def nearness(g):
 
 
 def ordinary(g, fit):
-    """The model's own row of chances for each play, and its odds of a run."""
+    """The model's own row of chances for each play, and its log odds of a run, as
+    play() in native/snaps/snap.cpp has them before adjusting for the teams."""
     table = fit["levels"][: 144 * 490].reshape(144, 490)
     down, togo = g["down"].astype(int), g["ydstogo"]
     distance = (togo[:, None] > [1, 2, 4, 7, 10]).sum(1)

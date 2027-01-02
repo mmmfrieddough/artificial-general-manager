@@ -174,7 +174,7 @@ def test_a_penalty_in_the_end_zone_is_a_safety_for_the_defense() -> None:
                 continue
             found += 1
             assert after[TEAM] != z[play, TEAM]
-            # Two more for the side that now has the ball, seconds later.
+            # LEAD is the offense's own margin, so it changes sign with the ball.
             assert after[LEAD] == 2 - z[play, LEAD]
             assert z[play, CLOCK] - after[CLOCK] <= 5
     assert found
