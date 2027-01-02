@@ -12,6 +12,7 @@ from fantasy_engine.nfl_model import Opportunity, Snapshot
 from fantasy_engine.projection_model import QB, RB, TE, WR
 from fantasy_state import PlayReportChange, SqliteHistory
 
+# Such as `DET-A.St. Brown was injured`: a last name can hold spaces.
 _ANNOUNCEMENT = re.compile(
     r"\b([A-Z0-9]{2,3})-(?:\d+-)?(\w+\.(?:[\w'’]+\.? ){0,2}[\w'’-]+)"
     r" (was injured|has returned)\b"
@@ -64,7 +65,8 @@ def _named(
         known: set[str] = set()
         for play in plays.values():
             if any(one["athlete"] == pid for one in play.get("participants", ())):
-                # A teammate can be the one hurt on his play.
+                # An announcement on his play can name a teammate, and two forms
+                # of the last name do not say which is his.
                 text = _ANNOUNCEMENT.sub("", play.get("text", ""))
                 forms = set(written.findall(text))
                 if len(forms) == 1:
@@ -97,8 +99,7 @@ def _reports(changes: Sequence[PlayReportChange]) -> dict[int, dict[Mention, int
 
 
 def _bare(report: Mapping[str, Any]) -> bool:
-    """Whether the report is a designation alone, which ESPN gives first and
-    follows with a note on the same injury."""
+    """Whether the report is a designation alone, with no written note."""
     return (report.get("shortComment") or "").strip().lower() in ("", *_DESIGNATIONS)
 
 
@@ -203,7 +204,8 @@ def with_reports(
         if previous is None or previous[:2] != (identity, note_event):
             notes[pid] = identity, note_event, bare
             if note_event == "hurt" and previous and previous[0] != identity:
-                # A written note after a bare designation is on the same injury.
+                # ESPN often gives a bare designation first, then a written note
+                # on the same injury under another id.
                 note_event = "hurt" if previous[2] and not bare else "injury"
             add(note.attempt_id, pid, note_event, "note")
 
