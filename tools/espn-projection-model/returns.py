@@ -9,6 +9,7 @@ from operator import itemgetter
 from pathlib import Path
 
 import numpy as np
+from fantasy_data.live_injuries import ANNOUNCEMENT, announced_player
 from live_cases import QB, RB, TE, WR, past_season
 from replay import read_plays
 
@@ -22,19 +23,24 @@ def waits(directory, year, names):
             continue
         game = games[key]
         rows = list(group)
+        # As ESPN writes them, without nflverse's jersey numbers.
+        written = {
+            i: {
+                "text": re.sub(r"\b\d+-(?=[A-Z]\w*\.)", "", row["desc"]),
+                "participants": [{"athlete": pid} for _, pid, _ in game.plays[i]],
+            }
+            for i, row in enumerate(rows)
+        }
         for side, roster in enumerate(game.sides):
             club = rows[0]["away_team" if side else "home_team"]
-            labels = defaultdict(list)
-            for pid in roster:
-                if pid in names:
-                    labels[names[pid]].append(pid)
+            team = {pid: names[pid] for pid in roster if pid in names}
             reports = defaultdict(list)
-            for i, row in enumerate(rows):
-                for name, event in re.findall(
-                    rf"\b{club}-\d+-(\S+) (was injured|has returned)", row["desc"]
-                ):
-                    if len(labels[name]) == 1:
-                        reports[labels[name][0]].append((i, event))
+            for i, play in written.items():
+                for where, called, event in ANNOUNCEMENT.findall(play["text"]):
+                    if where != club:
+                        continue
+                    if (pid := announced_player(called, team, written)) is not None:
+                        reports[pid].append((i, event))
             for pid, history in reports.items():
                 if game.positions[pid] not in (QB, RB, WR, TE):
                     continue
@@ -101,9 +107,9 @@ def fit(cases, *, announcements):
 def main(directory):
     with (directory / "players.csv").open() as f:
         names = {
-            int(r["espn_id"]): r["short_name"]
+            int(r["espn_id"]): r["display_name"]
             for r in csv.DictReader(f)
-            if r["espn_id"] and r["short_name"]
+            if r["espn_id"] and r["display_name"]
         }
     cases = defaultdict(list)
     for year in range(2018, 2026):

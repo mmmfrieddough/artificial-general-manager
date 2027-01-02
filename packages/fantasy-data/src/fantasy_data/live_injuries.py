@@ -13,7 +13,7 @@ from fantasy_engine.projection_model import QB, RB, TE, WR
 from fantasy_state import PlayReportChange, SqliteHistory
 
 # Such as `DET-A.St. Brown was injured`: a last name can hold spaces.
-_ANNOUNCEMENT = re.compile(
+ANNOUNCEMENT = re.compile(
     r"\b([A-Z0-9]{2,3})-(?:\d+-)?(\w+\.(?:[\w'’]+\.? ){0,2}[\w'’-]+)"
     r" (was injured|has returned)\b"
 )
@@ -46,7 +46,7 @@ def _words(name: str) -> list[str]:
     return words[:-1] if words[-1].rstrip(".") in _SUFFIXES else words
 
 
-def _named(
+def announced_player(
     called: str, team: Mapping[int, str], plays: Mapping[int, Mapping[str, Any]]
 ) -> int | None:
     """The player a play's text calls this, such as `A.St. Brown`, or nobody
@@ -70,7 +70,7 @@ def _named(
             if any(one["athlete"] == pid for one in play.get("participants", ())):
                 # An announcement on his play can name a teammate, and two forms
                 # of the last name do not say which is his.
-                text = _ANNOUNCEMENT.sub("", play.get("text", ""))
+                text = ANNOUNCEMENT.sub("", play.get("text", ""))
                 forms = set(written.findall(text))
                 if len(forms) == 1:
                     known |= forms
@@ -95,7 +95,7 @@ def _reports(changes: Sequence[PlayReportChange]) -> dict[int, dict[Mention, int
     for change in changes:
         play = change.play_id
         key = play, change.source
-        mentions = frozenset(_ANNOUNCEMENT.findall(change.text or ""))
+        mentions = frozenset(ANNOUNCEMENT.findall(change.text or ""))
         before = current.get(play, {})
         revised = sources.get(key) == before.keys()
         if revised or (mentions and mentions not in seen[play]):
@@ -161,7 +161,7 @@ def with_reports(
     for play, fields in plays.items():
         if play not in reports:
             reports[play] = dict.fromkeys(
-                _ANNOUNCEMENT.findall(fields.get("text", "")), arrivals[play]
+                ANNOUNCEMENT.findall(fields.get("text", "")), arrivals[play]
             )
 
     # Anchor a note to the last play already known on receipt. A later read
@@ -172,7 +172,7 @@ def with_reports(
         for (club, name, kind), attempt in mentions.items():
             if (side := clubs.get(club)) is None:
                 continue
-            if (named := _named(name, teams[side], plays)) is not None:
+            if (named := announced_player(name, teams[side], plays)) is not None:
                 event = "injury" if kind == "was injured" else "back"
                 news[play].append((attempt, named, event, "play"))
 
@@ -217,6 +217,7 @@ def with_reports(
             add(note.attempt_id, pid, note_event, "note")
 
     injured: dict[int, int] = {}
+    unannounced: set[int] = set()
     rulings: dict[int, set[str]] = defaultdict(set)
     back: set[int] = set()
     opportunities: tuple[list[Opportunity], list[Opportunity]] = ([], [])
@@ -228,6 +229,7 @@ def with_reports(
             side = int(pid in snapshot.sides[1])
             passer_start[side] = len(opportunities[side])
         injured.pop(pid, None)
+        unannounced.discard(pid)
         rulings.pop(pid, None)
         back.add(pid)
 
@@ -264,6 +266,8 @@ def with_reports(
                 if source != "pool" or not rulings[pid]:
                     returned(pid)
             elif pid not in back:
+                if source != "play" and pid not in injured:
+                    unannounced.add(pid)
                 injured.setdefault(pid, 0)
 
     def recent(side: int) -> tuple[int, ...]:
@@ -275,6 +279,7 @@ def with_reports(
         injuries={
             pid: None if rulings[pid] else count for pid, count in injured.items()
         },
+        unannounced=frozenset(unannounced),
         returned=frozenset(back),
         recent_passers=(recent(0), recent(1)),
         opportunities=(tuple(opportunities[0]), tuple(opportunities[1])),

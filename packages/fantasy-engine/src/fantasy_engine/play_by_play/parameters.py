@@ -124,13 +124,22 @@ def parameters(year: int) -> tuple[Fit, bytes]:
     with np.load(Path(__file__).with_name(f"fit-{year}.npz"), allow_pickle=False) as z:
         fit = dict(z)
     fit["modern"] = np.asarray(year >= 2025)
-    # Each fit uses only prior seasons. Rows group QBs and other skill players
-    # separately. Columns give probabilities of missing 0, 1, or 5 offensive
-    # snaps, or the rest of the game.
+    # Each fit uses only prior seasons, except the last row from 2026. Rows are
+    # QBs, other skill players, and those of them no play announced hurt, whom
+    # no season before 2026 told apart. Columns give probabilities of missing
+    # 0, 1, or 5 offensive snaps, or the rest of the game.
     fit["returns"] = np.array(
-        [[0.13540, 0.34455, 0.05427, 0.46578], [0.07833, 0.33506, 0.14957, 0.43704]]
+        [
+            [0.13250, 0.35340, 0.05279, 0.46131],
+            [0.06782, 0.35584, 0.14159, 0.43475],
+            [0.03720, 0.19515, 0.07765, 0.69000],
+        ]
         if year >= 2026
-        else [[0.229, 0.185, 0.053, 0.533], [0.071, 0.355, 0.103, 0.471]]
+        else [
+            [0.225, 0.182, 0.051, 0.542],
+            [0.069, 0.357, 0.102, 0.472],
+            [0.069, 0.357, 0.102, 0.472],
+        ]
     )
     # Rows predict completions, interceptions, sacks, and yards per attempt
     # from an intercept and the starter's standardized projected rate.
