@@ -94,7 +94,8 @@ def chance_above(draws):
 
 
 def score_centers(game):
-    """The home margin and the total that each of `REFERENCES` expects."""
+    """The home margin and the total that each of `REFERENCES` expects. The average
+    sits at zero, so that its misses are the past results themselves."""
     home, away = game.projected_score
     return np.array([game.line, (home - away, home + away), (0.0, 0.0)])
 
