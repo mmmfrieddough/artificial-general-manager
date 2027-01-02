@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {changeWeek, destination, focusTeam, parseTarget} from "../services/fantasy-dashboard/src/fantasy_dashboard/routes.mjs";
+import {changeWeek, destination, focusTeam, parseTarget, selectMatchup} from "../services/fantasy-dashboard/src/fantasy_dashboard/routes.mjs";
 
 test("Season keeps a play and its matchup, moving weeks follows the same team", () => {
   const target = {season: "2026", week: "14", matchup: "41", team: "2", tab: "plays", game: "1", play: "1001"};
@@ -23,4 +23,16 @@ test("selecting a pairing keeps the chosen team or returns to the bound away tea
   assert.equal(focusTeam(pair, 1), 1);
   assert.equal(focusTeam(pair, 3), 2);
   assert.equal(focusTeam([{team: 3}, null], 2), 3);
+});
+
+test("a week without the selected team only shows All for that week", () => {
+  const future = [{id: 41, sides: [{team: 3}, null]}];
+  const current = [{id: 1, sides: [{team: 1}, {team: 2, mine: true}]}];
+  const missing = selectMatchup(future, {team: "2"}, null);
+  assert.deepEqual(missing, {team: 2, matchup: null});
+  assert.equal(selectMatchup(current, changeWeek(missing, 15), null).pair, current[0]);
+
+  const all = selectMatchup(future, {team: "2", matchup: "all"}, null);
+  assert.equal(selectMatchup(current, changeWeek(all, 15), null).matchup, "all");
+  assert.equal(selectMatchup(future, {team: "3"}, null).pair, future[0]);
 });

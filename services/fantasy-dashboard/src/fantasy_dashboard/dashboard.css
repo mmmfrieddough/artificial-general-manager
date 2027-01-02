@@ -3,9 +3,10 @@
   background: #f6f7f8;
   color: #192635;
 }
-body { max-width: 46rem; padding: 0 5%; margin: auto }
+body { margin: 0 }
+header, main { max-width: 46rem; padding-inline: 5%; margin: auto }
 header, dl div { display: flex; align-items: center }
-header { gap: .65rem; padding: 1.6rem 0 }
+header { gap: .65rem; padding-block: 1.6rem }
 strong { font-size: 1.5rem; letter-spacing: -.04em }
 header span {
   margin-left: auto;

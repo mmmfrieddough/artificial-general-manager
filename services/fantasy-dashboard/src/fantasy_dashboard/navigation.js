@@ -7,9 +7,10 @@ export const requested = target ?? {};
 const bar = document.querySelector("#navigation");
 let chosen = requested, schedule;
 
-bar.innerHTML = '<a href="/matchup">Matchups</a><a href="/season">Season</a><div hidden><button aria-label="Previous week">‹</button><select aria-label="Choose week"></select><button aria-label="Next week">›</button><button>Now</button></div>';
+const arrow = '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12"><path d="M8 2 4 6 8 10" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+bar.innerHTML = `<a href="/matchup">Matchups</a><a href="/season">Season</a><div hidden><button>Now</button><button aria-label="Previous week">${arrow}</button><select aria-label="Choose week"></select><button aria-label="Next week">${arrow}</button></div>`;
 const [matchups, season] = bar.querySelectorAll("a");
-const [previous, next, now] = bar.querySelectorAll("button");
+const [now, previous, next] = bar.querySelectorAll("button");
 const select = bar.querySelector("select");
 bar.querySelector(`[href="/${page}"]`)?.setAttribute("aria-current", "page");
 const go = week => location.assign(destination("matchup", changeWeek(chosen, week)));

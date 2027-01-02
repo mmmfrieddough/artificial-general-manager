@@ -6,7 +6,8 @@
 #navigation div { margin-left:auto; display:flex; align-items:center }
 #navigation select { width:91px; color:inherit; background:var(--bg,#f6f7f8) }
 #navigation button { min-width:30px; text-align:center; line-height:24px }
-#navigation button[aria-label] { font-size:22px }
+#navigation button[aria-label] { display:grid; place-items:center; height:34px }
+#navigation button:last-child svg { transform:rotate(180deg) }
 #navigation button:disabled { opacity:.35; cursor:default }
 #notice { padding:6px 16px; font-size:14px; text-align:center; color:var(--warn,#8a5200) }
 @media(min-width:1060px) { #navigation { padding-inline:32px } }

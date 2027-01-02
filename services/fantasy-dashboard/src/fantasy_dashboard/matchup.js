@@ -1,7 +1,7 @@
 // The week's matchups as their games are played: the odds, what moved them, and every
 // game and player behind them. Everything of a matchup is from its left team's side.
 
-import {changeWeek, destination, focusTeam} from "/routes.mjs";
+import {changeWeek, destination, focusTeam, selectMatchup} from "/routes.mjs";
 import {navigate, notice, requested, weeks} from "/navigation.js";
 import {Refused, ask, follow, preview} from "/connection.js";
 import {Graph, before, escaped, spark, weekday} from "/graph.js";
@@ -33,7 +33,7 @@ let kickoff = 0; // when that is
 const plays = new Map(); // by ESPN's id, in the order they were counted
 const arrived = new Map(); // when each big play first showed up while the page was open
 
-let choice = sessionStorage.getItem(CHOICE); // a matchup's id, or "all"
+let choice = sessionStorage.getItem(CHOICE); // a matchup ID or "all" when saved
 let tab = "games";
 let onlyGame = 0;
 let bigOnly = true;
@@ -588,7 +588,8 @@ function draw({quick = false, again = false} = {}) {
   if ($("status").textContent !== status) $("status").textContent = status;
   $("league").textContent = [data?.league, data?.season, preview && "Local preview"].filter(Boolean).join(" · ");
   if (!ready) return;
-  const all = matchups(), whole = choice === "all", matchup = whole ? null : chosen(all);
+  // Before restore, null means no saved choice. Afterward it means the team is missing this week.
+  const all = matchups(), whole = choice === "all" || restored && !choice, matchup = whole ? null : chosen(all);
   page.classList.toggle("whole", whole);
   drawStrip(all, matchup);
   if (whole) return drawEvery(all, quick);
@@ -641,8 +642,9 @@ let restored = false;
 
 function save(action = "pushState") {
   if (!restored) return;
-  const state = {season: data.season, ...(data.week && {week: data.week}), team: selected, matchup: choice};
-  if (choice !== "all") {
+  const state = {season: data.season, ...(data.week && {week: data.week}), team: selected};
+  if (choice) state.matchup = choice;
+  if (choice && choice !== "all") {
     if (tab !== "games") state.tab = tab;
     if (tab === "players" && player) state.player = player;
     if (tab === "plays") {
@@ -656,21 +658,13 @@ function save(action = "pushState") {
 function restore() {
   if (!data?.matchups?.length || restored) return;
   restored = true;
-  const all = matchups();
-  const focused = all.find(one => one.sides.some(side => side?.team === selected));
-  const explicit = all.find(one => String(one.id) === requested.matchup);
-  const mine = all.find(one => one.sides.some(side => side?.mine));
-  const whole = requested.matchup === "all" || !Object.keys(requested).length && choice === "all";
-  const previous = Object.keys(requested).length ? null : all.find(one => String(one.id) === choice);
-  const pair = explicit ?? focused ?? previous ?? mine ?? all[0];
-  if (selected && !focused || explicit && selected && explicit !== focused || requested.matchup && !whole && !explicit) {
+  const {pair, team, matchup} = selectMatchup(matchups(), requested, choice);
+  selected = team;
+  choice = matchup;
+  if (!pair) {
     notice("That team or matchup is unavailable this week. Showing all matchups.");
-    choice = "all";
-    selected = focusTeam((mine ?? all[0]).sides, 0);
     player = 0;
   } else {
-    choice = whole ? "all" : String(pair.id);
-    selected = focusTeam(pair.sides, selected);
     tab = requested.tab ?? (player ? "players" : requested.game || requested.play ? "plays" : "games");
     onlyGame = Number(requested.game) || 0;
     picked = Number(requested.play) || 0;

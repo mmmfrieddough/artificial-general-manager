@@ -36,3 +36,19 @@ export function focusTeam(sides, selected) {
   return sides.some(side => side?.team === selected) ? selected
     : sides.find(side => side?.mine)?.team ?? sides[0].team;
 }
+
+export function selectMatchup(all, requested, previous) {
+  const selected = Number(requested.team);
+  const focused = all.find(one => one.sides.some(side => side?.team === selected));
+  const id = Object.keys(requested).length ? requested.matchup : previous;
+  const explicit = all.find(one => String(one.id) === id);
+  const mine = all.find(one => one.sides.some(side => side?.mine));
+  const whole = id === "all";
+  // Showing the slate for a missing pairing must not select All for later weeks.
+  if (selected && !focused) return {team: selected, matchup: whole ? "all" : null};
+  if (explicit && selected && explicit !== focused || requested.matchup && !whole && !explicit) {
+    return {team: focusTeam((mine ?? all[0]).sides, 0), matchup: "all"};
+  }
+  const pair = explicit ?? focused ?? mine ?? all[0];
+  return {pair, team: focusTeam(pair.sides, selected), matchup: whole ? "all" : String(pair.id)};
+}
