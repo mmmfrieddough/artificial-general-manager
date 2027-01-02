@@ -1519,7 +1519,8 @@ The read-only dashboard has a separate loopback backend for Telegram Mini
 Apps. Once HTTPS is working, deployment sets the owner's private chat menu
 button to open the dashboard directly, without an agent turn. The context
 plugin can also add a Mini App button to a reply in that chat. The agent
-chooses a page by name. The plugin supplies its address from the
+chooses a page by name and can specify a week, team, or selection on that
+page. The plugin supplies its address from the
 installation. Opening a page sends no command or approval. Typing `/`
 still shows the curated commands. With Telegram credentials, teardown tries to
 restore the command button if the chat still points at that host.

@@ -1,12 +1,34 @@
 import { readFileSync } from "node:fs";
 import { isIPv4 } from "node:net";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const pages = [
-  { path: "matchup", name: "Matchup", detail: "every matchup in the league this week, the owner's first, with live scores, ESPN's projections, and AGM's own win chance and margin from its live simulation with the score, clock, and last play it counts in each game, which can differ from what your win chance tool gives" },
+  { path: "matchup", name: "Matchup", detail: "current matchups with live scores, win chances, and margins, or recorded results, lineups, and plays where available. Live odds can differ from your win chance tool" },
   { path: "season", name: "Season odds", detail: "the latest saved title, playoff, and bye chances from AGM and ESPN" },
   { path: "sources", name: "Recorded sources", detail: "which sources the recorder has read and when" },
 ];
+
+function selection(line) {
+  line = line.replaceAll("**", "");
+  const matches = pages.flatMap(page => {
+    const pattern = new RegExp(`\\b${page.name} page\\b`, "gi");
+    return Array.from(line.matchAll(pattern), match => ({page, rest: line.slice(match.index + match[0].length).trim()}));
+  });
+  if (matches.length !== 1) return;
+  const [{page, rest}] = matches;
+  const target = {};
+  if (rest.startsWith("(")) {
+    const fields = /^\(([^()]+)\)[.!]?$/.exec(rest);
+    if (!fields) return;
+    for (const field of fields[1].toLowerCase().split(",")) {
+      const parts = /^([a-z]+)\s+(\S+)$/.exec(field.trim());
+      if (!parts || parts[1] in target) return;
+      target[parts[1]] = parts[2];
+    }
+  }
+  return { ...page, target };
+}
 
 export function dashboardHooks(hooks, repository, address, owner) {
   if (!isIPv4(address) || !/^[1-9]\d*$/.test(owner)) return;
@@ -30,18 +52,23 @@ export function dashboardHooks(hooks, repository, address, owner) {
     const text = lastAssistantMessage?.trim().replace(/^\[\[\s*reply_to(?:_current|\s*:\s*\d+)\s*\]\]\s*/i, "");
     if (!text || !sessionKey) return;
     const last = text.split("\n").at(-1);
-    const matches = pages.filter(({ name }) => new RegExp(`\\b${name} page\\b`, "i").test(last));
-    if (matches.length === 1) pending = { text, sessionKey, page: matches[0] };
+    const page = selection(last);
+    if (page) pending = { text, sessionKey, page };
   });
 
   hooks.on("message_sent", "dashboard button", async ({ success, messageId, content, sessionKey }, ctx) => {
     if (ctx.channelId !== "telegram" || !ownerIds.includes(ctx.conversationId)) return;
     if (!pending || pending.sessionKey !== sessionKey || pending.text !== content.trim()) return;
-    const { path, name } = pending.page;
+    const { path, name, target } = pending.page;
     pending = undefined;
     if (!success || !/^[1-9]\d*$/.test(messageId)) return;
 
-    const button = { text: `View ${name.toLowerCase()}`, web_app: { url: `https://${address}/${path}` } };
+    // The Gateway can load a copy of the plugin without its sibling services.
+    const routes = join(repository, "services/fantasy-dashboard/src/fantasy_dashboard/routes.mjs");
+    const { destination } = await import(pathToFileURL(routes).href);
+    const link = destination(path, target);
+    if (!link) return;
+    const button = { text: `View ${name.toLowerCase()}`, web_app: { url: `https://${address}${link}` } };
     const url = `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/editMessageReplyMarkup`;
     try {
       const response = await fetch(url, {
