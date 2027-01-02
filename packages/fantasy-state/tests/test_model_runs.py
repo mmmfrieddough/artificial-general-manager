@@ -2,6 +2,7 @@
 also what the agent saw. A run kept twice, or a change of odds or of model
 never kept, would misdate when the odds moved and why."""
 
+import resource
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -144,6 +145,49 @@ def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> 
 
     other = runs.week(**LEAGUE, period=17)
     assert (other.chances, other.plays) == ((), ())
+
+
+def test_a_moment_filled_in_later_takes_its_place(tmp_path: Path) -> None:
+    runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
+    week = {**LEAGUE, "period": 16}
+    for computed, state, chance in ((1, 0, 0.5), (2, 2, 0.7), (8, 1, 0.6), (9, 0, 0.4)):
+        runs.record_week(
+            **week,
+            state_at=hours(state),
+            computed_at=hours(computed),
+            model="a",
+            runs=1,
+            matchups=[{"home": 4, "win_chance": chance}],
+        )
+
+    assert [chance["4"] for _, chance in runs.week(**week).chances] == [0.4, 0.6, 0.7]
+
+
+def test_a_long_week_is_read_without_writing_a_file(tmp_path: Path) -> None:
+    path = tmp_path / "model-runs.sqlite3"
+    writing = open_model_runs_store(path)
+    week = {**LEAGUE, "period": 16}
+    # Together these are several times what SQLite sorts in memory.
+    matchups = [{"home": 4, "win_chance": 0.5, "margins": [0.0] * 5_000}]
+    for computed in range(400):
+        writing.record_week(
+            **week,
+            state_at=hours(computed),
+            computed_at=hours(computed),
+            model="a",
+            runs=1,
+            matchups=matchups,
+        )
+    reading = open_model_runs_store(path, readonly=True)
+
+    limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (0, limits[1]))
+    try:
+        found = reading.week(**week)
+        reading.projected_before(**week, at=hours(400).timestamp())
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+    assert len(found.chances) == 400
 
 
 def test_a_player_has_what_was_last_kept_of_him(tmp_path: Path) -> None:

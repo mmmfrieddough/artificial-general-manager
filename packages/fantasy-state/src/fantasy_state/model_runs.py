@@ -282,6 +282,16 @@ class SqliteModelRuns:
         (plays_kept,) = self._connection.execute(
             "SELECT COUNT(*) FROM sqlite_master WHERE name = 'week_plays'"
         ).fetchone()
+        # Asked for in the order the table is in. Having SQLite group or sort a week of
+        # these takes a temporary file, which a confined process may not be allowed.
+        latest = dict(
+            self._connection.execute(
+                "SELECT state_at, matchups FROM week_odds"
+                " WHERE season = ? AND league_id = ? AND period = ?"
+                " ORDER BY computed_at",
+                where,
+            )
+        )
         return WeekSoFar(
             tuple(
                 (
@@ -291,13 +301,7 @@ class SqliteModelRuns:
                         for one in json.loads(matchups)
                     },
                 )
-                # SQLite takes `matchups` from the row with the maximum.
-                for at, matchups, _ in self._connection.execute(
-                    "SELECT state_at, matchups, MAX(computed_at) FROM week_odds"
-                    " WHERE season = ? AND league_id = ? AND period = ?"
-                    " GROUP BY state_at ORDER BY state_at",
-                    where,
-                )
+                for at, matchups in sorted(latest.items())
             ),
             tuple(
                 {"game": game_id, "play": play_id, "at": at, **json.loads(record)}
