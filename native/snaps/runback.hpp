@@ -1,5 +1,12 @@
 // Kicks, and how far whoever takes the ball on one or on a turnover runs it back.
-enum { ON_KICKOFF, ON_PUNT, ON_PICK, ON_FUMBLE = ON_PICK + 4, ON_SACK, RUNBACKS };
+enum {
+  ON_KICKOFF,
+  ON_PUNT = ON_KICKOFF + 3,
+  ON_PICK = ON_PUNT + 3,
+  ON_FUMBLE = ON_PICK + 4,
+  ON_SACK,
+  RUNBACKS
+};
 enum { KICKOFF_TIME, PUNT_TIME, DEAD_PUNT_TIME, PICK_TIME, FUMBLE_TIME, TIMES };
 
 // Matches the order packed() in runbacks.py writes, all doubles.
@@ -21,7 +28,7 @@ struct Runbacks {
   // The chance of getting at least each number of yards.
   double reach[RUNBACKS][REACH];
   double kickoffReturned, kickoffLost, puntLost, puntBlocked, blockedPuntScored,
-      blockedPuntLoss[2], missBlocked[3], blockedKickScored, extraPointBlocked,
+      blockedPuntLoss[2], fieldGoalBlocked[3], blockedKickScored, extraPointBlocked,
       blockedTryReturned, failedTwoReturned, keptFumbleScored;
   double caught[TENTHS];
   Punt punts[9];

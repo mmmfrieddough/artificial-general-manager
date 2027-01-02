@@ -10,8 +10,8 @@ from numpy.typing import NDArray
 type Chances = NDArray[np.float64]
 
 KINDS = (
-    "kickoff",
-    "punt",
+    *(f"kickoff_{i}" for i in range(3)),
+    *(f"punt_{i}" for i in range(3)),
     *(f"interception_{i}" for i in range(4)),
     "fumble",
     "sack_fumble",
@@ -26,7 +26,7 @@ CHANCES = (
     "punt_blocked",
     "blocked_punt_scored",
     "blocked_punt_loss",
-    "miss_blocked",
+    "field_goal_blocked",
     "blocked_kick_scored",
     "extra_point_blocked",
     "blocked_try_returned",

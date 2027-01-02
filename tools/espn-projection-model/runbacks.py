@@ -54,6 +54,17 @@ NUMBERS = (
 DEPTHS = (5, 15, 25)
 """Where the depth of an intercepted throw changes the chance it is run back."""
 
+CAUGHT = (0, 5)
+"""Where a kickoff is caught changes how far it comes back: in the end zone, short of
+the 5, or beyond it."""
+
+KICKED = (45, 52)
+"""And for a punt, how far it was kicked."""
+
+OPEN = 40
+"""Past this many yards every kickoff or punt shares one set of chances, since few
+returns of any one group get there."""
+
 PUNTED = (41, 46, 51, 56, 61, 66, 71, 81)
 """Yards to the goal where one group of punts ends and the next begins. Before the
 fifth, kickers aim for a spot, so what a group shares is the yard line the ball comes
@@ -81,8 +92,20 @@ def stops(yards, togo, scored):
     rates = []
     for low, high in pairwise(REACHED):
         ended = (gone > low) & (gone <= high) & ~scored
-        rates.append(ended.sum() / (gone[moving] - low).clip(0, high - low).sum())
+        run = (gone[moving] - low).clip(0, high - low).sum()
+        rates.append(ended.sum() / max(1, run))
     return [round(float(x), 5) for x in (1 - moving.mean(), *rates)]
+
+
+def by_group(name, group, yards, togo, scored):
+    """`stops` for each group, with the open field taken from all of them."""
+    tail = stops(yards, togo, scored)[1 + REACHED.index(OPEN) :]
+    found = {}
+    for i in range(3):
+        mine = group == i
+        near = stops(yards[mine], togo[mine], scored[mine])
+        found[f"{name}_{i}"] = near[: 1 + REACHED.index(OPEN)] + tail
+    return found
 
 
 def duration(seconds, yards):
@@ -177,10 +200,10 @@ def fit(seasons, kicked):
         & (gained + 0.5 < spot)
     )
 
-    missed = (g["field_goal_result"] != "") & (g["field_goal_result"] != "made")
+    tried = g["field_goal_result"] != ""
     smothered = g["field_goal_result"] == "blocked"
     length = np.digitize(g["kick_distance"], (40, 50))
-    wide = (g["extra_point_result"] != "") & (g["extra_point_result"] != "good")
+    extra = g["extra_point_result"] != ""
     stuffed = g["extra_point_result"] == "blocked"
     failed = g["two_point_conv_result"] == "failure"
     taken_back = on("defensive_two_point_conv")
@@ -199,25 +222,32 @@ def fit(seasons, kicked):
             round(float(dropped.mean()), 2),
             round(float(dropped.std()), 2),
         ],
-        "miss_blocked": [
-            share(smothered & (length == i), missed & (length == i)) for i in range(3)
+        "field_goal_blocked": [
+            share(smothered & (length == i), tried & (length == i)) for i in range(3)
         ],
         "blocked_kick_scored": share(smothered & against, smothered),
-        "extra_point_blocked": share(stuffed, wide),
+        "extra_point_blocked": share(stuffed, extra),
         "blocked_try_returned": share(taken_back & stuffed, stuffed),
         "failed_two_returned": share(taken_back & failed, failed),
         "kept_fumble_scored": share(own, fumbled & ~lost),
         "kept_fumble_unlisted": share(own & ~g["listed"], own),
         "punts": punts,
         "stops": {
-            "kickoff": stops(
+            **by_group(
+                "kickoff",
+                np.digitize(
+                    (100 - recent["yardline_100"] - recent["kick_distance"])[far],
+                    CAUGHT,
+                ),
                 np.nan_to_num(recent["return_yards"])[far],
                 (recent["yardline_100"] + recent["kick_distance"])[far],
                 ((recent["touchdown"] == 1) & (recent["td_team"] == recent["posteam"]))[
                     far
                 ],
             ),
-            "punt": stops(
+            **by_group(
+                "punt",
+                np.digitize(g["kick_distance"][fielded], KICKED),
                 yards[fielded],
                 (100 - spot + g["kick_distance"])[fielded],
                 against[fielded],

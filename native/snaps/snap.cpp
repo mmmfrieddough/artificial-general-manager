@@ -192,8 +192,9 @@ struct Game {
     auto &k = runs();
     reset(s[0] >= 2025 ? 65 : s[0] == 2024 ? 70 : 75);
     if (r.u() < k.kickoffReturned) {
-      int togo = 100 - int(std::round(k.tenth(k.caught, r.u())));
-      field(101, ON_KICKOFF, KICKOFF_TIME, min(togo, 110), k.kickoffLost);
+      int own = int(std::round(k.tenth(k.caught, r.u())));
+      field(101, ON_KICKOFF + (own >= 0) + (own >= 5), KICKOFF_TIME,
+            min(100 - own, 110), k.kickoffLost);
     }
   }
   // The side with the ball runs back a kick it took `togo` yards from scoring.
@@ -240,10 +241,11 @@ struct Game {
     double u = r.u();
     bool touchback = u < from.touchback;
     if (!touchback && u < from.touchback + from.returned) {
-      int togo = 100 - from.landing(f, true, r.u());
-      change(togo);
+      int landed = from.landing(f, true, r.u()), kicked = f - landed;
+      change(100 - landed);
       if (!done)
-        field(102, ON_PUNT, PUNT_TIME, togo, k.puntLost);
+        field(102, ON_PUNT + (kicked >= 45) + (kicked >= 52), PUNT_TIME,
+              100 - landed, k.puntLost);
       return;
     }
     int landed = touchback ? 0 : from.landing(f, false, r.u());
@@ -292,8 +294,8 @@ struct Game {
         pts[team] += 2 * ok;
         returned = !ok && r.u() < runs().failedTwoReturned;
       } else {
-        bool ok = r.u() < .945;
-        bool blocked = !ok && r.u() < runs().extraPointBlocked;
+        double u = r.u();
+        bool ok = u < .945, blocked = u > 1 - runs().extraPointBlocked;
         record(TRY, 0, 0, 0, 0, 0, 0, ok, blocked);
         pts[team] += ok;
         returned = blocked && r.u() < runs().blockedTryReturned;
@@ -476,9 +478,13 @@ struct Game {
       type = -1;
     if (type == FG) {
       double prob = accuracy[us * 120 + min(119, yardKick)];
-      bool ok = r.u() < prob;
+      // Blocks do not depend on the kicker. They are some of his misses, so the
+      // better he is, the more of those they are.
+      double u = r.u();
+      bool ok = u < prob;
       bool blocked =
-          !ok && r.u() < runs().missBlocked[(yardKick >= 40) + (yardKick >= 50)];
+          !ok &&
+          u > 1 - runs().fieldGoalBlocked[(yardKick >= 40) + (yardKick >= 50)];
       bool scored = blocked && r.u() < runs().blockedKickScored;
       record(FG, 0, 0, 0, 0, 0, yardKick, ok, blocked);
       // Misses isolate kick duration because no kickoff follows.
