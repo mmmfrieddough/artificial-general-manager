@@ -196,7 +196,8 @@ struct Game {
   // The side with the ball runs back a kick it took `togo` yards from scoring.
   void field(int stat, int kind, int time, int togo, double drop) {
     int yards = runback(kind, togo), spot = togo - yards;
-    bool scored = spot == 0, lost = !scored && r.u() < drop;
+    bool scored = spot == 0;
+    bool lost = !scored && spot < 100 && r.u() < drop;
     if (scored || lost)
       record(RETURN, yards, scored, lost, lost, stat);
     spend(runs().lasting(time, yards, r.noise()));
