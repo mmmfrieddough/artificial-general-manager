@@ -85,12 +85,13 @@ def waits(directory, year, names):
                     yield qb, volume, quiet, False, latest
 
 
+# Offensive snaps missed, where infinity is the rest of the game.
 DELAYS = np.array([0, 1, 5, np.inf])
 
 
 def likelihood(volume, quiet, seen):
-    """Of so many quiet snaps before a touch, or the end of the game where none was
-    seen, under each of the delays."""
+    """How likely this many quiet snaps are under each delay, ending in a touch if one
+    was seen and at the end of the game if not."""
     chance = np.minimum(0.95, volume / 64)
     return (1 - chance) ** np.maximum(0, quiet - DELAYS) * np.where(
         seen, chance * (quiet >= DELAYS), 1

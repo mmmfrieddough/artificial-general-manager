@@ -124,10 +124,11 @@ def parameters(year: int) -> tuple[Fit, bytes]:
     with np.load(Path(__file__).with_name(f"fit-{year}.npz"), allow_pickle=False) as z:
         fit = dict(z)
     fit["modern"] = np.asarray(year >= 2025)
-    # Each fit uses only prior seasons, except the last row from 2026. Rows are
-    # QBs, other skill players, and those of them no play announced hurt, whom
-    # no season before 2026 told apart. Columns give probabilities of missing
-    # 0, 1, or 5 offensive snaps, or the rest of the game.
+    # Rows are QBs, other skill players a play announced hurt, and those known
+    # only from a tag or a note. Columns give probabilities of missing 0, 1, or
+    # 5 offensive snaps, or the rest of the game. Each fit uses only prior
+    # seasons, except that the last row for 2026 is fitted on 2026 itself.
+    # Earlier seasons have no such data, so theirs repeats the row before.
     fit["returns"] = np.array(
         [
             [0.13250, 0.35340, 0.05279, 0.46131],

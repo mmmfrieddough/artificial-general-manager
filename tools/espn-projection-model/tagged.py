@@ -1,9 +1,8 @@
-"""Fit how often a back, receiver, or tight end is done for the game when ESPN's
-injury tag comes during it with nothing said of him in a play.
+"""Fit how often a back, receiver, or tight end is done for the game when ESPN tags
+him hurt during it before any play announces an injury.
 
-Reads the tags and projections an installation's recorder kept, and each game's
-play list from ESPN, without credentials. The lists are kept beside the other
-downloads, since each takes a request."""
+Reads tags and projections from an installation's recorded history, and each game's
+play list from ESPN without credentials, keeping the lists in the data directory."""
 
 import argparse
 import gzip
@@ -37,8 +36,8 @@ def schedule(season, week):
 
 
 def read_list(directory, game):
-    """Each play's time, the club that started with the ball, and the play as the
-    live reader takes it."""
+    """Each play's time, the club that started with the ball, and its parsed fields,
+    in time order."""
     path = directory / "plays" / f"{game}.json.gz"
     if not path.exists():
         path.parent.mkdir(exist_ok=True)
@@ -70,7 +69,8 @@ class History:
             (season,),
         ):
             self.tags[pid].append((at, club, tag))
-            # Recorded later than the tags in older histories, and unchanging.
+            # Early rows of older histories lack these. They do not change, so a
+            # later row's serve the whole season.
             if name and position:
                 self.known[pid] = name, position
         self.lines = defaultdict(list)
@@ -83,7 +83,8 @@ class History:
             self.lines[pid, week].append((at, stats))
 
     def rosters(self, clubs, week, kickoff):
-        """Each club's players projected for work, as returns.py takes them."""
+        """Each club's players projected at kickoff for at least two carries and
+        targets, the same cutoff as returns.py, and each one's projected total."""
         teams = {club: {} for club in clubs.values()}
         work = {}
         for pid, (name, position) in self.known.items():
@@ -102,9 +103,9 @@ class History:
 
 
 def cases(history, plays, clubs, week):
-    """For each player tagged during the game and not announced hurt before it: his
-    projected work, each snap of his offense after the tag and whether he got
-    the ball on it."""
+    """For each player tagged during the game before any play announced him: his
+    projected work, and whether he got a carry or target on each of his offense's
+    snaps after the tag."""
     kickoff, final = plays[0][0], plays[-1][0]
     teams, work = history.rosters(clubs, week, kickoff)
     read = {i: play for i, (_, _, play) in enumerate(plays)}
@@ -147,12 +148,13 @@ def cases(history, plays, clubs, week):
 
 
 def chances(out, prior):
-    """The chances of missing 0, 1, or 5 snaps, or the rest of the game."""
+    """The chances of missing 0, 1, or 5 snaps, or the rest of the game, with the
+    first three in the same proportions as the prior's."""
     return np.r_[prior[:3] / prior[:3].sum() * (1 - out), out]
 
 
 def fit(found, prior):
-    """The likeliest chance he is done, with announced players' delays otherwise."""
+    """The likeliest chance he is done for the game."""
     tried = np.linspace(0.01, 0.99, 197)
     each = np.array(
         [
