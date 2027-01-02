@@ -393,6 +393,83 @@ def test_a_teammates_line_does_not_give_a_scratch_away() -> None:
     assert set(found.points[1]) == {10.0}
 
 
+def test_a_line_that_turns_on_a_teammate_counts_his_chance_to_play() -> None:
+    """Somebody all but certain to sit was planned on as if he played, which made his
+    backup look worthless and a free agent on his club better than he is."""
+    lead = {9: 0.98}
+    kickoffs = {**KICKOFFS, 9: MONDAY}
+    backup = player(2, 14)
+    plays = [Branch(frozenset({9}), frozenset(), {2: 1.0})]
+    found = play({1: [SAFE, backup]}, Clock(kickoffs, NOW), lead, branches=plays)
+    # He waits for the backup, who is worth 14 but for one time in fifty.
+    assert (found.points[1] == 14).mean() > 0.9
+
+    better = [Branch(frozenset({9}), frozenset(), {3: 20.0})]
+    place = {1: Places(open=1, left=1)}
+    clock = Clock(kickoffs, NOW, free=(player(3, 9),), places=place)
+    own = player(2, 9.4)
+    assert not play({1: [own]}, clock, lead, branches=better).pickups
+
+    # At even odds he is worth the average of his two lines.
+    even = [Branch(frozenset({9}), frozenset(), {2: 4.0})]
+    clock = Clock(kickoffs, NOW)
+    for safe, waits in ((8.0, True), (10.0, False)):
+        roster = [player(1, safe), backup]
+        found = play({1: roster}, clock, {9: 0.5}, branches=even)
+        assert bool((found.points[1] == 14).any()) is waits
+
+
+def test_any_real_gain_is_taken() -> None:
+    kickoffs = {**KICKOFFS, 1: MONDAY}
+    clock = Clock(kickoffs, NOW, free=(COVER,), places={1: Places(open=1, left=1)})
+    fill_in = player(1, 7.9)
+    everyone = np.ones(len(RUNS), dtype=bool)
+    roster = {1: [fill_in, STAR]}
+    found = play(roster, clock, {2: 0.3}, out={2: everyone})
+    assert {one.player_id for one in found.pickups} == {3}
+
+
+def test_cover_can_be_better_than_the_man_he_stands_in_for() -> None:
+    """A free agent worth more than the missing starter is the best cover, not an upgrade
+    to leave for later."""
+    missing, fill_in = player(2, 8), player(1, 7)
+    kickoffs = {**KICKOFFS, 1: MONDAY, 4: MONDAY}
+    free = (player(3, 10.5), player(4, 8.5))
+    clock = Clock(kickoffs, NOW, free=free, places={1: Places(open=1, left=1)})
+    everyone = np.ones(len(RUNS), dtype=bool)
+    found = play({1: [missing, fill_in]}, clock, {2: 0.3}, out={2: everyone})
+    assert {one.player_id for one in found.pickups} == {3}
+
+
+def test_somebody_missing_is_no_reason_to_upgrade_another_seat() -> None:
+    kicker, better = (
+        player(5, 9, slots=(17,), position=Position.K),
+        player(6, 11, slots=(17,), position=Position.K),
+    )
+    kickoffs = {**KICKOFFS, 5: MONDAY, 6: MONDAY}
+    clock = Clock(
+        kickoffs, NOW, free=(COVER, better), places={1: Places(open=5, left=5)}
+    )
+    everyone = np.ones(len(RUNS), dtype=bool)
+    found = play(
+        {1: [STAR, kicker]}, clock, {2: 0.3}, seats={WR: 1, 17: 1}, out={2: everyone}
+    )
+    assert {one.player_id for one in found.pickups} == {3}
+
+
+def test_one_of_two_alike_is_enough() -> None:
+    """Their lines turn on teammates, so which is worth more changes with the news."""
+    both = (player(3, 9), player(4, 8.9))
+    kickoffs = {3: MONDAY, 4: MONDAY, 8: MONDAY, 9: MONDAY}
+    lines = [
+        Branch(frozenset({8}), frozenset(), {3: 9.6}),
+        Branch(frozenset({9}), frozenset(), {4: 9.5}),
+    ]
+    clock = Clock(kickoffs, NOW, free=both, places={1: Places(open=5, left=5)})
+    found = play({1: []}, clock, {8: 0.5, 9: 0.6}, branches=lines)
+    assert sum(len(one.runs) for one in found.pickups) == len(RUNS)
+
+
 def test_runs_come_out_the_same_however_they_are_cut() -> None:
     clock = Clock(KICKOFFS, NOW, free=(COVER,), places={1: Places(open=1, left=1)})
     week = Week(clock, {2: 0.4, 3: 0.05})

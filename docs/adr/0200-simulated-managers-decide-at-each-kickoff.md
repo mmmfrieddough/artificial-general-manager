@@ -11,7 +11,7 @@ Replaying ESPN's recorded projections for weeks 4 to 16 of 2026 in drafted leagu
 
 ## Decision
 
-Each manager decides at each kickoff, committing only the players who lock then. He takes the choice with the most expected points, knowing who plays in the games about to start and only the chance of it in later ones. Nothing a run already holds reaches him early, a teammate's changed projection included.
+Each manager decides at each kickoff, committing only the players who lock then. He takes the choice with the most expected points, knowing who plays in the games about to start and only the chance of it in later ones. Nothing a run already holds reaches him early. Where a player's projection turns on a teammate who may not play, it counts as the average over that chance until the news is out.
 
 A player who cannot play, who may not, or a seat nobody can fill can be covered from the bench or by a free agent still to play. That needs an open roster spot, an injured reserve slot for a player ruled out, or a drop of somebody who has not locked. A drop costs what he is expected to add over the rest of the season beyond the best free agent, a point later counting the same as a point now. Cover is added ahead of time where the place would cost more by the time it is known to be needed. Two teams cannot add the same player, and who gets him is drawn for each run.
 
@@ -24,7 +24,7 @@ The tools name the pickups a chance rests on, who is dropped for them, and how o
 ## Consequences
 
 - An empty seat on either side now counts as the free agent who would fill it, which moves a matchup more than anything else here.
-- A pickup is made only to cover somebody. Ordinary upgrades, waiver claims, and planning across weeks come with simulated waivers.
+- A pickup is made only to cover somebody, and then for any gain beyond its cost, however small. It covers somebody where it adds more than it would with nobody missing. Ordinary upgrades, waiver claims, and planning across weeks come with simulated waivers.
 - Working the choices out takes longer than drawing none of it did, most of all midweek, when every kickoff and injury report is still ahead. They are kept for as long as rosters, projections, and injuries stand.
 - The installed season odds keep seeing every absence until they move onto simulated games.
 
