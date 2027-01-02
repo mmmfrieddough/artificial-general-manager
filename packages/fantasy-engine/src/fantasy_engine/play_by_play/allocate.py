@@ -1,13 +1,14 @@
 """Turn the same play into offensive, receiving, kicking, and defensive credits."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 import numpy as np
 
 from ..projection_model import QB, RB, TE, WR
+from .injuries import injure
 from .parameters import Array, Fit
 from .rest import rest
-from .roster import Roster
+from .roster import Roster, cover
 from .simulation import (
     BLOCK,
     CATCH,
@@ -49,11 +50,11 @@ def choose(
     pos: Array,
     work: Array,
     ground: bool,
-    rng: np.random.Generator,
+    draws: Array,
 ) -> Array:
     """Keep active players' draws. The last column represents unlisted players."""
     cumulative = weight.cumsum(1)
-    u = rng.random(len(weight)) * cumulative[:, -1]
+    u = draws * cumulative[:, -1]
     chosen = (u[:, None] >= cumulative).sum(1).clip(max=len(pos) - 1)
     rows = np.flatnonzero(~active[np.arange(len(weight)), chosen])
     if not len(rows):
@@ -63,21 +64,7 @@ def choose(
     # substitutions in one game never move the random stream for another.
     pick = rows, chosen[rows]
     fraction = np.minimum(1, (cumulative[pick] - u[rows]) / weight[pick])
-    role = pos[chosen[rows], None]
-    eligible = active[rows] & (pos == role)
-    backs = role[:, 0] == RB
-    if not ground:
-        # In ESPN's revisions, WRs and TEs projected for fewer than four
-        # targets gained about four times as many targets apiece as the rest.
-        work = np.where(pos == RB, work, np.where(work < 4, 1.0, 0.25))
-    shares = eligible * work
-    # Newly projected backs accounted for a third of the additional carries
-    # and half of the additional targets in ESPN's revisions.
-    shares[backs, -1] = shares[backs].sum(1) * (0.5 if ground else 1)
-    if not ground:
-        shares[~backs, -1] = 1
-    shares[~shares.any(1), -1] = 1
-    ends = shares.cumsum(1)
+    ends = cover(active[rows], pos[chosen[rows]], pos, work, ground).cumsum(1)
     chosen[rows] = (ends < (fraction * ends[:, -1])[:, None]).sum(1)
     return chosen
 
@@ -98,7 +85,10 @@ def touches(
     qb: Array,
     benched: Array,
     volume: Array | None,
-) -> Array:
+) -> Callable[[Array, Array], Array]:
+    """Weigh who gets each play. The function returned picks him for the plays at some
+    rows, given who is on the field for each, from the same draws each time. So only an
+    absent player's plays move."""
     # Touch shares vary together across a player's opportunities in one game.
     ground = volume is not None
     players = roster.runners if ground else roster.receivers
@@ -241,13 +231,22 @@ def touches(
         weight[np.ix_(relief, pos == QB)] = 0
         rate = float(fit["designed"])
         weight[relief, 0] = weight[relief].sum(1) * rate / (1 - rate)
-        eligible[relief, 0] = True
     work = p[:, 23 if ground else 58]
-    who = players[choose(weight, eligible, pos, work, ground, rng)]
-    if ground:
-        fixed = (z[:, KIND] == SCRAMBLE) | (z[:, KIND] == KNEEL) | (backup & (who == 0))
-        who[fixed] = qb[fixed]
-    return np.asarray(who)
+    draws = rng.random(len(z))
+
+    def pick(rows: Array, active: Array) -> Array:
+        eligible = active[:, players]
+        if ground:
+            eligible[relief[rows], 0] = True
+        who = players[choose(weight[rows], eligible, pos, work, ground, draws[rows])]
+        if ground:
+            kind = z[rows, KIND]
+            kept = (kind == SCRAMBLE) | (kind == KNEEL)
+            fixed = kept | (backup[rows] & (who == 0))
+            who[fixed] = qb[rows[fixed]]
+        return np.asarray(who)
+
+    return pick
 
 
 def allocate(
@@ -259,7 +258,7 @@ def allocate(
     pregame: bool,
     absent: Mapping[int, Array],
     rng: np.random.Generator,
-) -> tuple[Columns, Array]:
+) -> tuple[Columns, Array, Array]:
     slots, snaps = plays
     own = snaps[:, TEAM] == side
     z = snaps[own]
@@ -268,6 +267,8 @@ def allocate(
     k = z[:, KIND]
     passing = ((k >= CATCH) & (k <= SACK)) | (k == SPIKE)
     drives = np.zeros(BLOCK, np.int32)
+    left = np.zeros((BLOCK, len(roster.ids)), bool)
+    role_rng, injury_rng = rng.spawn(2)
     if len(z):
         start = np.r_[True, (game[1:] != game[:-1]) | (z[1:, DRIVE] != z[:-1, DRIVE])]
         # A live down belongs to a drive already in progress. A defensive
@@ -290,7 +291,7 @@ def allocate(
         if roster.stopped.any():
             # One draw for the rest of the game, independent of the streams
             # for return delays and the assignment of individual touches.
-            draws = rng.spawn(1)[0].random(available.shape)
+            draws = role_rng.random(available.shape)
             available &= draws >= roster.stopped
         active = available[game] & ~benched[:, roster.starters]
         relief = z[:, PASSER] != 0
@@ -302,9 +303,9 @@ def allocate(
             starters = depth_chart(available, roster.qbs)[game]
             out = relief & (starters >= 0)
             active[out, starters[out]] = False
+        down = (k <= SCRAMBLE) | (k == KNEEL) | (k == SPIKE)
         if roster.returns:
             # Count ordinary downs before each snap, restarting at each draw.
-            down = (k <= SCRAMBLE) | (k == KNEEL) | (k == SPIKE)
             before = down.cumsum() - down
             first = np.flatnonzero(np.r_[True, game[1:] != game[:-1]])
             elapsed = before - np.repeat(
@@ -374,24 +375,42 @@ def allocate(
                 counts_of(k == KNEEL) - 0.8 * remaining,
             ]
         )
+        picks = []
         for ground in (True, False):
             mask = (
                 rush if ground else ((k >= CATCH) & (k <= PICK) & (z[:, SPECIAL] != -1))
             )
             conversion = (k == TRY) & (z[:, SPECIAL] == (3 if ground else 2))
             use = mask | conversion
-            event = z[use]
-            who = touches(
+            pick = touches(
                 roster,
                 fit,
                 rng,
                 game[use],
-                event,
+                z[use],
                 active[use],
                 qb[use],
                 benched[use],
                 volume if ground else None,
             )
+            picks.append((ground, conversion, use, pick))
+
+        def carrier(at: Array, active: Array) -> Array:
+            who = np.full(len(at), -1)
+            for _, _, use, pick in picks:
+                mine = use[at]
+                rows = use.cumsum()[at[mine]] - 1
+                who[mine] = pick(rows, active[at[mine]])
+            return who
+
+        # A snap with exactly 900 seconds left in a half opens its second quarter.
+        # Overtime counts as the fourth.
+        quarter = np.minimum(2 * z[:, HALF] + (z[:, CLOCK] <= 900), 3)
+        actor, left = injure(
+            roster.risk, fit, injury_rng, game, quarter, down, active, carrier
+        )
+        for ground, conversion, use, _ in picks:
+            event = z[use]
             converted = conversion[use]
             complete = event[:, KIND] == CATCH
             stats = (
@@ -407,7 +426,7 @@ def allocate(
             )
             credit(
                 use,
-                who,
+                actor[use],
                 {**stats, 62: converted, 68: event[:, FUMBLE], 72: event[:, LOST]},
             )
         attempt = (k == FG) | ((k == TRY) & (z[:, SPECIAL] == 0))
@@ -455,4 +474,4 @@ def allocate(
             other[:, GAIN] * np.isin(kind, [RUSH, CATCH, SACK, SCRAMBLE, KNEEL])
         ),
     }
-    return columns, drives
+    return columns, drives, left
