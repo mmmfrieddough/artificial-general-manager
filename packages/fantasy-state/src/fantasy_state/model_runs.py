@@ -277,13 +277,16 @@ class SqliteModelRuns:
 
     def week(self, *, season: int, league_id: int, period: int) -> WeekSoFar:
         """Each matchup's chances at every moment kept, as last worked out for it,
-        and what the plays did. A file last written before plays were kept has none."""
+        and what the plays did. A file last written before either was kept has none."""
         where = season, league_id, period
-        (plays_kept,) = self._connection.execute(
-            "SELECT COUNT(*) FROM sqlite_master WHERE name = 'week_plays'"
-        ).fetchone()
-        # Asked for in the order the table is in. Having SQLite group or sort a week of
-        # these takes a temporary file, which a confined process may not be allowed.
+        tables = {
+            name
+            for (name,) in self._connection.execute("SELECT name FROM sqlite_master")
+        }
+        if "week_odds" not in tables:
+            return WeekSoFar((), ())
+        # Both are asked for in the order their table is in. Having SQLite sort a week
+        # of either takes a temporary file, which a confined process may not be allowed.
         latest = dict(
             self._connection.execute(
                 "SELECT state_at, matchups FROM week_odds"
@@ -291,6 +294,16 @@ class SqliteModelRuns:
                 " ORDER BY computed_at",
                 where,
             )
+        )
+        plays = (
+            self._connection.execute(
+                "SELECT game_id, play_id, at, record FROM week_plays"
+                " WHERE season = ? AND league_id = ? AND period = ?"
+                " ORDER BY game_id, play_id",
+                where,
+            )
+            if "week_plays" in tables
+            else ()
         )
         return WeekSoFar(
             tuple(
@@ -305,15 +318,10 @@ class SqliteModelRuns:
             ),
             tuple(
                 {"game": game_id, "play": play_id, "at": at, **json.loads(record)}
-                for game_id, play_id, at, record in self._connection.execute(
-                    "SELECT game_id, play_id, at, record FROM week_plays"
-                    " WHERE season = ? AND league_id = ? AND period = ?"
-                    " ORDER BY at, game_id, play_id",
-                    where,
+                for game_id, play_id, at, record in sorted(
+                    plays, key=lambda row: row[2]
                 )
-            )
-            if plays_kept
-            else (),
+            ),
         )
 
     def projected_before(

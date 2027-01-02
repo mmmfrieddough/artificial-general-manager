@@ -345,7 +345,9 @@ def week() -> dict[str, object]:
         }
         with closing(open_model_runs(readonly=True)) as runs:
             found = runs.week(**where)
-            projected = runs.projected_before(**where, at=kickoff)
+            projected = (
+                runs.projected_before(**where, at=kickoff) if found.chances else {}
+            )
         # ESPN can take a play back.
         standing = {
             game_id: history.live_game_at(

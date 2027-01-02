@@ -130,6 +130,7 @@ def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> 
     keep(2, 7, {"4": [0.2, True]})
     keep(3, 7, {})
     keep(3, 8, {})
+    runs.record_plays(**week, at=hours(4), plays=[(8, 1, {"found": {}})])
 
     found = runs.week(**week)
     assert found.chances == (
@@ -139,6 +140,7 @@ def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> 
     assert found.plays == (
         {"game": 9, "play": 7, "at": hours(1).timestamp(), "found": {"4": [0.2, True]}},
         {"game": 9, "play": 8, "at": hours(3).timestamp(), "found": {}},
+        {"game": 8, "play": 1, "at": hours(4).timestamp(), "found": {}},
     )
     assert runs.projected_before(**week, at=hours(3).timestamp()) == {"4": [90, 99]}
     assert runs.projected_before(**week, at=MONDAY.timestamp()) == {}
@@ -178,6 +180,10 @@ def test_a_long_week_is_read_without_writing_a_file(tmp_path: Path) -> None:
             runs=1,
             matchups=matchups,
         )
+    record = {"said": "x" * 10_000}
+    writing.record_plays(
+        **week, at=MONDAY, plays=[(9, play, record) for play in range(400)]
+    )
     reading = open_model_runs_store(path, readonly=True)
 
     limits = resource.getrlimit(resource.RLIMIT_FSIZE)
@@ -187,7 +193,7 @@ def test_a_long_week_is_read_without_writing_a_file(tmp_path: Path) -> None:
         reading.projected_before(**week, at=hours(400).timestamp())
     finally:
         resource.setrlimit(resource.RLIMIT_FSIZE, limits)
-    assert len(found.chances) == 400
+    assert (len(found.chances), len(found.plays)) == (400, 400)
 
 
 def test_a_player_has_what_was_last_kept_of_him(tmp_path: Path) -> None:
@@ -196,6 +202,13 @@ def test_a_player_has_what_was_last_kept_of_him(tmp_path: Path) -> None:
     runs.record_players(**LEAGUE, period=16, expected={7: 12.5})
     assert runs.players(**LEAGUE, period=16) == {7: 12.5, 8: 4.0}
     assert runs.players(**LEAGUE, period=17) == {}
+
+
+def test_a_file_from_before_a_week_was_kept_has_nothing_of_one(tmp_path: Path) -> None:
+    path = tmp_path / "model-runs.sqlite3"
+    open_database(path, MIGRATIONS[:1])
+    found = open_model_runs_store(path, readonly=True).week(**LEAGUE, period=16)
+    assert (found.chances, found.plays) == ((), ())
 
 
 def test_a_file_from_before_plays_were_kept_still_gives_the_odds(
