@@ -10,7 +10,7 @@ from fantasy_engine.managers import FINAL_REPORT, Clock, Places
 from fantasy_engine.playing_chance import Absence, Health
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_state import SeasonReads
-from fantasy_state.pickups import FIRST_GAME, Pool, week_clock
+from fantasy_state.cover import FIRST_GAME, Pool, week_clock
 from season_league import (
     BACKUP,
     BENCH,

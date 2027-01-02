@@ -42,10 +42,10 @@ from fantasy_state import (
     read_installation,
     week_runner,
 )
+from fantasy_state.cover import Pool
 from fantasy_state.engine_terms import league_points, scoring
 from fantasy_state.game_season import game_plan
 from fantasy_state.model_version import fingerprint, game_model_version
-from fantasy_state.pickups import Pool
 from fantasy_state.runner import digest
 from fantasy_state.season_model import SEASON_SEED
 

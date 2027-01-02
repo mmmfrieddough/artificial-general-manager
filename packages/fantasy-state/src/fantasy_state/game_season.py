@@ -5,8 +5,8 @@ from dataclasses import replace
 
 from fantasy_engine.game_season import GameSeason, Week
 
+from .cover import Pool, week_clock
 from .engine_terms import PER_GAME_YARDS, league_points, scoring
-from .pickups import Pool, week_clock
 from .season_model import (
     Overrides,
     SeasonReads,
