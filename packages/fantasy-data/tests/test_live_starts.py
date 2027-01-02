@@ -1081,7 +1081,10 @@ def test_an_ambiguous_name_is_not_assumed_to_be_the_runner(
         ("B.Robinson", "B up the middle.", None),
         ("B.Robinson", "B.Robinson up the middle.", RB),
         ("Br.Robinson", "B.Robinson up the middle.", QB),
+        ("Br.Robinson", "B.Robinson up the middle. Br.Robinson holds.", QB),
         ("Bi.Robinson", "B.Robinson up the middle.", None),
+        ("J.Sturdivant", "B up the middle.", K),
+        ("B.Robinson", "B.Robinson fumbles, recovered by C2-F.Warner.", RB),
     ],
 )
 def test_an_announcement_names_players_as_the_plays_do(
@@ -1093,6 +1096,7 @@ def test_an_announcement_names_players_as_the_plays_do(
         named(QB, "Brian Robinson Jr."),
         named(RB, "Bijan Robinson"),
         named(WR, "Amon-Ra St. Brown"),
+        named(K, "J. Michael Sturdivant"),
     )
     said = f"{text} C1-{called} was injured during the play."
     run = play(2, "5", said, spot(HOME, 2, 6, 61), yards=4, roles={"rusher": RB})
@@ -1109,6 +1113,10 @@ def test_an_announcement_names_players_as_the_plays_do(
         ),
         ("Marks (head) is being evaluated for a concussion Sunday night.", True),
         ("Marks will be evaluated and is questionable for next week.", False),
+        (
+            "Marks suffered a knee injury in Sunday's game and is doubtful to play next week.",
+            True,
+        ),
     ],
 )
 def test_a_concussion_evaluation_counts_as_hurt(
@@ -1128,14 +1136,8 @@ def test_a_note_on_the_injury_he_returned_from_is_not_a_second_one(
     started(history, play(3, "5", "B.", spot(HOME, 3, 2, 57), roles=CARRY, yards=4))
     found, _ = started(history, note(RB, "Marks (neck) is questionable to return."))
     assert found.snapshot.returned == {RB} and not found.snapshot.injuries
-
-
-def test_a_note_turned_active_means_he_is_back(history: SqliteHistory) -> None:
-    started(history, state(), KICKOFF, RUN)
-    text = "Marks (oblique) is questionable to return."
-    started(history, note(RB, text))
-    found, _ = started(history, note(RB, text, "Active"))
-    assert found.snapshot.returned == {RB} and not found.snapshot.injuries
+    found, _ = started(history, note(RB, "doubtful"))
+    assert found.snapshot.injuries == {RB: 0} and not found.snapshot.returned
 
 
 def test_an_erased_play_and_a_teammates_play_can_report_injury_and_return(
