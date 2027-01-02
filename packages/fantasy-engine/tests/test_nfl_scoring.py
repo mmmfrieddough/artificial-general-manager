@@ -2,7 +2,7 @@
 named as one the game model leaves out."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Self
 
 import pytest
@@ -159,7 +159,10 @@ def test_the_shipped_model_credits_exactly_what_it_claims_to() -> None:
 
 
 def test_play_by_play_credits_what_it_claims_to_and_covers_the_bands() -> None:
-    forecast = play_by_play.Forecast(matchup(), season=2026, week=10)
+    snap = matchup()
+    returner = {**snap.sides[0][2], 101: 1.0, 102: 1.0}
+    snap = replace(snap, sides=({**snap.sides[0], 2: returner}, snap.sides[1]))
+    forecast = play_by_play.Forecast(snap, season=2026, week=10)
     seen: defaultdict[int, set[int]] = defaultdict(set)
     draws = draw_nfl({10: [forecast]}, runs=8 * BLOCK, seed=11).weeks[10]["game"]
     for player, line in draws.stats.items():
@@ -167,10 +170,14 @@ def test_play_by_play_credits_what_it_claims_to_and_covers_the_bands() -> None:
     claimed = play_by_play.SUPPLIED
     assert seen[QB] | seen[2] | seen[WR] | seen[4] == claimed[QB]
     assert seen[K] == claimed[K]
-    assert seen[DST] - {105} == claimed[DST]
+    assert seen[DST] == claimed[DST] - {209}
 
     bands = {stat: ScoringRule(0, {DST: 1}) for stat in (89, 92, 121, 125, 128, 136)}
-    longer = {15: ScoringRule(2), 101: ScoringRule(6), 105: ScoringRule(6)}
+    longer = {15: ScoringRule(2), 114: ScoringRule(0.1)}
+    # What ESPN's templates pay beyond the plays every game model credits.
+    special = {stat: ScoringRule(0, {DST: 2}) for stat in (97, 206, 209)}
+    special |= {stat: ScoringRule(6) for stat in (63, 93, 101, 102)}
+    assert uncovered(special, claimed) == {}
     assert uncovered(bands, claimed) == {}
     assert uncovered(bands, SUPPLIED).keys() == bands.keys()
     assert uncovered(longer, claimed).keys() == longer.keys()
