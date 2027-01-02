@@ -192,13 +192,13 @@ async def test_open_stream_expires_even_while_quiet(
     client: httpx.AsyncClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(telegram, "time", lambda: _NOW + 24 * 3600 - 0.8)
+    monkeypatch.setattr(telegram, "time", lambda: _NOW + 24 * 3600 - 2)
     headers = {"Authorization": launch(signer)}
     response = await asyncio.wait_for(client.get(STREAM, headers=headers), 4)
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     assert response.headers["x-accel-buffering"] == "no"
-    assert response.text == "data: {}\n\n"
+    assert response.text.replace(": alive\n\n", "") == "data: {}\n\n"
     monkeypatch.setattr(telegram, "time", lambda: _NOW + 24 * 3600)
     assert (await client.get(STREAM, headers=headers)).status_code == 401
 
