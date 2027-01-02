@@ -70,7 +70,7 @@ mechanics:
 
 # The Python test suite, across every workspace member.
 test:
-    uv run pytest
+    uv run pytest -n auto --dist worksteal
 
 # The context plugin's tests.
 plugin:
