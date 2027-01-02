@@ -55,6 +55,10 @@ _LEAST = 1e-6
 _NOBODY: frozenset[int] = frozenset()
 
 
+type _Kind = tuple[tuple[int, ...], Position]
+"""The seats a free agent fits, and his position, which decides the place he needs."""
+
+
 class _View(Enum):
     """What a projection that turns on a teammate allows for."""
 
@@ -371,11 +375,11 @@ class Manager:
         for player in self._one:
             self._at[week.locks(player)].append(player)
         self.places = week.clock.places.get(team, Places())
-        self._free: dict[tuple[int, ...], list[int]] = {}
-        """Free agents by the seats they fit, the best first."""
+        self._free: dict[_Kind, list[int]] = {}
+        """Free agents, the best of each kind first."""
 
-        self._varying: dict[tuple[int, ...], list[int]] = {}
-        """The same for those whose worth depends on news, in no order."""
+        self._varying: dict[_Kind, list[int]] = {}
+        """The same for those whose worth depends on news, by the most it could be."""
 
         self.watched = self._mine | week.deciding(self._mine)
         """Whose absence this team's own choices turn on."""
@@ -397,6 +401,7 @@ class Manager:
         }
         """The most each free agent could be projected for, whoever sits."""
 
+        self._reach = self._link()
         self._tables: list[dict[Any, _Values]] = [{} for _ in range(last)]
         self._chosen: dict[tuple[int, _Node], tuple[tuple[int, ...], _Seats]] = {}
         self._options: dict[tuple[int, _Node, _Ids], _Option | None] = {}
@@ -510,7 +515,7 @@ class Manager:
                 doubtful = self.week.sits.get(player, 0.0) >= IN_DOUBT
                 kept = self._varying if varies or doubtful else self._free
                 if one.starter.projection > 0 or varies:
-                    kept.setdefault(axes, []).append(player)
+                    kept.setdefault((axes, one.starter.position), []).append(player)
         for players in self._free.values():
             players.sort(
                 key=lambda p: (-self._cover(0, p, frozenset(), _View.AHEAD), p)
@@ -599,7 +604,8 @@ class Manager:
         if at >= len(self.week.times):
             return np.zeros(self._shape) if restored is None else self._empty
         locks = self.week.locks
-        out = frozenset(p for p in out & self._matter if locks(p) >= at)
+        matter = self._matter | moves.added | self.week.deciding(moves.added)
+        out = frozenset(p for p in out & matter if locks(p) >= at)
         if restored is not None:
             restored = frozenset(p for p in restored if locks(p) >= at)
         tables, key = self._tables[at], (out, moves, covers, restored)
@@ -655,7 +661,7 @@ class Manager:
         for axis in range(len(self._slots)):
             fit = [
                 self._cover(0, p, out, _View.AHEAD)
-                for axes, players in (*self._free.items(), *self._varying.items())
+                for (axes, _), players in (*self._free.items(), *self._varying.items())
                 if axis in axes
                 for p in players
             ]
@@ -755,7 +761,7 @@ class Manager:
     def _fitting(
         self, at: int, out: _Ids, moves: _Moves, gone: _Ids, view: _View
     ) -> Iterator[tuple[int, _Place]]:
-        """The best free agent for each set of seats as things stand, leaving out those
+        """The best free agent of each position as things stand, leaving out those
         gone, and any who gains where one of this team's players sits. Each comes with
         the place made for him."""
         clears, time = self.week.clock.clears, self.week.times[at]
@@ -770,12 +776,12 @@ class Manager:
                 and self._place(at, out, moves, player) is not None
             )
 
-        for axes in self._free.keys() | self._varying.keys():
+        for kind in self._free.keys() | self._varying.keys():
             worth = {
                 p: self._cover(at, p, out, view)
-                for p in islice(filter(able, self._free.get(axes, ())), 1)
+                for p in islice(filter(able, self._free.get(kind, ())), 1)
             }
-            for player in self._varying.get(axes, ()):
+            for player in self._varying.get(kind, ()):
                 if self._most[player] <= max(worth.values(), default=0.0):
                     break
                 if able(player):
@@ -855,12 +861,13 @@ class Manager:
                 ):
                     with_him = self._with(values, player, gain, seats)
                     adds = with_him - waiting - place.now
-            if self._dearer_later(at, node, player, place):
-                joined = moves.plus(player, place)
-                stands_in = without(joined)[seats] - plain[seats]
-                better = without(joined, may_be)[seats] - whole
+            if late := self._dearer_later(at, node, player, place):
+                # Without the drop, which may be of somebody restored.
+                beside = replace(moves, added=moves.added | {player})
+                stands_in = without(beside)[seats] - plain[seats]
+                better = (without(beside, late) - without(moves, late))[seats]
                 if stands_in - better > _LEAST:
-                    with_him = self._from(at, out, joined)[seats]
+                    with_him = self._from(at, out, moves.plus(player, place))[seats]
                     adds = max(adds, float(with_him - waiting))
             if adds - place.later > _LEAST:
                 found = (
@@ -871,19 +878,36 @@ class Manager:
                 best = found if best is None else min(best, found, key=lambda o: o[:2])
         return None if best is None else best[2]
 
-    def _dearer_later(self, at: int, node: _Node, player: int, place: _Place) -> bool:
-        """Whether a free agent would cost more, or could not be had, by the time it is
-        known if somebody in doubt plays. Otherwise nothing is lost by waiting."""
-        for doubt in self._doubts - node.out:
+    def _dearer_later(self, at: int, node: _Node, player: int, place: _Place) -> _Ids:
+        """Who of this team is in doubt until a free agent would cost more or could not
+        be had. For anybody else, nothing is lost by waiting."""
+
+        def dearer(doubt: int) -> bool:
             known = self.week.known(doubt)
-            if not at < known <= self.week.locks(player):
-                continue
-            later = self._place(known, node.out | {doubt}, node.moves, player)
-            if later is None or (
-                later.later + later.now > place.later + place.now + _LEAST
-            ):
+            if known <= at:
+                return False
+            if known > self.week.locks(player):
                 return True
-        return False
+            later = self._place(known, node.out | {doubt}, node.moves, player)
+            return later is None or (
+                later.later + later.now > place.later + place.now + _LEAST
+            )
+
+        mine = {
+            p for p in self._doubts & self._mine if self._reach[p] & self._reach[player]
+        }
+        return frozenset(filter(dearer, mine - node.out - node.moves.dropped))
+
+    def _link(self) -> dict[int, frozenset[int]]:
+        """The seats each player has a bearing on, through the others who share his."""
+        groups: list[set[int]] = []
+        for axes in {a for a in self._axes.values() if a}:
+            joined = set(axes).union(*(g for g in groups if g & set(axes)))
+            groups = [g for g in groups if not g & joined] + [joined]
+        return {
+            p: frozenset().union(*(g for g in groups if g & set(axes)))
+            for p, axes in self._axes.items()
+        }
 
     def _walk(
         self, after: _Values, locking: Sequence[tuple[int, float]], seats: _Seats
@@ -982,7 +1006,7 @@ class Manager:
     def settle(self, node: _Node, seats: _Seats) -> _Node:
         """A node after a kickoff, without the news it has no more use for."""
         added = node.moves.added
-        kept = self.watched | added | self.week.deciding(added)
+        kept = self.watched | added | self.week.deciding(added) | self.start.out
         return _Node(seats, node.moves, node.out & kept)
 
 
@@ -1000,7 +1024,7 @@ class _News:
         """The runs in which he is known to sit by a kickoff, where that is news."""
         if (sits := self._out.get(player)) is None or self._week.sits.get(player) == 1:
             return None
-        if self._week.known(player) == at:
+        if self._week.known(player) <= at:
             return sits
         report = self._week.reported(player)
         if report is None or not report <= at < self._week.known(player):

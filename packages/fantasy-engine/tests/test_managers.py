@@ -620,6 +620,116 @@ def test_the_next_man_is_offered_where_the_best_has_no_room() -> None:
     assert found == {(4, ())}
 
 
+def test_a_position_with_a_free_place_is_weighed_beside_one_that_needs_a_drop() -> None:
+    def flex(number: int, points: float, position: Position) -> Candidate:
+        return player(number, points, slots=(FLEX,), position=position)
+
+    places = Places(
+        open=1,
+        left=1,
+        room={Position.WR: 0},
+        drops=(Drop(7, Position.WR, 10.0),),
+    )
+    found = picked(
+        [flex(2, 14, Position.RB)],
+        [flex(3, 9, Position.WR), flex(4, 8, Position.RB)],
+        {2: 0.3},
+        at={},
+        out=[2],
+        places=places,
+        seats={FLEX: 1},
+    )
+    assert found == {(4, ())}
+
+
+@pytest.mark.parametrize(("chance", "added"), [(0.3, False), (0.5, True), (0.85, True)])
+def test_cover_that_locks_before_the_news_is_added_first(
+    chance: float, added: bool
+) -> None:
+    clock = Clock(
+        {**KICKOFFS, 3: SUNDAY},
+        NOW,
+        free=(COVER,),
+        places={1: Places(open=1, left=1)},
+    )
+    found = play({1: [STAR]}, clock, {2: chance})
+    assert set(found.points[1]) == ({8.0} if added else {0.0, 14.0})
+
+
+def test_dropping_somebody_in_doubt_is_no_reason_to_upgrade_another_seat() -> None:
+    found = picked(
+        [kicker(5, 8), STAR, player(6, 12)],
+        [kicker(3, 9)],
+        {2: 0.7, 6: 0.95},
+        at={3: SUNDAY, 5: SUNDAY},
+        places=Places(drops=(Drop(6, Position.WR, 0.0),), left=1),
+        seats={WR: 2, 17: 1},
+    )
+    assert not found
+
+
+@pytest.mark.parametrize("chance", [1.0, 0.2])
+def test_news_outlasts_the_kickoff_it_came_before(chance: float) -> None:
+    found = picked(
+        [back(1, 10), STAR],
+        [player(3, 1), player(4, 6)],
+        {2: 0.2, LEAD: chance},
+        at={1: SUNDAY},
+        out=[2, LEAD],
+        seats={WR: 1, RB: 1},
+        branches=[Branch(frozenset(), frozenset({LEAD}), {3: 16.0})],
+    )
+    assert found == {(3, ())}
+
+
+def test_an_absence_known_a_kickoff_early_is_not_forgotten() -> None:
+    soon = SUNDAY + 1200
+    found = picked(
+        [back(1, 10), player(2, 15)],
+        [player(3, 14), player(4, 10)],
+        {2: 0.2, LEAD: 0.2},
+        at={1: SUNDAY, 2: soon, 3: soon, 4: soon, LEAD: soon},
+        out=[2, LEAD],
+        places=Places(open=5, left=5),
+        seats={WR: 1, RB: 1},
+        branches=[Branch(frozenset(), frozenset({LEAD}), {3: 4.0})],
+    )
+    assert found == {(4, ())}
+
+
+def test_news_of_a_man_already_added_is_planned_on() -> None:
+    soon, saturday = SUNDAY + 1200, SUNDAY - 20 * HOUR
+    everyone = np.ones(len(RUNS), dtype=bool)
+
+    def start(
+        now: float,
+        star: float,
+        cover: float,
+        doubt: int,
+        branches: Sequence[Branch[Mapping[int, float]]] = (),
+    ) -> Played:
+        clock = Clock(
+            {1: SUNDAY, 2: star, 3: soon, LEAD: soon},
+            now,
+            free=(player(3, cover),),
+            places={1: Places(open=1, left=1)},
+        )
+        return play(
+            {1: [SAFE, STAR]},
+            clock,
+            {2: 0.2, doubt: 0.2},
+            branches=branches,
+            out={2: everyone, doubt: everyone},
+        )
+
+    ruled_out = start(saturday - HOUR, saturday, 16, 3)
+    assert set(ruled_out.points[1]) == {10.0}
+    in_for_the_lead = [Branch(frozenset(), frozenset({LEAD}), {3: 16.0})]
+    better = start(NOW, soon, 1, LEAD, in_for_the_lead)
+    # He is scored on his usual figure, so this is him starting.
+    assert set(better.points[1]) == {1.0}
+
+
 def test_an_empty_seat_is_worth_what_its_best_free_agent_is_now() -> None:
     found = picked(
         [],
