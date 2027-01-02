@@ -114,3 +114,41 @@ test("a failed keyboard edit reports no bot URL and never resends the answer", a
   await assert.rejects(hooks.message_sent(sent, chat), { message: "Telegram did not attach the dashboard button" });
   assert.equal(edit.mock.callCount(), 1);
 });
+
+test("specific buttons use the same destinations the dashboard can restore", async (t) => {
+  const hooks = register();
+  const edit = t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
+  for (const [target, path] of [
+    ["Matchup page (week 14, team 2)", "/matchup?week=14&team=2"],
+    ["**Matchup page** (season 2026, week 16, matchup 77)", "/matchup?season=2026&week=16&matchup=77"],
+    ["Matchup page (season 2026, week 14, matchup all)", "/matchup?season=2026&week=14&matchup=all"],
+    ["Matchup page (week 14, team 2, play 1001)", "/matchup?week=14&team=2&play=1001"],
+    ["Matchup page (team 1, game 102)", "/matchup?team=1&game=102"],
+    ["Matchup page (team 1, player -16002)", "/matchup?team=1&player=-16002"],
+    ["Matchup page (matchup 41, tab Players)", "/matchup?matchup=41&tab=players"],
+    ["Season odds page (team 3)", "/season?team=3"],
+  ]) {
+    const content = "See the " + target + ".";
+    hooks.before_agent_finalize(final(content), agent);
+    await hooks.message_sent({ ...sent, content }, chat);
+    const [, request] = edit.mock.calls.at(-1).arguments;
+    const button = JSON.parse(request.body).reply_markup.inline_keyboard[0][0];
+    assert.equal(button.web_app.url, "https://192.0.2.1" + path);
+  }
+});
+
+test("a malformed destination never degrades into an unrelated button", async (t) => {
+  const hooks = register();
+  const edit = t.mock.method(globalThis, "fetch", async () => Response.json({ ok: true }));
+  for (const target of [
+    "Matchup page (week 0)", "Matchup page (team 1, team 2)",
+    "Matchup page (week 14", "Matchup page (week 14) (team 2)",
+    "Matchup page (matchup all, game 7)", "Matchup page (player 4, tab plays)",
+    "Matchup page (host 123)", "Matchup page (week 14&team=3)",
+    "Recorded sources page (team 3)", "Season odds page (league 2)",
+  ]) {
+    hooks.before_agent_finalize(final(target), agent);
+    await hooks.message_sent({ ...sent, content: target }, chat);
+  }
+  assert.equal(edit.mock.callCount(), 0);
+});

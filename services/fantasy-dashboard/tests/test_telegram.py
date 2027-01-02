@@ -111,6 +111,10 @@ async def test_launch_and_expiry(
     headers = {"Authorization": token}
     for path in ("/", "/season", "/matchup", "/sources"):
         assert (await client.get(path)).status_code == 200
+    assert (await client.get("/matchup?week=16&team=2")).status_code == 200
+    recorded = "/api/matchup/history?week=16"
+    assert (await client.get(recorded)).status_code == 401
+    assert (await client.get(recorded, headers=headers)).status_code == 404
     sources = await client.get("/api/sources", headers=headers)
     assert sources.json() == [{"source": LEAGUE, "last_read": 2}]
     season = await client.get("/api/season?league_id=13&team_id=1", headers=headers)
@@ -127,6 +131,7 @@ async def test_launch_and_expiry(
     monkeypatch.setattr(telegram, "time", lambda: _NOW + 24 * 3600)
     assert (await client.get("/api/season", headers=headers)).status_code == 401
     assert (await client.get("/api/sources", headers=headers)).status_code == 401
+    assert (await client.get(recorded, headers=headers)).status_code == 401
     assert token[4:] not in caplog.text
 
 
