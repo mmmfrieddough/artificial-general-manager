@@ -332,6 +332,8 @@ game live at a time.
 
 **Observed January 1, 2027.** The form can change from game to game. In the Falcons' finished play lists for Weeks 1 to 15, Bijan Robinson is `Bi.Robinson` in nine games and `B.Robinson` in the five of Weeks 9 to 14, when his teammate Brian Robinson Jr. had no play. Brian is `Br.Robinson` in every game he had one, including Week 16, which Bijan missed.
 
+**Derived January 1, 2027**, from the fantasy player pool's `injuryStatus` as one installation recorded it every five minutes, and ESPN's finished play lists, Weeks 4 to 13 of 2026. Of 60 backs, receivers, and tight ends tagged Questionable or Doubtful during a game with no injury announced for them in a play before it, 15 (25%) had another carry or target. The live model's chances, fitted on announced injuries, expected 46%. Of 36 whose tag followed an announcement and who were not yet back, 12 (33%) had one, against 39% expected, which is within chance. `tools/espn-projection-model/README.md` has the method.
+
 ### 1.4.3 What the push gets wrong about where a game stands
 
 **Derived December 31, 2026**, from the recorded pushes of `401873140` through `401873155`, 45 hours of play without halftime. Each of 13,934 updates was read as the live odds read it, for who has the ball or kicks off, the down, distance, spot, score, clock, timeouts, and stat lines. What it gave was set beside the finished play list and nflverse's next snap. ESPN's own record was wrong in these ways, the ones that change the odds most first.

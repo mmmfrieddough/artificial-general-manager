@@ -125,7 +125,9 @@ def cases(directory, year):
 def missed(directory, year):
     """How long announced injuries kept players other than quarterbacks out."""
     names = {
-        pid: r["short_name"] for pid, r in players(directory).items() if r["short_name"]
+        pid: r["display_name"]
+        for pid, r in players(directory).items()
+        if r["display_name"]
     }
     return year, [row for qb, *row in waits(directory, year, names) if not qb]
 
