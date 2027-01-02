@@ -281,8 +281,9 @@ class SqliteModelRuns:
         where = season, league_id, period
         if not self._has_table("week_odds"):
             return WeekSoFar((), ())
-        # Neither read has SQLite sort, which for a busy week takes a temporary file, and
-        # a confined process may not be allowed one. The odds are in this order already.
+        # SQLite sorts a busy week in a temporary file, which a confined process may not
+        # be allowed, so Python sorts. `computed_at` ends the primary key, so that order
+        # takes no sort, and it leaves each moment its last answer.
         latest = dict(
             self._connection.execute(
                 "SELECT state_at, matchups FROM week_odds"

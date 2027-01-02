@@ -110,8 +110,8 @@ def test_a_kept_run_reads_back_exactly_once_the_file_is_reopened(
 def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> None:
     runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
     week = {**LEAGUE, "period": 16}
-    # The second answer about a moment is the closer one, and the last is about one
-    # that was passed over.
+    # The second answer about a moment is the closer one, and the last answer is about
+    # an earlier moment than the one before it.
     for computed, state, chance in (
         (1, 0, 0.5),
         (2, 0, 0.52),
@@ -160,7 +160,7 @@ def test_a_long_week_is_read_without_writing_a_file(tmp_path: Path) -> None:
     path = tmp_path / "model-runs.sqlite3"
     writing = open_model_runs_store(path)
     week = {**LEAGUE, "period": 16}
-    # Together these are several times what SQLite sorts in memory.
+    # The odds and the plays are each more than SQLite sorts in memory.
     matchups = [{"home": 4, "win_chance": 0.5, "margins": [0.0] * 5_000}]
     for computed in range(400):
         writing.record_week(
