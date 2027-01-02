@@ -18,6 +18,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
+from .archive import recorded_week
 from .snapshot import matchup, season, week
 from .stream import STREAM, Matchups, recorded, snapshots
 from .telegram import TelegramOwner
@@ -55,18 +56,20 @@ def sources() -> list[dict[str, object]]:
 
 _VIEWS = {
     "/api/matchup": matchup,
+    "/api/matchup/history": recorded_week,
     "/api/matchup/week": week,
     "/api/season": season,
     "/api/sources": sources,
 }
 
 
-def _data(path: str) -> Response:
+def _data(path: str, query: dict[str, int]) -> Response:
     view = _VIEWS.get(path)
     if view is None:
         return Response(status_code=404)
     try:
-        return JSONResponse(view())
+        data = recorded_week(**query) if query else view()
+        return JSONResponse(data, status_code=404 if query and not data else 200)
     except sqlite3.Error:
         _logger.exception("%s could not be read", path)
         return Response(status_code=503)
@@ -82,6 +85,26 @@ class _ReaderServer(uvicorn.Server):
             super().handle_exit(sig, frame)
 
 
+def _view(request: Request, *, local: bool) -> Response:
+    path = request.scope["path"]
+    query = {}
+    if path == "/api/matchup/history":
+        for key, value in request.query_params.multi_items():
+            if (
+                key not in ("week", "matchup")
+                or key in query
+                or not value.isascii()
+                or not value.isdecimal()
+                or len(value) > 10
+                or int(value) < 1
+            ):
+                return Response(status_code=400)
+            query[key] = int(value)
+        if query and "week" not in query:
+            return Response(status_code=400)
+    return _data(path, query) if local else _recorded(path, query)
+
+
 def reader() -> None:
     """Serve recorded views. Socket directory permissions control access."""
 
@@ -92,7 +115,7 @@ def reader() -> None:
             return StreamingResponse(
                 snapshots(runtime / "week.sock", stopping=lambda: server.should_exit)
             )
-        return _data(request.scope["path"])
+        return _view(request, local=True)
 
     config = uvicorn.Config(
         Route("/{path:path}", get),
@@ -109,14 +132,14 @@ def reader() -> None:
     server.run()
 
 
-def _recorded(path: str) -> Response:
+def _recorded(path: str, query: dict[str, int]) -> Response:
     if path not in _VIEWS:
         return Response(status_code=404)
     try:
         # The socket carries plain HTTP, so loading certificates would be waste.
         transport = httpx.HTTPTransport(uds=_SOCKET, verify=False)
         with httpx.Client(transport=transport) as client:
-            result = client.get("http://localhost" + path)
+            result = client.get("http://localhost" + path, params=query)
     except httpx.HTTPError:
         return Response(status_code=503)
     return Response(
@@ -161,7 +184,7 @@ def dashboard(*, owner: TelegramOwner | None, port: int) -> Route:
                     headers={"X-Accel-Buffering": "no"},
                 )
             else:
-                response = _data(path) if owner is None else _recorded(path)
+                response = _view(request, local=owner is None)
                 if "gzip" in request.headers.get("accept-encoding", ""):
                     # A week of plays is most of a megabyte.
                     response.body = gzip.compress(response.body, compresslevel=5)
