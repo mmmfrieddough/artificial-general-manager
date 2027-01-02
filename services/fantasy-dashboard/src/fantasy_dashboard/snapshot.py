@@ -8,7 +8,13 @@ from contextlib import closing
 from datetime import UTC, datetime
 from typing import Any
 
-from espn_fantasy import LINEUP_SLOT_NAMES, Matchup, MatchupSide, simulation_odds
+from espn_fantasy import (
+    LINEUP_SLOT_NAMES,
+    LeagueSchedule,
+    Matchup,
+    MatchupSide,
+    simulation_odds,
+)
 from fantasy_state import (
     CURRENT,
     LEAGUE,
@@ -130,6 +136,23 @@ def _behind(times: list[float]) -> dict[str, object] | None:
     return {"plays": len(times), "since": min(times)}
 
 
+def scoring_week(
+    history: SqliteHistory, schedule: LeagueSchedule, where: dict[str, Any]
+) -> int | None:
+    """The league and matchup reads can roll over separately. Keep the week
+    within the period shown on the scoreboard."""
+    weeks = schedule.scoring_periods.get(schedule.current_matchup_period, ())
+    if len(weeks) == 1:
+        return weeks[0]
+    read = latest_read(history, source=LEAGUE, **where)
+    week = (read.scope or {}).get("scoring_period") if read else None
+    if week is not None and weeks and week < min(weeks):
+        return min(weeks)
+    if week in weeks:
+        return int(week)
+    return max(weeks, default=None)
+
+
 def _matchup(
     history: SqliteHistory,
     team: Installation,
@@ -237,6 +260,7 @@ def _matchup(
         "late": time.time() - read.finished_at > MISSED * POLL_INTERVAL,
         "period": period,
         "weeks": schedule.scoring_periods.get(period, ()),
+        "week": scoring_week(history, schedule, where),
         "matchups": [shown(game) for game in schedule.current()],
         "games": games,
         "games_at": stale.get("at"),
@@ -319,17 +343,22 @@ def week() -> dict[str, object]:
         latest = history.latest_attempt()
         if latest is None:
             return {}
-        schedule = schedule_at(
-            history, season=team.season, league_id=team.league_id, at=latest.attempt_id
-        )
+        scope = {
+            "season": team.season,
+            "league_id": team.league_id,
+            "at": latest.attempt_id,
+        }
+        schedule = schedule_at(history, **scope)
         if schedule is None:
             return {}
         period = schedule.current_matchup_period
+        current = scoring_week(history, schedule, scope)
+        last = max(schedule.scoring_periods.get(period, ()), default=None)
+        if current != last:
+            return {}
         games = history.nfl_schedule(
             season=team.season, kind=NFL_GAME, at=latest.attempt_id
         )
-        # Only the last week of a period has odds.
-        last = max(schedule.scoring_periods.get(period, ()), default=None)
         kickoff = min(
             (
                 game["date"] / 1000
@@ -355,6 +384,7 @@ def week() -> dict[str, object]:
         }
     return {
         "period": period,
+        "week": current,
         "kickoff": kickoff,
         "projected": projected,
         "chances": list(_thinned(found.chances)),
