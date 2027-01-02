@@ -396,7 +396,9 @@ class SimulatedPickup(NamedPlayer):
     """A free agent a team adds in some of the simulated weeks."""
 
     team_id: int
-    before: datetime
+    before: datetime | None
+    """Nothing while ESPN has no time for the kickoff."""
+
     share: float
     dropped: tuple[NamedPlayer, ...]
     uses_injured_reserve: bool
@@ -2497,7 +2499,9 @@ def build_server(
             SimulatedPickup(
                 **vars(named[one["player"]]),
                 team_id=one["team"],
-                before=datetime.fromtimestamp(one["before"], UTC),
+                before=None
+                if one["before"] is None
+                else datetime.fromtimestamp(one["before"], UTC),
                 share=one["share"],
                 dropped=tuple(named[p] for p in one["dropped"] if p in named),
                 uses_injured_reserve=one["reserve"],

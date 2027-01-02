@@ -5,7 +5,9 @@ from datetime import timedelta
 from math import inf
 
 import pytest
+from fantasy_engine import Position
 from fantasy_engine.managers import FINAL_REPORT, Clock, Places
+from fantasy_engine.playing_chance import Absence, Health
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_state import SeasonReads
 from fantasy_state.pickups import FIRST_GAME, Pool, week_clock
@@ -16,6 +18,7 @@ from season_league import (
     FREE,
     KICKOFF,
     QB,
+    RUN_AT,
     SCORED,
     STARTER,
     WEEK,
@@ -84,6 +87,29 @@ def test_a_drop_costs_what_the_best_free_agent_would_not_make_up() -> None:
     assert [drop.player_id for drop in places().drops][-1] == 11
 
 
+def test_a_hurt_free_agent_is_worth_the_weeks_he_may_play() -> None:
+    given = reads()
+    held = {e.player.player_id: e.player for r in given.rosters for e in r.entries}
+    # Each has the better of the two weeks once.
+    later = {
+        (STARTER.player_id, 4): {SCORED: 20.0},
+        (STARTER.player_id, 5): {SCORED: 34.0},
+        (FREE.player_id, 4): {SCORED: 30.0},
+        (FREE.player_id, 5): {SCORED: 20.0},
+    }
+    pool = Pool({**held, FREE.player_id: FREE}, later)
+    hurt = replace(
+        pool, health={FREE.player_id: Health(Position.QB, 0.9, Absence.DOUBTFUL)}
+    )
+
+    def cost(one: Pool) -> float:
+        found = week_clock(given, WEEK, {SCORED: Rule(1.0)}, LINES, one)
+        return next(d.costs for d in found.places[1].drops if d.player_id == 11)
+
+    assert cost(pool) == 4
+    assert 8 < cost(hurt) < 14
+
+
 def test_places_are_what_the_roster_has_left() -> None:
     assert (places().open, places().reserve) == (1, 0)
     hurt = places(with_reserve("INJURY_RESERVE", slots=2))
@@ -99,6 +125,8 @@ def test_a_healthy_player_in_reserve_has_to_come_out_first() -> None:
     assert healed.left > 0
     # Once his game has started he cannot, and blocks every pickup.
     assert places(with_reserve("ACTIVE", locked=True)).left == 0
+    # Out of the slot he counts at his position again, beside the other quarterback.
+    assert set(healed.room.values()) == {2}
 
 
 def test_the_league_s_own_limits_hold() -> None:
@@ -138,6 +166,14 @@ def test_a_league_can_lock_everyone_at_the_first_game() -> None:
     roster = replace(given.league.roster, lineup_lock=FIRST_GAME)
     first = replace(given, league=replace(given.league, roster=roster))
     assert clock(first).deadline == KICKOFF.timestamp()
+
+    # A game still to come is no use once the week's first has locked everyone.
+    (game,) = {game.game_id: game for game in given.nfl.games.values()}.values()
+    early = replace(game, kickoff=KICKOFF - timedelta(days=4), home_team_id=90)
+    games = {**given.nfl.games, (90, WEEK): early}
+    late = replace(first, nfl=replace(given.nfl, games=games), now=RUN_AT)
+    assert clock(late).deadline < RUN_AT.timestamp() < KICKOFF.timestamp()
+    assert not clock(late).free
 
 
 @pytest.mark.parametrize("hours", [30, 1])

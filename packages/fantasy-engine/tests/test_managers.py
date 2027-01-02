@@ -217,6 +217,129 @@ def test_a_pickup_needs_a_place(
     assert [one.dropped for one in found] == ([] if dropped is None else [dropped])
 
 
+def test_each_place_in_injured_reserve_is_used_once() -> None:
+    """Two starters sit at different kickoffs, and the first is out of reach by the
+    second."""
+    first, second = player(1, 14), player(2, 14, slots=(RB,), position=Position.RB)
+    cover = (player(3, 8), player(4, 8, slots=(RB,), position=Position.RB))
+    kickoffs = {1: SUNDAY, 2: NIGHT, 3: SUNDAY, 4: NIGHT}
+    everyone = np.ones(len(RUNS), dtype=bool)
+
+    def covered(reserve: int) -> set[float]:
+        places = {1: Places(reserve=reserve, left=9)}
+        found = play(
+            {1: [first, second]},
+            Clock(kickoffs, NOW, free=cover, places=places),
+            {1: 0.3, 2: 0.3},
+            seats={WR: 1, RB: 1},
+            out={1: everyone, 2: everyone},
+        )
+        return set(found.points[1])
+
+    assert covered(2) == {16.0}
+    assert covered(1) == {8.0}
+
+
+def test_moving_a_player_to_injured_reserve_makes_room_at_his_position() -> None:
+    places = Places(reserve=1, left=1, room={Position.WR: 0})
+    clock = Clock(KICKOFFS, NOW, free=(COVER,), places={1: places})
+    assert play({1: [STAR]}, clock, {2: 0.3}).points[1].min() == 8
+
+
+def test_the_best_cover_is_found_by_what_he_is_worth_now() -> None:
+    """A backup is worth little while the man ahead of him plays, and one likely to sit
+    less than he is projected for."""
+    starter, missing = (
+        player(1, 20, slots=(RB,), position=Position.RB),
+        player(2, 14, slots=(RB,), position=Position.RB),
+    )
+    backup, other = (
+        player(3, 5, slots=(RB,), position=Position.RB),
+        player(4, 10, slots=(RB,), position=Position.RB),
+    )
+    clock = Clock(
+        dict.fromkeys((1, 2, 3, 4), SUNDAY),
+        NOW,
+        free=(backup, other),
+        places={1: Places(open=1, left=1)},
+    )
+    branches = [Branch(frozenset(), frozenset({1}), {3: 15.0})]
+    never, always = (np.full(len(RUNS), one) for one in (False, True))
+
+    def added(sits: Mapping[int, float], out: Mapping[int, np.ndarray]) -> set[int]:
+        found = play(
+            {1: [starter, missing]},
+            clock,
+            sits,
+            seats={RB: 2},
+            branches=branches,
+            out=out,
+        )
+        return {one.player_id for one in found.pickups}
+
+    assert added({1: 0.3, 2: 0.3}, {1: never, 2: always}) == {4}
+    assert added({1: 0.3, 2: 0.3}, {1: always, 2: never}) == {3}
+
+    doubtful = replace(
+        clock, kickoffs={**KICKOFFS, 4: MONDAY}, free=(player(3, 12), player(4, 11))
+    )
+    early = replace(
+        doubtful, places={1: Places(drops=(Drop(9, Position.WR, 0.0),), left=1)}
+    )
+    early = replace(early, kickoffs={**early.kickoffs, 9: SUNDAY})
+    found = play({1: [STAR]}, early, {2: 0.5, 3: 0.45})
+    assert {one.player_id for one in found.pickups if one.at == SUNDAY} == {4}
+
+
+def test_one_ruled_out_is_nobody_s_later_cover() -> None:
+    hurt = player(3, 12)
+    clock = Clock(KICKOFFS, NOW)
+    found = play({1: [SAFE, STAR, hurt]}, clock, {2: 0.5, 3: 1.0})
+    assert set(found.points[1]) == {10.0}
+
+
+def test_players_locked_in_take_a_seat_each() -> None:
+    named = replace(player(1, 13, slots=(RB, FLEX), position=Position.RB), locked=True)
+    seated = replace(player(2, 7, slots=(RB,), position=Position.RB), locked=True)
+    open_ = player(3, 9, slots=(RB, FLEX), position=Position.RB)
+    clock = Clock({3: SUNDAY}, NOW)
+    for roster in ([named, seated, open_], [seated, named, open_]):
+        found = play({1: roster}, clock, {}, seats={RB: 1, FLEX: 1})
+        assert set(found.points[1]) == {20.0}
+
+
+def test_nobody_adds_a_second_man_in_case_the_first_sits() -> None:
+    """Each is a little more likely to play once his inactive list is out."""
+    both = (player(3, 16), player(4, 16))
+    clock = Clock(
+        {3: MONDAY, 4: SUNDAY},
+        NOW,
+        free=both,
+        places={1: Places(open=5, left=5)},
+    )
+    found = play({1: []}, clock, {3: 0.02, 4: 0.02})
+    assert sum(one.runs for one in found.pickups) < 1.05 * len(RUNS)
+
+
+def test_a_late_quarterback_scratch() -> None:
+    star, spare = (
+        player(2, 20, slots=(0,), position=Position.QB),
+        player(3, 15, slots=(0,), position=Position.QB),
+    )
+    everyone = np.ones(len(RUNS), dtype=bool)
+
+    def score(kickoff: float, free: tuple[Candidate, ...]) -> set[float]:
+        places = {1: Places(open=1, left=1)}
+        clock = Clock({2: MONDAY, 3: kickoff}, NOW, free=free, places=places)
+        # A chance too small to have planned for.
+        found = play({1: [star]}, clock, {2: 0.02}, seats={0: 1}, out={2: everyone})
+        return set(found.points[1])
+
+    assert score(MONDAY, ()) == {0.0}
+    assert score(MONDAY, (spare,)) == {15.0}
+    assert score(SUNDAY, (spare,)) == {0.0}
+
+
 def test_a_better_free_agent_is_no_reason_to_add_him_with_everybody_healthy() -> None:
     better = player(3, 20)
     clock = Clock(KICKOFFS, NOW, free=(better,), places={1: Places(open=1, left=1)})

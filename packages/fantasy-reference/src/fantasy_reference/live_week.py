@@ -16,6 +16,7 @@ from espn_fantasy import stat_name
 from fantasy_data.game_inputs import GameInput, game_inputs
 from fantasy_data.live_starts import SAFETY, LiveStart, live_start
 from fantasy_data.play_words import describe
+from fantasy_data.playing import roster_health
 from fantasy_engine.game_season import (
     GameSeason,
     Week,
@@ -224,9 +225,7 @@ def _read_league(
     if recorded is None:
         return None
     schedule, league, nfl = recorded.schedule, recorded.league, recorded.nfl
-    figures = recorded.figures
     assert schedule is not None and league is not None and nfl is not None
-    assert figures is not None
     period, week = schedule.current_matchup_period, league.current_scoring_period
     matchups = [
         (matchup.home.team_id, matchup.away.team_id)
@@ -234,6 +233,8 @@ def _read_league(
         if matchup.away is not None and not matchup.settled
     ]
     weeks = schedule.scoring_periods[period]
+    if (figures := recorded.figures) is None:
+        raise _Refused(period, "the player figures were not read")
     if not matchups or week not in weeks:
         return None
     if week != max(weeks):
@@ -267,6 +268,20 @@ def _read_league(
                     season=installation.season,
                     player_ids=figures,
                     weeks=range(week + 1, league.final_scoring_period + 1),
+                    at=attempt,
+                ),
+                roster_health(
+                    (),
+                    (),
+                    unrostered=[
+                        player
+                        for player_id, player in figures.items()
+                        if player_id not in reads.health
+                    ],
+                    schedule=nfl,
+                    season=installation.season,
+                    period=week,
+                    now=now,
                     at=attempt,
                 ),
             ),

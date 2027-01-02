@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from copy import copy
 from dataclasses import dataclass, field
-from itertools import product
+from itertools import islice, product
 from math import inf, prod
 from typing import Any
 
@@ -47,8 +47,10 @@ MOST_IN_DOUBT = 3
 UNLIKELY = 0.5
 """The chance of sitting from which a free agent is nobody's cover."""
 
-WORTH = 0.25
-"""The points a pickup has to add, beyond what it costs, before a manager makes it."""
+WORTH = 0.5
+"""The points a pickup has to add, beyond what it costs, before a manager makes it.
+With free places on most rosters, less would have him adding players over roundoff in
+their projections."""
 
 _NAMED = 1_000.0
 """Points added to a player named to start, more than any choice between others."""
@@ -143,8 +145,25 @@ class Played:
     """Each team's score in every run."""
 
     pickups: tuple[Pickup, ...]
-    added: Mapping[int, tuple[tuple[int, NDArray[np.intp]], ...]]
-    """Who each team added, with the runs it did."""
+    added: Mapping[int, tuple[tuple[int, int, NDArray[np.intp]], ...]]
+    """Who each team added, before which kickoff, and the runs it did."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Moves:
+    """What a team has done with its roster this week."""
+
+    added: _Ids = frozenset()
+    dropped: _Ids = frozenset()
+    reserved: _Ids = frozenset()
+    """Those moved to injured reserve."""
+
+    def plus(self, player: int, place: "_Place") -> "_Moves":
+        return _Moves(
+            self.added | {player},
+            self.dropped | set(place.dropped),
+            self.reserved | set(place.reserved),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,8 +173,7 @@ class _Node:
     seats: _Seats
     """Seats left."""
 
-    added: _Ids = frozenset()
-    dropped: _Ids = frozenset()
+    moves: _Moves = _Moves()
     out: _Ids = frozenset()
     """Who is known to sit, of those yet to lock."""
 
@@ -165,7 +183,7 @@ class _Place:
     """How a team makes room for a free agent."""
 
     dropped: tuple[int, ...]
-    reserve: bool
+    reserved: tuple[int, ...]
     later: float
     """What those dropped are worth in later weeks."""
 
@@ -207,7 +225,7 @@ class Week:
         self.free = {
             one.player_id: one
             for one in clock.free
-            if clock.kickoffs.get(one.player_id, -inf) > clock.now
+            if min(clock.kickoffs.get(one.player_id, -inf), clock.deadline) > clock.now
             and sits.get(one.player_id, 0.0) < UNLIKELY
         }
         self._projections: dict[_Ids, dict[int, float]] = {}
@@ -259,6 +277,12 @@ class Week:
             return chance
         return chance * (1 - ANNOUNCED) / (1 - chance * ANNOUNCED)
 
+    def varying(self, players: AbstractSet[int]) -> _Ids:
+        """Whose projection changes where one of these players sits or plays."""
+        return frozenset(
+            p for one in self.branches if players & one.deciding for p in one.value
+        )
+
     def deciding(self, players: AbstractSet[int]) -> _Ids:
         """Whose absence changes what any of these players is projected for."""
         return frozenset(
@@ -281,15 +305,18 @@ class Manager:
         week: Week,
         *,
         named: AbstractSet[int] = frozenset(),
-        benched: AbstractSet[int] = frozenset(),
     ) -> None:
-        """`named` start unless they turn out not to play, and `benched` only where one
-        of those does."""
+        """`named` start unless they turn out not to play."""
         self.team, self.week, self.roster = team, week, tuple(roster)
-        self.named, self._benched = named, benched
+        self.named = named
+        self._benched: _Ids = frozenset()
+        """Who starts only where one of the named turns out not to play."""
+
         self.seated = tuple(one.player_id for one in roster if one.locked and one.slots)
         open_ = dict(seats)
-        for one in roster:
+        # One named from the bench after his lock can fit several seats, and takes what
+        # those locked in a seat of their own leave.
+        for one in sorted(roster, key=lambda one: len(one.slots)):
             if one.locked:
                 seat = next((s for s in sorted(one.slots) if open_.get(s)), None)
                 if seat is not None:
@@ -322,7 +349,13 @@ class Manager:
         for player in self._one:
             self._at[week.locks(player)].append(player)
         self.places = week.clock.places.get(team, Places())
-        self._free = self._ranked() if self.places.left else []
+        self._free: dict[tuple[int, ...], list[int]] = {}
+        """Free agents by the seats they fit, the best first, and apart from those whose
+        worth depends on news."""
+
+        self._varying: dict[tuple[int, ...], list[int]] = {}
+        if self.places.left:
+            self._sort_free()
         self.watched = self._mine | week.deciding(self._mine)
         """Whose absence this team's own choices turn on."""
 
@@ -346,6 +379,7 @@ class Manager:
             self._doubts
             | (self.watched - self._mine)
             | {p for p, worth in self._weekly.items() if worth > _LEAST}
+            | self.start.out
         )
         """Whose absence changes what a manager plans for. Somebody who would not have
         started is still missed when his own kickoff comes."""
@@ -379,26 +413,26 @@ class Manager:
             points *= self._likely(player)
         return points + (_NAMED if player in self.named else 0.0)
 
-    def _ranked(self) -> list[int]:
-        """Free agents who fit a seat left, the best for each set of seats."""
-        best: dict[tuple[int, ...], list[tuple[float, int]]] = {}
+    def _sort_free(self) -> None:
+        varying = self.week.varying(self._mine)
         for player, one in self.week.free.items():
-            axes = self._axes[player]
-            if not axes:
-                continue
-            # A backup is worth what he has where the player ahead of him sits.
-            most = max(
-                one.starter.projection,
-                *(
-                    branch.value[player]
-                    for branch in self.week.branches
-                    if player in branch.value and branch.deciding & self._mine
-                ),
-                -inf,
-            )
-            if most > 0:
-                best.setdefault(axes, []).append((-most, player))
-        return [p for found in best.values() for _, p in sorted(found)]
+            if axes := self._axes[player]:
+                doubtful = self.week.sits.get(player, 0.0) >= IN_DOUBT
+                kept = self._varying if player in varying or doubtful else self._free
+                if one.starter.projection > 0 or player in varying:
+                    kept.setdefault(axes, []).append(player)
+        for players in self._free.values():
+            players.sort(key=lambda p: (-self._cover(0, p, frozenset()), p))
+
+    def _cover(self, at: int, player: int, out: _Ids) -> float:
+        """What a free agent is worth as cover. A small chance that he sits counts even
+        once it is known that he plays, or a team would add a second man for the sake
+        of it."""
+        points = self.week.projection(player, self._usual(player), out)
+        chance = self.week.sits.get(player, 0.0)
+        if chance >= IN_DOUBT and self.week.known(player) <= at:
+            return points
+        return points * (1 - chance)
 
     def _in_doubt(self) -> _Ids:
         """Who is planned for both ways, by chance of sitting."""
@@ -424,9 +458,9 @@ class Manager:
             np.maximum(new[used], values[left] + gain, out=new[used])
         return new
 
-    def _locking(self, at: int, added: _Ids, dropped: _Ids) -> list[int]:
-        joined = [p for p in added if self.week.locks(p) == at]
-        return [p for p in self._at[at] if p not in dropped] + sorted(joined)
+    def _locking(self, at: int, moves: _Moves) -> list[int]:
+        joined = [p for p in moves.added if self.week.locks(p) == at]
+        return [p for p in self._at[at] if p not in moves.dropped] + sorted(joined)
 
     def _allowed(self, player: int, out: _Ids) -> bool:
         return player not in self._benched or bool(self.named & out)
@@ -445,22 +479,20 @@ class Manager:
                 frozenset(p for (p, _), s in zip(found, sits, strict=True) if s),
             )
 
-    def _ahead(
-        self, at: int, out: _Ids, added: _Ids, dropped: _Ids, covers: bool
-    ) -> _Values:
+    def _ahead(self, at: int, out: _Ids, moves: _Moves, covers: bool) -> _Values:
         """What is expected from a kickoff on, before it is known who plays in it. With
         `covers`, one pickup can still be made where somebody is found to sit."""
         if at >= len(self.week.times):
             return np.zeros(self._shape)
         out = frozenset(p for p in out & self._matter if self.week.locks(p) >= at)
-        tables, key = self._tables[at], (out, added, dropped, covers)
+        tables, key = self._tables[at], (out, moves, covers)
         if key not in tables:
             total = np.zeros(self._shape)
             for chance, more in self._patterns(at, out):
                 sitting = out | more
-                values = self._from(at, sitting, added, dropped, covers, rough=True)
+                values = self._from(at, sitting, moves, covers, rough=True)
                 if covers and more:
-                    values = self._covered(at, sitting, added, dropped, values)
+                    values = self._covered(at, sitting, moves, values)
                 total += chance * values
             tables[key] = total
         return tables[key]
@@ -469,32 +501,31 @@ class Manager:
         self,
         at: int,
         out: _Ids,
-        added: _Ids,
-        dropped: _Ids,
+        moves: _Moves,
         covers: bool,
         *,
         rough: bool = False,
     ) -> _Values:
         """What is expected from a kickoff on once it is known who plays in it, with
         nobody added at it."""
-        tables, key = self._plain[at], (out, added, dropped, covers, rough)
+        tables, key = self._plain[at], (out, moves, covers, rough)
         if key not in tables:
-            values = self._ahead(at + 1, out, added, dropped, covers)
-            for player in self._locking(at, added, dropped):
+            values = self._ahead(at + 1, out, moves, covers)
+            for player in self._locking(at, moves):
                 if player not in out and self._allowed(player, out):
                     gain = self._gain(at, player, out, rough=rough)
                     values = self._seat(values, player, gain)
             tables[key] = values
         return tables[key]
 
-    def _if_healthy(self, at: int, added: _Ids, dropped: _Ids) -> _Values:
+    def _if_healthy(self, at: int, moves: _Moves) -> _Values:
         """What would be expected from a kickoff on if everybody played."""
         if at >= len(self.week.times):
             return self._empty
-        tables, key = self._whole[at], (added, dropped)
+        tables, key = self._whole[at], moves
         if key not in tables:
-            values = self._if_healthy(at + 1, added, dropped)
-            for player in self._locking(at, added, dropped):
+            values = self._if_healthy(at + 1, moves)
+            for player in self._locking(at, moves):
                 if player not in self._benched:
                     values = self._seat(values, player, self._healthy(player))
             tables[key] = values
@@ -503,18 +534,17 @@ class Manager:
     def _fill_empty(self) -> None:
         """Count a seat nobody on the roster can fill as filled by the best free agent,
         so that leaving it empty reads as somebody missing."""
-        nobody: _Ids = frozenset()
         seats = self.start.seats
         for at in range(len(self.week.times)):
             _, seats = self._walk(
-                self._if_healthy(at + 1, nobody, nobody),
-                [(p, self._healthy(p)) for p in self._locking(at, nobody, nobody)],
+                self._if_healthy(at + 1, _Moves()),
+                [(p, self._healthy(p)) for p in self._locking(at, _Moves())],
                 seats,
             )
         worth = [0.0] * len(self._slots)
-        for player in self._free:
-            for axis in self._axes[player]:
-                worth[axis] = max(worth[axis], self._usual(player))
+        for axes, players in self._free.items():
+            for axis in axes:
+                worth[axis] = max(worth[axis], self._usual(players[0]))
         grid = np.indices(self._shape)
         self._empty = np.sum(
             [
@@ -529,46 +559,53 @@ class Manager:
 
     def _worth_now(self) -> dict[int, float]:
         """What the lineup would lose this week without each player."""
-        nobody: _Ids = frozenset()
         seats = self.start.seats
-        whole = self._if_healthy(0, nobody, nobody)[seats]
+        whole = self._if_healthy(0, _Moves())[seats]
         return {
             player: float(
-                whole - self._if_healthy(0, nobody, frozenset({player}))[seats]
+                whole - self._if_healthy(0, _Moves(dropped=frozenset({player})))[seats]
             )
             for player in self._one
         }
 
     # Pickups.
 
-    def _place(
-        self, at: int, out: _Ids, added: _Ids, dropped: _Ids, player: int
-    ) -> _Place | None:
+    def _place(self, at: int, out: _Ids, moves: _Moves, player: int) -> _Place | None:
         """The cheapest way to hold a free agent, where there is one."""
         position = self.week.free[player].starter.position
-        key = at, out & self._mine, added, dropped, position
+        key = at, out & self._mine, moves, position
         if key not in self._rooms:
-            self._rooms[key] = self._room(at, out, added, dropped, position)
+            self._rooms[key] = self._room(at, out, moves, position)
         return self._rooms[key]
 
     def _room(
-        self, at: int, out: _Ids, added: _Ids, dropped: _Ids, position: Position
+        self, at: int, out: _Ids, moves: _Moves, position: Position
     ) -> _Place | None:
-        places = self.places
-        if len(added) >= places.left:
+        places, locks, free = self.places, self.week.locks, self.week.free
+        if len(moves.added) >= places.left:
             return None
-        locks, free = self.week.locks, self.week.free
-        ruled_out = sum(
-            locks(p) >= at for p in (out & self._mine) - dropped - places.unreserved
-        )
-        reserve = min(places.reserve, ruled_out)
-        short = len(added) + 1 - places.open - reserve - len(dropped)
-        room = places.room.get(position)
         given_up = {d.player_id: d.position for d in places.drops}
+
+        def plays(player: int) -> bool:
+            return self._one[player].starter.position is position
+
+        ruled_out = sorted(
+            p
+            for p in (out & self._mine)
+            - moves.dropped
+            - moves.reserved
+            - places.unreserved
+            if locks(p) >= at
+        )
+        slots = places.reserve - len(moves.reserved)
+        held = len(moves.added) - len(moves.dropped) - len(moves.reserved)
+        short = 1 - (places.open - held)
+        room = places.room.get(position)
         over = room is not None and (
             room
-            - sum(free[p].starter.position is position for p in added)
-            + sum(given_up[p] is position for p in dropped)
+            - sum(free[p].starter.position is position for p in moves.added)
+            + sum(given_up[p] is position for p in moves.dropped)
+            + sum(plays(p) for p in moves.reserved)
             <= 0
         )
 
@@ -579,7 +616,7 @@ class Manager:
             (
                 drop
                 for drop in places.drops
-                if drop.player_id not in dropped
+                if drop.player_id not in moves.dropped | moves.reserved
                 and drop.player_id not in self.named
                 and (
                     drop.player_id not in self.week.clock.kickoffs
@@ -590,58 +627,70 @@ class Manager:
             key=lambda drop: round(drop.costs + now(drop), 6),
         )
         chosen: list[Drop] = []
+        reserved: list[int] = []
         if over:
+            # Neither a player in injured reserve nor one dropped counts to the limit.
+            hurt = next((p for p in ruled_out if plays(p)), None)
             same = next((d for d in able if d.position is position), None)
-            if same is None:
+            if slots > 0 and hurt is not None:
+                reserved.append(hurt)
+            elif same is not None:
+                chosen.append(same)
+            else:
                 return None
-            chosen.append(same)
-        for drop in able:
-            if len(chosen) >= short:
+        for player in ruled_out:
+            if len(chosen) + len(reserved) >= short or len(reserved) >= slots:
                 break
-            if drop not in chosen:
+            if player not in reserved:
+                reserved.append(player)
+        for drop in able:
+            if len(chosen) + len(reserved) >= short:
+                break
+            if drop not in chosen and drop.player_id not in reserved:
                 chosen.append(drop)
-        if len(chosen) < short:
+        if len(chosen) + len(reserved) < short:
             return None
         return _Place(
             tuple(d.player_id for d in chosen),
-            reserve=not chosen and len(added) + 1 - len(dropped) > places.open,
+            tuple(reserved),
             later=sum(d.costs for d in chosen),
             now=sum(now(d) for d in chosen),
         )
 
-    def _fitting(self, at: int, out: _Ids) -> Iterator[int]:
-        """The best free agent for each set of seats, leaving out any in `out`."""
-        found: set[tuple[int, ...]] = set()
+    def _fitting(self, at: int, out: _Ids, gone: _Ids) -> Iterator[int]:
+        """The best free agent for each set of seats, leaving out those gone, and any
+        whose worth depends on news and could be more than his."""
         clears, time = self.week.clock.clears, self.week.times[at]
-        for player in self._free:
-            axes = self._axes[player]
-            if (
-                axes not in found
+
+        def able(player: int) -> bool:
+            return (
+                player not in gone
                 and player not in out
                 and self.week.locks(player) >= at
                 and clears.get(player, -inf) <= time
-            ):
-                found.add(axes)
-                yield player
+            )
 
-    def _covered(
-        self, at: int, out: _Ids, added: _Ids, dropped: _Ids, values: _Values
-    ) -> _Values:
+        for players in self._free.values():
+            yield from islice(filter(able, players), 1)
+        for players in self._varying.values():
+            yield from filter(able, players)
+
+    def _covered(self, at: int, out: _Ids, moves: _Moves, values: _Values) -> _Values:
         """`values` with the best pickup made where one is worth its place, who then
         has a seat kept for him."""
         if not self._free:
             return values
-        whole = self._if_healthy(at, added, dropped)
-        if (whole - values).max() <= WORTH:
+        whole = self._if_healthy(at, moves)
+        if (whole - values).max() < WORTH - _LEAST:
             return values
         best = values
-        for player in self._fitting(at, out | added):
-            if (place := self._place(at, out, added, dropped, player)) is None:
+        for player in self._fitting(at, out, moves.added):
+            if (place := self._place(at, out, moves, player)) is None:
                 continue
-            gain = self._gain(at, player, out, rough=True)
+            gain = self._cover(at, player, out)
             with_him = self._seat(values, player, gain) - place.later - place.now
             better = self._seat(whole, player, gain) - whole
-            worth = with_him - values - better > WORTH
+            worth = with_him - values - better >= WORTH - _LEAST
             best = np.where(worth, np.maximum(best, with_him), best)
         return best
 
@@ -658,24 +707,24 @@ class Manager:
         return self._options[key]
 
     def _worthwhile(self, at: int, node: _Node, gone: _Ids) -> _Option | None:
-        seats, out, added, dropped = node.seats, node.out, node.added, node.dropped
-        healthy = self._if_healthy(at, added, dropped)
-        values = self._from(at, out, added, dropped, True)
+        seats, out, moves = node.seats, node.out, node.moves
+        healthy = self._if_healthy(at, moves)
+        values = self._from(at, out, moves, True)
         whole, waiting = healthy[seats], values[seats]
-        if whole - waiting <= WORTH:
+        if whole - waiting < WORTH - _LEAST:
             return None
         best: tuple[float, int, _Option] | None = None
-        for player in self._fitting(at, out | added | gone):
-            if (place := self._place(at, out, added, dropped, player)) is None:
+        for player in self._fitting(at, out, moves.added | gone):
+            if (place := self._place(at, out, moves, player)) is None:
                 continue
-            gain = self._gain(at, player, out)
+            gain = self._cover(at, player, out)
             adds = self._seat(values, player, gain)[seats] - waiting - place.now
             better = self._seat(healthy, player, gain)[seats] - whole
             if self._dearer_later(at, node, player, place):
-                joined, less = added | {player}, dropped | set(place.dropped)
-                ahead = self._from(at, out, joined, less, True)[seats] - waiting
+                joined = moves.plus(player, place)
+                ahead = self._from(at, out, joined, True)[seats] - waiting
                 adds = max(adds, ahead)
-            if adds - better - place.later > WORTH:
+            if adds - better - place.later >= WORTH - _LEAST:
                 found = (
                     round(float(place.later - adds), 9),
                     player,
@@ -691,9 +740,7 @@ class Manager:
             known = self.week.known(doubt)
             if not at < known <= self.week.locks(player):
                 continue
-            later = self._place(
-                known, node.out | {doubt}, node.added, node.dropped, player
-            )
+            later = self._place(known, node.out | {doubt}, node.moves, player)
             if later is None or (
                 later.later + later.now > place.later + place.now + _LEAST
             ):
@@ -750,12 +797,12 @@ class Manager:
         key = at, node
         if key not in self._chosen:
             self._chosen[key] = self._walk(
-                self._ahead(at + 1, node.out, node.added, node.dropped, True),
+                self._ahead(at + 1, node.out, node.moves, True),
                 # By projection, so that a tie is settled the same way every time.
                 sorted(
                     (
                         (p, self._gain(at, p, node.out))
-                        for p in self._locking(at, node.added, node.dropped)
+                        for p in self._locking(at, node.moves)
                         if p not in node.out and self._allowed(p, node.out)
                     ),
                     key=lambda one: (one[1], -one[0]),
@@ -770,19 +817,19 @@ class Manager:
         """The same team in the runs told apart by what is known by a kickoff."""
         told = [
             (player, found)
-            for player in sorted((self.watched | node.added) - node.out)
+            for player in sorted((self.watched | node.moves.added) - node.out)
             # A report on one who was not to start changes nothing until his own list.
             if (player in self._matter or self.week.known(player) == at)
             and (found := news.of(player, at)) is not None
         ]
         gone = frozenset(p for p in node.out if self.week.locks(p) >= at)
         if not told:
-            yield _Node(node.seats, node.added, node.dropped, gone), runs
+            yield _Node(node.seats, node.moves, gone), runs
             return
         rows = np.column_stack([found[runs] for _, found in told])
         quiet = ~rows.any(axis=1)
         if quiet.any():
-            yield _Node(node.seats, node.added, node.dropped, gone), runs[quiet]
+            yield _Node(node.seats, node.moves, gone), runs[quiet]
         if quiet.all():
             return
         rows, loud = rows[~quiet], runs[~quiet]
@@ -790,7 +837,7 @@ class Manager:
         for i, row in enumerate(patterns):
             out = gone | {p for (p, _), sits in zip(told, row, strict=True) if sits}
             yield (
-                _Node(node.seats, node.added, node.dropped, out),
+                _Node(node.seats, node.moves, out),
                 loud[which.ravel() == i],
             )
 
@@ -842,11 +889,11 @@ def play_week(
     runs: range,
     seed: int,
     week: int,
-    taken: Mapping[int, Sequence[NDArray[np.intp]]] | None = None,
+    taken: Sequence[tuple[int, int, NDArray[np.intp]]] = (),
 ) -> Played:
     """Play one week of some of a league's teams, kickoff by kickoff, over runs whose
-    games are drawn already. `taken` is the runs each free agent goes to a team not
-    among them in."""
+    games are drawn already. `taken` is who goes to a team not among them, before which
+    kickoff, and in which runs."""
     if not managers:
         return Played({}, (), {})
     n = len(runs)
@@ -865,23 +912,23 @@ def play_week(
     gone: dict[int, NDArray[np.bool_]] = {}
 
     def unavailable(player: int, at: int) -> NDArray[np.bool_]:
-        if player not in gone:
-            gone[player] = np.zeros(n, dtype=bool)
-            for where in (taken or {}).get(player, ()):
-                gone[player][where] = True
+        gone.setdefault(player, np.zeros(n, dtype=bool))
         sits = out.get(player)
         if sits is not None and shared.known(player) <= at:
             return gone[player] | sits
         return gone[player]
 
     tally: Counter[tuple[int, _Option, int]] = Counter()
-    added: dict[int, dict[int, list[NDArray[np.intp]]]] = {
-        one.team: {} for one in managers
+    added: dict[int, list[tuple[int, int, NDArray[np.intp]]]] = {
+        one.team: [] for one in managers
     }
     for one in managers:
         for player in one.seated:
             totals[one.team] += points[player]
     for at in range(len(shared.times)):
+        for player, when, where in taken:
+            if when == at:
+                gone.setdefault(player, np.zeros(n, dtype=bool))[where] = True
         for one in managers:
             nodes[one.team] = _merged(
                 part
@@ -898,7 +945,7 @@ def play_week(
                 started, seats = one.choose(at, node)
                 for player in started:
                     total[where] += points[player][where]
-                left.append((_Node(seats, node.added, node.dropped, node.out), where))
+                left.append((_Node(seats, node.moves, node.out), where))
             nodes[one.team] = _merged(iter(left))
     return Played(
         totals,
@@ -907,16 +954,13 @@ def play_week(
                 team,
                 option.player_id,
                 option.place.dropped,
-                option.place.reserve,
+                bool(option.place.reserved),
                 shared.times[at],
                 count,
             )
             for (team, option, at), count in tally.items()
         ),
-        {
-            team: tuple((p, np.concatenate(where)) for p, where in found.items())
-            for team, found in added.items()
-        },
+        {team: tuple(found) for team, found in added.items()},
     )
 
 
@@ -928,7 +972,7 @@ def _add(
     gone: Mapping[int, NDArray[np.bool_]],
     first: Mapping[int, _Values],
     tally: Counter[tuple[int, _Option, int]],
-    added: Mapping[int, dict[int, list[NDArray[np.intp]]]],
+    added: Mapping[int, list[tuple[int, int, NDArray[np.intp]]]],
 ) -> list[Manager]:
     """Let each team add one free agent before a kickoff, and return those that did.
     Where several want the same one in a run, the team drawn first has him and the
@@ -991,13 +1035,12 @@ def _add(
             continue
         gone[option.player_id][where] = True
         tally[one.team, option, at] += len(where)
-        added[one.team].setdefault(option.player_id, []).append(where)
+        added[one.team].append((option.player_id, at, where))
         runs = nodes[one.team][node]
         staying[one.team, node] &= ~np.isin(runs, where)
         joined = _Node(
             node.seats,
-            node.added | {option.player_id},
-            node.dropped | set(option.place.dropped),
+            node.moves.plus(option.player_id, option.place),
             node.out,
         )
         moved.setdefault(one.team, []).append((joined, where))

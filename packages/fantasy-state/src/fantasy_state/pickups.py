@@ -9,6 +9,7 @@ from math import inf
 from espn_fantasy import INJURED_RESERVE_SLOT, League, Player, Roster, Team
 from fantasy_engine import Starter
 from fantasy_engine.managers import FINAL_REPORT, Clock, Drop, Places
+from fantasy_engine.playing_chance import Health
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_engine.starter_line import (
     LineCandidate,
@@ -38,6 +39,9 @@ class Pool:
     later: Mapping[tuple[int, int], Mapping[int, float]] = field(default_factory=dict)
     """The stat line ESPN projects each for, by player and week, in the weeks after
     this one."""
+
+    health: Mapping[int, Health] = field(default_factory=dict)
+    """How each player on no roster stands."""
 
 
 def _rest_of_season(
@@ -75,7 +79,7 @@ def _rest_of_season(
         position = POSITIONS.get(player.default_position_id)
         if position is None:
             continue
-        health = reads.health.get(player_id)
+        health = reads.health.get(player_id) or pool.health.get(player_id)
         values[player_id] = season_value(
             position,
             [
@@ -132,7 +136,10 @@ def _places(
         left = min(left, rules.matchup_acquisition_limit - used)
     if team.transaction_locked or any(e.player.roster_locked for e in healed):
         left = 0
-    held = Counter(POSITIONS.get(e.player.default_position_id) for e in active)
+    # One who has to leave injured reserve counts at his position again.
+    held = Counter(
+        POSITIONS.get(e.player.default_position_id) for e in (*active, *healed)
+    )
     return Places(
         open=slots.roster_capacity - len(active) - len(healed),
         reserve=slots.lineup_slot_counts.get(INJURED_RESERVE_SLOT, 0)
@@ -203,7 +210,7 @@ def week_clock(
         now=max(
             (
                 at
-                for kickoff in kickoffs.values()
+                for kickoff in (*kickoffs.values(), *first)
                 for at in (kickoff, kickoff - FINAL_REPORT)
                 if at <= reads.now.timestamp()
             ),
@@ -226,7 +233,7 @@ def week_clock(
     teams = {team.team_id: team for team in reads.teams}
     return replace(
         clock,
-        free=_free(unheld, week, kickoffs, clock.now, rules, lines),
+        free=_free(unheld, week, kickoffs, clock.now, clock.deadline, rules, lines),
         clears={
             p.player_id: p.waiver_clears_at.timestamp()
             for p in unheld
@@ -244,6 +251,7 @@ def _free(
     week: int,
     kickoffs: Mapping[int, float],
     now: float,
+    deadline: float,
     rules: Mapping[int, Rule],
     lines: Mapping[tuple[int, int], Mapping[int, float]],
 ) -> tuple[Candidate, ...]:
@@ -256,6 +264,7 @@ def _free(
         )
         for player in sorted(players, key=lambda p: p.player_id)
         if kickoffs.get(player.player_id, -inf) > now
+        and deadline > now
         and not player.roster_locked
         and (line := lines.get((player.player_id, week))) is not None
         and (position_id := player.default_position_id)

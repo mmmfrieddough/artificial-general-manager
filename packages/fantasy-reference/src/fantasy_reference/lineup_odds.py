@@ -3,7 +3,7 @@ counts each matchup's odds."""
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from math import sqrt
+from math import isfinite, sqrt
 from typing import Any
 
 import numpy as np
@@ -210,7 +210,12 @@ class _Play:
             places={
                 team: replace(
                     places,
-                    drops=tuple(d for d in places.drops if d.player_id in held),
+                    # One on a bye is in no question's roster.
+                    drops=tuple(
+                        d
+                        for d in places.drops
+                        if d.player_id in held or d.player_id not in week.clock.kickoffs
+                    ),
                 )
                 if team in asked
                 else places
@@ -245,7 +250,7 @@ class _Play:
             for p in players
             if p in games and games.open(p) and (out := games.absent(p)) is not None
         }
-        self.base = self._run((*self.sides, *self._others), games.runs, None)
+        self.base = self._run((*self.sides, *self._others), games.runs, ())
         self._rest = {
             m.team: self.base.added[m.team] for m in (*self.sides, *self._others)
         }
@@ -254,7 +259,7 @@ class _Play:
         self,
         managers: Sequence[Manager],
         runs: int,
-        taken: Mapping[int, Sequence[np.ndarray]] | None,
+        taken: Sequence[tuple[int, int, np.ndarray]],
     ) -> Played:
         return play_week(
             managers,
@@ -270,11 +275,12 @@ class _Play:
         """What these teams score in the open games, every other team adding the free
         agents it did in `base`."""
         ours = {one.team for one in managers}
-        taken: dict[int, list[np.ndarray]] = {}
-        for team, added in self._rest.items():
-            if team not in ours:
-                for player, where in added:
-                    taken.setdefault(player, []).append(where[where < runs])
+        taken = [
+            (player, at, where[where < runs])
+            for team, added in self._rest.items()
+            if team not in ours
+            for player, at, where in added
+        ]
         return self._run(managers, runs, taken).points
 
 
@@ -289,6 +295,11 @@ class _Count:
     @property
     def chance(self) -> float:
         return float(self.by_rest.mean())
+
+
+def _published(at: float) -> float | None:
+    """A kickoff's time, or nothing while ESPN has none for it."""
+    return at if isfinite(at) else None
 
 
 def _choices(ours: Manager, at: int) -> set[frozenset[int]]:
@@ -398,7 +409,7 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
                 "player": one.player_id,
                 "dropped": list(one.dropped),
                 "reserve": one.reserve,
-                "before": one.at,
+                "before": _published(one.at),
                 "share": round(one.runs / games.runs, 4),
             }
             for one in sorted(play.base.pickups, key=lambda one: -one.runs)
@@ -443,7 +454,8 @@ def _search(
 
     # As many choices as tie are tried in the same order every time.
     likely = sorted(sorted(others, key=sorted), key=roughly, reverse=True)[:FINALISTS]
-    found = {planned: base.margins}
+    # Every choice is played against the same pickups by the rest of the league.
+    found = {planned: margins(play.scores([ours, theirs], runs))}
     for choice in likely:
         assert at is not None
         found[choice] = margins(play.scores([ours.trying(at, choice), theirs], runs))
@@ -466,7 +478,7 @@ def _search(
 
     return {
         "tried": len(others) + 1,
-        "before": None if at is None else play.week.times[at],
+        "before": None if at is None else _published(play.week.times[at]),
         "planned": named(planned),
         "likeliest": named(chosen)
         | {
