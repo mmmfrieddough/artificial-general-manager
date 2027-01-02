@@ -77,7 +77,7 @@ def test_kickers_under_no_club_go_where_their_extra_points_fit() -> None:
     assert recover_kickers(clubs, {END: CLUB[END]}) == {}
 
 
-def test_only_a_ruled_out_line_the_club_adds_up_without_is_left_over() -> None:
+def test_only_a_suspect_the_club_adds_up_without_is_left_over() -> None:
     out = {58: 3, 53: 2, 42: 20, 43: 0.1}
     assert leftover({**CLUB, 9: out}, [9]) == 9
     assert leftover({**CLUB, 9: out}, []) is None

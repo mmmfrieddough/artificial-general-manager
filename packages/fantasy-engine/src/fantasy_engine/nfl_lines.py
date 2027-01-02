@@ -118,13 +118,13 @@ def recover_kickers(clubs: Mapping[int, Team], missing: Team) -> dict[int, int]:
     return found
 
 
-def leftover(lines: Team, ruled_out: Iterable[int]) -> int | None:
-    """The one player ruled out whose line alone keeps a club's from adding up,
-    which is ESPN giving his work to teammates and leaving his line in place."""
+def leftover(lines: Team, suspects: Iterable[int]) -> int | None:
+    """The one of `suspects` whose line alone keeps a club's from adding up, which
+    is ESPN giving his work to teammates and leaving his line in place."""
     if not uneven(lines):
         return None
     fits = []
-    for out in ruled_out:
+    for out in suspects:
         rest = {p: line for p, line in lines.items() if p != out}
         if lacking(rest) is None and not uneven(rest):
             fits.append(out)
