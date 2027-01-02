@@ -135,6 +135,8 @@ def test_only_the_backs_trade_carries_and_targets() -> None:
         positions={**snap.positions, 6: RB, 7: RB},
     )
     f = Forecast(snap, season=2026, week=10)
+    # A back can be hurt on the extra work itself.
+    f.rosters[0].risk[:] = 0
     runs = range(4 * BLOCK)
     played, _ = f.draw_batch(runs, 5, {})
     sat, _ = f.without({4}).draw_batch(runs, 5, {})
@@ -184,7 +186,8 @@ def test_missing_targets_favor_reserves_at_the_same_position(role: int) -> None:
     active = np.tile([True, True, True, False, True, True, False, True], (10000, 1))
     weight = np.zeros(active.shape)
     weight[:, 3] = 1
-    who = choose(weight, active, pos, targets, False, np.random.default_rng(42))
+    draws = np.random.default_rng(42).random(len(weight))
+    who = choose(weight, active, pos, targets, False, draws)
     # The established receiver, a reserve, and the unlisted replacement.
     assert set(who) == {4, 5, 7}
     np.testing.assert_allclose(
