@@ -20,6 +20,7 @@ STATE = State(1800, -3, 65, 1, 10, 3, 3)
 def test_most_of_his_games_do_not_change_and_the_football_never_does() -> None:
     usual = Forecast(club(), season=2026, week=10)
     doubt = Forecast(replace(club(), questionable=frozenset({2})), season=2026, week=10)
+    # Who gets hurt depends on who is on the field, so injuries would differ too.
     for roster in (*usual.rosters, *doubt.rosters):
         roster.risk[:] = 0
     less = same = 0

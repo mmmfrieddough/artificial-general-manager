@@ -369,7 +369,7 @@ def questionable_players(
 
     def marked(player: Player) -> bool:
         club = schedule.teams.get(player.pro_team_id)
-        # Joining every player to his club's report would take a second.
+        # The join is slow, so only players who share a surname with a row get one.
         if (
             club is None
             or club.abbrev not in clubs
@@ -377,7 +377,7 @@ def questionable_players(
         ):
             return False
         row = _report_row(clubs[club.abbrev], player, club.abbrev)
-        # A teammate can share his name, and only the position tells them apart.
+        # The join accepts a teammate of the same name at another position.
         return (
             row is not None
             and short(row)

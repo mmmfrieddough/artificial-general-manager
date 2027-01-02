@@ -165,7 +165,7 @@ def parameters(year: int) -> tuple[Fit, bytes]:
         if year >= 2026
         else [0.777, 0.123, 0.056, 0.021, 0.023]
     )
-    # The share he keeps falls through the game: its power in each quarter.
+    # That share is raised to this power in each quarter, so it falls through the game.
     fit["late"] = np.array(
         [0.51, 0.84, 1.07, 1.80] if year >= 2026 else [0.40, 0.80, 1.25, 1.88]
     )

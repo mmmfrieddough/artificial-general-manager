@@ -311,8 +311,8 @@ def kept_roles(rows, touches, exits):
     """Fit what the game model draws for a player in doubt: the chance he keeps each
     share of his usual snaps, and how that share falls through the game.
 
-    His snaps are a healthy player's times the share he keeps. So games no quieter
-    than healthy players have cost him nothing."""
+    His snaps are taken to be a healthy player's times the share he keeps, so the quiet
+    games that healthy players also have do not count as limited roles."""
     bands = np.r_[np.arange(0, 1.3, 0.1), np.inf]
 
     def spread(snaps):
@@ -329,6 +329,7 @@ def kept_roles(rows, touches, exits):
         likely.append(by_role[:, np.searchsorted(bands, snaps, "right") - 1])
     likely = np.hstack(likely)
     chance = np.full(len(KEPT), 1 / len(KEPT))
+    # Expectation maximization, with one extra game in every role.
     for _ in range(2000):
         role = chance[:, None] * likely
         chance = (role / role.sum(0)).sum(1) + 1
