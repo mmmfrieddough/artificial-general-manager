@@ -416,7 +416,6 @@ def prior_passers(directory, year):
     return weeks
 
 
-@cache
 def in_doubt(directory, year):
     """Each week's players who were Questionable and short of a full last practice, or
     none for a season whose injury reports are not in the directory."""

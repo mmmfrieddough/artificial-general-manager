@@ -141,13 +141,6 @@ def _reading(
     return closing(open_history(readonly=True))
 
 
-def _by_club(report: InjuryReport) -> dict[str, InjuryReport]:
-    rows: dict[str, list[WeeklyInjuryReport]] = {}
-    for row in report.rows:
-        rows.setdefault(row.team, []).append(row)
-    return {club: replace(report, rows=tuple(listed)) for club, listed in rows.items()}
-
-
 def recorded_week(
     *,
     season: int,
@@ -179,13 +172,18 @@ def recorded_week(
     except (OSError, UnknownSchema, sqlite3.Error):
         return RecordedWeek()
     report = filed_report(filings, season=season, week=week, observed_at=now)
+    by_club: dict[str, list[WeeklyInjuryReport]] = {}
+    for row in report.rows:
+        by_club.setdefault(row.team, []).append(row)
     seen: dict[int, list[tuple[str, float]]] = {}
     for change in changes:
         seen.setdefault(change.player_id, []).append(
             (status_of(change.injury_status), change.seen_at)
         )
     return RecordedWeek(
-        reports=_by_club(report),
+        reports={
+            club: replace(report, rows=tuple(rows)) for club, rows in by_club.items()
+        },
         first_filed={
             espn_club(club): datetime.fromtimestamp(first, UTC)
             for club, (first, _) in filed.items()
@@ -292,6 +290,10 @@ def _report_row(
     return found.matched[0].row if found.matched else None
 
 
+def _surname(name: str) -> str:
+    return normalized_name(name).split()[-1]
+
+
 def _active(
     lists: Sequence[Sequence[Identity]], player: Player, club: str
 ) -> bool | None:
@@ -308,9 +310,9 @@ def _active(
     # Missing from the list makes him active only where nothing his club has
     # listed this week could be him: a list read short, or his name spelled
     # another way, says nothing about him.
-    surname = normalized_name(player.name).split()[-1]
+    surname = _surname(player.name)
     if join.ambiguous or any(
-        normalized_name(one.name).split()[-1] == surname
+        _surname(one.name) == surname
         and (position is None or one.position in (None, position))
         for listing in lists
         for one in listing
@@ -348,12 +350,9 @@ def questionable_players(
 ) -> frozenset[int]:
     """Those Questionable on their club's final injury report for a week who were
     limited in its last practice or missed it. Nobody is before that report is in."""
-    report = filed_report(
-        history.filings_at(season=season, week=week, at=at),
-        season=season,
-        week=week,
-        observed_at=now,
-    )
+    clubs = recorded_week(
+        season=season, week=week, tagged=(), now=now, at=at, history=history
+    ).reports
 
     def short(row: WeeklyInjuryReport) -> bool:
         return (
@@ -361,11 +360,12 @@ def questionable_players(
             and _PRACTICE.get(row.participation, "full") != "full"
         )
 
-    def surname(name: str) -> str:
-        return normalized_name(name).split()[-1]
-
-    clubs = _by_club(report)
-    surnames = {surname(row.player_name) for row in report.rows if short(row)}
+    surnames = {
+        _surname(row.player_name)
+        for report in clubs.values()
+        for row in report.rows
+        if short(row)
+    }
 
     def marked(player: Player) -> bool:
         club = schedule.teams.get(player.pro_team_id)
@@ -373,16 +373,16 @@ def questionable_players(
         if (
             club is None
             or club.abbrev not in clubs
-            or surname(player.name) not in surnames
+            or _surname(player.name) not in surnames
         ):
             return False
         row = _report_row(clubs[club.abbrev], player, club.abbrev)
         # A teammate can share his name, and only the position tells them apart.
-        position = POSITION_NAMES.get(player.default_position_id)
         return (
             row is not None
             and short(row)
-            and (row.position == position or (row.position, position) == ("FB", "RB"))
+            and {"FB": "RB"}.get(row.position or "", row.position)
+            == POSITION_NAMES.get(player.default_position_id)
         )
 
     return frozenset(player.player_id for player in players if marked(player))

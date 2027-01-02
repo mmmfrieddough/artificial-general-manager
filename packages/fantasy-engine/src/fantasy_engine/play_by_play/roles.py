@@ -20,8 +20,7 @@ def limited(kept: Array, quarter: Array, fit: Fit) -> Array:
 def role_chances(count: float, expected: float, seconds: int, fit: Fit) -> Array:
     """The chance a player in doubt is in each of the roles in `KEPT`, given the
     carries and targets he has and would usually have by now."""
-    left = np.array([2700, 1800, 900, 0])
-    played = (left + 900 - np.clip(seconds, left, left + 900)) / 900
+    played = np.clip(np.array([3600, 2700, 1800, 900]) - seconds, 0, 900)
     if not played.any():
         return fit["limited"]
     # How much of his usual work each role would have given him so far.

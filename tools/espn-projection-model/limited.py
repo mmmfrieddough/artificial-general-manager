@@ -346,7 +346,7 @@ def kept_roles(rows, touches, exits):
             and test(r["snaps"])
         ]
         work = sum(touches[r["key"]][:4] for r in mine)
-        return 4 * work / sum(r["fair_work"] for r in mine)
+        return work / sum(r["fair_work"] for r in mine)
 
     share = quarterly(lambda x: x < LIMITED) / quarterly(lambda x: x >= 0.85)
     power = np.log(share) / np.log(share.mean())

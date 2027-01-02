@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from espn_fantasy import POSITION_NAMES
 from fantasy_data.game_inputs import GameInput, game_inputs
 from fantasy_state import (
     INACTIVES,
@@ -40,8 +41,6 @@ LINES: Mapping[int, tuple[int, dict[int, float]]] = {
 """Each of a club's players by the last digit of his id: his position, and his
 projected stats."""
 
-
-POSITION = {1: "QB", 2: "RB", 3: "WR", 4: "K"}
 
 EXTRA = {58: 3, 53: 2, 42: 20, 43: 0.1}
 """A receiver's line beyond what makes a club add up."""
@@ -248,7 +247,12 @@ LIMITED = "Limited Participation in Practice"
 def report(club: str, *rows: tuple[int, str, str]) -> Fact:
     """A club's filing, with each player's last practice and designation."""
     filed = {
-        f"player-{player}": [f"Player {player}", POSITION[player % 10], "Knee", *row]
+        f"player-{player}": [
+            f"Player {player}",
+            POSITION_NAMES[LINES[player % 10][0]],
+            "Knee",
+            *row,
+        ]
         for player, *row in rows
     }
     return Fact("injury_reports", (SEASON, PERIOD, club), (json.dumps(filed),))
@@ -257,14 +261,14 @@ def report(club: str, *rows: tuple[int, str, str]) -> Fact:
 def test_only_the_final_report_puts_a_player_short_of_practice_in_doubt(
     history: SqliteHistory,
 ) -> None:
-    full, limited, none = FULL, LIMITED, "Did Not Participate In Practice"
-    practiced = (12, limited, ""), (13, none, "")
+    none = "Did Not Participate In Practice"
+    practiced = (12, LIMITED, ""), (13, none, "")
     keep(history, BEFORE + timedelta(minutes=1), report("C1", *practiced), source="nfl")
     assert not read(history, BEFORE + timedelta(minutes=2))[101].questionable
     designated = (
-        report("C1", (12, limited, "Questionable"), (13, none, "")),
-        report("C2", (22, full, "Questionable"), (23, none, "Questionable")),
-        report("C3", (32, limited, "Out"), (33, "", "Questionable")),
+        report("C1", (12, LIMITED, "Questionable"), (13, none, "")),
+        report("C2", (22, FULL, "Questionable"), (23, none, "Questionable")),
+        report("C3", (32, LIMITED, "Out"), (33, "", "Questionable")),
     )
     keep(history, BEFORE + timedelta(minutes=3), *designated, source="nfl")
     games = read(history, LATE + timedelta(hours=1))
