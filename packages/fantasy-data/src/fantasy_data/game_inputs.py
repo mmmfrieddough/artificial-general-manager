@@ -42,7 +42,13 @@ from fantasy_state import (
     period_at,
 )
 
-from .backup_passer import backup_line, likely_backup, offense, starting_passer
+from .backup_passer import (
+    backup_line,
+    likely_backup,
+    offense,
+    starting_passer,
+    starting_passers,
+)
 from .playing import health_by_player, last_game_before, lines_before_pulled
 
 _WORK = {
@@ -79,8 +85,8 @@ class GameInput:
 
     set_aside: frozenset[int]
     """Players ESPN has projected for more than their line here: a hurt one whose
-    projection it withdrew or cut to a token, and one it ruled out and left a
-    line on, which is dropped."""
+    projection it withdrew or cut to a token, and one it left a line on after
+    ruling him out or naming another starting quarterback, which is dropped."""
 
     incomplete: str | None
     """Who either club has nobody projected as, without whom the game cannot be
@@ -115,7 +121,8 @@ class _Read:
     at: datetime
     players: Mapping[int, PlayerDetails]
     clubs: Mapping[int, Team]
-    leftovers: frozenset[int]
+    leftovers: Mapping[int, Line]
+    """The lines dropped as ones ESPN had not cleared, by player."""
 
 
 def _read(
@@ -149,7 +156,7 @@ def _read(
             players[player_id] = replace(players[player_id], pro_team_id=club)
 
     place(recover(clubs, clubless))
-    leftovers = set()
+    leftovers: dict[int, Line] = {}
     for lines in clubs.values():
         ruled_out = [
             player_id
@@ -157,9 +164,11 @@ def _read(
             if espn_participation(espn_status(players[player_id].injury_status))
             is Participation.EXCLUDED
         ]
-        if (extra := leftover(lines, ruled_out)) is not None:
-            del lines[extra]
-            leftovers.add(extra)
+        leads = starting_passers(lines)
+        # ESPN can name one starter and leave the other's line, neither ruled out.
+        two = len(leads) > 1 and not set(leads) & set(ruled_out)
+        if (extra := leftover(lines, leads if two else ruled_out)) is not None:
+            leftovers[extra] = lines.pop(extra)
     # Placed by each club's touchdowns, so once those are put right.
     place(recover_kickers(clubs, clubless))
     return _Read(
@@ -167,7 +176,7 @@ def _read(
         datetime.fromtimestamp(read.finished_at, UTC),
         players,
         clubs,
-        frozenset(leftovers),
+        leftovers,
     )
 
 
@@ -199,6 +208,19 @@ def _reader(
 def _side(read: _Read, club: int, players: Iterable[int]) -> Team:
     lines = read.clubs[club]
     return {player_id: lines.get(player_id, Counter()) for player_id in players}
+
+
+def _led(side: Team, sits: Mapping[int, float], leftovers: Team) -> Team:
+    """A club's lines, with the other of two starting passers back in them where the
+    one they were left with is out, as when he turns up on the inactive list before
+    ESPN changes anything."""
+    starter = starting_passer(side)
+    if starter is None or sits[starter] < 1:
+        return side
+    for other in starting_passers(leftovers):
+        if other in side and sits[other] < 1:
+            return {**side, starter: Counter(), other: leftovers[other]}
+    return side
 
 
 def _work(line: Line) -> float:
@@ -378,7 +400,10 @@ def game_inputs(
         return {club: offense(side, positions) for club, side in then.clubs.items()}
 
     def backup_of(
-        starter: Player, side: Team, chances: Mapping[int, float]
+        starter: Player,
+        side: Team,
+        chances: Mapping[int, float],
+        leftovers: Collection[int],
     ) -> Player | None:
         others = [
             player
@@ -387,8 +412,9 @@ def game_inputs(
             and known[player].default_position_id == QB
             and chances[player] < 1
         ]
+        # One ESPN had starting until it named `starter` again comes before the rest.
         found = likely_backup(
-            others,
+            [player for player in others if player in leftovers] or others,
             side,
             hurt=[player for player in others if _hurt(known[player])],
             owned=history.ownership_at(season=season, player_ids=others, at=at),
@@ -396,24 +422,29 @@ def game_inputs(
         return None if found is None else known[found]
 
     def backed_up(
-        starter: Player, backup: int, side: Team, branches: tuple[Branch[Team], ...]
+        starter: Player,
+        backup: int,
+        side: Team,
+        branches: tuple[Branch[Team], ...],
+        known_line: Line | None,
     ) -> tuple[Branch[Team], ...]:
         """A club's branches, with another for where `starter` sits and `backup` has
         the passes, made from each he leads and from today's lines. It goes ahead of
-        the one it is made from, which fits those runs too."""
+        the one it is made from, which fits those runs too. `known_line` is ESPN's own
+        for the backup as this week's starter, where it gave one."""
         last = last_game_before(starter, schedule, week=week)
-        if last is None or last.kickoff is None:
+        if not known_line and (last is None or last.kickoff is None):
             return branches
         found: list[Branch[Team]] = []
         for one in (*branches, Branch(frozenset(), frozenset(), side)):
             if starting_passer(one.value) == starter.player_id:
-                line = backup_line(
+                line = known_line or backup_line(
                     starter.player_id,
                     backup,
                     lines=offense(
                         one.value, {p: known[p].default_position_id for p in side}
                     ),
-                    last=offenses(last),
+                    last=offenses(last) if last else {},
                     club=starter.pro_team_id,
                 )
                 if line is not None:
@@ -451,24 +482,30 @@ def game_inputs(
             history=history,
         )
         clubs = game.home_team_id, game.away_team_id
-        home, away = (
-            _side(
-                read, club, [p for p, one in roster.items() if one.pro_team_id == club]
-            )
-            for club in clubs
-        )
         chances = {
             player_id: sit_chance(player) for player_id, player in roster.items()
         }
+        home, away = (
+            _led(
+                _side(
+                    read,
+                    club,
+                    [p for p, one in roster.items() if one.pro_team_id == club],
+                ),
+                chances,
+                read.leftovers,
+            )
+            for club in clubs
+        )
         branches = []
         backups = set()
         for club, side in zip(clubs, (home, away), strict=True):
             before = {
                 player_id: lines
-                for (player_id, _), line in withdrawn.items()
+                for (player_id, _), pulled in withdrawn.items()
                 if player_id in side
                 and 0 < chances[player_id] < 1
-                and (lines := lines_before(line.pulled_at, player_id, club, side))
+                and (lines := lines_before(pulled.pulled_at, player_id, club, side))
                 and lines[player_id]
                 and lacking(lines) is None
             }
@@ -478,11 +515,14 @@ def game_inputs(
                 starter is not None
                 and starter in in_doubt
                 and 0 < chances[starter] < 1
-                and (backup := backup_of(roster[starter], side, chances))
+                and (
+                    backup := backup_of(roster[starter], side, chances, read.leftovers)
+                )
             ):
                 him = backup.player_id
                 before_him = len(found)
-                found = backed_up(roster[starter], him, side, found)
+                line = read.leftovers.get(him)
+                found = backed_up(roster[starter], him, side, found, line)
                 if len(found) > before_him and not _hurt(backup):
                     backups.add(him)
             branches.append(found)
@@ -515,7 +555,9 @@ def game_inputs(
                 },
                 sits=chances,
                 set_aside=frozenset(player_id for player_id, _ in withdrawn)
-                | (read.leftovers & roster.keys()),
+                | {
+                    p for p in read.leftovers if p in roster and not {**home, **away}[p]
+                },
                 incomplete="; ".join(short) or None,
                 uneven=uneven(home) or uneven(away),
                 branches=(branches[0], branches[1]),

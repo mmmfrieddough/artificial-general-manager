@@ -261,6 +261,62 @@ def test_a_line_left_on_a_player_ruled_out_is_dropped(history: SqliteHistory) ->
     assert game.sits[15] > 0.5
 
 
+STARTS = {0: 28, 1: 18, 3: 212, 4: 1.3}
+"""A second starting passer's line, which nobody is projected to catch."""
+
+
+@pytest.mark.parametrize("extra", [11, 15])
+def test_only_the_passer_the_receivers_add_up_to_starts(
+    history: SqliteHistory, extra: int
+) -> None:
+    """ESPN can change who starts and leave the other's line for hours."""
+    other = 26 - extra
+    both = {other: LINES[1][1], extra: STARTS}
+    keep(
+        history,
+        BEFORE,
+        details(15, 1, 1, "ACTIVE"),
+        *(line(player, stats) for player, stats in both.items()),
+    )
+    game = read(history, BEFORE)[101]
+    assert (game.sides[0][extra], game.sides[0][other]) == ({}, LINES[1][1])
+    assert game.set_aside == {extra}
+    assert not game.uneven
+
+
+def test_a_starter_ruled_out_never_costs_his_replacement_the_start(
+    history: SqliteHistory,
+) -> None:
+    """The receivers still add up to him, until ESPN gets to them."""
+    facts = details(11, 1, 1, "OUT"), details(15, 1, 1, "ACTIVE"), line(15, STARTS)
+    keep(history, BEFORE, *facts)
+    assert read(history, BEFORE)[101].sides[0][15] == STARTS
+
+
+def test_two_starting_passers_once_the_one_named_is_inactive(
+    history: SqliteHistory,
+) -> None:
+    keep(history, BEFORE, details(15, 1, 1, "ACTIVE"), line(15, STARTS))
+    game = read(history, BEFORE, sits={11: 1.0, 15: 0.0})[101]
+    assert (game.sides[0][11], game.sides[0][15]) == ({}, STARTS)
+    assert game.set_aside == frozenset()
+
+
+def test_two_starting_passers_are_left_where_neither_is_the_extra(
+    history: SqliteHistory,
+) -> None:
+    keep(
+        history,
+        BEFORE,
+        details(15, 1, 1, "ACTIVE"),
+        line(15, STARTS),
+        line(13, {**LINES[3][1], 42: 200}),
+    )
+    game = read(history, BEFORE)[101]
+    assert game.sides[0][11] and game.sides[0][15]
+    assert game.uneven
+
+
 def test_a_player_whose_line_was_withdrawn_stays_in_the_game(
     history: SqliteHistory,
 ) -> None:
@@ -459,6 +515,7 @@ def test_the_backup_has_the_passes_where_a_starter_in_doubt_sits(
         ([(15, "ACTIVE", 2.0), (16, "ACTIVE", 0.1)], ()),
         ([(15, "ACTIVE", 0.1), (16, "DOUBTFUL", 50.0)], ()),
         ([(15, "ACTIVE", 0.1), (16, "ACTIVE", 50.0)], (line(15, {0: 2, 3: 12}),)),
+        ([(15, "ACTIVE", 0.1), (16, "ACTIVE", 50.0)], (line(15, STARTS),)),
         (
             [(15, "ACTIVE", 0.1), (16, "ACTIVE", 50.0)],
             (
@@ -470,7 +527,7 @@ def test_the_backup_has_the_passes_where_a_starter_in_doubt_sits(
             ),
         ),
     ],
-    ids=["most owned", "not hurt", "projected", "not ruled out"],
+    ids=["most owned", "not hurt", "projected", "was to start", "not ruled out"],
 )
 def test_who_backs_up_a_starter(
     tmp_path: Path, backups: list[tuple[int, str, float]], more: tuple[Fact, ...]
@@ -481,6 +538,18 @@ def test_who_backs_up_a_starter(
     (one,) = questionable(history).branches[0]
     assert one.value[15][0] > 20
     assert one.value[16].get(0, 0) == 0
+
+
+@pytest.mark.parametrize("led_last_week", [None, 11, 16])
+def test_a_backup_espn_had_starting_keeps_the_line_it_gave_him(
+    tmp_path: Path, led_last_week: int | None
+) -> None:
+    history = open_history_store(tmp_path / "history.sqlite3")
+    if led_last_week is not None:
+        earlier_week(history, led_last_week)
+    quarterbacks(history, (15, "ACTIVE", 2.0), more=(line(15, STARTS),))
+    (one,) = questionable(history).branches[0]
+    assert (one.value[11], one.value[15]) == ({}, STARTS)
 
 
 @pytest.mark.parametrize("led_last_week", [None, 16], ids=["no record", "another"])

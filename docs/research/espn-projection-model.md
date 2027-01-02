@@ -273,6 +273,14 @@ Edits track the forecast chance of rain (AUC 0.95 to 0.98 from four days out),
 none came for wind alone, and no kicker was cut for a game in 2024 or 2025:
 weather is the likely reason.
 
+**Observed, January 1, 2027.** A club can carry two full starting passers for a
+while, when ESPN changes who starts and has not yet cleared the other's line. On
+January 1 at 12:39 PM EST the Jets' Geno Smith, Questionable, got 29.4 attempts
+back beside Cade Klubnik's 28.3, and both lines still stood six hours later. In
+nine such club-weeks of 2026 the receivers' catches, yards, and touchdowns matched
+exactly one of the two passers. In the eight since settled, that was the one the
+club kept: the other's line was cleared, or he had changed clubs.
+
 ## 5. Every input, and how much of it is recovered
 
 **Derived**, every row, on the 2026 log, as the analysis left them on

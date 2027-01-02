@@ -13,8 +13,13 @@ from fantasy_state.engine_terms import POSITIONS
 _OFFENSE = (Position.QB, Position.RB, Position.WR, Position.TE)
 
 
+def starting_passers(lines: Team) -> list[int]:
+    """Everyone projected to start. ESPN can leave two for a while."""
+    return [p for p, line in lines.items() if line.get(ATTEMPTS, 0.0) >= LEAD_PASSER]
+
+
 def starting_passer(lines: Team) -> int | None:
-    leads = [p for p, line in lines.items() if line.get(ATTEMPTS, 0.0) >= LEAD_PASSER]
+    leads = starting_passers(lines)
     return max(leads, key=lambda one: lines[one][ATTEMPTS], default=None)
 
 
