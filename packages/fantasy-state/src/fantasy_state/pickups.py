@@ -20,7 +20,14 @@ from fantasy_engine.starter_line import (
 )
 from fantasy_engine.uncertain_week import Candidate
 
-from .engine_terms import POSITIONS, league_points, miss_chances, player_game
+from .engine_terms import (
+    POSITIONS,
+    league_points,
+    miss_chances,
+    player_game,
+    position_limits,
+)
+from .pulled import pulled
 from .season_model import SeasonReads
 
 FIRST_GAME = "FIRSTGAME_SCORINGPERIOD"
@@ -80,12 +87,21 @@ def _rest_of_season(
         if position is None:
             continue
         health = reads.health.get(player_id) or pool.health.get(player_id)
+        restored = {
+            week: before
+            for week in weeks
+            if (last := reads.if_plays.get((player_id, week))) is not None
+            and pulled(
+                points[week].get(player_id),
+                before := league_points(last, rules, player.default_position_id),
+            )
+        }
         values[player_id] = season_value(
             position,
             [
                 ProjectedWeek(week, found[player_id])
                 for week, found in points.items()
-                if found.get(player_id, 0.0) > 0
+                if found.get(player_id, 0.0) > 0 and week not in restored
             ],
             lines=lines,
             misses={}
@@ -93,12 +109,7 @@ def _rest_of_season(
             else miss_chances(
                 nfl, player, health, weeks, current=current, now=reads.now
             ),
-            if_plays={
-                week: league_points(before, rules, player.default_position_id)
-                for week in weeks
-                if (before := reads.if_plays.get((player_id, week))) is not None
-                and points[week].get(player_id, 0.0) <= 0
-            },
+            if_plays=restored,
         )
     return values
 
@@ -166,8 +177,7 @@ def _places(
         ),
         room={
             position: limit - held[position]
-            for position_id, limit in slots.position_limits.items()
-            if limit is not None and (position := POSITIONS.get(position_id))
+            for position, limit in position_limits(league).items()
         },
         left=max(left, 0),
     )

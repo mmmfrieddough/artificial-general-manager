@@ -210,6 +210,7 @@ from fantasy_state import (
 from fantasy_state import (
     scoring as league_scoring,
 )
+from fantasy_state.engine_terms import position_limits
 from fantasy_state.lineup_runner import Answer, Question, Side, Spot
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
@@ -1114,16 +1115,6 @@ def _by_position(roster: Roster) -> Counter[Position]:
         if entry.lineup_slot_id != INJURED_RESERVE_SLOT
         and (position := POSITIONS.get(entry.player.default_position_id)) is not None
     )
-
-
-def _position_limits(league: League) -> Mapping[Position, int]:
-    """The league's limit at each position the engine counts, leaving out a
-    position with none."""
-    return {
-        position: limit
-        for position_id, limit in league.roster.position_limits.items()
-        if limit is not None and (position := POSITIONS.get(position_id)) is not None
-    }
 
 
 def _named(player: Player, schedule: NflSeasonSchedule) -> NamedPlayer:
@@ -2560,7 +2551,7 @@ def build_server(
             over_limit=tuple(
                 excess.position
                 for excess in positions_over(
-                    _by_position(roster), _position_limits(league)
+                    _by_position(roster), position_limits(league)
                 )
             ),
         )
@@ -2678,7 +2669,7 @@ def build_server(
                 **_named_all(found.values(), schedule),
             },
             by_position=_by_position(roster),
-            position_limits=_position_limits(league),
+            position_limits=position_limits(league),
         )
 
     async def weekly_projections(
@@ -2892,7 +2883,7 @@ def build_server(
             teams=teams,
             starting=league.roster.starting_slot_counts,
             capacity=league.roster.roster_capacity,
-            position_limits=_position_limits(league),
+            position_limits=position_limits(league),
             review=timedelta(hours=league.trade.review_window_hours),
             trades_close=league.trade.deadline,
             coverage=coverage,
@@ -3098,7 +3089,7 @@ def build_server(
             },
             starting=league.roster.starting_slot_counts,
             capacity=league.roster.roster_capacity,
-            position_limits=_position_limits(league),
+            position_limits=position_limits(league),
             review=timedelta(hours=league.trade.review_window_hours),
             trades_close=league.trade.deadline,
             arrivals=tuple(
@@ -5744,7 +5735,7 @@ def build_server(
             and not locked(player_id)
         ]
 
-        limits = _position_limits(league)
+        limits = position_limits(league)
         by_position = _by_position(roster)
         on_reserve = {
             entry.player.player_id

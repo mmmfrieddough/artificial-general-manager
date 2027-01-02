@@ -1,6 +1,7 @@
 """What lineups make of this week's simulated games, counted the way `LiveWeek`
 counts each matchup's odds."""
 
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from math import isfinite, sqrt
@@ -10,7 +11,7 @@ import numpy as np
 from fantasy_engine import Starter
 from fantasy_engine.game_season import tie_share
 from fantasy_engine.lineup_search import legal_lineups
-from fantasy_engine.managers import Manager, Played, play_week
+from fantasy_engine.managers import Manager, Pickup, Played, play_week
 from fantasy_engine.managers import Week as SharedWeek
 from fantasy_engine.play_by_play.simulation import BLOCK
 from fantasy_engine.uncertain_week import Candidate
@@ -63,6 +64,11 @@ class _Games:
         self._of = {
             player: key for key, game in games.items() for player in game.positions
         }
+        self.positions = {
+            player: position
+            for game in games.values()
+            for player, position in game.positions.items()
+        }
         (week,) = drawn.league.plan.weeks
         self.still = set(_unlocked(week, games)) | {
             self._of[spot.player_id]
@@ -74,6 +80,7 @@ class _Games:
         first = min(max(held), week_runner.WEEK_REFINED_RUNS)
         self._blocks = -(-max(min(held), first) // BLOCK)
         self.runs = self._blocks * BLOCK
+        self._filled = [drawn.kept.filled(n, self._held) for n in range(self._blocks)]
 
     def __contains__(self, player: int) -> bool:
         return player in self._of
@@ -86,11 +93,6 @@ class _Games:
         return min(
             (self._held[self._of[player]] for player in players), default=self.runs
         )
-
-    def positions(self) -> Mapping[int, int]:
-        """Everyone's position, by ESPN's id for it."""
-        games = self._kept.filled(0, self._held).values()
-        return {p: position for game in games for p, position in game.positions.items()}
 
     def points(self, player: int) -> np.ndarray:
         """His points in every run, those of a game still open repeated until it
@@ -105,10 +107,7 @@ class _Games:
     def absent(self, player: int) -> np.ndarray | None:
         """The runs he sits out of a game still open, where there are any."""
         key = self._of[player]
-        out = [
-            self._kept.filled(n, self._held)[key].absent.get(player)
-            for n in range(self._blocks)
-        ]
+        out = [games[key].absent.get(player) for games in self._filled]
         found = [one for one in out if one is not None]
         return np.concatenate(found) if found else None
 
@@ -140,14 +139,13 @@ class _Side:
                 raise ValueError(
                     f"player {spot.player_id} is in no game that was simulated"
                 )
-        positions = games.positions()
         self.team, self.seats = side.team_id, seats
         self.roster = [
             Candidate(
                 spot.player_id,
                 frozenset(spot.slots),
                 Starter(
-                    POSITIONS[positions[spot.player_id]],
+                    POSITIONS[games.positions[spot.player_id]],
                     projected.get(spot.player_id, spot.projection),
                 ),
                 0.0,
@@ -161,7 +159,6 @@ class _Side:
             for one in self.roster
             if not one.locked and one.player_id in (named or ())
         )
-        self.seated = [o.player_id for o in self.roster if o.locked and o.slots]
         self.ruled_out = {
             s.player_id: 1.0 for s in counted if s.ruled_out and not s.locked
         }
@@ -169,18 +166,31 @@ class _Side:
     def manager(self, shared: SharedWeek) -> Manager:
         return Manager(self.team, self.roster, self.seats, shared, named=self.named)
 
-    def locked(self, games: _Games) -> tuple[np.ndarray, int | None]:
-        """What the lineup's players in the locked games add, and the fewest runs
-        any of those games has, or nothing where all are over."""
-        scored = {p: games.points(p) for p in self.seated if not games.open(p)}
-        left = [p for p, values in scored.items() if len(values) > 1]
-        runs = max((len(values) for values in scored.values()), default=1)
-        return (
-            sum(
-                (np.resize(values, runs) for values in scored.values()), np.zeros(runs)
-            ),
-            games.drawn(left) if left else None,
-        )
+
+def _locked(one: Manager, games: _Games) -> tuple[np.ndarray, int | None]:
+    """What a lineup's players in the locked games add, and the fewest runs any of
+    those games has, or nothing where all are over."""
+    scored = {p: games.points(p) for p in one.seated if not games.open(p)}
+    left = [p for p, values in scored.items() if len(values) > 1]
+    runs = max((len(values) for values in scored.values()), default=1)
+    return (
+        sum((np.resize(values, runs) for values in scored.values()), np.zeros(runs)),
+        games.drawn(left) if left else None,
+    )
+
+
+class _Points(dict[int, np.ndarray]):
+    """Everyone's points in the open games, read when first asked for: few of the free
+    agents ever are."""
+
+    def __init__(self, games: _Games) -> None:
+        self._games = games
+
+    def __missing__(self, player: int) -> np.ndarray:
+        games = self._games
+        found = games.points(player) if games.open(player) else np.zeros(1)
+        self[player] = np.broadcast_to(found, games.runs)
+        return self[player]
 
 
 class _Play:
@@ -237,33 +247,23 @@ class _Play:
             | self.week.free.keys()
             | {p for m in self.sides for p in m.watched}
         )
-        nothing = np.zeros(games.runs)
-        self._points = {
-            p: np.broadcast_to(games.points(p), games.runs)
-            if games.open(p)
-            else nothing
-            for p in players
-            if p in games
-        }
+        self._points = _Points(games)
         self._out = {
             p: out
             for p in players
             if p in games and games.open(p) and (out := games.absent(p)) is not None
         }
         self.base = self._run((*self.sides, *self._others), games.runs, ())
-        self._rest = {
-            m.team: self.base.added[m.team] for m in (*self.sides, *self._others)
-        }
 
     def _run(
         self,
         managers: Sequence[Manager],
         runs: int,
-        taken: Sequence[tuple[int, int, np.ndarray]],
+        taken: Sequence[Pickup],
     ) -> Played:
         return play_week(
             managers,
-            {p: values[:runs] for p, values in self._points.items()},
+            self._points,
             {p: out[:runs] for p, out in self._out.items()},
             runs=range(runs),
             seed=self._drawn.kept.seed,
@@ -276,10 +276,9 @@ class _Play:
         agents it did in `base`."""
         ours = {one.team for one in managers}
         taken = [
-            (player, at, where[where < runs])
-            for team, added in self._rest.items()
-            if team not in ours
-            for player, at, where in added
+            replace(one, runs=one.runs[one.runs < runs])
+            for one in self.base.pickups
+            if one.team not in ours
         ]
         return self._run(managers, runs, taken).points
 
@@ -355,9 +354,9 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
         for one in players
     }
     sides = [_Side(one, games, question.seats, projected) for one in asked]
-    (fixed, mine), (against, other) = (one.locked(games) for one in sides)
     play = _Play(drawn, games, sides)
     ours, theirs = play.sides
+    (fixed, mine), (against, other) = (_locked(one, games) for one in play.sides)
     runs = max(len(fixed), len(against))
     locked = np.resize(fixed, runs) - np.resize(against, runs)
     locked_runs = min((n for n in (mine, other) if n is not None), default=None)
@@ -403,23 +402,34 @@ def judge(drawn: Drawn, question: Question) -> dict[str, Any]:
             )
         ],
         "spread": round(sqrt(float(np.var(base.margins) + np.var(locked))), 2),
-        "pickups": [
-            {
-                "team": one.team,
-                "player": one.player_id,
-                "dropped": list(one.dropped),
-                "reserve": one.reserve,
-                "before": _published(one.at),
-                "share": round(one.runs / games.runs, 4),
-            }
-            for one in sorted(play.base.pickups, key=lambda one: -one.runs)
-            if one.team in (ours.team, theirs.team) and one.runs >= SHOWN * games.runs
-        ],
+        "pickups": _pickups(play, games.runs),
         **drawn.basis,
     }
     if question.search:
         result |= _search(play, count, margins, base, tie, ordered, open_runs, error)
     return result
+
+
+def _pickups(play: _Play, runs: int) -> list[dict[str, Any]]:
+    """What the two sides add in a share of the runs worth naming."""
+    asked = {one.team for one in play.sides}
+    count: Counter[tuple[int, int, tuple[int, ...], bool, float]] = Counter()
+    for one in play.base.pickups:
+        if one.team in asked:
+            made = one.team, one.player_id, one.dropped, one.reserve, one.at
+            count[made] += len(one.runs)
+    return [
+        {
+            "team": team,
+            "player": player,
+            "dropped": list(dropped),
+            "reserve": reserve,
+            "before": _published(at),
+            "share": round(found / runs, 4),
+        }
+        for (team, player, dropped, reserve, at), found in count.most_common()
+        if found >= SHOWN * runs
+    ]
 
 
 def _search(
@@ -436,28 +446,32 @@ def _search(
     leaving those after it to the rules."""
     ours, theirs = play.sides
     at = ours.next_lock()
-    planned: frozenset[int] = frozenset()
-    others: set[frozenset[int]] = set()
-    if at is not None:
-        planned = frozenset(ours.choose(at, ours.start)[0])
-        others = _choices(ours, at) - {planned}
+    if at is None:
+        nobody: dict[str, list[int]] = {"starters": [], "benched": []}
+        still = {"win_chance": base.chance, "gain": 0.0, "error": 0.0}
+        return {
+            "tried": 1,
+            "before": None,
+            "planned": nobody,
+            "likeliest": nobody | still,
+        }
+    planned = frozenset(ours.choose(at, ours.start)[0])
+    others = _choices(ours, at) - {planned}
     runs = len(base.margins)
     half, few = runs // 2, min(runs // 2, FEW)
     thin = ordered[((np.arange(THIN) + 0.5) * len(ordered) / THIN).astype(int)]
     faced = play.base.points[theirs.team][:few]
 
     def roughly(choice: frozenset[int]) -> float:
-        assert at is not None
         one = ours.trying(at, choice)
         scored = play.scores([one], few)[ours.team]
         return float(wins((scored - faced).round(10), thin, tie).mean())
 
     # As many choices as tie are tried in the same order every time.
     likely = sorted(sorted(others, key=sorted), key=roughly, reverse=True)[:FINALISTS]
-    # Every choice is played against the same pickups by the rest of the league.
-    found = {planned: margins(play.scores([ours, theirs], runs))}
+    # Each is played against the pickups the rest of the league makes in `base`.
+    found = {planned: base.margins}
     for choice in likely:
-        assert at is not None
         found[choice] = margins(play.scores([ours.trying(at, choice), theirs], runs))
 
     def leads(choice: frozenset[int]) -> tuple[float, bool]:
@@ -470,15 +484,14 @@ def _search(
     gain = after.chance - before.chance
     if gain <= 0:
         chosen, gain, after = planned, 0.0, before
-    locking = () if at is None else ours.locking(at)
 
     def named(choice: frozenset[int]) -> dict[str, list[int]]:
-        benched = sorted(p for p in locking if p not in choice)
+        benched = sorted(p for p in ours.locking(at) if p not in choice)
         return {"starters": sorted(choice), "benched": benched}
 
     return {
         "tried": len(others) + 1,
-        "before": None if at is None else _published(play.week.times[at]),
+        "before": _published(play.week.times[at]),
         "planned": named(planned),
         "likeliest": named(chosen)
         | {

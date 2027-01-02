@@ -6,7 +6,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from math import sqrt
 from statistics import fmean, pvariance
-from typing import Protocol
 
 from .season_odds import TeamScore, lineup_score
 from .win_chance import Starter
@@ -30,11 +29,6 @@ class Candidate:
     """He keeps his seat whether or not he plays."""
 
 
-class Seated(Protocol):
-    @property
-    def locked(self) -> bool: ...
-
-
 def in_seating_order(
     candidates: Sequence[Candidate], seats: Mapping[int, int]
 ) -> list[tuple[Candidate, list[int]]]:
@@ -48,9 +42,9 @@ def in_seating_order(
     ]
 
 
-def seat_best[T: Seated](
-    ranked: Sequence[tuple[T, Sequence[int]]], seats: Mapping[int, int]
-) -> tuple[T, ...]:
+def seat_best(
+    ranked: Sequence[tuple[Candidate, Sequence[int]]], seats: Mapping[int, int]
+) -> tuple[Candidate, ...]:
     """The highest-projected players who can all be seated at once. Taking them
     in seating order and reseating the others to make room finds the best set."""
     holders: dict[int, list[int]] = {slot: [] for slot in seats}
@@ -71,7 +65,7 @@ def seat_best[T: Seated](
                     return True
         return False
 
-    seated: list[T] = []
+    seated: list[Candidate] = []
     for index, (candidate, _) in enumerate(ranked):
         if len(seated) == room:
             break

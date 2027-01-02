@@ -60,7 +60,7 @@ def with_reserve(
     league = given.league
     hurt = replace(STARTER, injury_status=status, roster_locked=locked)
     mine, theirs = given.rosters
-    entries = (replace(entry(RESERVE, hurt, 0.0)), *mine.entries[1:])
+    entries = (entry(RESERVE, hurt, 0.0), *mine.entries[1:])
     return replace(
         given,
         league=replace(

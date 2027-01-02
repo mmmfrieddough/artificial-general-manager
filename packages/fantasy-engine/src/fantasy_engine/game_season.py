@@ -11,7 +11,7 @@ from typing import Self
 import numpy as np
 from numpy.typing import NDArray
 
-from .managers import Clock, Manager, Played, play_week
+from .managers import Clock, Manager, play_week
 from .managers import Week as SharedWeek
 from .nfl_draws import (
     Branch,
@@ -111,9 +111,6 @@ class Scores:
     seed: int
     points: dict[tuple[int, int], Vector]
     """One array of scores per matchup period and fantasy team."""
-
-    played: dict[int, Played] = field(default_factory=dict)
-    """How each week went for the teams, pickups included."""
 
 
 def _chances(week: Week) -> dict[int, float]:
@@ -262,7 +259,6 @@ class ScoredBatch:
                 seed=self.nfl.seed,
                 week=week.week,
             )
-            scores.played[week.week] = played
             for team, scored in played.points.items():
                 key = (week.period, team)
                 if key not in scores.points:

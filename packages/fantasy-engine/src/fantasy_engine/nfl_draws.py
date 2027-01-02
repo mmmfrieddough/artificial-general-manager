@@ -145,20 +145,26 @@ class SplitForecast:
 
 
 def absence_patterns(
-    players: Collection[int], out: Absences, n: int
+    out: Absences, n: int
 ) -> Iterator[tuple[frozenset[int], NDArray[np.intp]]]:
-    """Run indices for each distinct set of absences on this roster."""
-    ids = sorted(out.keys() & set(players))
+    """Run indices for each distinct set of absences."""
+    ids = sorted(out)
     if not ids:
         yield frozenset(), np.arange(n)
         return
-    patterns, inverse = np.unique(
-        np.column_stack([out[p] for p in ids]), axis=0, return_inverse=True
-    )
+    rows = np.column_stack([out[p] for p in ids])
+    # Most runs have nobody out, and sorting them with the rest takes longer.
+    anybody = rows.any(axis=1)
+    if not anybody.all():
+        yield frozenset(), np.flatnonzero(~anybody)
+    if not anybody.any():
+        return
+    where = np.flatnonzero(anybody)
+    patterns, inverse = np.unique(rows[where], axis=0, return_inverse=True)
     for i, row in enumerate(patterns):
         yield (
             frozenset(p for p, sits in zip(ids, row) if sits),
-            np.flatnonzero(inverse == i),
+            where[inverse.ravel() == i],
         )
 
 
@@ -266,7 +272,7 @@ def _draw(
                 else:
                     line[stat] = values
     else:
-        for absent, indices in absence_patterns(positions.keys(), out, len(runs)):
+        for absent, indices in absence_patterns(out, len(runs)):
             forecast = game.without(absent) if absent else game
             for index in indices:
                 result = forecast.draw(runs[index], seed)

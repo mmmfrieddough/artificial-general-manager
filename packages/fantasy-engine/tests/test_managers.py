@@ -318,7 +318,7 @@ def test_nobody_adds_a_second_man_in_case_the_first_sits() -> None:
         places={1: Places(open=5, left=5)},
     )
     found = play({1: []}, clock, {3: 0.02, 4: 0.02})
-    assert sum(one.runs for one in found.pickups) < 1.05 * len(RUNS)
+    assert sum(len(one.runs) for one in found.pickups) < 1.05 * len(RUNS)
 
 
 def test_a_late_quarterback_scratch() -> None:
