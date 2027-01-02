@@ -279,14 +279,10 @@ class SqliteModelRuns:
         """Each matchup's chances at every moment kept, as last worked out for it,
         and what the plays did. A file last written before either was kept has none."""
         where = season, league_id, period
-        tables = {
-            name
-            for (name,) in self._connection.execute("SELECT name FROM sqlite_master")
-        }
-        if "week_odds" not in tables:
+        if not self._has_table("week_odds"):
             return WeekSoFar((), ())
-        # Both are asked for in the order their table is in. Having SQLite sort a week
-        # of either takes a temporary file, which a confined process may not be allowed.
+        # Neither read has SQLite sort, which for a busy week takes a temporary file, and
+        # a confined process may not be allowed one. The odds are in this order already.
         latest = dict(
             self._connection.execute(
                 "SELECT state_at, matchups FROM week_odds"
@@ -297,12 +293,11 @@ class SqliteModelRuns:
         )
         plays = (
             self._connection.execute(
-                "SELECT game_id, play_id, at, record FROM week_plays"
-                " WHERE season = ? AND league_id = ? AND period = ?"
-                " ORDER BY game_id, play_id",
+                "SELECT at, game_id, play_id, record FROM week_plays"
+                " WHERE season = ? AND league_id = ? AND period = ?",
                 where,
             )
-            if "week_plays" in tables
+            if self._has_table("week_plays")
             else ()
         )
         return WeekSoFar(
@@ -318,9 +313,7 @@ class SqliteModelRuns:
             ),
             tuple(
                 {"game": game_id, "play": play_id, "at": at, **json.loads(record)}
-                for game_id, play_id, at, record in sorted(
-                    plays, key=lambda row: row[2]
-                )
+                for at, game_id, play_id, record in sorted(plays)
             ),
         )
 
@@ -329,6 +322,8 @@ class SqliteModelRuns:
     ) -> dict[str, list[float]]:
         """The home and away totals projected in the last answer about the week as it
         stood before a time, by each matchup's home team."""
+        if not self._has_table("week_odds"):
+            return {}
         found = self._connection.execute(
             "SELECT matchups FROM week_odds"
             " WHERE season = ? AND league_id = ? AND period = ? AND state_at < ?"
@@ -340,6 +335,14 @@ class SqliteModelRuns:
             for one in (json.loads(found[0]) if found else ())
             if "projected" in one
         }
+
+    def _has_table(self, name: str) -> bool:
+        """A file opened to be read can be from before a table was added."""
+        return bool(
+            self._connection.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name = ?", (name,)
+            ).fetchone()[0]
+        )
 
     def close(self) -> None:
         self._connection.close()

@@ -110,8 +110,14 @@ def test_a_kept_run_reads_back_exactly_once_the_file_is_reopened(
 def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> None:
     runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
     week = {**LEAGUE, "period": 16}
-    # The second answer about a moment is the closer one.
-    for computed, state, chance in ((1, 0, 0.5), (2, 0, 0.52), (3, 3, 0.7)):
+    # The second answer about a moment is the closer one, and the last is about one
+    # that was passed over.
+    for computed, state, chance in (
+        (1, 0, 0.5),
+        (2, 0, 0.52),
+        (3, 3, 0.7),
+        (4, 1, 0.6),
+    ):
         runs.record_week(
             **week,
             state_at=hours(state),
@@ -135,6 +141,7 @@ def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> 
     found = runs.week(**week)
     assert found.chances == (
         (MONDAY.timestamp(), {"4": 0.52}),
+        (hours(1).timestamp(), {"4": 0.6}),
         (hours(3).timestamp(), {"4": 0.7}),
     )
     assert found.plays == (
@@ -142,27 +149,11 @@ def test_a_week_reads_back_by_moment_with_what_its_plays_did(tmp_path: Path) -> 
         {"game": 9, "play": 8, "at": hours(3).timestamp(), "found": {}},
         {"game": 8, "play": 1, "at": hours(4).timestamp(), "found": {}},
     )
-    assert runs.projected_before(**week, at=hours(3).timestamp()) == {"4": [90, 99]}
+    assert runs.projected_before(**week, at=hours(3).timestamp()) == {"4": [90, 101]}
     assert runs.projected_before(**week, at=MONDAY.timestamp()) == {}
 
     other = runs.week(**LEAGUE, period=17)
     assert (other.chances, other.plays) == ((), ())
-
-
-def test_a_moment_filled_in_later_takes_its_place(tmp_path: Path) -> None:
-    runs = open_model_runs_store(tmp_path / "model-runs.sqlite3")
-    week = {**LEAGUE, "period": 16}
-    for computed, state, chance in ((1, 0, 0.5), (2, 2, 0.7), (8, 1, 0.6), (9, 0, 0.4)):
-        runs.record_week(
-            **week,
-            state_at=hours(state),
-            computed_at=hours(computed),
-            model="a",
-            runs=1,
-            matchups=[{"home": 4, "win_chance": chance}],
-        )
-
-    assert [chance["4"] for _, chance in runs.week(**week).chances] == [0.4, 0.6, 0.7]
 
 
 def test_a_long_week_is_read_without_writing_a_file(tmp_path: Path) -> None:
@@ -207,8 +198,10 @@ def test_a_player_has_what_was_last_kept_of_him(tmp_path: Path) -> None:
 def test_a_file_from_before_a_week_was_kept_has_nothing_of_one(tmp_path: Path) -> None:
     path = tmp_path / "model-runs.sqlite3"
     open_database(path, MIGRATIONS[:1])
-    found = open_model_runs_store(path, readonly=True).week(**LEAGUE, period=16)
+    runs, week = open_model_runs_store(path, readonly=True), {**LEAGUE, "period": 16}
+    found = runs.week(**week)
     assert (found.chances, found.plays) == ((), ())
+    assert runs.projected_before(**week, at=1) == {}
 
 
 def test_a_file_from_before_plays_were_kept_still_gives_the_odds(
