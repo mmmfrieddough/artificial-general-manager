@@ -295,12 +295,14 @@ class Roster:
             if (missed := snapshot.injuries.get(pid)) is not None
         }
         seconds = snapshot.state.seconds if snapshot.state else 3600
-        # His usual share of the carries and targets his club has had so far.
-        usual = p[:, [58, 23]] / self.team[[58, 23]] * counts[:, :2].sum(0)
+        # Each player's usual share of his club's carries and targets so far, less
+        # those while he was out hurt.
+        had = np.maximum(0, counts.sum(0) - missed_counts)[:, :2]
+        usual = p[:, [58, 23]] / self.team[[58, 23]] * had
         self.limited = {
             i: role_chances(counts[i, :2].sum(), usual[i].sum(), seconds, fit)
             for i, pid in enumerate(ids)
-            if pid in snapshot.questionable and self.pos[i] in (RB, WR, TE)
+            if i and pid in snapshot.questionable and self.pos[i] in (RB, WR, TE)
         }
         passer = active_passer(snapshot, side, ids[0])
         # An injury makes the next passer uncertain even after a backup plays.

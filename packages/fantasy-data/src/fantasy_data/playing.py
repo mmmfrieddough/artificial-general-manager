@@ -141,6 +141,13 @@ def _reading(
     return closing(open_history(readonly=True))
 
 
+def _by_club(report: InjuryReport) -> dict[str, InjuryReport]:
+    rows: dict[str, list[WeeklyInjuryReport]] = {}
+    for row in report.rows:
+        rows.setdefault(row.team, []).append(row)
+    return {club: replace(report, rows=tuple(listed)) for club, listed in rows.items()}
+
+
 def recorded_week(
     *,
     season: int,
@@ -172,18 +179,13 @@ def recorded_week(
     except (OSError, UnknownSchema, sqlite3.Error):
         return RecordedWeek()
     report = filed_report(filings, season=season, week=week, observed_at=now)
-    by_club: dict[str, list[WeeklyInjuryReport]] = {}
-    for row in report.rows:
-        by_club.setdefault(row.team, []).append(row)
     seen: dict[int, list[tuple[str, float]]] = {}
     for change in changes:
         seen.setdefault(change.player_id, []).append(
             (status_of(change.injury_status), change.seen_at)
         )
     return RecordedWeek(
-        reports={
-            club: replace(report, rows=tuple(rows)) for club, rows in by_club.items()
-        },
+        reports=_by_club(report),
         first_filed={
             espn_club(club): datetime.fromtimestamp(first, UTC)
             for club, (first, _) in filed.items()
@@ -352,22 +354,38 @@ def questionable_players(
         week=week,
         observed_at=now,
     )
-    clubs: dict[str, list[WeeklyInjuryReport]] = {}
-    for row in report.rows:
-        if (
+
+    def short(row: WeeklyInjuryReport) -> bool:
+        return (
             row.designation is GameDesignation.QUESTIONABLE
             and _PRACTICE.get(row.participation, "full") != "full"
-        ):
-            clubs.setdefault(row.team, []).append(row)
+        )
 
-    def listed(player: Player) -> bool:
+    def surname(name: str) -> str:
+        return normalized_name(name).split()[-1]
+
+    clubs = _by_club(report)
+    surnames = {surname(row.player_name) for row in report.rows if short(row)}
+
+    def marked(player: Player) -> bool:
         club = schedule.teams.get(player.pro_team_id)
-        if club is None or club.abbrev not in clubs:
+        # Joining every player to his club's report would take a second.
+        if (
+            club is None
+            or club.abbrev not in clubs
+            or surname(player.name) not in surnames
+        ):
             return False
-        rows = tuple(clubs[club.abbrev])
-        return _report_row(replace(report, rows=rows), player, club.abbrev) is not None
+        row = _report_row(clubs[club.abbrev], player, club.abbrev)
+        # A teammate can share his name, and only the position tells them apart.
+        position = POSITION_NAMES.get(player.default_position_id)
+        return (
+            row is not None
+            and short(row)
+            and (row.position == position or (row.position, position) == ("FB", "RB"))
+        )
 
-    return frozenset(player.player_id for player in players if listed(player))
+    return frozenset(player.player_id for player in players if marked(player))
 
 
 _NO_INJURY = frozenset({"undisclosed", "personal", "coach's decision"})

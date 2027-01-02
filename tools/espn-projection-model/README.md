@@ -440,7 +440,7 @@ done
 
 It takes about ten seconds and reproduces [the study of players who play through an injury](../../docs/research/playing-through-injury.md): their points, work, and snaps against healthy players with the same projection, and the fitted chance that one in doubt has a limited role. The record's trial in the game model and its check on 2026 are not part of it.
 
-"Roles the game model draws" prints what the game model stores, through 2021 and through 2025: the chance that a player in doubt keeps each share of his usual snaps, and how that share falls by quarter. To see what it does, run `live_odds.py` with `--without limited`, as [below](#live_oddspy). The replay takes who was in doubt from the injury reports, and a season without its file has nobody in doubt.
+"Roles the game model draws" prints what the game model stores, through 2021 and through 2025: the chance that a player in doubt keeps each share of his usual snaps, and how that share falls by quarter. To see what it does, run `live_odds.py` with and without `--without limited`, as [below](#live_oddspy): `--kind pregame` at kickoff, and `--kind alone` with `compare --moment halftime` during games. The replay takes who was in doubt from the injury reports, and a season without its file has nobody in doubt.
 
 ## usage.py
 

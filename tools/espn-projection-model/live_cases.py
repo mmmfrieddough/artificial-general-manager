@@ -436,6 +436,7 @@ def in_doubt(directory, year):
     return found
 
 
+@cache
 def past_season(directory, year):
     """Every week's games, ESPN's final lines, and how many games were left out."""
     ids = player_ids(directory / "players.csv")

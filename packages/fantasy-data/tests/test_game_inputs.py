@@ -241,6 +241,10 @@ def test_chances_already_worked_out_stand(history: SqliteHistory) -> None:
     assert game.sits == {**worked_out, 13: 0.4, 12: 0.0}
 
 
+FULL = "Full Participation in Practice"
+LIMITED = "Limited Participation in Practice"
+
+
 def report(club: str, *rows: tuple[int, str, str]) -> Fact:
     """A club's filing, with each player's last practice and designation."""
     filed = {
@@ -253,11 +257,7 @@ def report(club: str, *rows: tuple[int, str, str]) -> Fact:
 def test_only_the_final_report_puts_a_player_short_of_practice_in_doubt(
     history: SqliteHistory,
 ) -> None:
-    full, limited, none = (
-        "Full Participation in Practice",
-        "Limited Participation in Practice",
-        "Did Not Participate In Practice",
-    )
+    full, limited, none = FULL, LIMITED, "Did Not Participate In Practice"
     practiced = (12, limited, ""), (13, none, "")
     keep(history, BEFORE + timedelta(minutes=1), report("C1", *practiced), source="nfl")
     assert not read(history, BEFORE + timedelta(minutes=2))[101].questionable
@@ -270,6 +270,31 @@ def test_only_the_final_report_puts_a_player_short_of_practice_in_doubt(
     games = read(history, LATE + timedelta(hours=1))
     assert games[101].questionable == {12, 23}
     assert not games[102].questionable
+
+
+@pytest.mark.parametrize("listed", [True, False])
+def test_a_teammate_with_his_name_puts_nobody_in_doubt(
+    history: SqliteHistory, listed: bool
+) -> None:
+    namesake = {
+        "his": ["Player 12", "RB", "Knee", FULL, ""],
+        "other": ["Player 12 II", "CB", "Knee", LIMITED, "Questionable"],
+    }
+    if not listed:
+        del namesake["his"]
+    filing = Fact("injury_reports", (SEASON, PERIOD, "C1"), (json.dumps(namesake),))
+    keep(history, BEFORE + timedelta(minutes=1), filing, source="nfl")
+    assert not read(history, BEFORE + timedelta(minutes=2))[101].questionable
+
+
+def test_a_designation_taken_back_leaves_nobody_in_doubt(
+    history: SqliteHistory,
+) -> None:
+    for minute, designation in ((1, "Questionable"), (3, "")):
+        filing = report("C1", (12, LIMITED, designation))
+        keep(history, BEFORE + timedelta(minutes=minute), filing, source="nfl")
+        game = read(history, BEFORE + timedelta(minutes=minute + 1))[101]
+        assert bool(game.questionable) == bool(designation)
 
 
 def test_a_finished_week_is_refused(history: SqliteHistory) -> None:

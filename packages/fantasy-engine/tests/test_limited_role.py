@@ -5,11 +5,12 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from fantasy_engine.nfl_model import State, totals
+from fantasy_engine.nfl_model import Opportunity, State, totals
 from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.play_by_play.parameters import parameters
 from fantasy_engine.play_by_play.roles import role_chances
 from fantasy_engine.play_by_play.simulation import BLOCK
+from fantasy_engine.projection_model import TE
 from test_game_injuries import club, drawn
 
 FIT, _ = parameters(2026)
@@ -60,3 +61,29 @@ def test_his_work_so_far_says_which_role_he_is_in() -> None:
     ]
     assert chances[0] > before > chances[1]
     assert np.isclose(role_chances(3, 8, 0, FIT).sum(), 1)
+
+
+def test_work_while_he_was_out_hurt_is_not_held_against_him() -> None:
+    throws = [
+        Opportunity(i // 5, passer=1, target=2 if i < 5 else 7) for i in range(15)
+    ]
+    away = [
+        replace(t, missing=frozenset({2})) if i > 4 else t for i, t in enumerate(throws)
+    ]
+    usual = []
+    for downs in (throws, away):
+        snap = replace(
+            club(STATE),
+            questionable=frozenset({2}),
+            recorded=({2: Counter({58: 5}), 7: Counter({58: 10})}, {}),
+            opportunities=(tuple(downs), ()),
+        )
+        rosters = Forecast(snap, season=2026, week=10).rosters
+        usual.append(next(iter(rosters[0].limited.values()))[0])
+    assert usual[1] > usual[0]
+
+
+def test_a_starting_passer_listed_as_a_tight_end_keeps_his_passes() -> None:
+    snap = replace(club(), questionable=frozenset({1}))
+    snap = replace(snap, positions={**snap.positions, 1: TE})
+    assert not Forecast(snap, season=2026, week=10).rosters[0].limited
