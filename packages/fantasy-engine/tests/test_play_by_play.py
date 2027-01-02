@@ -69,7 +69,7 @@ def test_each_final_score_is_what_its_own_run_adds_up_to(live: bool) -> None:
 
 def test_a_kick_run_back_scores_for_the_returner_and_his_defense() -> None:
     snap = matchup()
-    home = {**snap.sides[0], 2: snap.sides[0][2] + Counter({101: 1, 102: 1})}
+    home = {**snap.sides[0], 2: {**snap.sides[0][2], 101: 1, 102: 1}}
     f = Forecast(replace(snap, sides=(home, snap.sides[1])), season=2026, week=10)
     # Hurt on his first catch, he would miss the kicks after it.
     f.rosters[0].risk[:] = 0
@@ -96,7 +96,7 @@ def test_an_injury_costs_a_returner_his_kicks_and_a_quiet_game_does_not(
     out: bool,
 ) -> None:
     snap = matchup()
-    home = {**snap.sides[0], 2: snap.sides[0][2] + Counter({101: 1, 102: 1})}
+    home = {**snap.sides[0], 2: {**snap.sides[0][2], 101: 1, 102: 1}}
     f = Forecast(replace(snap, sides=(home, snap.sides[1])), season=2026, week=10)
     roster = f.rosters[0]
     i = int(np.flatnonzero(roster.ids == 2)[0])

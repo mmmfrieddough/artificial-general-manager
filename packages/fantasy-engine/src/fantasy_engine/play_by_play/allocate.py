@@ -554,7 +554,7 @@ def allocate(
         98: total(against == 98),
         **returned,
         94: returned[103] + returned[104],
-        105: sum(returned.values()),
+        105: np.sum([*returned.values()], axis=0),
         120: total(allowed) + 6 * conceded,
         127: total(
             other[:, GAIN] * np.isin(kind, [RUSH, CATCH, SACK, SCRAMBLE, KNEEL])

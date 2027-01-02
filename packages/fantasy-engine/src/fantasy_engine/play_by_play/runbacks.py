@@ -38,7 +38,8 @@ def reach(stops: list[float]) -> Chances:
     """The chance a runback gets at least each number of yards, from zero to 110."""
     nowhere, *rates = stops
     hazard = np.repeat(rates, np.diff(REACHED))
-    return np.r_[1.0, (1 - nowhere) * np.r_[1.0, (1 - hazard[:-1]).cumprod()]]
+    further = (1 - nowhere) * np.r_[1.0, (1 - hazard[:-1]).cumprod()]
+    return np.asarray(np.r_[1.0, further])
 
 
 def runbacks(year: int) -> Chances:
