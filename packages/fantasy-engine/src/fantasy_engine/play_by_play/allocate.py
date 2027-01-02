@@ -85,9 +85,10 @@ def touches(
     qb: Array,
     benched: Array,
     volume: Array | None,
-) -> Callable[[Array], Array]:
-    """Weigh who gets each play. The function returned picks him given who is on the
-    field, from the same draws each time, so only an absent player's plays move."""
+) -> Callable[[Array, Array], Array]:
+    """Weigh who gets each play. The function returned picks him for the plays at some
+    rows, given who is on the field for each, from the same draws each time. So only an
+    absent player's plays move."""
     # Touch shares vary together across a player's opportunities in one game.
     ground = volume is not None
     players = roster.runners if ground else roster.receivers
@@ -233,15 +234,16 @@ def touches(
     work = p[:, 23 if ground else 58]
     draws = rng.random(len(z))
 
-    def pick(active: Array) -> Array:
+    def pick(rows: Array, active: Array) -> Array:
         eligible = active[:, players]
         if ground:
-            eligible[relief, 0] = True
-        who = players[choose(weight, eligible, pos, work, ground, draws)]
+            eligible[relief[rows], 0] = True
+        who = players[choose(weight[rows], eligible, pos, work, ground, draws[rows])]
         if ground:
-            kept = (z[:, KIND] == SCRAMBLE) | (z[:, KIND] == KNEEL)
-            fixed = kept | (backup & (who == 0))
-            who[fixed] = qb[fixed]
+            kind = z[rows, KIND]
+            kept = (kind == SCRAMBLE) | (kind == KNEEL)
+            fixed = kept | (backup[rows] & (who == 0))
+            who[fixed] = qb[rows[fixed]]
         return np.asarray(who)
 
     return pick
@@ -393,10 +395,12 @@ def allocate(
             )
             picks.append((ground, conversion, use, pick))
 
-        def carrier(active: Array) -> Array:
-            who = np.full(len(z), -1)
+        def carrier(at: Array, active: Array) -> Array:
+            who = np.full(len(at), -1)
             for _, _, use, pick in picks:
-                who[use] = pick(active[use])
+                mine = use[at]
+                rows = use.cumsum()[at[mine]] - 1
+                who[mine] = pick(rows, active[at[mine]])
             return who
 
         # A snap with exactly 900 seconds left in a half opens its second quarter.

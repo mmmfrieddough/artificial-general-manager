@@ -47,10 +47,11 @@ def injure(
     quarter: Array,
     down: Array,
     active: Array,
-    carrier: Callable[[Array], Array],
+    carrier: Callable[[Array, Array], Array],
 ) -> tuple[Array, Array]:
     """Who gets the ball on each play once the injuries are drawn, and who left each
-    game for good. `carrier` says who gets the ball given who is on the field."""
+    game for good. `carrier` says who gets the ball on some of the plays,
+    given who is on the field for every play."""
     draws = rng.random(active.shape)
     clock = fit["hurt_clock"][quarter]
     snaps = down.cumsum()
@@ -62,8 +63,7 @@ def injure(
     ends = np.searchsorted(game, game[plays], side="right")
     healthy = active
     while True:
-        who = carrier(active)
-        chance = np.where(who[plays] == players, touch, other)
+        chance = np.where(carrier(plays, active) == players, touch, other)
         hurt = draws < chance
         # Below the chance the draw is uniform. Reuse it for the delay, so that an
         # injury in one game never moves the random stream for another.
@@ -83,4 +83,4 @@ def injure(
         # An injury changes only later plays, where the teammates who take over can be
         # hurt in turn. So each pass settles at least one more, and the loop ends.
         if np.array_equal(before, active):
-            return who, left
+            return carrier(np.arange(len(game)), active), left

@@ -1,7 +1,9 @@
 """Backs, receivers, and tight ends hurt during a simulated game."""
 
+import sys
 from collections import Counter
 from dataclasses import replace
+from typing import Any
 
 import numpy as np
 import pytest
@@ -38,11 +40,11 @@ def stays(wait: int, touches: list[int], downs: int = 12) -> list[int]:
 
     field = np.ones((downs, 2), bool)
 
-    def carrier(active: Array) -> Array:
+    def carrier(plays: Array, active: Array) -> Array:
         field[:] = active
         who = np.full(downs, -1)
         who[touches] = np.where(active[touches, 0], 0, 1)
-        return who
+        return who[plays]
 
     injure(
         np.array([[1.0, 0.0], [0.0, 0.0]]),
@@ -75,8 +77,9 @@ def test_a_backup_can_be_hurt_on_the_work_he_takes_over() -> None:
     # once the first is gone. Nobody is left for the last two plays of a game.
     game = np.repeat([0, 1], 4)
 
-    def carrier(active: Array) -> Array:
-        return np.where(active[:, 0], 0, np.where(active[:, 1], 1, 2))
+    def carrier(plays: Array, active: Array) -> Array:
+        who = np.where(active[:, 0], 0, np.where(active[:, 1], 1, 2))
+        return np.asarray(who[plays])
 
     who, left = injure(
         np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 0.0]]),
@@ -91,6 +94,29 @@ def test_a_backup_can_be_hurt_on_the_work_he_takes_over() -> None:
     assert who.tolist() == [0, 1, 2, 2] * 2
     assert left[:2].tolist() == [[True, True, False]] * 2
     assert not left[2:].any()
+
+
+def test_who_gets_some_of_the_plays_matches_who_gets_them_all(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checked = 0
+
+    def compare(*args: Any) -> tuple[Array, Array]:
+        nonlocal checked
+        active, carrier = args[-2:]
+        rng = np.random.default_rng(3)
+        some = np.sort(rng.choice(len(active), 500, replace=False))
+        # With several players missing from each play, much of the work moves.
+        for field in (active, active & (rng.random(active.shape) < 0.6)):
+            whole = carrier(np.arange(len(active)), field)
+            np.testing.assert_array_equal(carrier(some, field), whole[some])
+            checked += 1
+        return injure(*args)
+
+    module = sys.modules["fantasy_engine.play_by_play.allocate"]
+    monkeypatch.setattr(module, "injure", compare)
+    drawn(Forecast(club(), season=2026, week=10), 1)
+    assert checked == 4
 
 
 def drawn(forecast: Forecast, blocks: int = 8) -> list[Outcome]:
