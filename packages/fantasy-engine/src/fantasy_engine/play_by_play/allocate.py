@@ -401,12 +401,11 @@ def allocate(
 
         # A quarter opens with the clock stopped where the last one ended.
         quarter = np.minimum(2 * z[:, HALF] + (z[:, CLOCK] <= 900), 3)
-        active, left = injure(
+        actor, left = injure(
             roster.risk, fit, injury_rng, game, quarter, down, active, carrier
         )
-        for ground, conversion, use, pick in picks:
+        for ground, conversion, use, _ in picks:
             event = z[use]
-            who = pick(active[use])
             converted = conversion[use]
             complete = event[:, KIND] == CATCH
             stats = (
@@ -422,7 +421,7 @@ def allocate(
             )
             credit(
                 use,
-                who,
+                actor[use],
                 {**stats, 62: converted, 68: event[:, FUMBLE], 72: event[:, LOST]},
             )
         attempt = (k == FG) | ((k == TRY) & (z[:, SPECIAL] == 0))

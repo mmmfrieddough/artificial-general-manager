@@ -184,16 +184,13 @@ class Forecast:
 
     def _block(
         self, index: int, seed: int, absent: dict[int, Array]
-    ) -> tuple[tuple[Columns, Columns], Array, tuple[Array, Array]]:
+    ) -> tuple[tuple[Columns, Columns], Array, Array]:
         if self.over:
             home, away = self.rosters
             return (
                 ({home.dst: {}}, {away.dst: {}}),
                 np.zeros((BLOCK, 2), np.int16),
-                (
-                    np.zeros((BLOCK, len(home.ids)), bool),
-                    np.zeros((BLOCK, len(away.ids)), bool),
-                ),
+                np.zeros((BLOCK, len(home.ids) + len(away.ids)), bool),
             )
         plays = self.paths(index, seed)
         sides = []
@@ -216,7 +213,7 @@ class Forecast:
             sides.append(columns)
             drives.append(counts)
             hurt.append(left)
-        return (sides[0], sides[1]), np.column_stack(drives), (hurt[0], hurt[1])
+        return (sides[0], sides[1]), np.column_stack(drives), np.column_stack(hurt)
 
     def draw_batch(
         self, runs: range, seed: int, absent: Absences
@@ -251,6 +248,7 @@ class Forecast:
 
     def outcomes(self, runs: range, seed: int) -> Iterator[Outcome]:
         previous = -1
+        ids = np.concatenate([r.ids for r in self.rosters])
         for run in runs:
             block, slot = divmod(run, BLOCK)
             if block != previous:
@@ -269,11 +267,7 @@ class Forecast:
             yield Outcome(
                 (lines[0], lines[1]),
                 (int(drives[slot, 0]), int(drives[slot, 1])),
-                frozenset(
-                    int(pid)
-                    for roster, left in zip(self.rosters, hurt, strict=True)
-                    for pid in roster.ids[left[slot]]
-                ),
+                frozenset(ids[hurt[slot]].tolist()),
             )
 
     def draw(self, run: int, seed: int = 0) -> Outcome:

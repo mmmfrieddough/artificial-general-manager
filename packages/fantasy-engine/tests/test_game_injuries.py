@@ -36,23 +36,26 @@ def club(state: State | None = None) -> Snapshot:
 def stays(wait: int, touches: list[int], downs: int = 12) -> list[int]:
     """The downs one player is on the field for when each listed touch hurts him."""
 
+    field = np.ones((downs, 2), bool)
+
     def carrier(active: Array) -> Array:
+        field[:] = active
         who = np.full(downs, -1)
         who[touches] = np.where(active[touches, 0], 0, 1)
         return who
 
-    active, _ = injure(
+    injure(
         np.array([[1.0, 0.0], [0.0, 0.0]]),
         {**FIT, "delays": np.eye(3)[wait]},
         np.random.default_rng(1),
         np.zeros(downs, int),
         np.zeros(downs, int),
         np.ones(downs, bool),
-        np.ones((downs, 2), bool),
+        field.copy(),
         carrier,
     )
-    assert active[:, 1].all()
-    return [int(i) for i in np.flatnonzero(active[:, 0])]
+    assert field[:, 1].all()
+    return [int(i) for i in np.flatnonzero(field[:, 0])]
 
 
 def test_a_hurt_player_misses_the_snaps_his_injury_costs() -> None:
@@ -75,7 +78,7 @@ def test_a_backup_can_be_hurt_on_the_work_he_takes_over() -> None:
     def carrier(active: Array) -> Array:
         return np.where(active[:, 0], 0, np.where(active[:, 1], 1, 2))
 
-    active, left = injure(
+    who, left = injure(
         np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 0.0]]),
         {**FIT, "delays": np.eye(3)[2]},
         np.random.default_rng(1),
@@ -85,7 +88,7 @@ def test_a_backup_can_be_hurt_on_the_work_he_takes_over() -> None:
         np.ones((8, 3), bool),
         carrier,
     )
-    assert carrier(active).tolist() == [0, 1, 2, 2] * 2
+    assert who.tolist() == [0, 1, 2, 2] * 2
     assert left[:2].tolist() == [[True, True, False]] * 2
     assert not left[2:].any()
 

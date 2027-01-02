@@ -15,13 +15,16 @@ from pathlib import Path
 import numpy as np
 from fantasy_engine.play_by_play.injuries import SNAPS
 from game_cases import player_ids
+from games import POSITIONS
 from live_cases import RB, TE, WR, past_season, projection
+from live_odds import POOL
 from replay import read_plays
 from returns import fit as fit_returns
 from returns import waits
 
-STARTABLE = {RB: 40, WR: 40, TE: 16}
-NAMES = {RB: "RB", WR: "WR", TE: "TE"}
+HURT = (RB, WR, TE)
+"""The positions, in the order of the rows the game model expects."""
+
 EARLY = 0.65
 """Exits are looked up where a player had less than this share of his usual snaps."""
 
@@ -87,11 +90,11 @@ def cases(directory, year):
         for g in week:
             for side, lines in enumerate(g.sides):
                 for pid, line in lines.items():
-                    if g.positions[pid] in STARTABLE and pid not in g.absent:
+                    if g.positions[pid] in HURT and pid not in g.absent:
                         pool[g.positions[pid]].append((projection(line), pid, g, side))
         for role, listed in pool.items():
             listed.sort(key=lambda x: -x[0])
-            for _, pid, g, side in listed[: STARTABLE[role]]:
+            for _, pid, g, side in listed[: POOL[role]]:
                 if pid not in names:
                     continue
                 own = shares[names[pid]["pfr_id"]]
@@ -109,9 +112,9 @@ def cases(directory, year):
                         "name": names[pid]["display_name"],
                         "position": role,
                         "work": line[23] + line[58],
-                        "downs": [i for i, _ in downs],
-                        "touched": [pid in (d.runner, d.target) for _, d in downs],
-                        "quarters": [quarters.get(i, 3) for i, _ in downs],
+                        # Both by the play's place in the game, in order.
+                        "touched": {i: pid in (d.runner, d.target) for i, d in downs},
+                        "quarters": {i: quarters.get(i, 3) for i, _ in downs},
                         "played": own[g.key] / float(np.median(others)),
                         "reports": reports.get((g.key, pid), []),
                     }
@@ -127,19 +130,26 @@ def missed(directory, year):
     return year, [row for qb, *row in waits(directory, year, names) if not qb]
 
 
+def last_touch(row):
+    """How many snaps his club had taken by his last carry or target."""
+    places = (n for n, touched in enumerate(row["touched"].values(), 1) if touched)
+    return max(places, default=0)
+
+
+def announced_out(row):
+    return bool(row["reports"]) and row["reports"][-1][1]
+
+
 def suspected(row):
     """Whether his snaps fit an early exit that was not announced as final. He played
     much less than usual, and had no carry or target after they would have run out."""
-    last = max((i + 1 for i, t in enumerate(row["touched"]) if t), default=0)
-    fits = last / len(row["downs"]) <= row["played"] + 0.15
-    final = row["reports"] and row["reports"][-1][1]
-    return row["played"] < EARLY and fits and not final
+    fits = last_touch(row) / len(row["touched"]) <= row["played"] + 0.15
+    return row["played"] < EARLY and fits and not announced_out(row)
 
 
 def gap(row):
     """The club's snaps between his last touch and the exit his own snaps imply."""
-    last = max(i + 1 for i, t in enumerate(row["touched"]) if t)
-    return row["played"] * len(row["downs"]) - last
+    return row["played"] * len(row["touched"]) - last_touch(row)
 
 
 def fit(rows, left, delays):
@@ -153,16 +163,14 @@ def fit(rows, left, delays):
     when = np.zeros((2, 4))
     hurt = defaultdict(Counter)
     for row in rows:
-        place = dict(zip(row["downs"], range(len(row["downs"])), strict=True))
-        for q, touched in zip(row["quarters"], row["touched"], strict=True):
-            when[0, q] += touched
+        for i, touched in row["touched"].items():
+            when[0, row["quarters"][i]] += touched
         for i, injured in row["reports"]:
             if injured:
-                down = place.get(i)
-                touched = down is not None and row["touched"][down]
+                touched = row["touched"].get(i, False)
                 hurt[row["position"]][touched] += 1
                 if touched:
-                    when[1, row["quarters"][down]] += 1
+                    when[1, row["quarters"][i]] += 1
     clock = when[1] / when[0]
     clock /= clock.mean()
     # The share of the risk that falls before the last exit that can be found.
@@ -172,41 +180,35 @@ def fit(rows, left, delays):
     # the ball ends them partway to his next touch.
     known, offset, interval = [], [], []
     for row in rows:
-        if not any(row["touched"]) or not row["work"]:
+        if not last_touch(row) or not row["work"]:
             continue
-        place = dict(zip(row["downs"], row["touched"], strict=True))
         if unannounced(row):
             offset.append(gap(row))
             interval.append(SNAPS / row["work"])
         elif (
             row["played"] < EARLY
-            and row["reports"]
-            and row["reports"][-1][1]
-            and place.get(row["reports"][-1][0])
+            and announced_out(row)
+            and row["touched"].get(row["reports"][-1][0])
         ):
             known.append(gap(row))
     away = (np.mean(offset) - np.mean(known)) / np.mean(interval)
 
-    short, longer, rest = delays[1:]
     chances = []
-    totals = Counter()
-    for role in STARTABLE:
+    for role in HURT:
         mine = [row for row in rows if row["position"] == role]
         quiet = sum(map(unannounced, mine)) / early
         seen = hurt[role].total() * (1 - delays[0])
-        touches = sum(sum(row["touched"]) for row in mine)
-        others = sum(len(row["downs"]) for row in mine) - touches
+        touches = sum(sum(row["touched"].values()) for row in mine)
+        others = sum(len(row["touched"]) for row in mine) - touches
         on_touch = hurt[role][True] * (1 - delays[0]) + quiet * (1 - away)
         chances.append([on_touch / touches, (seen + quiet - on_touch) / others])
-        totals["seen"] += seen
-        totals["quiet"] += quiet
         print(
-            f"  {NAMES[role]}: {len(mine)} games, {hurt[role].total()} announced, "
+            f"  {POSITIONS[role]}: {len(mine)} games, {hurt[role].total()} announced, "
             f"{quiet * early:.0f} looked up; hurt in {(seen + quiet) / len(mine):.3f}"
             " of games"
         )
-    lasting = np.array([short, longer, rest]) * totals["seen"] / (1 - delays[0])
-    lasting[2] += totals["quiet"]
+    lasting = delays[1:] * sum(places.total() for places in hurt.values())
+    lasting[-1] += sum(map(unannounced, rows)) / early
     print(f"  unannounced exits away from the ball: {away:.2f}")
     return np.array(chances), clock, lasting / lasting.sum()
 
@@ -228,21 +230,19 @@ def main():
             for name in (f"{y}.json.gz", f"pbp-{y}.csv.gz", f"snaps-{y}.csv.gz")
         )
     ]
+    with Path(__file__).with_name("exits.csv").open(newline="") as f:
+        checked = {(r["game"], int(r["player"])): r for r in csv.DictReader(f)}
     with Pool(4) as pool:
         found = pool.map(partial(cases, args.directory), years)
         rows = [row for season in found for row in season]
-        misses = (
-            {}
-            if args.unchecked
-            else dict(pool.map(partial(missed, args.directory), years))
-        )
-    with Path(__file__).with_name("exits.csv").open(newline="") as f:
-        checked = {(r["game"], int(r["player"])): r for r in csv.DictReader(f)}
-    if args.unchecked:
-        for row in rows:
-            if suspected(row) and (row["game"], row["player"]) not in checked:
-                print(row["game"], row["player"], row["name"], round(row["played"], 2))
-        return
+        if args.unchecked:
+            for row in rows:
+                if suspected(row) and (row["game"], row["player"]) not in checked:
+                    print(
+                        row["game"], row["player"], row["name"], round(row["played"], 2)
+                    )
+            return
+        misses = dict(pool.map(partial(missed, args.directory), years))
     left = {
         key
         for key, r in checked.items()

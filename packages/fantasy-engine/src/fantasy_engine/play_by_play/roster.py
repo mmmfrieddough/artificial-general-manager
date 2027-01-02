@@ -7,7 +7,7 @@ import numpy as np
 
 from ..nfl_model import Opportunity, ShortRuns, Snapshot, defense, reconcile
 from ..projection_model import QB, RB, TE, WR, K, kicker_line
-from .injuries import lost_work, risks
+from .injuries import SNAPS, lost_work, risks
 from .parameters import Array, Fit, expit
 from .passer import active_passer, relief_shift
 from .roles import lost_roles
@@ -210,7 +210,7 @@ def return_chances(line: Array, quarterback: bool, missed: int, fit: Fit) -> Arr
     """
     prior = fit["returns"][0 if quarterback else 1]
     work = line[23] + (line[0] + line[64] if quarterback else line[58])
-    quiet = 1 - min(0.95, work / 64)
+    quiet = 1 - min(0.95, work / SNAPS)
     weights = prior * quiet ** np.maximum(0, missed - np.array([0, 1, 5, missed]))
     return np.asarray(weights / weights.sum())
 
