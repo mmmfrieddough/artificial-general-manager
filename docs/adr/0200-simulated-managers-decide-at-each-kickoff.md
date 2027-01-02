@@ -11,9 +11,9 @@ Replaying ESPN's recorded projections for weeks 4 to 16 of 2026 in drafted leagu
 
 ## Decision
 
-Each manager decides at each kickoff, committing only the players who lock then. He takes the choice with the most expected points, knowing who plays in the games about to start and only the chance of it in later ones. Nothing a run already holds reaches him early. Where a player's projection turns on a teammate who may not play, it counts as the average over that chance until the news is out.
+Each manager decides at each kickoff, committing only the players who lock then. He takes the choice with the most expected points, knowing who plays in the games about to start and only the chance of it in later ones. Nothing a run already holds reaches him early. Most absences of players in doubt are known from the club's final report. A healthy player's surprise absence is known from the inactive list, 90 minutes before his kickoff. Where a player's projection turns on a teammate who may not play, it counts as the average over that chance until the news is out.
 
-A player who cannot play, who may not, or a seat nobody can fill can be covered from the bench or by a free agent still to play. That needs an open roster spot, an injured reserve slot for a player ruled out, or a drop of somebody who has not locked. A drop costs what he is expected to add over the rest of the season beyond the best free agent, a point later counting the same as a point now. Cover is added ahead of time where the place would cost more by the time it is known to be needed. Two teams cannot add the same player, and who gets him is drawn for each run.
+A player who cannot play, who may not, or a seat nobody can fill can be covered from the bench or by a free agent still to play. That needs an open roster spot, an injured reserve slot for a player ruled out, or a drop of somebody who has not locked. A drop costs what he is expected to add over the rest of the season beyond the best free agent, a point later counting the same as a point now. Cover is added ahead of time where the place would cost more, or the player would have locked, by the time it is known to be needed. Two teams cannot add the same player, and who gets him is drawn for each run.
 
 Every team plays by these rules, and no manager looks at the score or runs the simulation himself. They only have to represent what follows a decision. The decision itself is judged by playing it out.
 
@@ -30,6 +30,7 @@ The tools name the pickups a chance rests on, who is dropped for them, and how o
 
 ## Alternatives rejected
 
+- **Hearing a healthy player's absence from the final report.** It is when a real manager often would. Telling those absences apart took about 40% of the midweek work, and over two recorded weeks it moved a win chance by 0.2 to 0.3 points on average and 0.6 at most, less than the error of the draws.
 - **Only stopping the hindsight.** It trades a chance that is too high or too low for one that is too low.
 - **Letting every team have the best free agent without a place for him.** The totals come out about right, but waiting would always look free, so adding cover early could never be worth it.
 - **Judging each choice by the chance to win.** It would run the simulation inside itself at every kickoff.

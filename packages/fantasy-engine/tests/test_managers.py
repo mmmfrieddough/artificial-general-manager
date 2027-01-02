@@ -771,6 +771,29 @@ def test_a_report_on_a_man_already_added_is_heard() -> None:
     assert 0.7 < (found.points[1] == 8).mean() < 1
 
 
+@pytest.mark.parametrize(("chance", "early"), [(0.03, False), (0.3, True)])
+def test_a_healthy_player_s_absence_waits_for_the_inactive_list(
+    chance: float, early: bool
+) -> None:
+    saturday = SUNDAY - 20 * HOUR
+    clock = Clock(
+        {1: saturday, 2: SUNDAY, 3: SUNDAY},
+        SUNDAY - 72 * HOUR,
+        free=(COVER,),
+        places={1: Places(open=1, left=1)},
+    )
+    everyone = np.ones(len(RUNS), dtype=bool)
+    found = play(
+        {1: [back(1, 10), STAR]},
+        clock,
+        {2: chance},
+        seats={WR: 1, RB: 1},
+        out={2: everyone},
+    )
+    added = {one.at for one in found.pickups}
+    assert added == ({saturday, SUNDAY} if early else {SUNDAY})
+
+
 def test_runs_come_out_the_same_however_they_are_cut() -> None:
     clock = Clock(KICKOFFS, NOW, free=(COVER,), places={1: Places(open=1, left=1)})
     week = Week(clock, {2: 0.4, 3: 0.05})

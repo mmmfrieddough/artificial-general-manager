@@ -257,9 +257,11 @@ The [experimental season simulation](../experiments/README.md) draws the supplie
   simulated waivers.
 - At each kickoff a manager commits only the players who lock then, by expected
   points. He knows who plays in the games about to start and only the chance of
-  it in later ones. He can cover a player who cannot play, or may not, with a
-  free agent where the roster has a place for him, and adds him ahead of time
-  where the place will cost more once he is known to be needed (ADR 0200).
+  it in later ones, except that the final report gives most absences of players
+  in doubt. He can cover a player who cannot play, or may not, with a free agent
+  where the roster has a place for him, and adds him ahead of time where the
+  place will cost more, or he will have locked, once he is known to be needed
+  (ADR 0200).
 - A live forecast starts with what has happened in every game so far. At a
   later simulated kickoff, managers can see results of games that have ended.
   A game still in progress keeps its final result hidden. We draw each game

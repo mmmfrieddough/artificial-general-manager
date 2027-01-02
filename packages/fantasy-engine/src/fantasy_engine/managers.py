@@ -290,7 +290,9 @@ class Week:
 
     def reported(self, player: int) -> int | None:
         """The first kickoff by which his club's final report is out, where that is
-        still to come and before the inactive list."""
+        still to come and before the inactive list. Nobody waits on it for a player
+        with little chance of sitting: telling those apart nearly doubles the work,
+        and moves a win chance by less than the draws do."""
         return self._steps(player)[2]
 
     def _steps(self, player: int) -> tuple[int, int, int | None]:
@@ -304,7 +306,11 @@ class Week:
                     kickoff - FINAL_REPORT,
                 )
             )
-            to_come = kickoff - FINAL_REPORT > self.clock.now and reported < known
+            to_come = (
+                self.sits.get(player, 0.0) >= IN_DOUBT
+                and kickoff - FINAL_REPORT > self.clock.now
+                and reported < known
+            )
             self._stepped[player] = locks, known, reported if to_come else None
         return self._stepped[player]
 
