@@ -15,6 +15,7 @@ const ORDINALS = ["", "1st", "2nd", "3rd", "4th"];
 const SIDES = ["left", "right"];
 const CHOICE = "agm.matchup";
 const OPEN = "agm.margin";
+const LOST = "Earlier odds and plays couldn’t be loaded. Trying again…";
 
 const $ = id => document.getElementById(id);
 const page = document.querySelector(".page");
@@ -23,6 +24,7 @@ const roomy = matchMedia("(min-width: 1060px), (min-width: 680px) and (min-heigh
 
 let data; // the newest view
 let troubled = null; // what is wrong with the connection
+let lost = false; // whether the week so far could not be loaded
 let chances = []; // [time, the home team's chance by home team]
 let original = {}; // both totals projected before the week's first kickoff, by home team
 let kickoff = 0; // when that is
@@ -298,6 +300,7 @@ function drawWarnings(matchup) {
   const {forecast, no_forecast: reason, polls} = data;
   const lines = [];
   if (troubled) lines.push(troubled);
+  else if (lost) lines.push(LOST);
   if (matchup.no_odds) lines.push("No odds: " + matchup.no_odds);
   else if (!matchup.decision && matchup.sides[1] && !matchup.odds) {
     lines.push(reason ? "No odds: " + reason : "The odds aren’t ready yet.");
@@ -479,7 +482,7 @@ function drawStory() {
   const matchup = chosen(matchups()), range = extent(), points = line(matchup);
   const shown = !!range && points.length > 0 && !!matchup.sides[1];
   $("story").hidden = !shown;
-  if (!shown) return write($("list"), html`<p class="empty">Plays show here once a game starts.</p>`);
+  if (!shown) return write($("list"), html`<p class="empty">${lost ? LOST : "Plays show here once a game starts."}</p>`);
   const playing = data.games.filter(one => (one.live || one.over) && (week || one.id === onlyGame || one.kickoff >= days().at(-1)))
     .filter(one => startersIn(one.id, matchup).length)
     .sort((a, b) => b.live - a.live || order.indexOf(a.id) - order.indexOf(b.id) || b.kickoff - a.kickoff);
@@ -518,7 +521,7 @@ function drawList(matchup, own) {
 function drawEvery(all, quick) {
   const behind = all.map(one => one.behind).filter(Boolean).sort((a, b) => a.since - b.since)[0];
   const {words, state} = pill(behind);
-  write($("now"), html`<span class="live ${state}">${words}</span><span>${period()}</span>`);
+  write($("now"), html`<span class="live ${state}">${words}</span><span>${lost && !troubled ? LOST : period()}</span>`);
   const box = $("every");
   if (cards.length !== all.length || all.some((one, n) => cards[n].id !== one.id)) {
     write(box, html`${all.map(one => html`<button type="button" class="card" data-matchup="${one.id}"><span class="top"><span class="face-box"></span><span><span class="read"></span><span class="name cut"></span><span class="margin"></span></span></span><span class="score"></span><svg class="spark" aria-hidden="true"></svg><span class="last"></span></button>`)}`);
@@ -619,10 +622,15 @@ async function remember() {
   try {
     past = await (await ask("/matchup/week", AbortSignal.timeout(20_000))).json();
   } catch {
+    if (turn !== asked) return;
+    lost = true;
+    if (data) draw();
     setTimeout(() => turn === asked && !document.hidden && remember(), 5000);
     return;
   }
-  if (turn !== asked || !past.chances || (data && past.period !== data.period)) return;
+  if (turn !== asked) return;
+  lost = false;
+  if (!past.chances || (data && past.period !== data.period)) return;
   chances = past.chances;
   original = past.projected ?? {};
   kickoff = past.kickoff ?? 0;

@@ -1,6 +1,7 @@
 """The dashboard's loopback backend and local development preview."""
 
 import gzip
+import logging
 import os
 import signal
 import socket
@@ -23,6 +24,7 @@ from .telegram import TelegramOwner
 
 _SOCKET = "/run/agm-dashboard/data.sock"
 _ASSETS = Path(__file__).parent
+_logger = logging.getLogger(__name__)
 _PAGES = {
     "/": "matchup.html",
     "/matchup": "matchup.html",
@@ -66,6 +68,7 @@ def _data(path: str) -> Response:
     try:
         return JSONResponse(view())
     except sqlite3.Error:
+        _logger.exception("%s could not be read", path)
         return Response(status_code=503)
 
 
