@@ -1141,7 +1141,7 @@ def test_an_injury_no_play_announced_is_told_apart(history: SqliteHistory) -> No
     assert found.snapshot.unannounced == {RB}
     found, _ = started(
         history,
-        play(3, "5", "B.", spot(HOME, 3, 2, 57), roles=CARRY, yards=4),
+        play(3, "24", "A pass.", spot(HOME, 3, 2, 57), yards=4),
         report("plays", "C1-W.Marks was injured during the play.", 3),
     )
     assert RB in found.snapshot.injuries and not found.snapshot.unannounced

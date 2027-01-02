@@ -132,7 +132,7 @@ class Snapshot:
     """Offensive snaps since an unresolved injury, or None if ruled out of this game."""
 
     unannounced: frozenset[int] = frozenset()
-    """Injured players first known from a tag or a note, with nothing said in a play."""
+    """Injured players known only from a tag or a note, with nothing said in a play."""
 
     returned: frozenset[int] = frozenset()
     """Players seen back after an injury, even if the pool still lists them out."""

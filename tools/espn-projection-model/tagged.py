@@ -32,6 +32,8 @@ DELAYS = np.array([0, 1, 5, np.inf])
 
 def schedule(season, week):
     for event in fetch(SCOREBOARD.format(season=season, week=week))["events"]:
+        if not event["status"]["type"]["completed"]:
+            continue
         clubs = {}
         for side in event["competitions"][0]["competitors"]:
             name = side["team"]["abbreviation"]
@@ -144,7 +146,10 @@ def cases(history, plays, clubs, week):
             if tagged is None or any(at <= tagged for at in announced[pid]):
                 continue
             snaps = [
-                any(one["athlete"] == pid for one in play["participants"])
+                any(
+                    one["athlete"] == pid and one["type"] in ("rusher", "receiver")
+                    for one in play["participants"]
+                )
                 for at, side, play in plays
                 if at > tagged
                 and side == club
@@ -199,21 +204,26 @@ def main():
             lists = threads.map(lambda game: read_list(args.directory, game[0]), games)
         for (_, _, clubs), plays in zip(games, lists, strict=True):
             found[week].extend(cases(history, plays, clubs, week))
-    prior = parameters(args.season)[0]["returns"][1]
+    prior = parameters(2026)[0]["returns"][1]
     rows = [case for week in found.values() for case in week]
     played = np.array([any(snaps) for _, snaps in rows])
     print(len(rows), "tagged,", played.sum(), "got the ball again")
-    held = np.array(
-        [
-            (again(*case, prior), again(*case, chances(out, prior)))
-            for week, those in found.items()
-            for out in [fit([c for w in found if w != week for c in found[w]], prior)]
-            for case in those
-        ]
-    )
-    for name, chance in zip(("as announced", "own, other weeks"), held.T, strict=True):
-        error = ((chance - played) ** 2).mean()
-        print(f"{name}: expected {chance.mean():.3f}, Brier {error:.4f}")
+    if len(found) > 1:
+        held = np.array(
+            [
+                (again(*case, prior), again(*case, chances(out, prior)))
+                for week, those in found.items()
+                for out in [
+                    fit([c for w in found if w != week for c in found[w]], prior)
+                ]
+                for case in those
+            ]
+        )
+        for name, chance in zip(
+            ("as announced", "own, other weeks"), held.T, strict=True
+        ):
+            error = ((chance - played) ** 2).mean()
+            print(f"{name}: expected {chance.mean():.3f}, Brier {error:.4f}")
     draw = np.random.default_rng(1)
     spread = [
         fit([rows[i] for i in draw.integers(len(rows), size=len(rows))], prior)

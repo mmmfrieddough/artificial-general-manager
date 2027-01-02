@@ -266,7 +266,9 @@ def with_reports(
                 if source != "pool" or not rulings[pid]:
                     returned(pid)
             elif pid not in back:
-                if source != "play" and pid not in injured:
+                if source == "play":
+                    unannounced.discard(pid)
+                elif pid not in injured:
                     unannounced.add(pid)
                 injured.setdefault(pid, 0)
 
