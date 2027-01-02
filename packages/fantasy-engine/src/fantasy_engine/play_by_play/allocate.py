@@ -374,7 +374,6 @@ def allocate(
             ]
         )
         picks = []
-        actor = np.full(len(z), -1)
         for ground in (True, False):
             mask = (
                 rush if ground else ((k >= CATCH) & (k <= PICK) & (z[:, SPECIAL] != -1))
@@ -392,12 +391,19 @@ def allocate(
                 benched[use],
                 volume if ground else None,
             )
-            actor[use] = pick(active[use])
             picks.append((ground, conversion, use, pick))
-        # Who gets the ball decides who gets hurt, and then the plays an injured
-        # player would have had go to somebody else.
-        quarter = np.minimum(2 * z[:, HALF] + (z[:, CLOCK] < 900), 3)
-        left = injure(roster.risk, fit, injury_rng, game, quarter, down, actor, active)
+
+        def carrier(active: Array) -> Array:
+            who = np.full(len(z), -1)
+            for _, _, use, pick in picks:
+                who[use] = pick(active[use])
+            return who
+
+        # A quarter opens with the clock stopped where the last one ended.
+        quarter = np.minimum(2 * z[:, HALF] + (z[:, CLOCK] <= 900), 3)
+        active, left = injure(
+            roster.risk, fit, injury_rng, game, quarter, down, active, carrier
+        )
         for ground, conversion, use, pick in picks:
             event = z[use]
             who = pick(active[use])

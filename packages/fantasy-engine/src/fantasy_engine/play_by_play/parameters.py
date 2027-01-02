@@ -135,17 +135,17 @@ def parameters(year: int) -> tuple[Fit, bytes]:
     # Rows are RB, WR, and TE. Columns give the chance of an injury on a play
     # where he gets the ball and on any other snap by his offense.
     fit["hurt"] = np.array(
-        [[0.00343, 0.00041], [0.00766, 0.00053], [0.00732, 0.00035]]
+        [[0.00370, 0.00034], [0.00867, 0.00050], [0.00767, 0.00030]]
         if year >= 2026
-        else [[0.00319, 0.00053], [0.00672, 0.00059], [0.00727, 0.00038]]
+        else [[0.00362, 0.00042], [0.00792, 0.00053], [0.00786, 0.00032]]
     )
     # That chance in each quarter over its average.
     fit["hurt_clock"] = np.array(
-        [0.624, 0.969, 1.011, 1.396] if year >= 2026 else [0.659, 0.860, 1.047, 1.434]
+        [0.635, 0.945, 1.031, 1.389] if year >= 2026 else [0.683, 0.833, 1.066, 1.418]
     )
     # Chances that an injury costs one snap, five, or the rest of the game.
     fit["delays"] = np.array(
-        [0.2162, 0.0965, 0.6873] if year >= 2026 else [0.2280, 0.0660, 0.7060]
+        [0.2251, 0.1005, 0.6744] if year >= 2026 else [0.2353, 0.0681, 0.6966]
     )
     # Rows predict completions, interceptions, sacks, and yards per attempt
     # from an intercept and the starter's standardized projected rate.

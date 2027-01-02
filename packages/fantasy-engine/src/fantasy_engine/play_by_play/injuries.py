@@ -1,5 +1,7 @@
 """Draw who gets hurt in a simulated game and how long he stays out."""
 
+from collections.abc import Callable
+
 import numpy as np
 
 from ..projection_model import RB, TE, WR
@@ -22,15 +24,19 @@ def risks(pos: Array, fit: Fit) -> Array:
     return rates
 
 
-def lost_work(pos: Array, work: Array, fit: Fit) -> Array:
-    """The fraction of his game each player can expect to lose to injuries."""
-    touch, other = risks(pos, fit).T
+def lost_work(risk: Array, work: Array, seconds: int, fit: Fit) -> Array:
+    """The fraction of his remaining work each player can expect to lose to
+    injuries still to come, given his projected work for the whole game."""
+    touch, other = risk.T
     chance = touch * work + other * SNAPS
-    # The injuries of a quarter come on average in the middle of it.
-    left = np.array([7, 5, 3, 1]) / 8
-    after = float(fit["hurt_clock"] @ left) / 4
+    remaining = max(seconds, 1) / 3600
+    # How much of the game is left as each quarter starts and ends.
+    start = np.minimum(np.array([4, 3, 2, 1]) / 4, remaining)
+    end = np.minimum(np.array([3, 2, 1, 0]) / 4, remaining)
+    hurt = fit["hurt_clock"] * (start - end) / remaining
     brief = float(fit["delays"][:-1] @ DELAYS[:-1]) / SNAPS
-    return np.asarray(chance * (fit["delays"][-1] * after + brief))
+    gone = fit["delays"][-1] * (start + end) / 2
+    return np.asarray(chance * (hurt @ (gone + brief)))
 
 
 def injure(
@@ -40,28 +46,41 @@ def injure(
     game: Array,
     quarter: Array,
     down: Array,
-    actor: Array,
     active: Array,
-) -> Array:
-    """Take hurt players out of `active` for the plays they miss, and return who
-    left each game for good. `actor` is the row of whoever got the ball."""
-    left = np.zeros((BLOCK, len(risk)), bool)
-    touched = actor[:, None] == np.arange(len(risk))
-    chance = np.where(touched, risk[:, 0], risk[:, 1] * down[:, None])
-    chance *= fit["hurt_clock"][quarter, None]
-    draws = rng.random(chance.shape)
-    hurt = np.argwhere(draws < chance)
-    # Below the chance the draw is uniform. Reuse it for the delay, so that an
-    # injury in one game never moves the random stream for another.
-    scaled = (draws[draws < chance] / chance[draws < chance])[:, None]
-    waits = DELAYS[(scaled >= fit["delays"].cumsum()[:-1]).sum(1)]
-    ends = np.searchsorted(game, game[hurt[:, 0]], side="right")
+    carrier: Callable[[Array], Array],
+) -> tuple[Array, Array]:
+    """Who is on the field for each play once the injuries are drawn, and who left
+    each game for good. `carrier` gives the row of whoever gets the ball on each play
+    when those players are available."""
+    draws = rng.random(active.shape)
+    clock = fit["hurt_clock"][quarter]
     snaps = down.cumsum()
-    for (play, player), wait, end in zip(hurt, waits, ends, strict=True):
-        # He cannot be hurt again on a play an earlier injury already cost him.
-        if active[play, player]:
-            later = slice(play + 1, end)
-            missed = snaps[later] - down[later] - snaps[play]
-            active[later, player] &= missed >= wait
-            left[game[play], player] = wait == np.inf
-    return left
+    # Few draws could mean an injury even on a touch. Only those need another look.
+    plays, players = np.nonzero(draws < risk.max(1) * clock[:, None])
+    draws = draws[plays, players]
+    touch, other = risk[players].T * clock[plays]
+    other = other * down[plays]
+    ends = np.searchsorted(game, game[plays], side="right")
+    healthy = active
+    while True:
+        chance = np.where(carrier(active)[plays] == players, touch, other)
+        hurt = draws < chance
+        # Below the chance the draw is uniform. Reuse it for the delay, so that an
+        # injury in one game never moves the random stream for another.
+        scaled = (draws[hurt] / chance[hurt])[:, None]
+        waits = DELAYS[(scaled >= fit["delays"].cumsum()[:-1]).sum(1)]
+        before, active = active, healthy.copy()
+        left = np.zeros((BLOCK, len(risk)), bool)
+        for play, player, wait, end in zip(
+            plays[hurt], players[hurt], waits, ends[hurt], strict=True
+        ):
+            # He cannot be hurt again on a play an earlier injury already cost him.
+            if active[play, player]:
+                later = slice(play + 1, end)
+                missed = snaps[later] - down[later] - snaps[play]
+                active[later, player] &= missed >= wait
+                left[game[play], player] = wait == np.inf
+        # An injury gives its later plays to teammates, who can be hurt on them, and
+        # changes nothing before it. So the draw settles in the order of the plays.
+        if np.array_equal(before, active):
+            return active, left

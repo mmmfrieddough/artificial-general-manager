@@ -191,10 +191,10 @@ def cover(active: Array, role: Array, pos: Array, work: Array, ground: bool) -> 
 
 
 def on_field(share: Array, lost: Array, pos: Array, work: Array, ground: bool) -> Array:
-    """Each player's share of the work while he plays, over his share of whole games.
+    """Each player's share of the work while he is unhurt, over his fitted share.
 
-    The fitted shares describe whole games, including those a player leaves hurt and
-    those a teammate leaves to him. Simulating the injuries would count both twice.
+    The fitted shares already include the work players lose to injuries and what that
+    leaves their teammates. Simulating the injuries would otherwise count both twice.
     """
     taken = cover(~np.eye(len(pos), dtype=bool), pos, pos, work, ground)
     taken = taken / taken.sum(1, keepdims=True)
@@ -325,8 +325,11 @@ class Roster:
         )
         self.change[0, self.receivers] *= multiplier
         work = p[:, 23] + p[:, 58]
-        self.risk = risks(self.pos, fit) * (work > 0)[:, None]
-        lost = lost_work(self.pos, work, fit) * (work > 0)
+        # How often the starting passer leaves is fitted with the rest of the offense.
+        exposed = (work > 0) & (np.arange(len(p)) > 0)
+        self.risk = risks(self.pos, fit) * exposed[:, None]
+        seconds = snapshot.state.seconds if snapshot.state else 3600
+        lost = lost_work(self.risk, work, seconds, fit)
         for kind, players, share in (
             (0, self.receivers, mix),
             (1, self.runners, self.rush[:, 0]),

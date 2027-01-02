@@ -5,12 +5,13 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+from fantasy_engine.nfl_draws import draw_nfl
 from fantasy_engine.nfl_model import Outcome, Snapshot, State, totals
 from fantasy_engine.play_by_play import Forecast
 from fantasy_engine.play_by_play.injuries import injure
-from fantasy_engine.play_by_play.parameters import parameters
+from fantasy_engine.play_by_play.parameters import Array, parameters
 from fantasy_engine.play_by_play.simulation import BLOCK
-from fantasy_engine.projection_model import RB, WR
+from fantasy_engine.projection_model import RB, TE, WR
 from test_nfl_model import matchup
 
 FIT = {"hurt_clock": np.ones(4)}
@@ -34,18 +35,21 @@ def club(state: State | None = None) -> Snapshot:
 
 def stays(wait: int, touches: list[int], downs: int = 12) -> list[int]:
     """The downs one player is on the field for when each listed touch hurts him."""
-    actor = np.full(downs, -1)
-    actor[touches] = 0
-    active = np.ones((downs, 2), bool)
-    injure(
+
+    def carrier(active: Array) -> Array:
+        who = np.full(downs, -1)
+        who[touches] = np.where(active[touches, 0], 0, 1)
+        return who
+
+    active, _ = injure(
         np.array([[1.0, 0.0], [0.0, 0.0]]),
         {**FIT, "delays": np.eye(3)[wait]},
         np.random.default_rng(1),
         np.zeros(downs, int),
         np.zeros(downs, int),
         np.ones(downs, bool),
-        actor,
-        active,
+        np.ones((downs, 2), bool),
+        carrier,
     )
     assert active[:, 1].all()
     return [int(i) for i in np.flatnonzero(active[:, 0])]
@@ -63,21 +67,27 @@ def test_he_can_be_hurt_again_only_once_he_is_back() -> None:
     assert stays(1, [1, 8]) == [0, 1, 7, 8]
 
 
-def test_an_injury_ends_with_its_own_game() -> None:
+def test_a_backup_can_be_hurt_on_the_work_he_takes_over() -> None:
+    # Either back is hurt as soon as he gets the ball, and the second only gets it
+    # once the first is gone. Nobody is left for the last two plays of a game.
     game = np.repeat([0, 1], 4)
-    active = np.ones((8, 1), bool)
-    left = injure(
-        np.array([[1.0, 0.0]]),
+
+    def carrier(active: Array) -> Array:
+        return np.where(active[:, 0], 0, np.where(active[:, 1], 1, 2))
+
+    active, left = injure(
+        np.array([[1.0, 0.0], [1.0, 0.0], [0.0, 0.0]]),
         {**FIT, "delays": np.eye(3)[2]},
         np.random.default_rng(1),
         game,
         np.zeros(8, int),
         np.ones(8, bool),
-        np.array([-1, 0, -1, -1, -1, -1, -1, -1]),
-        active,
+        np.ones((8, 3), bool),
+        carrier,
     )
-    assert active[:, 0].tolist() == [True, True, False, False] + [True] * 4
-    assert left[:, 0].nonzero()[0].tolist() == [0]
+    assert carrier(active).tolist() == [0, 1, 2, 2] * 2
+    assert left[:2].tolist() == [[True, True, False]] * 2
+    assert not left[2:].any()
 
 
 def drawn(forecast: Forecast, blocks: int = 8) -> list[Outcome]:
@@ -131,10 +141,22 @@ def test_injuries_widen_the_spread_and_leave_the_averages(
 def test_recorded_work_stays_and_a_ruled_out_player_is_not_hurt_again() -> None:
     snap = replace(
         club(State(2100, -3, 65, 1, 10, 2, 2)),
-        recorded=({4: Counter({23: 9, 24: 40})}, {}),
-        injuries={2: None},
+        recorded=({2: Counter({58: 3, 53: 2}), 4: Counter({23: 9, 24: 40})}, {}),
+        injuries={2: None, 4: 1},
     )
     f = Forecast(snap, season=2026, week=10)
-    for run in drawn(f, 2):
-        assert 2 not in run.hurt
-        assert 2 not in run.lines[0]
+    runs = drawn(f, 4)
+    assert not any(2 in run.hurt or 2 in run.lines[0] for run in runs)
+    # A back with an unsettled injury can come back and be hurt again.
+    assert any(4 in run.hurt and run.lines[0].get(4) for run in runs)
+    game = draw_nfl({10: [f]}, runs=4 * BLOCK, seed=5).weeks[10]["game"]
+    np.testing.assert_array_equal(game.stats[2][58], 3)
+    assert game.stats[4][23].min() == 9
+
+
+def test_the_passer_is_left_to_the_offense() -> None:
+    snap = matchup()
+    f = Forecast(
+        replace(snap, positions={**snap.positions, 1: TE}), season=2026, week=10
+    )
+    assert not f.rosters[0].risk[0].any()

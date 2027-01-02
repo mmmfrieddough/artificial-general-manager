@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 from fantasy_engine.play_by_play.injuries import SNAPS
+from game_cases import player_ids
 from live_cases import RB, TE, WR, past_season, projection
 from replay import read_plays
 from returns import fit as fit_returns
@@ -38,23 +39,34 @@ def players(directory):
 def announced(directory, year, games, names):
     """The plays on which each player was announced hurt or back, by game."""
     found = {}
-    plays = read_plays(directory / f"pbp-{year}.csv.gz", ("desc",))
+    roles = ("passer", "rusher", "receiver")
+    named = [(f"{role}_player_id", f"{role}_player_name") for role in roles]
+    plays = read_plays(
+        directory / f"pbp-{year}.csv.gz", ("desc", *(c for pair in named for c in pair))
+    )
+    ids = player_ids(directory / "players.csv")
     for key, group in groupby(plays, itemgetter("game_id")):
         if key not in games:
             continue
         rows = list(group)
         for side, roster in enumerate(games[key].sides):
             club = rows[0]["away_team" if side else "home_team"]
-            labels = defaultdict(list)
+            labels = defaultdict(set)
             for pid in roster:
                 if pid in names:
-                    labels[names[pid]["short_name"]].append(pid)
+                    labels[names[pid]["short_name"]].add(pid)
+            # The player list leaves out some names and spells others differently.
+            for row in rows:
+                for who, name in named:
+                    pid = ids.get(row[who])
+                    if pid in roster:
+                        labels[row[name]].add(pid)
             for i, row in enumerate(rows):
                 for name, event in re.findall(
-                    rf"\b{club}-\d+-(\S+) (was injured|has returned)", row["desc"]
+                    rf"\b{club}-\d+-(.+?) (was injured|has returned)", row["desc"]
                 ):
                     if len(labels[name]) == 1:
-                        history = found.setdefault((key, labels[name][0]), [])
+                        history = found.setdefault((key, *labels[name]), [])
                         history.append((i, event == "was injured"))
     return found
 
@@ -133,6 +145,11 @@ def gap(row):
 def fit(rows, left, delays):
     """Chances on a touch and on any other snap by position, the rate in each quarter
     over the average, and how long an injury lasts."""
+
+    def unannounced(row):
+        seen = any(injured for _, injured in row["reports"])
+        return not seen and (row["game"], row["player"]) in left
+
     when = np.zeros((2, 4))
     hurt = defaultdict(Counter)
     for row in rows:
@@ -158,7 +175,7 @@ def fit(rows, left, delays):
         if not any(row["touched"]) or not row["work"]:
             continue
         place = dict(zip(row["downs"], row["touched"], strict=True))
-        if (row["game"], row["player"]) in left:
+        if unannounced(row):
             offset.append(gap(row))
             interval.append(SNAPS / row["work"])
         elif (
@@ -175,7 +192,7 @@ def fit(rows, left, delays):
     totals = Counter()
     for role in STARTABLE:
         mine = [row for row in rows if row["position"] == role]
-        quiet = sum((row["game"], row["player"]) in left for row in mine) / early
+        quiet = sum(map(unannounced, mine)) / early
         seen = hurt[role].total() * (1 - delays[0])
         touches = sum(sum(row["touched"]) for row in mine)
         others = sum(len(row["downs"]) for row in mine) - touches
@@ -206,7 +223,10 @@ def main():
     years = [
         y
         for y in range(2018, 2027)
-        if args.directory.joinpath(f"snaps-{y}.csv.gz").exists()
+        if all(
+            args.directory.joinpath(name).exists()
+            for name in (f"{y}.json.gz", f"pbp-{y}.csv.gz", f"snaps-{y}.csv.gz")
+        )
     ]
     with Pool(4) as pool:
         found = pool.map(partial(cases, args.directory), years)
